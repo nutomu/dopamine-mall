@@ -77,7 +77,10 @@ def render(layout, floor_tex_name, label):
                 continue
             px, py = tile(x, y, ox, oy)
             if ch == "#":
-                entries.append((py + TILE // 2, 1, px, seq,
+                # 壁の足元はタイル中心。描画矩形の下端（+TILE/2）にすると
+                # 同じ行の壁が家具より後に描かれて家具のはみ出しを覆うため、
+                # ゲーム本体の修正（壁の footY を tileY(y) に）に合わせる。
+                entries.append((py, 1, px, seq,
                                 ("wall", px, py, wall_is_tall(layout, x, y))))
                 seq += 1
             elif ch in TERRAIN:

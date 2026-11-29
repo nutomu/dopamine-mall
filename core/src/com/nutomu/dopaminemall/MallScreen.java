@@ -2059,8 +2059,11 @@ public class MallScreen implements Screen, InputProcessor {
                     Renderable r = obtainRenderable();
                     r.kind = Renderable.KIND_WALL;
                     r.footX = tileX(x);
-                    // 壁の足元＝描画矩形の下端＝タイル南縁
-                    r.footY = tileY(y) - TILE / 2f;
+                    // 壁の足元はタイル中心。描画矩形の下端（タイル南縁）にすると
+                    // 同じ行の壁が家具より後に描かれて（手前に来て）家具の
+                    // はみ出し部分を覆い、壁にめり込んで見えるため。
+                    // 家具・小物・敵・プレイヤーと同じくタイル中心を基準にする。
+                    r.footY = tileY(y);
                     r.x = x;
                     r.y = y;
                     r.id = y * 10000 + x;

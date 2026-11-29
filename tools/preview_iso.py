@@ -205,7 +205,9 @@ def draw_floor(layout, floor_tex, ox, oy, img):
             if ch == "#":
                 # 壁は背の高いチップで描く（床チップは敷かない。ゲーム本体と同じ）
                 # 上面を描くかどうかは wall_is_tall（ゲーム本体の drawWall と同じ条件）
-                entries.append((py + TILE // 2, 1, px, seq,
+                # 足元はタイル中心。+TILE/2 にすると同じ行の壁が家具より
+                # 後に描かれて家具のはみ出しを覆う（ゲーム本体の修正に合わせる）。
+                entries.append((py, 1, px, seq,
                                 ("wall", px, py, wall_is_tall(layout, x, y))))
                 seq += 1
             elif ch in TERRAIN:
