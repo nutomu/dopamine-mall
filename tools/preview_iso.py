@@ -14,7 +14,9 @@ import os
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 TILE = 64
-WALL_H = TILE * 2
+WALL_TOP = TILE  # 壁の上面の高さ（1タイル分）
+WALL_FRONT = 48  # 壁の前面の高さ（0.75タイル分。Q4・決定54で64px→48pxに変更）
+WALL_H = WALL_TOP + WALL_FRONT  # 壁チップ全体の高さ（112px）
 W, H = 1280, 720
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -76,20 +78,23 @@ def draw_anchored(img, tex, cx, base_y, height, name=None):
 
 
 def draw_wall(img, px, py, tall=True):
-    """背の高い壁：下端をタイルの下端に合わせ、上に1タイル分はみ出す。
+    """背の高い壁：下端をタイルの下端に合わせ、上に48pxはみ出す。
     ゲーム本体（MallScreen.drawWall）と同じく、はみ出しは北（画面の上）へ。
-    PIL は y が下向きなので、壁チップ（64x128）の貼り付け位置は
-    (px-32, py-96)：自分のマスに前面（下半分・赤レンガ）、北のマスに
-    上面（上半分・薄茶タイル）が来る。
-    tall が偽のときは前面だけを自分のマスに描く（北のマスが壁でない場合）。"""
+    PIL は y が下向きなので、壁チップ（64x112）の貼り付け位置は
+    (px-32, py-80)：自分のマスに前面（下部・赤レンガ）と上面の下部16px、
+    北のマスに上面の上部48pxが来る。
+    tall が偽のときは前面（48px）だけを自分のマスに描く（北のマスが壁で
+    ない場合）。自分のマスの上部16px分は覆われないため、階段・エスカレーター
+    の直下に16pxの黒い帯が出る（Q4・決定54で受け入れた副作用）。"""
     wall = load("wall")
     if tall:
         spr = wall.resize((TILE, WALL_H), Image.LANCZOS)
-        img.paste(spr, (px - TILE // 2, py - TILE // 2 - TILE), spr)
+        img.paste(spr, (px - TILE // 2, py + TILE // 2 - WALL_H), spr)
     else:
-        front = wall.crop((0, wall.height // 2, wall.width, wall.height))
-        spr = front.resize((TILE, TILE), Image.LANCZOS)
-        img.paste(spr, (px - TILE // 2, py - TILE // 2), spr)
+        front_px = wall.height * WALL_FRONT // WALL_H
+        front = wall.crop((0, wall.height - front_px, wall.width, wall.height))
+        spr = front.resize((TILE, WALL_FRONT), Image.LANCZOS)
+        img.paste(spr, (px - TILE // 2, py + TILE // 2 - WALL_FRONT), spr)
 
 
 # タイル文字 → (地形スプライト名, 高さ)（壁 "#" は1マス＝1チップで描く）

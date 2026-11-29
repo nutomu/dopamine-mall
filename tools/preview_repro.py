@@ -5,8 +5,8 @@
 - 2パス構成：床を全部先に描き、壁・家具・キャラ・アイテムを
   足元の画面Yで奥（北）から手前にソートして描く（3/4見下ろし描画）。
   PIL は y が下向きなので、ソートは足元画面Yの昇順。
-- 壁は 64x128 のチップで、下端をタイルの下端に合わせ、北へ1タイル分
-  はみ出す（自分のマス＝前面・赤レンガ、北のマス＝上面・薄茶タイル）。
+- 壁は 64x112 のチップで、下端をタイルの下端に合わせ、北へ48px
+  はみ出す（自分のマス＝前面・赤レンガ＋上面の下部16px、北のマス＝上面の上部48px）。
 - 家具・キャラクターは足元中心から北へ高さ分だけ描く。
 
 壁の上面を描く条件（ゲーム本体の drawWall と同じ。preview_iso.wall_is_tall）：
@@ -33,7 +33,7 @@ from preview_iso import (ACTORS, FONT_PATH, NORM, SPRITES, TERRAIN, TILE,
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                        "samples", "preview25d")
-WALL_H = TILE * 2
+WALL_H = TILE + 48  # 壁チップ全体の高さ（上面64px＋前面48px。Q4・決定54）
 
 
 def font(size):

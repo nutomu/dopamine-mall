@@ -103,8 +103,8 @@ import java.util.List;
  * - 壁は1マス＝1チップで描く（上面と前面を1枚に含む壁チップをタイルごとに
  *   そのまま1枚描くだけ）。面分割（上面・前面バンド・角）はやめた。
  * 壁の高さ・重なりとキャラクターのサイズ正規化、スプライト確認デバッグモード。
- * - 壁チップはタイルより背が高い（幅64×高さ128、タイル2枚分）。下端を
- *   タイルの下端に合わせ、上に1タイル分はみ出して描く。描画順は床先描き＋
+ * - 壁チップはタイルより背が高い（幅64×高さ112＝上面64px＋前面48px）。
+ *   下端をタイルの下端に合わせ、上に48pxはみ出して描く。描画順は床先描き＋
  *   足元Yソートのため、壁のはみ出しは先に描かれた床の上に、壁より手前
  *   （南）の行のキャラクターが壁の前面の上に描かれる。
  * - キャラクターの表示サイズ正規化：tools/make_norm.py で測った実寸
@@ -138,8 +138,12 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 1マスの画面サイズ（四角いチップの幅・高さ。シレン風見下ろし）。 */
     static final int TILE = 64;
-    /** 壁チップの高さ（タイル2枚分。下端をタイルの下端に合わせ、上に1タイル分はみ出す）。 */
-    static final float WALL_H = TILE * 2f;
+    /** 壁の上面の高さ（1タイル分）。 */
+    static final int WALL_TOP_H = TILE;
+    /** 壁の前面の高さ（0.75タイル分。Q4・決定54で前面64px→48pxに変更）。 */
+    static final int WALL_FRONT_H = 48;
+    /** 壁チップの高さ（上面64px＋前面48px＝112px。下端をタイルの下端に合わせ、上に48pxはみ出す）。 */
+    static final float WALL_H = WALL_TOP_H + WALL_FRONT_H;
     static final int VIEW_W = 1280;
     static final int VIEW_H = 800;
     /** 視界の広さ（プレイヤーから歩いて何マス先まで「行った場所」にするか）。 */
@@ -1788,15 +1792,16 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 背の高い壁を描く（batch.begin() の中で呼ぶこと）。
-     * 壁チップはタイルより背が高く（幅64×高さ128）、下端をタイルの下端に
-     * 合わせて上に1タイル分はみ出す。チップの上半分が壁の上面（薄茶タイル）、
-     * 下半分が壁の前面（赤レンガ）で、上面＋前面の2コマが1枚のチップに
-     * 入っている。3/4 view では「立つものは上面＋前面に分けて設計する」のが
-     * 共通の定石（Gridwright「3/4 View」、RPGツクールMZ A4壁チップ、
-     * research_notes/top-down-oblique-perspective-20261127-1629/report.md §3.2）。
+     * 壁チップはタイルより背が高く（幅64×高さ112＝上面64px＋前面48px）、
+     * 下端をタイルの下端に合わせて上に48pxはみ出す。チップの上部が壁の
+     * 上面（薄茶タイル）、下部が壁の前面（赤レンガ）で、上面＋前面の2コマが
+     * 1枚のチップに入っている。3/4 view では「立つものは上面＋前面に分けて
+     * 設計する」のが共通の定石（Gridwright「3/4 View」、RPGツクールMZ A4壁
+     * チップ、research_notes/top-down-oblique-perspective-20261127-1629/report.md §3.2）。
      * 1コマに圧縮する方式は低い胸壁・銃眼のような低い壁のもので、背の高い
-     * ダンジョンの壁には合わない。壁チップ64x128（前面64px＝1タイル分）は
-     * 定石のバランスに合致する。
+     * ダンジョンの壁には合わない。壁の比率は Q4・決定54（2026-11-29）で
+     * 代替案（前面48px・上面64px）に変更。前面64pxのとき壁の北側のキャラは
+     * 頭と肩だけ見えたが、48pxでは頭から膝あたりまで見えて足元だけ隠れる。
      * 床は先に描き終わっているため、はみ出し部分が北隣の床の上に描かれても
      * 問題ない。上面を描くのは次の場合だけ：
      * - 北隣が壁（y==0 のマップ北端を含む）。
@@ -1812,7 +1817,10 @@ public class MallScreen implements Screen, InputProcessor {
      * 壁の真北に来ることがある。北隣が通路（出入口の隙間や1マス幅の
      * 通路）のときも前面だけを描き、出入口を隠さない。通路とは、北隣の
      * 床が「東西を壁に挟まれた南北の通路」か「南北を壁に挟まれた東西の
-     * 通路」のこと。
+     * 通路」のこと。前面だけの壁は前面48pxで、自分のマスの上部16px分は
+     * 覆われないため、階段・エスカレーターの直下に16pxの黒い帯（背景色）が
+     * 見える。前面を64pxに引き伸ばすとレンガが縦に伸び、背の高い壁の前面
+     * （48px）と高さが食い違うため伸ばさない（Q4・決定54で受け入れた副作用）。
      * 壁の北側に立つキャラの下半身が壁の上面に隠れるのは、壁が手前に
      * あるための正しい結果（足元Yソートで壁がキャラより後に描かれる）。 */
     private void drawWall(float px, float py, int x, int y) {
@@ -1835,12 +1843,16 @@ public class MallScreen implements Screen, InputProcessor {
         if (drawTall) {
             batch.draw(sprites.wall, px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
         } else {
-            // 前面（テクスチャの下半分・赤レンガ）だけを自分のマスに描く。
+            // 前面（テクスチャの下部・赤レンガ）だけを自分のマスに描く。
+            // 前面は48pxで、自分のマスの上部16px分は覆われない（背景色の
+            // 黒い帯になる）。前面を64pxに引き伸ばすとレンガが縦に伸び、
+            // 背の高い壁の前面（48px）と高さが食い違うため、伸ばさない。
             Texture tex = sprites.wall;
             int w = tex.getWidth();
             int h = tex.getHeight();
-            batch.draw(tex, px - TILE / 2f, py - TILE / 2f, TILE, TILE,
-                    0, h / 2, w, h / 2, false, false);
+            int frontPx = Math.round(h * WALL_FRONT_H / WALL_H);
+            batch.draw(tex, px - TILE / 2f, py - TILE / 2f, TILE, WALL_FRONT_H,
+                    0, h - frontPx, w, frontPx, false, false);
         }
     }
 
