@@ -231,6 +231,19 @@ public class MallScreen implements Screen, InputProcessor {
     /** 持ち物一覧で現在選んでいる項目（ハイライト表示用）。 */
     private int selectedItem = 0;
 
+    /** 現在押されているキー（keyDown で追加、keyUp で除去。長押し判定用）。 */
+    private java.util.Set<Integer> heldKeys = new java.util.HashSet<Integer>();
+    /** ダッシュ中の経過時間（B＋方向キーで 0.06 秒ごとに 1 マス進む）。 */
+    private float dashTimer = 0f;
+    /** 最後に押された方向キー（複数方向が押されているときの優先方向）。 */
+    private int lastDirectionKey = -1;
+    /** 最近使ったアイテムの種類（新しい順、最大 5 件。L+R 切り替え用）。 */
+    private java.util.List<Item.Kind> recentItems = new java.util.ArrayList<Item.Kind>();
+    /** L+R 切り替えで現在指している recentItems の位置。 */
+    private int recentIndex = -1;
+    /** ダッシュ中に 1 マス進む間隔（秒）。通常移動 0.12 秒の 2 倍速。 */
+    private static final float DASH_STEP_TIME = 0.06f;
+
     /** ボスとモンスターハウス（M5）。 */
     private boolean isBossFloor = false;
     private boolean monsterHouseAnnounced = false;
@@ -608,41 +621,7 @@ public class MallScreen implements Screen, InputProcessor {
         playerFacing = directionOf(dx, dy);
         Enemy target = enemyAt(nx, ny);
         if (target != null) {
-            int damage = target.takeDamage(playerAttack());
-            flash(1f, 1f, 0.6f);
-            attackFlashTimer = 0.2f;
-            attackFlashX = nx;
-            attackFlashY = ny;
-            // 攻撃アニメーション：攻撃方向へ突進＋斬撃エフェクト＋対象のフラッシュ
-            attackLungeTimer = ATTACK_LUNGE_TIME;
-            attackDir = playerFacing;
-            slashTimer = SLASH_TIME;
-            slashX = nx;
-            slashY = ny;
-            if (target.isAlive()) {
-                message = Localization.t("msg.attacked", target.kind.label(), damage);
-            } else {
-                spawnDeathParticles(target);
-                enemies.remove(target);
-                if (target.isBoss) {
-                    // ボスを倒すと良いアイテムをその場に落とす。
-                    Item.Kind[] loot = {Item.Kind.FRYING_PAN, Item.Kind.JACKET, Item.Kind.SWEETS};
-                    Item.Kind drop = loot[(int) (Math.random() * loot.length)];
-                    items.add(new Item(drop, target.x, target.y));
-                    message = Localization.t("msg.defeated_boss",
-                            target.kind.label(), drop.label());
-                    updateMusic();
-                } else {
-                    message = Localization.t("msg.defeated", target.kind.label());
-                    // モンスターハウスの中の敵を倒しきったらボス曲から戻る。
-                    if (monsterHouseMusic && !monsterHouseHasEnemies()) {
-                        monsterHouseMusic = false;
-                        updateMusic();
-                    }
-                }
-            }
-            turn++;
-            enemyTurn();
+            attackEnemyAt(nx, ny, target);
             return;
         }
         if (!floor.isWalkable(nx, ny)) {
@@ -666,6 +645,45 @@ public class MallScreen implements Screen, InputProcessor {
             floorNumber++;
             loadFloor();
         }
+    }
+
+    /** 指定マスの敵を攻撃する（ぶつかり攻撃と X ボタンの攻撃で共有）。 */
+    private void attackEnemyAt(int nx, int ny, Enemy target) {
+        int damage = target.takeDamage(playerAttack());
+        flash(1f, 1f, 0.6f);
+        attackFlashTimer = 0.2f;
+        attackFlashX = nx;
+        attackFlashY = ny;
+        // 攻撃アニメーション：攻撃方向へ突進＋斬撃エフェクト＋対象のフラッシュ
+        attackLungeTimer = ATTACK_LUNGE_TIME;
+        attackDir = playerFacing;
+        slashTimer = SLASH_TIME;
+        slashX = nx;
+        slashY = ny;
+        if (target.isAlive()) {
+            message = Localization.t("msg.attacked", target.kind.label(), damage);
+        } else {
+            spawnDeathParticles(target);
+            enemies.remove(target);
+            if (target.isBoss) {
+                // ボスを倒すと良いアイテムをその場に落とす。
+                Item.Kind[] loot = {Item.Kind.FRYING_PAN, Item.Kind.JACKET, Item.Kind.SWEETS};
+                Item.Kind drop = loot[(int) (Math.random() * loot.length)];
+                items.add(new Item(drop, target.x, target.y));
+                message = Localization.t("msg.defeated_boss",
+                        target.kind.label(), drop.label());
+                updateMusic();
+            } else {
+                message = Localization.t("msg.defeated", target.kind.label());
+                // モンスターハウスの中の敵を倒しきったらボス曲から戻る。
+                if (monsterHouseMusic && !monsterHouseHasEnemies()) {
+                    monsterHouseMusic = false;
+                    updateMusic();
+                }
+            }
+        }
+        turn++;
+        enemyTurn();
     }
 
     /**
@@ -711,10 +729,18 @@ public class MallScreen implements Screen, InputProcessor {
      * 持ち物がいっぱいで交換できない場合は何もしない（ターンも消費しない）。
      */
     private void useItem(int index) {
+        useItem(index, true);
+    }
+
+    /** アイテムを使う・装備する。record が true なら「最近使ったもの」に記録する。 */
+    private void useItem(int index, boolean record) {
         if (gameOver || index < 0 || index >= inventory.size()) {
             return;
         }
         Item it = inventory.get(index);
+        if (record) {
+            recordRecent(it.kind);
+        }
         if (it.kind.type == Item.Type.CONSUMABLE) {
             int before = playerHp;
             playerHp = Math.min(PLAYER_MAX_HP, playerHp + it.kind.heal);
@@ -751,6 +777,303 @@ public class MallScreen implements Screen, InputProcessor {
         }
         turn++;
         enemyTurn();
+    }
+
+    // ============ 操作（Q8/Q9/Q11/Q12/Q13：長押し・修飾ボタン） ============
+
+    /** 方向キーの移動量を返す（方向キーでなければ null）。 */
+    private static int[] directionDelta(int keycode) {
+        switch (keycode) {
+            case Input.Keys.UP:
+            case Input.Keys.W:
+                return new int[]{0, -1};
+            case Input.Keys.DOWN:
+            case Input.Keys.S:
+                return new int[]{0, 1};
+            case Input.Keys.LEFT:
+            case Input.Keys.A:
+                return new int[]{-1, 0};
+            case Input.Keys.RIGHT:
+            case Input.Keys.D:
+                return new int[]{1, 0};
+            case Input.Keys.Q:
+                return new int[]{-1, -1};
+            case Input.Keys.E:
+                return new int[]{1, -1};
+            case Input.Keys.Z:
+                return new int[]{-1, 1};
+            case Input.Keys.C:
+                return new int[]{1, 1};
+            default:
+                return null;
+        }
+    }
+
+    /** 方向キー（Q/E/Z/C の斜めを含む）かどうか。 */
+    private static boolean isDirectionKey(int keycode) {
+        return directionDelta(keycode) != null;
+    }
+
+    /** ダッシュに関わるキー（B または方向キー）かどうか。 */
+    private boolean isDashKey(int keycode) {
+        return keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.B
+                || isDirectionKey(keycode);
+    }
+
+    /** 指定キーが今押されているか。 */
+    private boolean isHeld(int keycode) {
+        return heldKeys.contains(Integer.valueOf(keycode));
+    }
+
+    /** L（切り替えの修飾ボタン）が押されているか。 */
+    private boolean isLHeld() {
+        return isHeld(Input.Keys.BUTTON_L1) || isHeld(Input.Keys.L);
+    }
+
+    /** Y（向き変更の修飾ボタン）が押されているか。 */
+    private boolean isYHeld() {
+        return isHeld(Input.Keys.BUTTON_Y) || isHeld(Input.Keys.Y);
+    }
+
+    /** R1（斜め移動のアシスト）が押されているか。 */
+    private boolean isR1Held() {
+        return isHeld(Input.Keys.BUTTON_R1);
+    }
+
+    /** B（ダッシュの修飾ボタン）が押されているか。 */
+    private boolean isBHeld() {
+        return isHeld(Input.Keys.BUTTON_B) || isHeld(Input.Keys.B);
+    }
+
+    /** 今押されている方向キーから移動方向を決める。移動しない場合は null。
+     * Q/E/Z/C は単独で斜め。十字キー・WASD は R1 併用時のみ斜めにできる。 */
+    private int[] heldDirection() {
+        for (int k : new int[]{Input.Keys.Q, Input.Keys.E, Input.Keys.Z, Input.Keys.C}) {
+            if (isHeld(k)) {
+                return directionDelta(k);
+            }
+        }
+        int dx = 0;
+        int dy = 0;
+        int count = 0;
+        for (int k : new int[]{Input.Keys.UP, Input.Keys.DOWN,
+                Input.Keys.LEFT, Input.Keys.RIGHT,
+                Input.Keys.W, Input.Keys.S, Input.Keys.A, Input.Keys.D}) {
+            if (isHeld(k)) {
+                int[] d = directionDelta(k);
+                dx += d[0];
+                dy += d[1];
+                count++;
+            }
+        }
+        if (count == 0 || (dx == 0 && dy == 0)) {
+            return null;
+        }
+        if (dx > 1) dx = 1;
+        if (dx < -1) dx = -1;
+        if (dy > 1) dy = 1;
+        if (dy < -1) dy = -1;
+        if (isR1Held()) {
+            // R1 併用時は斜めのみ。1 方向だけでは動かない。
+            if (dx != 0 && dy != 0) {
+                return new int[]{dx, dy};
+            }
+            return null;
+        }
+        if (dx != 0 && dy != 0) {
+            // R1 なしで 2 方向が押されているときは、最後に押した方向を優先する。
+            int[] last = directionDelta(lastDirectionKey);
+            if (last != null && isHeld(lastDirectionKey)) {
+                return last;
+            }
+            return null;
+        }
+        return new int[]{dx, dy};
+    }
+
+    /** R1 併用時の移動（Q8）。R1 が押されていれば、押されている方向キーを
+     * 合わせて斜めにしか動かない。1 方向だけでは動かない。 */
+    private void moveWithR1(int dx, int dy) {
+        if (!isR1Held()) {
+            tryMove(dx, dy);
+            return;
+        }
+        int[] dir = heldDirection();
+        if (dir != null && dir[0] != 0 && dir[1] != 0) {
+            tryMove(dir[0], dir[1]);
+        }
+    }
+
+    /** Q11：Xボタンで向き先の隣接マスの敵を攻撃する（剣の挙動。矢・魔法は未実装）。 */
+    private void attackFacing() {
+        if (gameOver) {
+            return;
+        }
+        int dx = DIR_DXY[playerFacing][0];
+        int dy = DIR_DXY[playerFacing][1];
+        int nx = playerX + dx;
+        int ny = playerY + dy;
+        Enemy target = enemyAt(nx, ny);
+        if (target == null) {
+            message = Localization.t("msg.no_enemy_ahead");
+            return;
+        }
+        attackEnemyAt(nx, ny, target);
+    }
+
+    /** ダッシュで 1 マス進む（障害物・敵があれば進まず false を返す。攻撃はしない）。 */
+    private boolean tryDashStep(int dx, int dy) {
+        if (gameOver) {
+            return false;
+        }
+        int nx = playerX + dx;
+        int ny = playerY + dy;
+        playerFacing = directionOf(dx, dy);
+        if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
+            return false;
+        }
+        moveDist = (float) Math.sqrt(dx * dx + dy * dy);
+        playerX = nx;
+        playerY = ny;
+        turn++;
+        updateVisibility();
+        pickUpItem();
+        if (gameOver) {
+            return true;
+        }
+        enemyTurn();
+        if (!gameOver) {
+            checkMonsterHouseEntry();
+        }
+        Floor.Tile t = floor.tiles[nx][ny];
+        if (t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS) {
+            floorNumber++;
+            loadFloor();
+        }
+        return true;
+    }
+
+    /** 長押し中の移動・ダッシュを毎フレーム処理する（ダンジョン内のみ）。 */
+    private void updateHeldInput(float delta) {
+        if (gameOver || titleScreen || spriteDebug || showInventory) {
+            dashTimer = 0f;
+            return;
+        }
+        if (isYHeld() || isLHeld()) {
+            dashTimer = 0f;
+            return;
+        }
+        int[] dir = heldDirection();
+        if (dir == null) {
+            dashTimer = 0f;
+            return;
+        }
+        if (isBHeld()) {
+            dashTimer += delta;
+            if (dashTimer >= DASH_STEP_TIME) {
+                dashTimer = 0f;
+                tryDashStep(dir[0], dir[1]);
+            }
+            return;
+        }
+        dashTimer = 0f;
+        if (!playerMoving()) {
+            tryMove(dir[0], dir[1]);
+        }
+    }
+
+    /** 使った・装備したアイテムの種類を「最近使ったもの」に記録する（新しい順、最大 5 件）。 */
+    private void recordRecent(Item.Kind kind) {
+        recentItems.remove(kind);
+        recentItems.add(0, kind);
+        while (recentItems.size() > 5) {
+            recentItems.remove(recentItems.size() - 1);
+        }
+    }
+
+    /** Q12：L+Y＝武器を切り替える（持ち物の武器を順に装備する）。 */
+    private void switchWeapon() {
+        java.util.List<Item> weapons = new java.util.ArrayList<Item>();
+        if (equippedWeapon != null) {
+            weapons.add(equippedWeapon);
+        }
+        for (Item it : inventory) {
+            if (it.kind.type == Item.Type.WEAPON) {
+                weapons.add(it);
+            }
+        }
+        if (weapons.isEmpty()) {
+            message = Localization.t("msg.no_weapon");
+            return;
+        }
+        int cur = -1;
+        for (int i = 0; i < weapons.size(); i++) {
+            if (weapons.get(i) == equippedWeapon) {
+                cur = i;
+                break;
+            }
+        }
+        int next = (cur + 1) % weapons.size();
+        Item target = weapons.get(next);
+        if (target == equippedWeapon) {
+            message = Localization.t("msg.equipped", target.kind.label());
+            return;
+        }
+        int idx = inventory.indexOf(target);
+        if (idx < 0) {
+            message = Localization.t("msg.no_weapon");
+            return;
+        }
+        useItem(idx);
+    }
+
+    /** Q12：L+B＝杖を切り替える（杖のアイテムはまだないためメッセージのみ）。 */
+    private void switchStaff() {
+        message = Localization.t("msg.no_staff");
+    }
+
+    /** Q12：L+A＝矢を切り替える（矢のアイテムはまだないためメッセージのみ）。 */
+    private void switchArrow() {
+        message = Localization.t("msg.no_arrow");
+    }
+
+    /** Q12：L+X＝その他のアイテムを使う（回復アイテムを 1 つ使う）。 */
+    private void switchOther() {
+        for (int i = 0; i < inventory.size(); i++) {
+            if (inventory.get(i).kind.type == Item.Type.CONSUMABLE) {
+                useItem(i);
+                return;
+            }
+        }
+        message = Localization.t("msg.no_consumable");
+    }
+
+    /** Q12：L+R＝最近使った 5 つを循環して使う・装備する。 */
+    private void cycleRecent() {
+        if (recentItems.isEmpty()) {
+            message = Localization.t("msg.no_recent");
+            return;
+        }
+        int size = recentItems.size();
+        int start = (recentIndex + 1) % size;
+        for (int tries = 0; tries < size; tries++) {
+            int pos = (start + tries) % size;
+            Item.Kind kind = recentItems.get(pos);
+            int idx = -1;
+            for (int i = 0; i < inventory.size(); i++) {
+                if (inventory.get(i).kind == kind) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx >= 0) {
+                recentIndex = pos;
+                // 循環中は並びを変えないため、最近使った記録は更新しない。
+                useItem(idx, false);
+                return;
+            }
+        }
+        message = Localization.t("msg.no_recent_item");
     }
 
     /**
@@ -924,6 +1247,10 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public boolean keyDown(int keycode) {
+        heldKeys.add(Integer.valueOf(keycode));
+        if (isDirectionKey(keycode)) {
+            lastDirectionKey = keycode;
+        }
         // スプライト確認デバッグモード：左右で種別切替、B／Back／Esc／F1 でタイトルへ。
         if (spriteDebug) {
             if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
@@ -989,7 +1316,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (showInventory) {
             if (keycode == Input.Keys.I || keycode == Input.Keys.BUTTON_B
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
-                    || keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.BUTTON_Y) {
+                    || keycode == Input.Keys.BUTTON_START) {
                 showInventory = false;
                 return true;
             }
@@ -1015,23 +1342,66 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
+        // ---- ダンジョン内：修飾ボタン（Q8/Q9/Q11/Q12/Q13） ----
+        // L＋フェイスボタンで切り替え（Q12）。L は修飾ボタン。
+        if (isLHeld()) {
+            if (keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.Y) {
+                switchWeapon();
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.B) {
+                switchStaff();
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.A) {
+                switchArrow();
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.X) {
+                switchOther();
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.R) {
+                cycleRecent();
+                return true;
+            }
+        }
+        // Y＋方向キーで向きだけ変える（Q9）。Y は修飾ボタン。
+        if (isYHeld() && isDirectionKey(keycode)) {
+            int[] d = directionDelta(keycode);
+            playerFacing = directionOf(d[0], d[1]);
+            return true;
+        }
+        // 修飾ボタン単独の押下はなにもしない（向き・ダッシュ・切り替えの修飾用）。
+        if (keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.Y
+                || keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.B
+                || keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.L
+                || keycode == Input.Keys.BUTTON_R1) {
+            return true;
+        }
+        // Xボタンで向き先の隣接敵を攻撃する（Q11）。
+        if (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.X) {
+            attackFacing();
+            return true;
+        }
         switch (keycode) {
             // 矢印キー／WASD は画面の方向に進む（上＝北、下＝南、左＝西、右＝東）。
+            // R1 併用時は斜めのみ（Q8）。1 方向だけでは動かない。
             case Input.Keys.UP:
             case Input.Keys.W:
-                tryMove(0, -1);
+                moveWithR1(0, -1);
                 return true;
             case Input.Keys.DOWN:
             case Input.Keys.S:
-                tryMove(0, 1);
+                moveWithR1(0, 1);
                 return true;
             case Input.Keys.LEFT:
             case Input.Keys.A:
-                tryMove(-1, 0);
+                moveWithR1(-1, 0);
                 return true;
             case Input.Keys.RIGHT:
             case Input.Keys.D:
-                tryMove(1, 0);
+                moveWithR1(1, 0);
                 return true;
             // 残りの4方向は Q／E／Z／C キー（Q＝北西、E＝北東、Z＝南西、C＝南東）。
             case Input.Keys.Q:
@@ -1059,7 +1429,6 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             case Input.Keys.I:
             case Input.Keys.BUTTON_START:
-            case Input.Keys.BUTTON_Y:
                 showInventory = true;
                 selectedItem = 0;
                 return true;
@@ -1240,6 +1609,10 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public boolean keyUp(int keycode) {
+        heldKeys.remove(Integer.valueOf(keycode));
+        if (isDashKey(keycode)) {
+            dashTimer = 0f;
+        }
         return false;
     }
 
@@ -1301,6 +1674,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         updateParticles(delta);
         updateAnimation(delta);
+        updateHeldInput(delta);
         updateFog(delta);
 
         // 3/4見下ろし描画（2026-11-28）：床を全部先に描き、壁・家具・小物・

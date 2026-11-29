@@ -119,6 +119,14 @@ public final class Localization {
                 "持ち物がいっぱい！装備を交換できない。");
         put("msg.hit_by", "%s hit you for %d dmg!", "%sの攻撃！%d ダメージ！");
         put("msg.game_over", "GAME OVER...", "ゲームオーバー…");
+        put("msg.no_enemy_ahead", "No enemy ahead!", "目の前に敵はいない。");
+        put("msg.no_weapon", "No weapon to switch to.", "切り替える武器がない。");
+        put("msg.no_staff", "No staff yet.", "杖はまだない。");
+        put("msg.no_arrow", "No arrows yet.", "矢はまだない。");
+        put("msg.no_consumable", "No consumable item.", "使うアイテムがない。");
+        put("msg.no_recent", "No recently used items.", "最近使ったアイテムがない。");
+        put("msg.no_recent_item", "That item is no longer carried.",
+                "そのアイテムはもう持っていない。");
 
         put("inv.title", "ITEMS  (%d/%d)", "持ち物  （%d/%d）");
         put("inv.hint1", "D-pad: select  [A] use  [B] close  /  1-0: use  [I] close",
