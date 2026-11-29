@@ -95,6 +95,15 @@ def draw_wall(img, px, py, tall=True):
         front = wall.crop((0, wall.height - front_px, wall.width, wall.height))
         spr = front.resize((TILE, WALL_FRONT), Image.LANCZOS)
         img.paste(spr, (px - TILE // 2, py + TILE // 2 - WALL_FRONT), spr)
+        # 上面の下部16px分を自分のマスの上部16pxに描いて黒い帯を埋める。
+        # ゲーム本体の修正（2026-11-30、にゅーいちの指摘：壁の断面の
+        # 描画が欠けている）に合わせる。通路のマスにははみ出さない。
+        top_px = wall.height - front_px
+        strip_px = top_px * (TILE - WALL_FRONT) // WALL_TOP
+        strip = wall.crop((0, wall.height - front_px - strip_px,
+                           wall.width, wall.height - front_px))
+        spr2 = strip.resize((TILE, TILE - WALL_FRONT), Image.LANCZOS)
+        img.paste(spr2, (px - TILE // 2, py - TILE // 2), spr2)
 
 
 # タイル文字 → (地形スプライト名, 高さ)（壁 "#" は1マス＝1チップで描く）

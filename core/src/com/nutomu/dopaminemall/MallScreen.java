@@ -2221,15 +2221,27 @@ public class MallScreen implements Screen, InputProcessor {
             batch.draw(sprites.wall, px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
         } else {
             // 前面（テクスチャの下部・赤レンガ）だけを自分のマスに描く。
-            // 前面は48pxで、自分のマスの上部16px分は覆われない（背景色の
-            // 黒い帯になる）。前面を64pxに引き伸ばすとレンガが縦に伸び、
-            // 背の高い壁の前面（48px）と高さが食い違うため、伸ばさない。
+            // 前面は48pxで、自分のマスの上部16px分は覆われない。前面を
+            // 64pxに引き伸ばすとレンガが縦に伸び、背の高い壁の前面
+            // （48px）と高さが食い違うため、伸ばさない。
+            // 代わりに、上面の下部16px分（テクスチャの上面領域の下端）を
+            // 自分のマスの上部16pxに描いて黒い帯を埋める。上面の上部は
+            // 通路のマスにはみ出さないため、出入口は隠れない。
+            // （2026-11-30、にゅーいちの指摘：壁の断面の描画が欠けている）
             Texture tex = sprites.wall;
             int w = tex.getWidth();
             int h = tex.getHeight();
             int frontPx = Math.round(h * WALL_FRONT_H / WALL_H);
             batch.draw(tex, px - TILE / 2f, py - TILE / 2f, TILE, WALL_FRONT_H,
                     0, h - frontPx, w, frontPx, false, false);
+            // 上面の下部16px分を自分のマスの上部16pxに描く。
+            // 上面はテクスチャの上部 (h - frontPx) px分で、画面では
+            // WALL_TOP_H = 64px分。その下部16px分はテクスチャで
+            // (h - frontPx) * 16 / 64 px分。
+            int topPx = h - frontPx;
+            int topStripPx = Math.round(topPx * (TILE - WALL_FRONT_H) / (float) WALL_TOP_H);
+            batch.draw(tex, px - TILE / 2f, py - TILE / 2f + WALL_FRONT_H, TILE, TILE - WALL_FRONT_H,
+                    0, h - frontPx - topStripPx, w, topStripPx, false, false);
         }
     }
 
