@@ -18,6 +18,66 @@ public class DopamineMallGame extends Game {
         }
     }
 
+    /** デバッグ操作の共通コア。MallScreen が show() で登録する。
+     * window.__gameDebug（Web版のみ）の入り口がここを経由して呼ぶ。
+     * 未登録ならデバッグ操作はできない（false を返す／何もしない）。 */
+    private static DebugActions debugActions;
+
+    public static void setDebugActions(DebugActions actions) {
+        debugActions = actions;
+    }
+
+    public static DebugActions getDebugActions() {
+        return debugActions;
+    }
+
+    /** __gameDebug.setFloor(floor) から呼ぶ。未登録なら false。 */
+    public static boolean debugSetFloor(int floorNumber) {
+        return debugActions != null && debugActions.setFloor(floorNumber);
+    }
+
+    /** __gameDebug.setFloor(floor, seed) から呼ぶ。シードは文字列で受ける
+     * （JS の数値は 53 ビットまでしか正確でないため、__gameState の seed
+     * 文字列をそのまま渡せるようにする）。読めなければ false。 */
+    public static boolean debugSetFloorSeed(int floorNumber, String seed) {
+        if (debugActions == null || seed == null) {
+            return false;
+        }
+        try {
+            long s = Long.parseLong(seed);
+            return debugActions.setFloor(floorNumber, s);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /** __gameDebug.giveItem(kind) から呼ぶ。未登録なら false。 */
+    public static boolean debugGiveItem(String kindName) {
+        return debugActions != null && debugActions.giveItem(kindName);
+    }
+
+    /** __gameDebug.setHp(hp) から呼ぶ。未登録なら false。 */
+    public static boolean debugSetHp(int hp) {
+        return debugActions != null && debugActions.setHp(hp);
+    }
+
+    /** __gameDebug.setAttack(atk) から呼ぶ。未登録なら false。 */
+    public static boolean debugSetAttack(int attack) {
+        return debugActions != null && debugActions.setAttack(attack);
+    }
+
+    /** __gameDebug.setDefense(def) から呼ぶ。未登録なら false。 */
+    public static boolean debugSetDefense(int defense) {
+        return debugActions != null && debugActions.setDefense(defense);
+    }
+
+    /** __gameDebug.resetDebug() から呼ぶ。未登録なら何もしない。 */
+    public static void debugResetDebug() {
+        if (debugActions != null) {
+            debugActions.resetDebug();
+        }
+    }
+
     @Override
     public void create() {
         setScreen(new MallScreen(this));

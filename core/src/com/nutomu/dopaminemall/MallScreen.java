@@ -204,27 +204,30 @@ public class MallScreen implements Screen, InputProcessor {
     private float slashTimer = 0f;
     private int slashX, slashY;
     private static final float SLASH_TIME = 0.22f;
-    private int floorNumber = 1;
+    // floorNumber／gameOver／message／inventory／MAX_INVENTORY は
+    // DebugActions（デバッグメニューと window.__gameDebug の共通コア）から
+    // 使うためパッケージ可視にする。
+    int floorNumber = 1;
     private int turn = 0;
     private boolean showMinimap = false;
 
     /** プレイヤーのステータス（M3）。 */
-    private static final int PLAYER_MAX_HP = 50;
+    static final int PLAYER_MAX_HP = 50;
     private static final int PLAYER_ATTACK = 6;
     private static final int PLAYER_DEFENSE = 0;
-    private int playerHp = PLAYER_MAX_HP;
+    int playerHp = PLAYER_MAX_HP;
     /** 敵がプレイヤーを追い始める距離（マンハッタン距離）。 */
     private static final int CHASE_RANGE = 5;
 
     private List<Enemy> enemies = new ArrayList<Enemy>();
-    private boolean gameOver = false;
+    boolean gameOver = false;
     /** HUD 付近に表示する1行メッセージ（攻撃した／されたときなど）。 */
-    private String message = "";
+    String message = "";
 
     /** アイテム（M4）。 */
-    private static final int MAX_INVENTORY = 10;
+    static final int MAX_INVENTORY = 10;
     private List<Item> items = new ArrayList<Item>();
-    private List<Item> inventory = new ArrayList<Item>();
+    List<Item> inventory = new ArrayList<Item>();
     private Item equippedWeapon = null;
     private Item equippedArmor = null;
     private boolean showInventory = false;
@@ -259,13 +262,34 @@ public class MallScreen implements Screen, InputProcessor {
     /** 音楽・タイトル画面・店内放送・演出（M6）。 */
     private MusicManager music = new MusicManager();
     private boolean titleScreen = true;
-    /** タイトル画面のメニュー選択（0=ゲームスタート、1=スプライト確認）。 */
+    /** タイトル画面のメニュー選択（0=ゲームスタート、1=スプライト確認、2=デバッグメニュー）。 */
     private int titleMenuIndex = 0;
     /** スプライト確認デバッグモード（タイトル画面から開く）。 */
     private boolean spriteDebug = false;
     /** __gameState の画面オーバーレイ表示（O で切替。スクリーンショットから
      * 状態を読めるようにするデバッグ表示。表示のみでゲームプレイに影響しない）。 */
     private boolean showStateOverlay = false;
+    /** デバッグメニュー（G キー／タイトルメニューから開く。テスト用）。
+     * タイトル画面・ダンジョン内・ゲームオーバー画面で開ける。 */
+    private boolean debugMenu = false;
+    /** デバッグメニューで現在選んでいる行。 */
+    private int debugMenuIndex = 0;
+    /** デバッグメニューで指定中の階数（Enter でその階へ移動する）。 */
+    private int debugFloorValue = 1;
+    /** デバッグメニューで指定中のアイテム種類（Item.Kind.values() の位置）。 */
+    private int debugItemIndex = 0;
+    /** デバッグメニューで指定中の HP（Enter で適用する）。 */
+    private int debugHpValue = PLAYER_MAX_HP;
+    /** デバッグメニューで指定中の攻撃力（Enter で適用する）。 */
+    private int debugAttackValue = PLAYER_ATTACK;
+    /** デバッグメニューで指定中の防御力（Enter で適用する）。 */
+    private int debugDefenseValue = PLAYER_DEFENSE;
+    /** 攻撃力・防御力のデバッグ用上書き（null なら基本値＋装備で計算する）。
+     * DebugActions（デバッグメニューと window.__gameDebug の共通コア）が設定する。 */
+    Integer debugAttackOverride = null;
+    Integer debugDefenseOverride = null;
+    /** デバッグ操作の共通コア（デバッグメニューと window.__gameDebug で共用）。 */
+    private final DebugActions debugActions = new DebugActions(this);
     /** デバッグモードで表示中のキャラクター種別（0=主人公、1〜=敵の種類順）。 */
     private int debugKindIndex = 0;
     /** デバッグモードのアニメーション用タイマー（歩行・武器使用の再生に使う）。 */
@@ -407,6 +431,8 @@ public class MallScreen implements Screen, InputProcessor {
         music.playTitle();
         buildVersion = loadBuildVersion();
         Gdx.input.setInputProcessor(this);
+        // デバッグ操作の共通コアを登録する（window.__gameDebug の入り口が呼ぶ）。
+        DopamineMallGame.setDebugActions(debugActions);
         // Fire TV リモコンの Back ボタンを OS に取られずアプリで受け取る。
         Gdx.input.setCatchKey(Input.Keys.BACK, true);
         // Web（HTML5）では矢印キーやスペースがブラウザに取られてページが
@@ -422,7 +448,14 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 新しい階のフロアを生成してプレイヤーと敵・アイテムを配置する。 */
     private void loadFloor() {
-        floor = FloorGenerator.generate(floorNumber);
+        loadFloorWithSeed(null);
+    }
+
+    /** シードを指定してフロアを作り直す（null ならランダムなシード）。
+     * デバッグ操作（DebugActions）から使うためパッケージ可視。 */
+    void loadFloorWithSeed(Long seed) {
+        floor = seed == null ? FloorGenerator.generate(floorNumber)
+                : FloorGenerator.generate(floorNumber, seed.longValue());
         playerX = floor.startX;
         playerY = floor.startY;
         playerRx = playerX;
@@ -538,13 +571,21 @@ public class MallScreen implements Screen, InputProcessor {
         return false;
     }
 
-    /** プレイヤーの攻撃力（素手の攻撃力＋装備中の武器のボーナス）。 */
+    /** プレイヤーの攻撃力（素手の攻撃力＋装備中の武器のボーナス。
+     * デバッグ用の上書きがあればそちら。 上書き中は装備を変えてもこの値のまま）。 */
     private int playerAttack() {
+        if (debugAttackOverride != null) {
+            return debugAttackOverride.intValue();
+        }
         return PLAYER_ATTACK + (equippedWeapon != null ? equippedWeapon.kind.attackBonus : 0);
     }
 
-    /** プレイヤーの防御力（素の防御力＋装備中の防具のボーナス）。 */
+    /** プレイヤーの防御力（素の防御力＋装備中の防具のボーナス。
+     * デバッグ用の上書きがあればそちら）。 */
     private int playerDefense() {
+        if (debugDefenseOverride != null) {
+            return debugDefenseOverride.intValue();
+        }
         return PLAYER_DEFENSE + (equippedArmor != null ? equippedArmor.kind.defenseBonus : 0);
     }
 
@@ -991,7 +1032,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 基本の長押しが連続移動だと、ダッシュの意味がなく、安全でもない
      * （2026-11-30、にゅーいちの指摘）。 */
     private void updateHeldInput(float delta) {
-        if (gameOver || titleScreen || spriteDebug || showInventory) {
+        if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu) {
             dashTimer = 0f;
             return;
         }
@@ -1025,8 +1066,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 直前の入力を記録する（__gameState 公開用）。 */
-    private void recordLastAction(String action, boolean accepted) {
+    /** 直前の入力を記録する（__gameState 公開用）。デバッグ操作（DebugActions）
+     * からも呼ぶためパッケージ可視。 */
+    void recordLastAction(String action, boolean accepted) {
         lastAction = action;
         lastActionAccepted = accepted;
     }
@@ -1067,6 +1109,9 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 今の細かい画面状態（__gameState 公開用）。 */
     private String subScreenName() {
+        if (debugMenu) {
+            return "debugmenu";
+        }
         if (gameOver) {
             return "gameover";
         }
@@ -1340,6 +1385,10 @@ public class MallScreen implements Screen, InputProcessor {
         lastAction = "";
         lastActionAccepted = false;
         recentEvents.clear();
+        // デバッグ用の上書きも解除する（最初からやり直すため）。メニューも閉じる。
+        debugAttackOverride = null;
+        debugDefenseOverride = null;
+        debugMenu = false;
         loadFloor();
     }
 
@@ -1388,7 +1437,52 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // タイトル画面：上下でメニュー（ゲームスタート／スプライト確認）を選び、
+        // デバッグメニュー（G で開閉。タイトル画面・ダンジョン内・ゲームオーバー画面
+        // で開ける）。開閉自体は状態を変えないので lastAction には記録しない。
+        // スプライト確認画面では開けない（スプライト確認の分岐が先にあるため）。
+        if (keycode == Input.Keys.G) {
+            if (debugMenu) {
+                closeDebugMenu();
+            } else {
+                openDebugMenu();
+            }
+            return true;
+        }
+        // デバッグメニューが開いているとき：上下で項目移動、左右で値を変更、
+        // Enter で適用する。B／Back／Esc で閉じる（G でも閉じる）。
+        // ゲーム本体への入力は通さない。
+        if (debugMenu) {
+            if (keycode == Input.Keys.B || keycode == Input.Keys.BACK
+                    || keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BUTTON_B) {
+                closeDebugMenu();
+                return true;
+            }
+            if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
+                debugMenuIndex = (debugMenuIndex + debugMenuRowCount() - 1)
+                        % debugMenuRowCount();
+                return true;
+            }
+            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.S) {
+                debugMenuIndex = (debugMenuIndex + 1) % debugMenuRowCount();
+                return true;
+            }
+            if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
+                adjustDebugRow(-1);
+                return true;
+            }
+            if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
+                adjustDebugRow(1);
+                return true;
+            }
+            if (keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
+                    || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.SPACE
+                    || keycode == Input.Keys.DPAD_CENTER) {
+                activateDebugRow();
+                return true;
+            }
+            return true;
+        }
+        // タイトル画面：上下でメニュー（ゲームスタート／スプライト確認／デバッグメニュー）を選び、
         // 決定キーで実行する。Lキーで言語を切り替える。F1キーで直接スプライト確認を開く。
         if (titleScreen) {
             if (keycode == Input.Keys.L) {
@@ -1402,12 +1496,12 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
-                titleMenuIndex = (titleMenuIndex + 1) % 2;
+                titleMenuIndex = (titleMenuIndex + 1) % 3;
                 recordLastAction("menu_up", true);
                 return true;
             }
             if (keycode == Input.Keys.DOWN || keycode == Input.Keys.S) {
-                titleMenuIndex = (titleMenuIndex + 1) % 2;
+                titleMenuIndex = (titleMenuIndex + 1) % 3;
                 recordLastAction("menu_down", true);
                 return true;
             }
@@ -1416,6 +1510,8 @@ public class MallScreen implements Screen, InputProcessor {
                     || keycode == Input.Keys.BUTTON_START) {
                 if (titleMenuIndex == 1) {
                     openSpriteDebug();
+                } else if (titleMenuIndex == 2) {
+                    openDebugMenu();
                 } else {
                     startGame();
                 }
@@ -1799,6 +1895,9 @@ public class MallScreen implements Screen, InputProcessor {
             if (showStateOverlay) {
                 drawStateOverlay();
             }
+            if (debugMenu) {
+                drawDebugMenu();
+            }
             return;
         }
 
@@ -1943,9 +2042,12 @@ public class MallScreen implements Screen, InputProcessor {
             Gdx.gl.glDisable(GL20.GL_BLEND);
         }
 
-        // __gameState の画面オーバーレイ（O で切替）。一番上に描く。
+        // __gameState の画面オーバーレイ（O で切替）。デバッグメニューはその上に描く。
         if (showStateOverlay) {
             drawStateOverlay();
+        }
+        if (debugMenu) {
+            drawDebugMenu();
         }
     }
 
@@ -1965,7 +2067,7 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append("\",\"subScreen\":\"");
         sb.append(subScreenName());
         sb.append("\",\"menuOptions\":[");
-        // タイトルメニュー（2項目）または持ち物一覧の選択肢と、選んでいる位置。
+        // タイトルメニュー（3項目）または持ち物一覧の選択肢と、選んでいる位置。
         java.util.List<String> opts = currentMenuOptions();
         int focus = currentMenuFocus();
         for (int i = 0; i < opts.size(); i++) {
@@ -2047,6 +2149,144 @@ public class MallScreen implements Screen, InputProcessor {
         appendJsonString(sb, announcement);
         sb.append('}');
         DopamineMallGame.publishGameState(sb.toString());
+    }
+
+    // ============ デバッグメニュー（テスト用） ============
+
+    /** デバッグメニューを開く。指定値は現在の状態で初期化する。
+     * 開閉自体は状態を変えないので lastAction には記録しない。 */
+    private void openDebugMenu() {
+        debugMenu = true;
+        debugMenuIndex = 0;
+        debugFloorValue = floorNumber;
+        debugItemIndex = 0;
+        debugHpValue = playerHp;
+        debugAttackValue = playerAttack();
+        debugDefenseValue = playerDefense();
+    }
+
+    /** デバッグメニューを閉じる。 */
+    private void closeDebugMenu() {
+        debugMenu = false;
+    }
+
+    /** デバッグメニューの行数。 */
+    private int debugMenuRowCount() {
+        return debugMenuOptions().size();
+    }
+
+    /** デバッグメニューの行（表示用。__gameState の menuOptions と共用）。
+     * 行は英語ラベル（O オーバーレイと同じデバッグ表示の方針）。
+     * 0=階、1=アイテムを渡す、2=HP、3=攻撃力、4=防御力、5=上書き解除、6=閉じる。 */
+    private java.util.List<String> debugMenuOptions() {
+        java.util.List<String> rows = new java.util.ArrayList<String>();
+        rows.add("Floor: " + debugFloorValue);
+        rows.add("Give item: " + Item.Kind.values()[debugItemIndex].label());
+        rows.add("HP: " + pendingValueText(debugHpValue, playerHp));
+        rows.add("ATK: " + pendingValueText(debugAttackValue, playerAttack()));
+        rows.add("DEF: " + pendingValueText(debugDefenseValue, playerDefense()));
+        rows.add("Reset ATK/DEF overrides");
+        rows.add("Close");
+        return rows;
+    }
+
+    /** 指定値と現在値の表示（同じなら指定値だけ、違えば「指定値 (now 現在値)」）。 */
+    private String pendingValueText(int pending, int current) {
+        if (pending == current) {
+            return String.valueOf(pending);
+        }
+        return pending + " (now " + current + ")";
+    }
+
+    /** 選んでいる行の指定値を左右キーで変更する（Enter で適用するまでは反映しない）。 */
+    private void adjustDebugRow(int delta) {
+        if (debugMenuIndex == 0) {
+            debugFloorValue = Math.max(DebugActions.MIN_FLOOR,
+                    Math.min(DebugActions.MAX_FLOOR, debugFloorValue + delta));
+        } else if (debugMenuIndex == 1) {
+            int count = Item.Kind.values().length;
+            debugItemIndex = (debugItemIndex + delta + count) % count;
+        } else if (debugMenuIndex == 2) {
+            debugHpValue = Math.max(0, Math.min(PLAYER_MAX_HP, debugHpValue + delta));
+        } else if (debugMenuIndex == 3) {
+            debugAttackValue = Math.max(0,
+                    Math.min(DebugActions.MAX_STAT, debugAttackValue + delta));
+        } else if (debugMenuIndex == 4) {
+            debugDefenseValue = Math.max(0,
+                    Math.min(DebugActions.MAX_STAT, debugDefenseValue + delta));
+        }
+    }
+
+    /** 選んでいる行を Enter で実行する（指定値を適用する）。 */
+    private void activateDebugRow() {
+        if (debugMenuIndex == 0) {
+            debugActions.setFloor(debugFloorValue);
+        } else if (debugMenuIndex == 1) {
+            debugActions.giveItem(Item.Kind.values()[debugItemIndex].name());
+        } else if (debugMenuIndex == 2) {
+            debugActions.setHp(debugHpValue);
+        } else if (debugMenuIndex == 3) {
+            debugActions.setAttack(debugAttackValue);
+        } else if (debugMenuIndex == 4) {
+            debugActions.setDefense(debugDefenseValue);
+        } else if (debugMenuIndex == 5) {
+            debugActions.resetDebug();
+        } else if (debugMenuIndex == 6) {
+            closeDebugMenu();
+        }
+    }
+
+    /** デバッグメニューの描画（中央パネル。持ち物一覧と同じ様式）。 */
+    private void drawDebugMenu() {
+        float cx = camera.position.x;
+        float cy = camera.position.y;
+        float panelW = 700;
+        float lineH = 30;
+        java.util.List<String> rows = debugMenuOptions();
+        // 行：見出し＋状態2行＋案内1行＋項目行。
+        int lines = 4 + rows.size();
+        float panelH = 30 + lines * lineH + 16;
+        float x0 = cx - panelW / 2f;
+        float y0 = cy + panelH / 2f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.85f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        // 選んでいる項目のハイライト（項目行の背景を薄い黄色にする）。
+        float selBaseline = y0 - 26 - (4 + debugMenuIndex) * lineH;
+        shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
+        shapes.rect(x0 + 8, selBaseline - 21, panelW - 16, lineH);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        float ty = y0 - 26;
+        hudFont.setColor(Color.YELLOW);
+        hudFont.draw(batch, "DEBUG MENU  (G/B: close)", x0 + 16, ty);
+        ty -= lineH;
+        hudFont.setColor(Color.WHITE);
+        hudFont.draw(batch, "floor " + floorNumber + "  turn " + turn
+                + "  inv " + inventory.size() + "/" + MAX_INVENTORY, x0 + 16, ty);
+        ty -= lineH;
+        hudFont.draw(batch, "seed: " + (floor != null ? String.valueOf(floor.seed) : "null"),
+                x0 + 16, ty);
+        ty -= lineH;
+        hudFont.setColor(Color.LIGHT_GRAY);
+        hudFont.draw(batch, "Up/Down: select  Left/Right: change  Enter: apply", x0 + 16, ty);
+        for (int i = 0; i < rows.size(); i++) {
+            ty -= lineH;
+            if (i == debugMenuIndex) {
+                hudFont.setColor(Color.YELLOW);
+                hudFont.draw(batch, "> " + rows.get(i), x0 + 16, ty);
+            } else {
+                hudFont.setColor(Color.WHITE);
+                hudFont.draw(batch, "  " + rows.get(i), x0 + 16, ty);
+            }
+        }
+        batch.end();
     }
 
     /** __gameState の画面オーバーレイ（O で切替）。スナップショットと同じ項目を
@@ -2171,12 +2411,17 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 現在開いているメニューの選択肢（タイトルメニューまたは持ち物一覧）。
+     * デバッグメニューが開いているときはその行を返す。
      * メニューが開いていなければ空。__gameState 公開用とオーバーレイ表示で共用。 */
     private java.util.List<String> currentMenuOptions() {
         java.util.List<String> opts = new java.util.ArrayList<String>();
+        if (debugMenu) {
+            return debugMenuOptions();
+        }
         if (titleScreen && !spriteDebug) {
             opts.add(Localization.t("title.menu_start"));
             opts.add(Localization.t("title.menu_debug"));
+            opts.add(Localization.t("title.menu_debugmenu"));
         } else if (showInventory && !inventory.isEmpty()) {
             for (Item it : inventory) {
                 opts.add(it.kind.label());
@@ -2187,6 +2432,9 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 現在開いているメニューで選んでいる位置。メニューがなければ -1。 */
     private int currentMenuFocus() {
+        if (debugMenu) {
+            return debugMenuIndex;
+        }
         if (titleScreen && !spriteDebug) {
             return titleMenuIndex;
         }
@@ -2254,22 +2502,25 @@ public class MallScreen implements Screen, InputProcessor {
         drawCentered(font, "DOPAMINE MALL", cx, cy + 20);
         hudFont.setColor(Color.WHITE);
         drawCentered(hudFont, Localization.t("title.subtitle"), cx, cy - 20);
-        // メニュー：ゲームスタート／スプライト確認。選んでいる項目に ">" を付ける。
+        // メニュー：ゲームスタート／スプライト確認／デバッグメニュー。選んでいる項目に ">" を付ける。
         hudFont.setColor(titleMenuIndex == 0 ? Color.YELLOW : Color.WHITE);
         drawCentered(hudFont, (titleMenuIndex == 0 ? "> " : "  ")
                 + Localization.t("title.menu_start"), cx, cy - 70);
         hudFont.setColor(titleMenuIndex == 1 ? Color.YELLOW : Color.WHITE);
         drawCentered(hudFont, (titleMenuIndex == 1 ? "> " : "  ")
                 + Localization.t("title.menu_debug"), cx, cy - 105);
+        hudFont.setColor(titleMenuIndex == 2 ? Color.YELLOW : Color.WHITE);
+        drawCentered(hudFont, (titleMenuIndex == 2 ? "> " : "  ")
+                + Localization.t("title.menu_debugmenu"), cx, cy - 140);
         hudFont.setColor(Color.LIGHT_GRAY);
-        drawCentered(hudFont, Localization.t("title.menu_hint"), cx, cy - 140);
-        drawCentered(hudFont, Localization.t("title.keys1"), cx, cy - 175);
-        drawCentered(hudFont, Localization.t("title.keys2"), cx, cy - 205);
+        drawCentered(hudFont, Localization.t("title.menu_hint"), cx, cy - 175);
+        drawCentered(hudFont, Localization.t("title.keys1"), cx, cy - 210);
+        drawCentered(hudFont, Localization.t("title.keys2"), cx, cy - 240);
         hudFont.setColor(Color.CYAN);
-        drawCentered(hudFont, Localization.t("title.language"), cx, cy - 245);
+        drawCentered(hudFont, Localization.t("title.language"), cx, cy - 280);
         // ビルドのバージョン（ハッシュ＋日時）。古いビルドかどうかの判別用。
         hudFont.setColor(Color.GRAY);
-        drawCentered(hudFont, "ビルド " + buildVersion, cx, cy - 285);
+        drawCentered(hudFont, "ビルド " + buildVersion, cx, cy - 320);
         batch.end();
     }
 

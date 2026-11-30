@@ -19,6 +19,8 @@ public class HtmlLauncher extends GwtApplication {
     public ApplicationListener createApplicationListener() {
         // ゲーム状態のスナップショットを window.__gameState に公開する（Web版・読み取り専用）。
         DopamineMallGame.setGameStateBridge(new GwtGameStateBridge());
+        // デバッグ操作を window.__gameDebug に公開する（Web版のみ。状態を変える）。
+        GwtGameDebugBridge.install();
         return new DopamineMallGame();
     }
 }
