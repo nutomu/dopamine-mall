@@ -1391,7 +1391,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.Y
                 || keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.B
                 || keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.L
-                || keycode == Input.Keys.BUTTON_R1) {
+                || keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.R) {
             return true;
         }
         // Xボタンで向き先の隣接敵を攻撃する（Q11）。
