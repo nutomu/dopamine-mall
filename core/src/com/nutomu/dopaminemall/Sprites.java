@@ -66,6 +66,9 @@ public class Sprites {
     public final Texture hitstar;
     /** キャラクターの足元の柔らかい影（Pixmap で生成した楕円グラデーション）。 */
     public final Texture shadow;
+    /** 床のオートタイル：壁際の影（Pixmap で生成したグラデーション）。
+     * 壁に面する辺から内側へ薄くなる。0=北、1=東、2=南、3=西。 */
+    public final Texture[] floorShadow = new Texture[4];
 
     /** 装飾用の小物の種類。 */
     public enum Prop {
@@ -94,6 +97,9 @@ public class Sprites {
         slash = load("slash");
         hitstar = load("hitstar");
         shadow = makeShadowTexture();
+        for (int i = 0; i < floorShadow.length; i++) {
+            floorShadow[i] = makeFloorShadowTexture(i);
+        }
     }
 
     /** norm.json（キャラクタースプライトの実測値）を読み込む。
@@ -145,6 +151,47 @@ public class Sprites {
         t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         all.add(t);
         return t;
+    }
+
+    /** 壁際の床の影テクスチャを作る（64x64。壁に面する辺が最も濃く、
+     * 内側へ向かって薄くなるグラデーション）。dir は 0=北、1=東、2=南、3=西。
+     * （2026-11-30、第2段階：床のオートタイル。壁の影で部屋の境界を
+     * 自然に見せる） */
+    private Texture makeFloorShadowTexture(int dir) {
+        int w = 64;
+        int h = 64;
+        int grad = 24;
+        float maxA = 0.35f;
+        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+        for (int py = 0; py < h; py++) {
+            for (int px = 0; px < w; px++) {
+                float d;
+                if (dir == 0) {
+                    d = 1f - py / (float) grad;
+                } else if (dir == 1) {
+                    d = 1f - (w - 1 - px) / (float) grad;
+                } else if (dir == 2) {
+                    d = 1f - (h - 1 - py) / (float) grad;
+                } else {
+                    d = 1f - px / (float) grad;
+                }
+                float a = 0f;
+                if (d > 0f) {
+                    a = d * maxA;
+                }
+                pm.drawPixel(px, py, com.badlogic.gdx.graphics.Color.rgba8888(0f, 0f, 0f, a));
+            }
+        }
+        Texture t = new Texture(pm);
+        pm.dispose();
+        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        all.add(t);
+        return t;
+    }
+
+    /** 壁際の床の影テクスチャ（dir は 0=北、1=東、2=南、3=西）。 */
+    public Texture floorShadowTexture(int dir) {
+        return floorShadow[dir & 3];
     }
 
     /** 足元の柔らかい影を描く（batch.begin() の中で呼ぶこと）。 */

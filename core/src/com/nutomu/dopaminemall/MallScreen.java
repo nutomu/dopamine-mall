@@ -2065,8 +2065,35 @@ public class MallScreen implements Screen, InputProcessor {
             batch.draw(sprites.floorTexture(floor.type),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             batch.setColor(1f, 1f, 1f, 1f);
+            // 第2段階：床のオートタイル（2026-11-30）。壁に面する辺に
+            // 壁の影を落として、部屋の境界を自然に見せる。角は2方向の
+            // 影が重なって濃くなる（正しい）。未踏タイルは暗色化済み
+            // なので影は描かない。
+            drawFloorWallShadow(x, y, px, py);
         } else {
             batch.draw(sprites.floorTexture(floor.type),
+                    px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+        }
+    }
+
+    /** 壁に面する床タイルの辺に壁の影を描く（第2段階：床のオートタイル）。
+     * 隣が壁（または範囲外）の辺だけに影を落とす。隣が床・家具・階段など
+     * の辺には影を落とさない。角は2方向の影が重なって濃くなる。 */
+    private void drawFloorWallShadow(int x, int y, float px, float py) {
+        if (isWallTile(x, y - 1)) {
+            batch.draw(sprites.floorShadowTexture(0),
+                    px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+        }
+        if (isWallTile(x + 1, y)) {
+            batch.draw(sprites.floorShadowTexture(1),
+                    px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+        }
+        if (isWallTile(x, y + 1)) {
+            batch.draw(sprites.floorShadowTexture(2),
+                    px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+        }
+        if (isWallTile(x - 1, y)) {
+            batch.draw(sprites.floorShadowTexture(3),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
         }
     }
