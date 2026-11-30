@@ -3,6 +3,7 @@ package com.nutomu.dopaminemall;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
@@ -67,8 +68,13 @@ public class Sprites {
     /** キャラクターの足元の柔らかい影（Pixmap で生成した楕円グラデーション）。 */
     public final Texture shadow;
     /** 床のオートタイル：壁際の影（Pixmap で生成したグラデーション）。
-     * 壁に面する辺から内側へ薄くなる。0=北、1=東、2=南、3=西。 */
-    public final Texture[] floorShadow = new Texture[4];
+     * 壁に面する辺から内側へ薄くなる。4方向分を1枚のアトラス
+     * （256x64、左から0=北、1=東、2=南、3=西）にまとめ、描画時の
+     * テクスチャ切替（バッチのフラッシュ）をなくす。1枚にまとめないと
+     * 床タイルごとにテクスチャが切り替わり、描画が極端に重くなる
+     * （2026-11-30、にゅーいちの指摘：表示改善後にカクカクになった）。 */
+    public final Texture floorShadowAtlas;
+    public final TextureRegion[] floorShadow = new TextureRegion[4];
 
     /** 装飾用の小物の種類。 */
     public enum Prop {
@@ -97,8 +103,9 @@ public class Sprites {
         slash = load("slash");
         hitstar = load("hitstar");
         shadow = makeShadowTexture();
+        floorShadowAtlas = makeFloorShadowAtlas();
         for (int i = 0; i < floorShadow.length; i++) {
-            floorShadow[i] = makeFloorShadowTexture(i);
+            floorShadow[i] = new TextureRegion(floorShadowAtlas, i * 64, 0, 64, 64);
         }
     }
 
@@ -153,27 +160,29 @@ public class Sprites {
         return t;
     }
 
-    /** 壁際の床の影テクスチャを作る（64x64。壁に面する辺が最も濃く、
-     * 内側へ向かって薄くなるグラデーション）。dir は 0=北、1=東、2=南、3=西。
-     * （2026-11-30、第2段階：床のオートタイル。壁の影で部屋の境界を
-     * 自然に見せる） */
-    private Texture makeFloorShadowTexture(int dir) {
-        int w = 64;
+    /** 壁際の床の影アトラスを作る（256x64。左から0=北、1=東、2=南、3=西の
+     * 64x64グラデーション。壁に面する辺が最も濃く、内側へ向かって薄くなる）。
+     * 4方向を1枚にまとめることで、影の描画でテクスチャが切り替わらず、
+     * バッチが1回で済む（2026-11-30、第2段階：床のオートタイル＋高速化）。 */
+    private Texture makeFloorShadowAtlas() {
+        int w = 256;
         int h = 64;
         int grad = 24;
         float maxA = 0.35f;
         Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
         for (int py = 0; py < h; py++) {
             for (int px = 0; px < w; px++) {
+                int dir = px / 64;
+                int lx = px % 64;
                 float d;
                 if (dir == 0) {
                     d = 1f - py / (float) grad;
                 } else if (dir == 1) {
-                    d = 1f - (w - 1 - px) / (float) grad;
+                    d = 1f - (64 - 1 - lx) / (float) grad;
                 } else if (dir == 2) {
-                    d = 1f - (h - 1 - py) / (float) grad;
+                    d = 1f - (64 - 1 - py) / (float) grad;
                 } else {
-                    d = 1f - px / (float) grad;
+                    d = 1f - lx / (float) grad;
                 }
                 float a = 0f;
                 if (d > 0f) {
@@ -189,8 +198,8 @@ public class Sprites {
         return t;
     }
 
-    /** 壁際の床の影テクスチャ（dir は 0=北、1=東、2=南、3=西）。 */
-    public Texture floorShadowTexture(int dir) {
+    /** 壁際の床の影（dir は 0=北、1=東、2=南、3=西）。アトラス内の領域。 */
+    public TextureRegion floorShadowRegion(int dir) {
         return floorShadow[dir & 3];
     }
 

@@ -1699,9 +1699,24 @@ public class MallScreen implements Screen, InputProcessor {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         // (a) 床パス：壁タイルの下には床を描かない（現行通り）。
-        for (int y = 0; y < floor.h; y++) {
-            for (int x = 0; x < floor.w; x++) {
+        // 画面外のタイルは描かない（カリング）。画面は約20x13タイルで、
+        // フロア全体（約30x30）を毎フレーム描くのは無駄が多い。
+        // （高速化、2026-11-30、にゅーいちの指摘：表示改善後にカクカクになった）
+        int x0 = Math.max(0, (int) ((camera.position.x - VIEW_W / 2f) / TILE) - 2);
+        int x1 = Math.min(floor.w - 1, (int) ((camera.position.x + VIEW_W / 2f) / TILE) + 2);
+        int y0 = Math.max(0, (int) ((-camera.position.y - VIEW_H / 2f) / TILE) - 2);
+        int y1 = Math.min(floor.h - 1, (int) ((-camera.position.y + VIEW_H / 2f) / TILE) + 2);
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
                 drawFloor(x, y);
+            }
+        }
+        // (a2) 床の影パス：壁際の影だけをまとめて描く。床パスと分けることで、
+        // 床テクスチャと影アトラスの往復（バッチのフラッシュ）がなくなる。
+        // 影は1枚のアトラスなので、このパス全体でテクスチャ切替は起きない。
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                drawFloorWallShadow(x, y);
             }
         }
         // (b) オブジェクトパス：集めてソートして描く。
@@ -2065,11 +2080,6 @@ public class MallScreen implements Screen, InputProcessor {
             batch.draw(sprites.floorTexture(floor.type),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             batch.setColor(1f, 1f, 1f, 1f);
-            // 第2段階：床のオートタイル（2026-11-30）。壁に面する辺に
-            // 壁の影を落として、部屋の境界を自然に見せる。角は2方向の
-            // 影が重なって濃くなる（正しい）。未踏タイルは暗色化済み
-            // なので影は描かない。
-            drawFloorWallShadow(x, y, px, py);
         } else {
             batch.draw(sprites.floorTexture(floor.type),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
@@ -2078,22 +2088,30 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 壁に面する床タイルの辺に壁の影を描く（第2段階：床のオートタイル）。
      * 隣が壁（または範囲外）の辺だけに影を落とす。隣が床・家具・階段など
-     * の辺には影を落とさない。角は2方向の影が重なって濃くなる。 */
-    private void drawFloorWallShadow(int x, int y, float px, float py) {
+     * の辺には影を落とさない。角は2方向の影が重なって濃くなる。
+     * 踏破済みの FLOOR タイルだけが対象。未踏タイルは暗色化済みなので
+     * 影は描かない。影は1枚のアトラスから描くため、テクスチャ切替が
+     * なくバッチが1回で済む（高速化、2026-11-30）。 */
+    private void drawFloorWallShadow(int x, int y) {
+        if (floor.tiles[x][y] != Floor.Tile.FLOOR || !floor.visited[x][y]) {
+            return;
+        }
+        float px = tileX(x);
+        float py = tileY(y);
         if (isWallTile(x, y - 1)) {
-            batch.draw(sprites.floorShadowTexture(0),
+            batch.draw(sprites.floorShadowRegion(0),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
         }
         if (isWallTile(x + 1, y)) {
-            batch.draw(sprites.floorShadowTexture(1),
+            batch.draw(sprites.floorShadowRegion(1),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
         }
         if (isWallTile(x, y + 1)) {
-            batch.draw(sprites.floorShadowTexture(2),
+            batch.draw(sprites.floorShadowRegion(2),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
         }
         if (isWallTile(x - 1, y)) {
-            batch.draw(sprites.floorShadowTexture(3),
+            batch.draw(sprites.floorShadowRegion(3),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
         }
     }
