@@ -237,6 +237,14 @@ public class MallScreen implements Screen, InputProcessor {
     private float dashTimer = 0f;
     /** 最後に押された方向キー（複数方向が押されているときの優先方向）。 */
     private int lastDirectionKey = -1;
+    /** 直前のゲームプレイ入力と、それが受理されたかどうか（__gameState 公開用）。
+     * accepted は入力がゲームの変化を起こした場合に true、壁にぶつかるなど
+     * 無視された場合に false。 */
+    private String lastAction = "";
+    private boolean lastActionAccepted = false;
+    /** 直近の出来事（最大 10 件、古いものから捨てる。__gameState 公開用）。
+     * ローカライズ文ではなく出来事のキー（"picked_up" など）を入れる。 */
+    private List<String> recentEvents = new ArrayList<String>();
     /** 最近使ったアイテムの種類（新しい順、最大 5 件。L+R 切り替え用）。 */
     private java.util.List<Item.Kind> recentItems = new java.util.ArrayList<Item.Kind>();
     /** L+R 切り替えで現在指している recentItems の位置。 */
@@ -611,10 +619,11 @@ public class MallScreen implements Screen, InputProcessor {
     /**
      * 移動を試みる。移動先に敵がいたらぶつかり攻撃をする。
      * プレイヤーの行動のあと、敵が1回ずつ行動する（ターン制）。
+     * 移動または攻撃できたら true、壁にぶつかるなどで動けなければ false を返す。
      */
-    private void tryMove(int dx, int dy) {
+    private boolean tryMove(int dx, int dy) {
         if (gameOver) {
-            return;
+            return false;
         }
         int nx = playerX + dx;
         int ny = playerY + dy;
@@ -622,10 +631,10 @@ public class MallScreen implements Screen, InputProcessor {
         Enemy target = enemyAt(nx, ny);
         if (target != null) {
             attackEnemyAt(nx, ny, target);
-            return;
+            return true;
         }
         if (!floor.isWalkable(nx, ny)) {
-            return;
+            return false;
         }
         moveDist = (float) Math.sqrt(dx * dx + dy * dy);
         playerX = nx;
@@ -634,7 +643,7 @@ public class MallScreen implements Screen, InputProcessor {
         updateVisibility();
         pickUpItem();
         if (gameOver) {
-            return;
+            return true;
         }
         enemyTurn();
         if (!gameOver) {
@@ -642,14 +651,17 @@ public class MallScreen implements Screen, InputProcessor {
         }
         Floor.Tile t = floor.tiles[nx][ny];
         if (t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS) {
+            recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
             floorNumber++;
             loadFloor();
         }
+        return true;
     }
 
     /** 指定マスの敵を攻撃する（ぶつかり攻撃と X ボタンの攻撃で共有）。 */
     private void attackEnemyAt(int nx, int ny, Enemy target) {
         int damage = target.takeDamage(playerAttack());
+        recordEvent("attack");
         flash(1f, 1f, 0.6f);
         attackFlashTimer = 0.2f;
         attackFlashX = nx;
@@ -672,9 +684,11 @@ public class MallScreen implements Screen, InputProcessor {
                 items.add(new Item(drop, target.x, target.y));
                 message = Localization.t("msg.defeated_boss",
                         target.kind.label(), drop.label());
+                recordEvent("defeated_boss");
                 updateMusic();
             } else {
                 message = Localization.t("msg.defeated", target.kind.label());
+                recordEvent("defeated");
                 // モンスターハウスの中の敵を倒しきったらボス曲から戻る。
                 if (monsterHouseMusic && !monsterHouseHasEnemies()) {
                     monsterHouseMusic = false;
@@ -698,6 +712,7 @@ public class MallScreen implements Screen, InputProcessor {
                 && playerY >= floor.mhY0 && playerY <= floor.mhY1) {
             monsterHouseAnnounced = true;
             message = Localization.t("msg.monster_house");
+            recordEvent("monster_house");
             // モンスターハウスに入ったらボス曲に切り替わる。
             monsterHouseMusic = true;
             updateMusic();
@@ -720,6 +735,7 @@ public class MallScreen implements Screen, InputProcessor {
         items.remove(it);
         inventory.add(it);
         message = Localization.t("msg.picked_up", it.kind.label());
+        recordEvent("picked_up");
     }
 
     /**
@@ -727,15 +743,16 @@ public class MallScreen implements Screen, InputProcessor {
      * 回復アイテムなら使ってHPを回復する。武器・防具なら装備する。
      * 装備中のものと交換する場合は古い装備が持ち物に戻る。
      * 持ち物がいっぱいで交換できない場合は何もしない（ターンも消費しない）。
+     * 使えたら true、何もしなければ false を返す。
      */
-    private void useItem(int index) {
-        useItem(index, true);
+    private boolean useItem(int index) {
+        return useItem(index, true);
     }
 
     /** アイテムを使う・装備する。record が true なら「最近使ったもの」に記録する。 */
-    private void useItem(int index, boolean record) {
+    private boolean useItem(int index, boolean record) {
         if (gameOver || index < 0 || index >= inventory.size()) {
-            return;
+            return false;
         }
         Item it = inventory.get(index);
         if (record) {
@@ -746,16 +763,17 @@ public class MallScreen implements Screen, InputProcessor {
             playerHp = Math.min(PLAYER_MAX_HP, playerHp + it.kind.heal);
             inventory.remove(index);
             message = Localization.t("msg.used", it.kind.label(), playerHp - before);
+            recordEvent("used");
             turn++;
             enemyTurn();
-            return;
+            return true;
         }
         // 武器・防具の装備（交換）
         boolean isWeapon = it.kind.type == Item.Type.WEAPON;
         Item current = isWeapon ? equippedWeapon : equippedArmor;
         if (current != null && inventory.size() >= MAX_INVENTORY) {
             message = Localization.t("msg.inv_full_swap");
-            return;
+            return false;
         }
         inventory.remove(index);
         if (current != null) {
@@ -767,16 +785,19 @@ public class MallScreen implements Screen, InputProcessor {
             equippedArmor = it;
         }
         message = Localization.t("msg.equipped", it.kind.label());
+        recordEvent("equipped");
         turn++;
         enemyTurn();
+        return true;
     }
 
-    private void waitTurn() {
+    private boolean waitTurn() {
         if (gameOver) {
-            return;
+            return false;
         }
         turn++;
         enemyTurn();
+        return true;
     }
 
     // ============ 操作（Q8/Q9/Q11/Q12/Q13：長押し・修飾ボタン） ============
@@ -898,21 +919,22 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** R1 併用時の移動（Q8）。R1 が押されていれば、押されている方向キーを
      * 合わせて斜めにしか動かない。1 方向だけでは動かない。 */
-    private void moveWithR1(int dx, int dy) {
+    private boolean moveWithR1(int dx, int dy) {
         if (!isR1Held()) {
-            tryMove(dx, dy);
-            return;
+            return tryMove(dx, dy);
         }
         int[] dir = heldDirection();
         if (dir != null && dir[0] != 0 && dir[1] != 0) {
-            tryMove(dir[0], dir[1]);
+            return tryMove(dir[0], dir[1]);
         }
+        return false;
     }
 
-    /** Q11：Xボタンで向き先の隣接マスの敵を攻撃する（剣の挙動。矢・魔法は未実装）。 */
-    private void attackFacing() {
+    /** Q11：Xボタンで向き先の隣接マスの敵を攻撃する（剣の挙動。矢・魔法は未実装）。
+     * 攻撃できたら true、目の前に敵がいなければ false を返す。 */
+    private boolean attackFacing() {
         if (gameOver) {
-            return;
+            return false;
         }
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
@@ -921,9 +943,10 @@ public class MallScreen implements Screen, InputProcessor {
         Enemy target = enemyAt(nx, ny);
         if (target == null) {
             message = Localization.t("msg.no_enemy_ahead");
-            return;
+            return false;
         }
         attackEnemyAt(nx, ny, target);
+        return true;
     }
 
     /** ダッシュで 1 マス進む（障害物・敵があれば進まず false を返す。攻撃はしない）。 */
@@ -952,6 +975,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         Floor.Tile t = floor.tiles[nx][ny];
         if (t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS) {
+            recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
             floorNumber++;
             loadFloor();
         }
@@ -984,7 +1008,8 @@ public class MallScreen implements Screen, InputProcessor {
         dashTimer += delta;
         if (dashTimer >= DASH_STEP_TIME) {
             dashTimer = 0f;
-            tryDashStep(dir[0], dir[1]);
+            recordLastAction("dash:" + dirName(dir[0], dir[1]),
+                    tryDashStep(dir[0], dir[1]));
         }
     }
 
@@ -997,8 +1022,65 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** 直前の入力を記録する（__gameState 公開用）。 */
+    private void recordLastAction(String action, boolean accepted) {
+        lastAction = action;
+        lastActionAccepted = accepted;
+    }
+
+    /** 出来事を記録する（最大 10 件まで保持し、古いものから捨てる）。 */
+    private void recordEvent(String key) {
+        recentEvents.add(key);
+        while (recentEvents.size() > 10) {
+            recentEvents.remove(0);
+        }
+    }
+
+    /** 方向 (dx, dy) の名前（lastAction 用）。 */
+    private static String dirName(int dx, int dy) {
+        if (dx == 0 && dy == -1) {
+            return "north";
+        }
+        if (dx == 0 && dy == 1) {
+            return "south";
+        }
+        if (dx == -1 && dy == 0) {
+            return "west";
+        }
+        if (dx == 1 && dy == 0) {
+            return "east";
+        }
+        if (dx == -1 && dy == -1) {
+            return "northwest";
+        }
+        if (dx == 1 && dy == -1) {
+            return "northeast";
+        }
+        if (dx == -1 && dy == 1) {
+            return "southwest";
+        }
+        return "southeast";
+    }
+
+    /** 今の細かい画面状態（__gameState 公開用）。 */
+    private String subScreenName() {
+        if (gameOver) {
+            return "gameover";
+        }
+        if (spriteDebug) {
+            return "debug";
+        }
+        if (titleScreen) {
+            return "title";
+        }
+        if (showInventory) {
+            return "inventory";
+        }
+        return "playing";
+    }
+
     /** Q12：L+Y＝武器を切り替える（持ち物の武器を順に装備する）。 */
-    private void switchWeapon() {
+    private boolean switchWeapon() {
         java.util.List<Item> weapons = new java.util.ArrayList<Item>();
         if (equippedWeapon != null) {
             weapons.add(equippedWeapon);
@@ -1010,7 +1092,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (weapons.isEmpty()) {
             message = Localization.t("msg.no_weapon");
-            return;
+            return false;
         }
         int cur = -1;
         for (int i = 0; i < weapons.size(); i++) {
@@ -1023,42 +1105,44 @@ public class MallScreen implements Screen, InputProcessor {
         Item target = weapons.get(next);
         if (target == equippedWeapon) {
             message = Localization.t("msg.equipped", target.kind.label());
-            return;
+            return true;
         }
         int idx = inventory.indexOf(target);
         if (idx < 0) {
             message = Localization.t("msg.no_weapon");
-            return;
+            return false;
         }
-        useItem(idx);
+        return useItem(idx);
     }
 
     /** Q12：L+B＝杖を切り替える（杖のアイテムはまだないためメッセージのみ）。 */
-    private void switchStaff() {
+    private boolean switchStaff() {
         message = Localization.t("msg.no_staff");
+        return false;
     }
 
     /** Q12：L+A＝矢を切り替える（矢のアイテムはまだないためメッセージのみ）。 */
-    private void switchArrow() {
+    private boolean switchArrow() {
         message = Localization.t("msg.no_arrow");
+        return false;
     }
 
     /** Q12：L+X＝その他のアイテムを使う（回復アイテムを 1 つ使う）。 */
-    private void switchOther() {
+    private boolean switchOther() {
         for (int i = 0; i < inventory.size(); i++) {
             if (inventory.get(i).kind.type == Item.Type.CONSUMABLE) {
-                useItem(i);
-                return;
+                return useItem(i);
             }
         }
         message = Localization.t("msg.no_consumable");
+        return false;
     }
 
     /** Q12：L+R＝最近使った 5 つを循環して使う・装備する。 */
-    private void cycleRecent() {
+    private boolean cycleRecent() {
         if (recentItems.isEmpty()) {
             message = Localization.t("msg.no_recent");
-            return;
+            return false;
         }
         int size = recentItems.size();
         int start = (recentIndex + 1) % size;
@@ -1075,11 +1159,11 @@ public class MallScreen implements Screen, InputProcessor {
             if (idx >= 0) {
                 recentIndex = pos;
                 // 循環中は並びを変えないため、最近使った記録は更新しない。
-                useItem(idx, false);
-                return;
+                return useItem(idx, false);
             }
         }
         message = Localization.t("msg.no_recent_item");
+        return false;
     }
 
     /**
@@ -1103,6 +1187,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (dist == 1) {
                 int damage = Math.max(1, e.attack - playerDefense());
                 playerHp -= damage;
+                recordEvent("damaged");
                 flash(1f, 0.2f, 0.2f);
                 e.facing = directionOf(playerX - e.x, playerY - e.y);
                 e.lungeTimer = ATTACK_LUNGE_TIME;
@@ -1115,6 +1200,7 @@ public class MallScreen implements Screen, InputProcessor {
                     playerHp = 0;
                     gameOver = true;
                     message = Localization.t("msg.game_over");
+                    recordEvent("game_over");
                 }
                 continue;
             }
@@ -1248,6 +1334,9 @@ public class MallScreen implements Screen, InputProcessor {
         equippedArmor = null;
         showInventory = false;
         selectedItem = 0;
+        lastAction = "";
+        lastActionAccepted = false;
+        recentEvents.clear();
         loadFloor();
     }
 
@@ -1293,18 +1382,22 @@ public class MallScreen implements Screen, InputProcessor {
         if (titleScreen) {
             if (keycode == Input.Keys.L) {
                 toggleLanguage();
+                recordLastAction("toggle_language", true);
                 return true;
             }
             if (keycode == Input.Keys.F1) {
                 openSpriteDebug();
+                recordLastAction("open_debug", true);
                 return true;
             }
             if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
                 titleMenuIndex = (titleMenuIndex + 1) % 2;
+                recordLastAction("menu_up", true);
                 return true;
             }
             if (keycode == Input.Keys.DOWN || keycode == Input.Keys.S) {
                 titleMenuIndex = (titleMenuIndex + 1) % 2;
+                recordLastAction("menu_down", true);
                 return true;
             }
             if (keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
@@ -1315,6 +1408,7 @@ public class MallScreen implements Screen, InputProcessor {
                 } else {
                     startGame();
                 }
+                recordLastAction("menu_confirm", true);
             }
             return true;
         }
@@ -1322,6 +1416,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (keycode == Input.Keys.ENTER || keycode == Input.Keys.BUTTON_A
                     || keycode == Input.Keys.DPAD_CENTER || keycode == Input.Keys.CENTER) {
                 restart();
+                recordLastAction("restart", true);
                 return true;
             }
             return true;
@@ -1333,26 +1428,27 @@ public class MallScreen implements Screen, InputProcessor {
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
                     || keycode == Input.Keys.BUTTON_START) {
                 showInventory = false;
+                recordLastAction("close_inventory", true);
                 return true;
             }
             if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
-                moveSelection(-1);
+                recordLastAction("menu_up", moveSelection(-1));
                 return true;
             }
             if (keycode == Input.Keys.DOWN || keycode == Input.Keys.S) {
-                moveSelection(1);
+                recordLastAction("menu_down", moveSelection(1));
                 return true;
             }
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.DPAD_CENTER
                     || keycode == Input.Keys.CENTER || keycode == Input.Keys.ENTER) {
-                useItem(selectedItem);
+                recordLastAction("use_item", useItem(selectedItem));
                 clampSelectedItem();
                 return true;
             }
             int index = numberKeyIndex(keycode);
             if (index >= 0) {
                 selectedItem = index;
-                useItem(index);
+                recordLastAction("use_item", useItem(index));
                 clampSelectedItem();
             }
             return true;
@@ -1361,23 +1457,23 @@ public class MallScreen implements Screen, InputProcessor {
         // L＋フェイスボタンで切り替え（Q12）。L は修飾ボタン。
         if (isLHeld()) {
             if (keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.Y) {
-                switchWeapon();
+                recordLastAction("switch_weapon", switchWeapon());
                 return true;
             }
             if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.B) {
-                switchStaff();
+                recordLastAction("switch_staff", switchStaff());
                 return true;
             }
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.A) {
-                switchArrow();
+                recordLastAction("switch_arrow", switchArrow());
                 return true;
             }
             if (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.X) {
-                switchOther();
+                recordLastAction("switch_other", switchOther());
                 return true;
             }
             if (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.R) {
-                cycleRecent();
+                recordLastAction("cycle_recent", cycleRecent());
                 return true;
             }
         }
@@ -1385,6 +1481,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (isYHeld() && isDirectionKey(keycode)) {
             int[] d = directionDelta(keycode);
             playerFacing = directionOf(d[0], d[1]);
+            recordLastAction("face:" + dirName(d[0], d[1]), true);
             return true;
         }
         // 修飾ボタン単独の押下はなにもしない（向き・ダッシュ・切り替えの修飾用）。
@@ -1396,7 +1493,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // Xボタンで向き先の隣接敵を攻撃する（Q11）。
         if (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.X) {
-            attackFacing();
+            recordLastAction("attack", attackFacing());
             return true;
         }
         switch (keycode) {
@@ -1404,48 +1501,51 @@ public class MallScreen implements Screen, InputProcessor {
             // R1 併用時は斜めのみ（Q8）。1 方向だけでは動かない。
             case Input.Keys.UP:
             case Input.Keys.W:
-                moveWithR1(0, -1);
+                recordLastAction("move:north", moveWithR1(0, -1));
                 return true;
             case Input.Keys.DOWN:
             case Input.Keys.S:
-                moveWithR1(0, 1);
+                recordLastAction("move:south", moveWithR1(0, 1));
                 return true;
             case Input.Keys.LEFT:
             case Input.Keys.A:
-                moveWithR1(-1, 0);
+                recordLastAction("move:west", moveWithR1(-1, 0));
                 return true;
             case Input.Keys.RIGHT:
             case Input.Keys.D:
-                moveWithR1(1, 0);
+                recordLastAction("move:east", moveWithR1(1, 0));
                 return true;
             // 残りの4方向は Q／E／Z／C キー（Q＝北西、E＝北東、Z＝南西、C＝南東）。
             case Input.Keys.Q:
-                tryMove(-1, -1);
+                recordLastAction("move:northwest", tryMove(-1, -1));
                 return true;
             case Input.Keys.E:
-                tryMove(1, -1);
+                recordLastAction("move:northeast", tryMove(1, -1));
                 return true;
             case Input.Keys.Z:
-                tryMove(-1, 1);
+                recordLastAction("move:southwest", tryMove(-1, 1));
                 return true;
             case Input.Keys.C:
-                tryMove(1, 1);
+                recordLastAction("move:southeast", tryMove(1, 1));
                 return true;
             case Input.Keys.SPACE:
             case Input.Keys.PERIOD:
-                waitTurn();
+                recordLastAction("wait", waitTurn());
                 return true;
             case Input.Keys.M:
                 showMinimap = !showMinimap;
+                recordLastAction("toggle_minimap", true);
                 return true;
             case Input.Keys.N:
                 music.setMuted(!music.isMuted());
                 message = Localization.t(music.isMuted() ? "hud.music_off" : "hud.music_on");
+                recordLastAction("toggle_music", true);
                 return true;
             case Input.Keys.I:
             case Input.Keys.BUTTON_START:
                 showInventory = true;
                 selectedItem = 0;
+                recordLastAction("open_inventory", true);
                 return true;
             default:
                 return false;
@@ -1453,11 +1553,12 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 持ち物一覧の選択項目を移動する（端で折り返す。空なら何もしない）。 */
-    private void moveSelection(int delta) {
+    private boolean moveSelection(int delta) {
         if (inventory.isEmpty()) {
-            return;
+            return false;
         }
         selectedItem = (selectedItem + delta + inventory.size()) % inventory.size();
+        return true;
     }
 
     /** 選択項目が持ち物の範囲に収まるようにする（使って減ったあと用）。 */
@@ -1618,7 +1719,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (dx == 0 && dy == 0) {
             return true;
         }
-        tryMove(dx, dy);
+        recordLastAction("move:" + dirName(dx, dy), tryMove(dx, dy));
         return true;
     }
 
@@ -1837,7 +1938,51 @@ public class MallScreen implements Screen, InputProcessor {
         appendJsonString(sb, buildVersion);
         sb.append(",\"screen\":\"");
         sb.append(titleScreen ? "title" : (gameOver ? "gameover" : "playing"));
-        sb.append("\",\"floorNumber\":").append(floorNumber);
+        sb.append("\",\"lang\":\"");
+        sb.append(Localization.isJapanese() ? "ja" : "en");
+        sb.append("\",\"subScreen\":\"");
+        sb.append(subScreenName());
+        sb.append("\",\"menuOptions\":[");
+        // タイトルメニュー（2項目）または持ち物一覧の選択肢と、選んでいる位置。
+        java.util.List<String> opts = new java.util.ArrayList<String>();
+        int focus = -1;
+        if (titleScreen && !spriteDebug) {
+            opts.add(Localization.t("title.menu_start"));
+            opts.add(Localization.t("title.menu_debug"));
+            focus = titleMenuIndex;
+        } else if (showInventory && !inventory.isEmpty()) {
+            for (Item it : inventory) {
+                opts.add(it.kind.label());
+            }
+            focus = Math.max(0, Math.min(selectedItem, inventory.size() - 1));
+        }
+        for (int i = 0; i < opts.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            appendJsonString(sb, opts.get(i));
+        }
+        sb.append("],\"focusedIndex\":").append(focus);
+        sb.append(",\"isAnimating\":").append(playerMoving());
+        sb.append(",\"isGameOver\":").append(gameOver);
+        sb.append(",\"seed\":");
+        if (floor != null) {
+            // long は JS の 53bit 精度を超えるため文字列で出す。
+            sb.append('"').append(floor.seed).append('"');
+        } else {
+            sb.append("null");
+        }
+        sb.append(",\"lastAction\":");
+        appendJsonString(sb, lastAction);
+        sb.append(",\"lastActionAccepted\":").append(lastActionAccepted);
+        sb.append(",\"recentEvents\":[");
+        for (int i = 0; i < recentEvents.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            appendJsonString(sb, recentEvents.get(i));
+        }
+        sb.append("],\"floorNumber\":").append(floorNumber);
         sb.append(",\"turn\":").append(turn);
         sb.append(",\"player\":{\"x\":").append(playerX);
         sb.append(",\"y\":").append(playerY);

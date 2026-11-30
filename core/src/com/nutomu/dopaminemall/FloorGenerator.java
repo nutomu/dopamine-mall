@@ -38,15 +38,32 @@ public class FloorGenerator {
         }
     }
 
+    /** 1試行のシードを混ぜるための黄金比定数（試行ごとに別のシードにするため）。 */
+    private static final long ATTEMPT_SEED_MIX = 0x9E3779B97F4A7C5L;
+
     /** 指定した階数のフロアを生成する。到達可能性を検証し、ダメなら生成し直す。 */
     public static Floor generate(int floorNumber) {
+        return generate(floorNumber, new Random().nextLong());
+    }
+
+    /**
+     * 指定したシードでフロアを生成する（再現用）。
+     * 試行ごとにシードを混ぜるので、生成し直しても同じ試行回数で同じフロアになる。
+     * 採用された試行のシードを floor.seed に入れる。敵・アイテムの配置も
+     * floor.seed から派生するため、seed が同じなら同じフロアが再現される。
+     */
+    public static Floor generate(int floorNumber, long seed) {
+        Floor last = null;
         for (int attempt = 0; attempt < 50; attempt++) {
-            Floor floor = generateOnce(floorNumber);
+            long attemptSeed = seed + attempt * ATTEMPT_SEED_MIX;
+            Floor floor = generateOnce(floorNumber, attemptSeed);
+            floor.seed = attemptSeed;
+            last = floor;
             if (isPlayable(floor)) {
                 return floor;
             }
         }
-        return generateOnce(floorNumber);
+        return last;
     }
 
     /**
@@ -77,8 +94,8 @@ public class FloorGenerator {
         return walkable > 0 && (double) reachable / walkable >= 0.95;
     }
 
-    private static Floor generateOnce(int floorNumber) {
-        Random random = new Random();
+    private static Floor generateOnce(int floorNumber, long seed) {
+        Random random = new Random(seed);
         FloorType type = selectType(floorNumber, random);
         Floor floor;
         switch (type) {
@@ -364,7 +381,8 @@ public class FloorGenerator {
      * 10%の確率でモンスターハウス（ランダムな場所に敵6〜10体）を作る。
      */
     public static List<Enemy> spawnEnemies(Floor floor, int floorNumber) {
-        Random random = new Random();
+        // floor.seed から派生させる（同じ seed なら同じ配置が再現される）。
+        Random random = new Random(floor.seed + 1);
         List<Enemy> enemies = new ArrayList<Enemy>();
         // モンスターハウスを先に決める（通常の敵がその範囲に入らないようにするため）。
         // 10%の確率で、ランダムな場所に敵6〜10体を詰め込む。
@@ -487,7 +505,8 @@ public class FloorGenerator {
      * アイテム同士・敵との重なりなし。
      */
     public static List<Item> spawnItems(Floor floor, int floorNumber, List<Enemy> enemies) {
-        Random random = new Random();
+        // floor.seed から派生させる（同じ seed なら同じ配置が再現される）。
+        Random random = new Random(floor.seed + 2);
         List<Item> items = new ArrayList<Item>();
         int count = 4 + (floorNumber - 1) + random.nextInt(3);
         int tries = 0;

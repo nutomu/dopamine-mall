@@ -27,6 +27,9 @@ public class Floor {
     /** モンスターハウス（M5）：ある場合、敵が詰まった部屋の範囲。 */
     public boolean hasMonsterHouse = false;
     public int mhX0, mhY0, mhX1, mhY1;
+    /** このフロアを生成したシード（再現用。FloorGenerator.generate が設定する）。
+     * 敵・アイテムの配置もこのシードから派生する。 */
+    public long seed = 0;
 
     public Floor(FloorType type, int w, int h) {
         this.type = type;
