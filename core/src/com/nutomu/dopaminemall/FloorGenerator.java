@@ -340,10 +340,14 @@ public class FloorGenerator {
             }
             for (int row = 0; row < 3; row++) {
                 int y = h - 9 - row * 2;
-                for (int x = cx - 7; x <= cx + 6; x++) {
-                    if ((x - (cx - 7)) % 2 == 0) {
-                        f.tiles[x][y] = Floor.Tile.SEAT;
-                    }
+                // 第3段階（マルチタイル、2026-11-30）：ベンチは2タイル幅の
+                // 長椅子にする。2タイル分を並べると、1タイルずつの描画でも
+                // 長椅子に見える（タイル単位に切り分ける方式）。ベンチ5脚、
+                // 各2タイル、間は1タイル空ける。
+                for (int bx = 0; bx < 5; bx++) {
+                    int x = cx - 7 + bx * 3;
+                    f.tiles[x][y] = Floor.Tile.SEAT;
+                    f.tiles[x + 1][y] = Floor.Tile.SEAT;
                 }
             }
         }

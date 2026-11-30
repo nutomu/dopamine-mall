@@ -2143,7 +2143,16 @@ public class MallScreen implements Screen, InputProcessor {
                     renderables.add(r);
                 } else if (t != Floor.Tile.FLOOR) {
                     // 家具・地形（SHELF/MACHINE/TABLE/COUNTER/STAGE/SEAT/ESCALATOR/STAIRS）
-                    Renderable r = obtainRenderable();
+                    // 第3段階（マルチタイル、2026-11-30）：ステージは12x3の塊だが、
+                    // ステージの絵は前面（赤い幕＋木のパネル）の1枚絵。3行すべてに
+                    // 描くと幕が縦に3回並んでおかしい。南端の行だけが前面なので、
+                    // 南隣がステージでないタイルだけを描く。北側の行は床
+                    // （ステージの上面）が見えるだけで正しい。
+                    if (t == Floor.Tile.STAGE && y + 1 < floor.h
+                            && floor.tiles[x][y + 1] == Floor.Tile.STAGE) {
+                        // 前面でない（北側の）ステージ行は描かない。
+                    } else {
+                        Renderable r = obtainRenderable();
                     r.kind = Renderable.KIND_TERRAIN;
                     r.footX = tileX(x);
                     // 家具の描画基準はタイル中心（drawAnchored の baseY）
@@ -2153,6 +2162,7 @@ public class MallScreen implements Screen, InputProcessor {
                     r.id = y * 10000 + x;
                     r.dark = !visited;
                     renderables.add(r);
+                    }
                 } else {
                     // 装飾小物（床タイルに置いたもの。未踏では描かない）
                     Prop prop = propAt(x, y);
