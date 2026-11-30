@@ -835,9 +835,14 @@ public class MallScreen implements Screen, InputProcessor {
         return isHeld(Input.Keys.BUTTON_Y) || isHeld(Input.Keys.Y);
     }
 
-    /** R1（斜め移動のアシスト）が押されているか。 */
+    /** R1（斜め移動のアシスト）が押されているか。
+     * キーボードの R キーも R1 として読む（Q8）。L・Y・B と同じく
+     * ゲームパッドとキーボードの両対応。L＋R の循環（Q12）では
+     * すでに R を R1 扱いしているため、ここも合わせる。
+     * （2026-11-30、にゅーいちの指摘：Web検証で R1＋斜めが
+     * キーボードで動かない配線漏れ） */
     private boolean isR1Held() {
-        return isHeld(Input.Keys.BUTTON_R1);
+        return isHeld(Input.Keys.BUTTON_R1) || isHeld(Input.Keys.R);
     }
 
     /** B（ダッシュの修飾ボタン）が押されているか。 */
