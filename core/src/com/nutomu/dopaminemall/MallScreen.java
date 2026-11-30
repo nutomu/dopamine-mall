@@ -263,7 +263,7 @@ public class MallScreen implements Screen, InputProcessor {
     private int titleMenuIndex = 0;
     /** スプライト確認デバッグモード（タイトル画面から開く）。 */
     private boolean spriteDebug = false;
-    /** __gameState の画面オーバーレイ表示（F2 で切替。スクリーンショットから
+    /** __gameState の画面オーバーレイ表示（O で切替。スクリーンショットから
      * 状態を読めるようにするデバッグ表示。表示のみでゲームプレイに影響しない）。 */
     private boolean showStateOverlay = false;
     /** デバッグモードで表示中のキャラクター種別（0=主人公、1〜=敵の種類順）。 */
@@ -1358,11 +1358,11 @@ public class MallScreen implements Screen, InputProcessor {
         if (isDirectionKey(keycode)) {
             lastDirectionKey = keycode;
         }
-        // __gameState の画面オーバーレイ表示の切替（F2）。全画面で有効。
+        // __gameState の画面オーバーレイ表示の切替（O）。全画面で有効。
         // デバッグ用の表示切替なので lastAction には記録せず、recentEvents にも
-        // 追加しない。F11/F12 はブラウザが全画面／開発者ツールに使うため
-        // ゲームに届かないので、未使用の F2 を使う（2026-12-01、にゅーいちの決定）。
-        if (keycode == Input.Keys.F2) {
+        // 追加しない。クラウドのブラウザはファンクションキーを送れないため、
+        // 文字キーの O を使う（2026-12-01、にゅーいちの決定。F2 は使わない）。
+        if (keycode == Input.Keys.O) {
             showStateOverlay = !showStateOverlay;
             return true;
         }
@@ -1943,7 +1943,7 @@ public class MallScreen implements Screen, InputProcessor {
             Gdx.gl.glDisable(GL20.GL_BLEND);
         }
 
-        // __gameState の画面オーバーレイ（F2 で切替）。一番上に描く。
+        // __gameState の画面オーバーレイ（O で切替）。一番上に描く。
         if (showStateOverlay) {
             drawStateOverlay();
         }
@@ -2049,12 +2049,12 @@ public class MallScreen implements Screen, InputProcessor {
         DopamineMallGame.publishGameState(sb.toString());
     }
 
-    /** __gameState の画面オーバーレイ（F2 で切替）。スナップショットと同じ項目を
+    /** __gameState の画面オーバーレイ（O で切替）。スナップショットと同じ項目を
      * 人間が読める行で表示する。スクリーンショットから状態を読めるようにする
      * デバッグ表示で、表示のみ。HUD の下の左側に半透明のパネルで出す。 */
     private void drawStateOverlay() {
         java.util.List<String> lines = new java.util.ArrayList<String>();
-        lines.add("__gameState  (F2: hide)");
+        lines.add("__gameState  (O: hide)");
         lines.add("build: " + buildVersion);
         lines.add("screen: " + (titleScreen ? "title" : (gameOver ? "gameover" : "playing"))
                 + "  sub: " + subScreenName()
