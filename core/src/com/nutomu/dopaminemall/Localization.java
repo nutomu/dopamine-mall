@@ -98,7 +98,7 @@ public final class Localization {
         put("hud.turn", "TURN %d", "ターン %d");
         put("hud.keys",
                 "[M] MAP   [I]/[START] ITEMS   [N] MUSIC   [SPACE] WAIT   [Q/E/Z/C] DIAG",
-                "[M]マップ   [I]/[START]持ち物   [N]音楽   [SPACE]待機   [Q/E/Z/C]ななめ");
+                "[M]マップ   [I]/[START]持ち物   [N]音楽   [SPACE]待機   [Q/E/Z/C]ななめ移動");
         put("hud.boss_floor", "!! BOSS FLOOR !!", "！！ボスフロア！！");
         put("hud.pa", "PA: ", "放送：");
         put("hud.music_on", "Music: ON", "音楽：オン");
@@ -129,9 +129,9 @@ public final class Localization {
                 "そのアイテムはもう持っていない。");
 
         put("inv.title", "ITEMS  (%d/%d)", "持ち物  （%d/%d）");
-        put("inv.hint1", "D-pad: select  [A] use  [B] close  /  1-0: use  [I] close",
-                "十字キー：選択  [A]使う  [B]閉じる");
-        put("inv.hint2", "", "1-0：使う  [I]閉じる");
+        put("inv.hint1", "D-pad: select  [A]/[Enter] use  [B]/[I] close  /  1-0: use",
+                "十字キー：選択  [A]/[Enter]使う  [B]/[I]閉じる");
+        put("inv.hint2", "", "数字キー1-0：使う／装備");
         put("inv.empty", "(empty)", "（からっぽ）");
         put("inv.heal", "Heal +%d", "回復 +%d");
         put("inv.atk", "ATK +%d", "攻撃 +%d");

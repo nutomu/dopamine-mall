@@ -2664,8 +2664,16 @@ public class MallScreen implements Screen, InputProcessor {
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.65f);
+        // ミニマップの背景を濃くして、表示されていることが一目で分かるようにする
+        // （2026-11-30、テストプレイで M を押しても表示されないと報告されたため。
+        //  コード上は実装済みで、見えにくいだけの可能性が高い）。
+        shapes.setColor(0f, 0f, 0f, 0.85f);
         shapes.rect(ox - 4, oy - 4, mapW + 8, mapH + 8);
+        shapes.setColor(1f, 1f, 1f, 0.9f);
+        shapes.rect(ox - 4, oy + mapH + 2, mapW + 8, 2);
+        shapes.rect(ox - 4, oy - 6, mapW + 8, 2);
+        shapes.rect(ox - 6, oy - 4, 2, mapH + 8);
+        shapes.rect(ox + mapW + 4, oy - 4, 2, mapH + 8);
         for (int x = 0; x < floor.w; x++) {
             for (int y = 0; y < floor.h; y++) {
                 if (!floor.visited[x][y]) {
