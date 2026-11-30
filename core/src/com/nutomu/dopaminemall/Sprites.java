@@ -46,6 +46,10 @@ public class Sprites {
     public final Texture floorWood;
     public final Texture floorCarpet;
     public final Texture wall;
+    /** 壁のオートタイル（上面の露出辺を暗くした8バリアント）。
+     * ビット：0=北が露出、1=東が露出、2=西が露出。南は上面と前面の
+     * 色の境目で既に分かるため使わない。 */
+    public final Texture[] wallAuto = new Texture[8];
     public final Texture bookshelf;
     public final Texture shelf;
     public final Texture counter;
@@ -74,6 +78,9 @@ public class Sprites {
         floorWood = load("floor_wood");
         floorCarpet = load("floor_carpet");
         wall = load("wall");
+        for (int i = 0; i < wallAuto.length; i++) {
+            wallAuto[i] = load("wall_auto/wall_" + i);
+        }
         bookshelf = load("bookshelf");
         shelf = load("shelf");
         counter = load("counter");
@@ -174,6 +181,11 @@ public class Sprites {
         t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         all.add(t);
         return t;
+    }
+
+    /** 壁のオートタイル用テクスチャ（マスク0〜7）。 */
+    public Texture wallAutoTexture(int mask) {
+        return wallAuto[mask & 7];
     }
 
     /** フロアタイプごとの床タイル。 */

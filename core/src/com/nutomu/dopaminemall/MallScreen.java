@@ -2173,7 +2173,7 @@ public class MallScreen implements Screen, InputProcessor {
                 drawItem(r.item);
                 break;
             case Renderable.KIND_WALL:
-                drawWall(tileX(r.x), tileY(r.y));
+                drawWall(r.x, r.y, tileX(r.x), tileY(r.y));
                 break;
             case Renderable.KIND_TERRAIN:
                 if (r.prop != null) {
@@ -2216,8 +2216,35 @@ public class MallScreen implements Screen, InputProcessor {
      * 北隣の床の上に描かれても問題ない。
      * 壁の北側に立つキャラの下半身が壁の上面に隠れるのは、壁が手前に
      * あるための正しい結果（足元Yソートで壁がキャラより後に描かれる）。 */
-    private void drawWall(float px, float py) {
-        batch.draw(sprites.wall, px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
+    /** 壁タイルが壁かどうか（範囲外は壁とみなす。地図の端で上面に
+     * 偽の露出辺を作らないため）。 */
+    private boolean isWallTile(int x, int y) {
+        return !floor.inBounds(x, y) || floor.tiles[x][y] == Floor.Tile.WALL;
+    }
+
+    /** 壁のオートタイル用マスク。上面の露出辺をビットで表す。
+     * ビット0=北が露出、ビット1=東が露出、ビット2=西が露出。
+     * 南は上面と前面の色の境目で既に分かるため使わない。
+     * （2026-11-30、第1段階：壁のオートタイル。Wang 4-bit の考え方。
+     * 隣が壁なら上面はつながるため暗くしない。隣が床なら露出辺を暗くする） */
+    private int wallAutoMask(int x, int y) {
+        int mask = 0;
+        if (!isWallTile(x, y - 1)) {
+            mask |= 1;
+        }
+        if (!isWallTile(x + 1, y)) {
+            mask |= 2;
+        }
+        if (!isWallTile(x - 1, y)) {
+            mask |= 4;
+        }
+        return mask;
+    }
+
+    /** 壁を描く。隣で変わる上面バリアント（オートタイル）を選ぶ。 */
+    private void drawWall(int x, int y, float px, float py) {
+        batch.draw(sprites.wallAutoTexture(wallAutoMask(x, y)),
+                px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
     }
 
     /** 装飾小物を描く。 */
