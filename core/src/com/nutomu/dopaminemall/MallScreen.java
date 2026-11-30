@@ -1668,6 +1668,10 @@ public class MallScreen implements Screen, InputProcessor {
         viewport.apply();
         followCamera();
 
+        // ゲーム状態のスナップショットを Web 版に公開する（読み取り専用）。
+        // タイトル画面・スプライト確認・ゲームオーバーも含め、毎フレーム公開する。
+        publishStateSnapshot();
+
         // スプライト確認デバッグモード：ダンジョンは描かず、確認画面だけ表示する。
         if (spriteDebug) {
             drawSpriteDebug(delta);
@@ -1820,6 +1824,106 @@ public class MallScreen implements Screen, InputProcessor {
             shapes.end();
             Gdx.gl.glDisable(GL20.GL_BLEND);
         }
+    }
+
+    /** ゲーム状態のスナップショットを JSON にして Web 版に公開する（読み取り専用）。
+     * 橋が未登録のプラットフォーム（Android／デスクトップ）では何もしない。
+     * JSON.parse で毎回新しいプレーンな JS オブジェクトが作られるので、
+     * 公開先で書き換えてもゲーム本体の状態には触れない。 */
+    private void publishStateSnapshot() {
+        StringBuilder sb = new StringBuilder(512);
+        sb.append('{');
+        sb.append("\"build\":");
+        appendJsonString(sb, buildVersion);
+        sb.append(",\"screen\":\"");
+        sb.append(titleScreen ? "title" : (gameOver ? "gameover" : "playing"));
+        sb.append("\",\"floorNumber\":").append(floorNumber);
+        sb.append(",\"turn\":").append(turn);
+        sb.append(",\"player\":{\"x\":").append(playerX);
+        sb.append(",\"y\":").append(playerY);
+        sb.append(",\"facing\":").append(playerFacing);
+        sb.append(",\"hp\":").append(playerHp);
+        sb.append(",\"maxHp\":").append(PLAYER_MAX_HP);
+        sb.append(",\"attack\":").append(playerAttack());
+        sb.append(",\"defense\":").append(playerDefense());
+        sb.append('}');
+        sb.append(",\"enemies\":[");
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append("{\"id\":").append(i);
+            sb.append(",\"kind\":\"").append(e.kind.name()).append('"');
+            sb.append(",\"x\":").append(e.x);
+            sb.append(",\"y\":").append(e.y);
+            sb.append(",\"hp\":").append(e.hp);
+            sb.append('}');
+        }
+        sb.append("],\"inventory\":[");
+        for (int i = 0; i < inventory.size(); i++) {
+            Item it = inventory.get(i);
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append("{\"kind\":\"").append(it.kind.name()).append('"');
+            sb.append(",\"name\":");
+            appendJsonString(sb, it.kind.label());
+            sb.append('}');
+        }
+        sb.append("],\"equippedWeapon\":");
+        appendEquipped(sb, equippedWeapon);
+        sb.append(",\"equippedArmor\":");
+        appendEquipped(sb, equippedArmor);
+        sb.append(",\"showInventory\":").append(showInventory);
+        if (floor != null) {
+            sb.append(",\"stairs\":{\"x\":").append(floor.stairX);
+            sb.append(",\"y\":").append(floor.stairY).append('}');
+            sb.append(",\"escalator\":{\"x\":").append(floor.escX);
+            sb.append(",\"y\":").append(floor.escY).append('}');
+        } else {
+            sb.append(",\"stairs\":null,\"escalator\":null");
+        }
+        sb.append(",\"message\":");
+        appendJsonString(sb, message);
+        sb.append(",\"announcement\":");
+        appendJsonString(sb, announcement);
+        sb.append('}');
+        DopamineMallGame.publishGameState(sb.toString());
+    }
+
+    /** 装備中のアイテム1件を JSON にする。未装備なら null。 */
+    private void appendEquipped(StringBuilder sb, Item item) {
+        if (item == null) {
+            sb.append("null");
+            return;
+        }
+        sb.append("{\"kind\":\"").append(item.kind.name()).append('"');
+        sb.append(",\"name\":");
+        appendJsonString(sb, item.kind.label());
+        sb.append('}');
+    }
+
+    /** 文字列を JSON 文字列リテラルとして追加する（" と \ と制御文字を逃がす）。 */
+    private void appendJsonString(StringBuilder sb, String s) {
+        sb.append('"');
+        if (s != null) {
+            for (int i = 0; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c == '"') {
+                    sb.append("\\\"");
+                } else if (c == '\\') {
+                    sb.append("\\\\");
+                } else if (c < 0x20) {
+                    sb.append("\\u00");
+                    sb.append(Character.forDigit((c >> 4) & 0xF, 16));
+                    sb.append(Character.forDigit(c & 0xF, 16));
+                } else {
+                    sb.append(c);
+                }
+            }
+        }
+        sb.append('"');
     }
 
     /** タイトル画面。Enterキー／タップでゲーム開始する。Lキーで言語を切り替える。 */
