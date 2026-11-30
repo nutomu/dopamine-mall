@@ -2719,11 +2719,15 @@ public class MallScreen implements Screen, InputProcessor {
                 } else {
                     shapes.setColor(0.5f, 0.45f, 0.35f, 1f);
                 }
-                shapes.rect(ox + x * cell, oy + y * cell, cell - 0.5f, cell - 0.5f);
+                // ミニマップの上下：ゲーム画面では y=0（北）が上に来る
+                // （tileY(y) = -y*64）のに対し、ミニマップは oy + y*cell で
+                // 描いていたため、北が下・南が上と逆になっていた
+                // （2026-11-30、にゅーいちの指摘）。y を反転させて北を上にする。
+                shapes.rect(ox + x * cell, oy + (floor.h - 1 - y) * cell, cell - 0.5f, cell - 0.5f);
             }
         }
         shapes.setColor(1f, 0.8f, 0.2f, 1f);
-        shapes.rect(ox + playerX * cell - 1, oy + playerY * cell - 1, cell + 2, cell + 2);
+        shapes.rect(ox + playerX * cell - 1, oy + (floor.h - 1 - playerY) * cell - 1, cell + 2, cell + 2);
         for (Enemy e : enemies) {
             if (!floor.visited[e.x][e.y]) {
                 continue;
@@ -2733,7 +2737,7 @@ public class MallScreen implements Screen, InputProcessor {
             } else {
                 shapes.setColor(1f, 0.25f, 0.25f, 1f);
             }
-            shapes.rect(ox + e.x * cell - 1, oy + e.y * cell - 1, cell + 1, cell + 1);
+            shapes.rect(ox + e.x * cell - 1, oy + (floor.h - 1 - e.y) * cell - 1, cell + 1, cell + 1);
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
