@@ -958,7 +958,11 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
-    /** 長押し中の移動・ダッシュを毎フレーム処理する（ダンジョン内のみ）。 */
+    /** ダッシュ（B＋方向キー）の長押しを毎フレーム処理する（ダンジョン内のみ）。
+     * 基本の移動は keyDown の1回だけ（押しっぱなしでは繰り返さない）。
+     * シレン／トルネコ式：方向キーだけ＝1マスずつ慎重に、B＋方向＝連続ダッシュ。
+     * 基本の長押しが連続移動だと、ダッシュの意味がなく、安全でもない
+     * （2026-11-30、にゅーいちの指摘）。 */
     private void updateHeldInput(float delta) {
         if (gameOver || titleScreen || spriteDebug || showInventory) {
             dashTimer = 0f;
@@ -968,22 +972,19 @@ public class MallScreen implements Screen, InputProcessor {
             dashTimer = 0f;
             return;
         }
+        if (!isBHeld()) {
+            dashTimer = 0f;
+            return;
+        }
         int[] dir = heldDirection();
         if (dir == null) {
             dashTimer = 0f;
             return;
         }
-        if (isBHeld()) {
-            dashTimer += delta;
-            if (dashTimer >= DASH_STEP_TIME) {
-                dashTimer = 0f;
-                tryDashStep(dir[0], dir[1]);
-            }
-            return;
-        }
-        dashTimer = 0f;
-        if (!playerMoving()) {
-            tryMove(dir[0], dir[1]);
+        dashTimer += delta;
+        if (dashTimer >= DASH_STEP_TIME) {
+            dashTimer = 0f;
+            tryDashStep(dir[0], dir[1]);
         }
     }
 
@@ -1252,6 +1253,15 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public boolean keyDown(int keycode) {
+        // OS／ブラウザのキーリピートを無視する。キーがすでに押されている
+        // （heldKeys にある）状態での keyDown はリピートなので、移動・
+        // 切り替え等のアクションを繰り返さない。基本の移動は1回押すごとに
+        // 1マスだけ（シレン／トルネコ式）。B＋方向のダッシュだけが
+        // updateHeldInput のポーリングで連続する。
+        // （2026-11-30、にゅーいちの指摘）
+        if (heldKeys.contains(Integer.valueOf(keycode))) {
+            return true;
+        }
         heldKeys.add(Integer.valueOf(keycode));
         if (isDirectionKey(keycode)) {
             lastDirectionKey = keycode;
@@ -1988,24 +1998,36 @@ public class MallScreen implements Screen, InputProcessor {
                 // 壁は drawRenderable から1チップで描く（ここには来ない）
                 break;
             case SHELF:
-                // テナントフロア（ブティック・雑貨店）は本棚、スーパーは商品棚
-                drawAnchored(floor.type == FloorType.TENANT ? sprites.bookshelf : sprites.shelf,
-                        px, py, 80);
+                // テナントフロア（ブティック・雑貨店）は本棚、スーパーは商品棚。
+                // 家具は幅を1タイル（64px）に収める。高さは幅が64px以内に
+                // なる最大値（本棚160x139→55、商品棚160x158→63）。
+                // 幅がタイルをはみ出すと壁にめり込んだ不自然な表示になる
+                // （2026-11-30、にゅーいちの指摘：描画を原理に沿って見直し）。
+                if (floor.type == FloorType.TENANT) {
+                    drawAnchored(sprites.bookshelf, px, py, 55);
+                } else {
+                    drawAnchored(sprites.shelf, px, py, 63);
+                }
                 break;
             case MACHINE:
-                drawAnchored(sprites.arcade, px, py, 88);
+                // ゲーム筐体126x160→81（幅63.8）
+                drawAnchored(sprites.arcade, px, py, 81);
                 break;
             case TABLE:
-                drawAnchored(sprites.table, px, py, 56);
+                // テーブル160x96→38（幅63.3）
+                drawAnchored(sprites.table, px, py, 38);
                 break;
             case COUNTER:
-                drawAnchored(sprites.counter, px, py, 64);
+                // カウンター160x158→63（幅63.8）
+                drawAnchored(sprites.counter, px, py, 63);
                 break;
             case STAGE:
-                drawAnchored(sprites.stage, px, py, 56);
+                // ステージ160x115→46（幅64.0）
+                drawAnchored(sprites.stage, px, py, 46);
                 break;
             case SEAT:
-                drawAnchored(sprites.bench, px, py, 56);
+                // ベンチ160x70→28（幅64.0）
+                drawAnchored(sprites.bench, px, py, 28);
                 break;
             case ESCALATOR:
                 drawAnchored(sprites.escalator, px, py, 72);
@@ -2151,7 +2173,7 @@ public class MallScreen implements Screen, InputProcessor {
                 drawItem(r.item);
                 break;
             case Renderable.KIND_WALL:
-                drawWall(tileX(r.x), tileY(r.y), r.x, r.y);
+                drawWall(tileX(r.x), tileY(r.y));
                 break;
             case Renderable.KIND_TERRAIN:
                 if (r.prop != null) {
@@ -2173,81 +2195,29 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 背の高い壁を描く（batch.begin() の中で呼ぶこと）。
-     * 壁チップはタイルより背が高く（幅64×高さ112＝上面64px＋前面48px）、
-     * 下端をタイルの下端に合わせて上に48pxはみ出す。チップの上部が壁の
-     * 上面（薄茶タイル）、下部が壁の前面（赤レンガ）で、上面＋前面の2コマが
-     * 1枚のチップに入っている。3/4 view では「立つものは上面＋前面に分けて
-     * 設計する」のが共通の定石（Gridwright「3/4 View」、RPGツクールMZ A4壁
-     * チップ、research_notes/top-down-oblique-perspective-20261127-1629/report.md §3.2）。
-     * 1コマに圧縮する方式は低い胸壁・銃眼のような低い壁のもので、背の高い
-     * ダンジョンの壁には合わない。壁の比率は Q4・決定54（2026-11-29）で
-     * 代替案（前面48px・上面64px）に変更。前面64pxのとき壁の北側のキャラは
-     * 頭と肩だけ見えたが、48pxでは頭から膝あたりまで見えて足元だけ隠れる。
-     * 床は先に描き終わっているため、はみ出し部分が北隣の床の上に描かれても
-     * 問題ない。上面を描くのは次の場合だけ：
-     * - 北隣が壁（y==0 のマップ北端を含む）。
-     * - 北隣が固体家具（SHELF/MACHINE/TABLE/COUNTER/STAGE/SEAT）。
-     *   壁は家具の手前（南）にあるため、上面が家具の下部を覆うのは
-     *   正しい隠れ方（2026-11-28、にゅーいちの指摘：家具に上面が
-     *   被るのは正しい表示。逆に家具の真北の壁が上面を描かないと、
-     *   その部分だけ床が見えて壁が紙のように薄く見える誤った表示になる）。
-     * - 北隣が開けた床（通路でない）。
-     * 北隣が階段・エスカレーター（歩行可能な地形）のときは前面だけを描き、
-     * 階段を見えるままにする。階段は到達可能な床タイルならどこにでも
-     * 置かれる（FloorGenerator.placeStairs：隣接条件なし）ため、
-     * 壁の真北に来ることがある。北隣が通路（出入口の隙間や1マス幅の
-     * 通路）のときも前面だけを描き、出入口を隠さない。通路とは、北隣の
-     * 床が「東西を壁に挟まれた南北の通路」か「南北を壁に挟まれた東西の
-     * 通路」のこと。前面だけの壁は前面48pxで、自分のマスの上部16px分は
-     * 覆われないため、階段・エスカレーターの直下に16pxの黒い帯（背景色）が
-     * 見える。前面を64pxに引き伸ばすとレンガが縦に伸び、背の高い壁の前面
-     * （48px）と高さが食い違うため伸ばさない（Q4・決定54で受け入れた副作用）。
+    /** 壁を描く（batch.begin() の中で呼ぶこと）。
+     * 壁は常に「高い壁」として、上面64px＋前面48pxの全112pxを描く。
+     * 壁チップはタイルより背が高く（幅64×高さ112）、下端をタイルの
+     * 下端に合わせて上に48pxはみ出す。チップの上部が壁の上面
+     * （薄茶タイル）、下部が壁の前面（赤レンガ）。3/4 view では
+     * 「立つものは上面＋前面に分けて設計する」のが共通の定石
+     * （Gridwright「3/4 View」、RPGツクールMZ A4壁チップ、
+     * research_notes/top-down-oblique-perspective-20261127-1629/report.md §3.2）。
+     * 壁の比率は Q4・決定54（2026-11-29）で代替案（前面48px・上面64px）。
+     * 壁は床より高い。3/4見下ろしでは、高い物は手前の物に重なって
+     * 描かれるのが正しい。壁の上面は北隣のタイルに48pxはみ出し、
+     * その床の上に描かれる。ドアの開口部（北隣が床の壁）も同じで、
+     * 上面が開口部の床の下部を覆うが、通行可能で、開口部として
+     * 読める。前面だけを描いて上面を切り詰めると、壁の断面が床より
+     * 後ろに描かれる不自然な表示になる。旧front-only（北隣が通路・
+     * 階段のとき上面を描かない）と16px継ぎ足しは帳尻合わせだった
+     * ため廃止した（2026-11-30、にゅーいちの指摘：描画を原理に
+     * 沿って見直し）。床は先に描き終わっているため、はみ出し部分が
+     * 北隣の床の上に描かれても問題ない。
      * 壁の北側に立つキャラの下半身が壁の上面に隠れるのは、壁が手前に
      * あるための正しい結果（足元Yソートで壁がキャラより後に描かれる）。 */
-    private void drawWall(float px, float py, int x, int y) {
-        boolean northIsWall = y == 0 || floor.tiles[x][y - 1] == Floor.Tile.WALL;
-        boolean northIsFloor = y > 0 && floor.tiles[x][y - 1] == Floor.Tile.FLOOR;
-        // 北隣が固体家具（歩行不可・壁以外）なら上面も描く。階段・
-        // エスカレーターは歩行可能なためここには入らず、前面だけになる。
-        boolean northIsSolidTerrain = y > 0 && !floor.tiles[x][y - 1].isWalkable()
-                && floor.tiles[x][y - 1] != Floor.Tile.WALL;
-        boolean northIsPassage = false;
-        if (northIsFloor) {
-            boolean eastWestWalls = x > 0 && x < floor.w - 1
-                    && floor.tiles[x - 1][y - 1] == Floor.Tile.WALL
-                    && floor.tiles[x + 1][y - 1] == Floor.Tile.WALL;
-            boolean northSouthWalls = y > 1 && floor.tiles[x][y - 2] == Floor.Tile.WALL;
-            northIsPassage = eastWestWalls || northSouthWalls;
-        }
-        boolean drawTall = northIsWall || northIsSolidTerrain
-                || (northIsFloor && !northIsPassage);
-        if (drawTall) {
-            batch.draw(sprites.wall, px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
-        } else {
-            // 前面（テクスチャの下部・赤レンガ）だけを自分のマスに描く。
-            // 前面は48pxで、自分のマスの上部16px分は覆われない。前面を
-            // 64pxに引き伸ばすとレンガが縦に伸び、背の高い壁の前面
-            // （48px）と高さが食い違うため、伸ばさない。
-            // 代わりに、上面の下部16px分（テクスチャの上面領域の下端）を
-            // 自分のマスの上部16pxに描いて黒い帯を埋める。上面の上部は
-            // 通路のマスにはみ出さないため、出入口は隠れない。
-            // （2026-11-30、にゅーいちの指摘：壁の断面の描画が欠けている）
-            Texture tex = sprites.wall;
-            int w = tex.getWidth();
-            int h = tex.getHeight();
-            int frontPx = Math.round(h * WALL_FRONT_H / WALL_H);
-            batch.draw(tex, px - TILE / 2f, py - TILE / 2f, TILE, WALL_FRONT_H,
-                    0, h - frontPx, w, frontPx, false, false);
-            // 上面の下部16px分を自分のマスの上部16pxに描く。
-            // 上面はテクスチャの上部 (h - frontPx) px分で、画面では
-            // WALL_TOP_H = 64px分。その下部16px分はテクスチャで
-            // (h - frontPx) * 16 / 64 px分。
-            int topPx = h - frontPx;
-            int topStripPx = Math.round(topPx * (TILE - WALL_FRONT_H) / (float) WALL_TOP_H);
-            batch.draw(tex, px - TILE / 2f, py - TILE / 2f + WALL_FRONT_H, TILE, TILE - WALL_FRONT_H,
-                    0, h - frontPx - topStripPx, w, topStripPx, false, false);
-        }
+    private void drawWall(float px, float py) {
+        batch.draw(sprites.wall, px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
     }
 
     /** 装飾小物を描く。 */
