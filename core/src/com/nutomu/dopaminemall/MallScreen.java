@@ -263,6 +263,9 @@ public class MallScreen implements Screen, InputProcessor {
     private int titleMenuIndex = 0;
     /** スプライト確認デバッグモード（タイトル画面から開く）。 */
     private boolean spriteDebug = false;
+    /** __gameState の画面オーバーレイ表示（F2 で切替。スクリーンショットから
+     * 状態を読めるようにするデバッグ表示。表示のみでゲームプレイに影響しない）。 */
+    private boolean showStateOverlay = false;
     /** デバッグモードで表示中のキャラクター種別（0=主人公、1〜=敵の種類順）。 */
     private int debugKindIndex = 0;
     /** デバッグモードのアニメーション用タイマー（歩行・武器使用の再生に使う）。 */
@@ -1355,6 +1358,14 @@ public class MallScreen implements Screen, InputProcessor {
         if (isDirectionKey(keycode)) {
             lastDirectionKey = keycode;
         }
+        // __gameState の画面オーバーレイ表示の切替（F2）。全画面で有効。
+        // デバッグ用の表示切替なので lastAction には記録せず、recentEvents にも
+        // 追加しない。F11/F12 はブラウザが全画面／開発者ツールに使うため
+        // ゲームに届かないので、未使用の F2 を使う（2026-12-01、にゅーいちの決定）。
+        if (keycode == Input.Keys.F2) {
+            showStateOverlay = !showStateOverlay;
+            return true;
+        }
         // スプライト確認デバッグモード：左右で種別切替、B／Back／Esc／F1 でタイトルへ。
         if (spriteDebug) {
             if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
@@ -1776,12 +1787,18 @@ public class MallScreen implements Screen, InputProcessor {
         // スプライト確認デバッグモード：ダンジョンは描かず、確認画面だけ表示する。
         if (spriteDebug) {
             drawSpriteDebug(delta);
+            if (showStateOverlay) {
+                drawStateOverlay();
+            }
             return;
         }
 
         // タイトル画面：ダンジョンは描かず、タイトルだけ表示する。
         if (titleScreen) {
             drawTitle();
+            if (showStateOverlay) {
+                drawStateOverlay();
+            }
             return;
         }
 
@@ -1925,6 +1942,11 @@ public class MallScreen implements Screen, InputProcessor {
             shapes.end();
             Gdx.gl.glDisable(GL20.GL_BLEND);
         }
+
+        // __gameState の画面オーバーレイ（F2 で切替）。一番上に描く。
+        if (showStateOverlay) {
+            drawStateOverlay();
+        }
     }
 
     /** ゲーム状態のスナップショットを JSON にして Web 版に公開する（読み取り専用）。
@@ -1944,18 +1966,8 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append(subScreenName());
         sb.append("\",\"menuOptions\":[");
         // タイトルメニュー（2項目）または持ち物一覧の選択肢と、選んでいる位置。
-        java.util.List<String> opts = new java.util.ArrayList<String>();
-        int focus = -1;
-        if (titleScreen && !spriteDebug) {
-            opts.add(Localization.t("title.menu_start"));
-            opts.add(Localization.t("title.menu_debug"));
-            focus = titleMenuIndex;
-        } else if (showInventory && !inventory.isEmpty()) {
-            for (Item it : inventory) {
-                opts.add(it.kind.label());
-            }
-            focus = Math.max(0, Math.min(selectedItem, inventory.size() - 1));
-        }
+        java.util.List<String> opts = currentMenuOptions();
+        int focus = currentMenuFocus();
         for (int i = 0; i < opts.size(); i++) {
             if (i > 0) {
                 sb.append(',');
@@ -2035,6 +2047,153 @@ public class MallScreen implements Screen, InputProcessor {
         appendJsonString(sb, announcement);
         sb.append('}');
         DopamineMallGame.publishGameState(sb.toString());
+    }
+
+    /** __gameState の画面オーバーレイ（F2 で切替）。スナップショットと同じ項目を
+     * 人間が読める行で表示する。スクリーンショットから状態を読めるようにする
+     * デバッグ表示で、表示のみ。HUD の下の左側に半透明のパネルで出す。 */
+    private void drawStateOverlay() {
+        java.util.List<String> lines = new java.util.ArrayList<String>();
+        lines.add("__gameState  (F2: hide)");
+        lines.add("build: " + buildVersion);
+        lines.add("screen: " + (titleScreen ? "title" : (gameOver ? "gameover" : "playing"))
+                + "  sub: " + subScreenName()
+                + "  lang: " + (Localization.isJapanese() ? "ja" : "en"));
+        lines.add("floor: " + floorNumber + "  turn: " + turn
+                + "  seed: " + (floor != null ? String.valueOf(floor.seed) : "null"));
+        lines.add("player: (" + playerX + "," + playerY + ") facing " + playerFacing
+                + "  hp " + playerHp + "/" + PLAYER_MAX_HP
+                + "  atk " + playerAttack() + "  def " + playerDefense());
+        StringBuilder eb = new StringBuilder();
+        eb.append("enemies: ").append(enemies.size()).append("  ");
+        int shown = Math.min(3, enemies.size());
+        for (int i = 0; i < shown; i++) {
+            Enemy e = enemies.get(i);
+            if (i > 0) {
+                eb.append(", ");
+            }
+            eb.append(e.kind.name()).append('(').append(e.x).append(',').append(e.y)
+                    .append(")hp").append(e.hp);
+        }
+        if (enemies.size() > shown) {
+            eb.append(" ...");
+        }
+        lines.add(eb.toString());
+        lines.add("inventory: " + inventory.size()
+                + "  weapon: " + (equippedWeapon != null ? equippedWeapon.kind.label() : "-")
+                + "  armor: " + (equippedArmor != null ? equippedArmor.kind.label() : "-"));
+        java.util.List<String> opts = currentMenuOptions();
+        int focus = currentMenuFocus();
+        StringBuilder mb = new StringBuilder();
+        mb.append("menu: ");
+        if (opts.isEmpty()) {
+            mb.append('-');
+        } else {
+            mb.append('[');
+            for (int i = 0; i < opts.size(); i++) {
+                if (i > 0) {
+                    mb.append(", ");
+                }
+                mb.append(opts.get(i));
+            }
+            mb.append(']');
+        }
+        mb.append("  focus: ").append(focus);
+        lines.add(mb.toString());
+        if (floor != null) {
+            lines.add("stairs: (" + floor.stairX + "," + floor.stairY + ")"
+                    + "  escalator: (" + floor.escX + "," + floor.escY + ")");
+        } else {
+            lines.add("stairs: null  escalator: null");
+        }
+        lines.add("animating: " + playerMoving() + "  gameOver: " + gameOver);
+        lines.add("lastAction: " + (lastAction.isEmpty() ? "-" : lastAction)
+                + "  accepted: " + lastActionAccepted);
+        StringBuilder rb = new StringBuilder();
+        rb.append("recentEvents: ");
+        if (recentEvents.isEmpty()) {
+            rb.append('-');
+        } else {
+            for (int i = 0; i < recentEvents.size(); i++) {
+                if (i > 0) {
+                    rb.append(", ");
+                }
+                rb.append(recentEvents.get(i));
+            }
+        }
+        lines.add(rb.toString());
+        lines.add("msg: " + (message.isEmpty() ? "-" : message));
+        lines.add("announce: " + (announcement.isEmpty() ? "-" : announcement));
+
+        float topY = camera.position.y + VIEW_H / 2f;
+        float leftX = camera.position.x - VIEW_W / 2f;
+        float panelLeft = leftX + 16;
+        float panelTop = topY - 156;
+        float panelWidth = 1000;
+        float lineH = 28;
+        float panelHeight = 16 + lines.size() * lineH;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.75f);
+        shapes.rect(panelLeft - 12, panelTop - panelHeight, panelWidth + 24, panelHeight);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        float y = panelTop - 24;
+        for (int i = 0; i < lines.size(); i++) {
+            hudFont.setColor(i == 0 ? Color.YELLOW : Color.WHITE);
+            hudFont.draw(batch, fitLine(lines.get(i), panelWidth), panelLeft, y);
+            y -= lineH;
+        }
+        batch.end();
+    }
+
+    /** 行をパネルの幅に収まるように切り詰める（"..." を付ける）。 */
+    private String fitLine(String s, float maxWidth) {
+        layout.setText(hudFont, s);
+        if (layout.width <= maxWidth) {
+            return s;
+        }
+        String cut = s;
+        while (cut.length() > 1) {
+            cut = cut.substring(0, cut.length() - 1);
+            layout.setText(hudFont, cut + "...");
+            if (layout.width <= maxWidth) {
+                return cut + "...";
+            }
+        }
+        return "...";
+    }
+
+    /** 現在開いているメニューの選択肢（タイトルメニューまたは持ち物一覧）。
+     * メニューが開いていなければ空。__gameState 公開用とオーバーレイ表示で共用。 */
+    private java.util.List<String> currentMenuOptions() {
+        java.util.List<String> opts = new java.util.ArrayList<String>();
+        if (titleScreen && !spriteDebug) {
+            opts.add(Localization.t("title.menu_start"));
+            opts.add(Localization.t("title.menu_debug"));
+        } else if (showInventory && !inventory.isEmpty()) {
+            for (Item it : inventory) {
+                opts.add(it.kind.label());
+            }
+        }
+        return opts;
+    }
+
+    /** 現在開いているメニューで選んでいる位置。メニューがなければ -1。 */
+    private int currentMenuFocus() {
+        if (titleScreen && !spriteDebug) {
+            return titleMenuIndex;
+        }
+        if (showInventory && !inventory.isEmpty()) {
+            return Math.max(0, Math.min(selectedItem, inventory.size() - 1));
+        }
+        return -1;
     }
 
     /** 装備中のアイテム1件を JSON にする。未装備なら null。 */
