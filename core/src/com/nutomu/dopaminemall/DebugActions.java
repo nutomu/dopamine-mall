@@ -117,4 +117,96 @@ public class DebugActions {
         screen.debugDefenseOverride = null;
         screen.recordLastAction("debug:reset", true);
     }
+
+    /** デバッグ説明文の表示列（help() のメソッド名と説明文の区切り位置）。 */
+    private static final int HELP_DESC_COL = 22;
+
+    /** __gameDebug.help() の説明文。デバッグ操作の使い方を英語で返す。
+     * コンソールで __gameDebug.help() と打つとこの文字列が返る。
+     * ゲームの状態には触れないので static にしてある（画面がなくても呼べる）。
+     * アイテムの種類名は Item.Kind から作る（直書きしないので食い違わない）。
+     * 数値の範囲は定数から作る。GWT 互換のため String.format は使わない。 */
+    public static String help() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("__gameDebug - test/debug API (Web only)\n");
+        sb.append("All methods return true/false, except resetDebug() and help().\n");
+        appendHelpEntry(sb, "setFloor(n)",
+                "Jump to floor n (" + MIN_FLOOR + "-" + MAX_FLOOR + "). Regenerates the floor",
+                "like climbing stairs; turn is not reset.");
+        appendHelpEntry(sb, "setFloor(n, seed)",
+                "Jump to floor n with an exact seed (same seed =",
+                "same floor). Seed may be a number or a string;",
+                "the seed string from __gameState can be passed as-is.");
+        appendHelpEntry(sb, "giveItem(kind)",
+                "Give one item. kind must be an English",
+                "Item.Kind name:",
+                helpKindList(),
+                "Japanese names (e.g. \"ドリンク\") do NOT work.",
+                "False if the kind is invalid or the inventory",
+                "is full (max " + MallScreen.MAX_INVENTORY + ").");
+        appendHelpEntry(sb, "setHp(hp)",
+                "Set HP, clamped to 0.." + MallScreen.PLAYER_MAX_HP + ". 0 = game over;",
+                "a value above 0 revives from game over.");
+        appendHelpEntry(sb, "setAttack(atk)",
+                "Set attack directly (0.." + MAX_STAT + "). Debug override",
+                "on top of base + equipment.");
+        appendHelpEntry(sb, "setDefense(def)",
+                "Set defense directly (0.." + MAX_STAT + "). Same as attack.");
+        appendHelpEntry(sb, "resetDebug()",
+                "Clear the attack/defense overrides.");
+        appendHelpEntry(sb, "help()",
+                "Show this text.");
+        sb.append("Notes:\n");
+        sb.append("  Debug actions that change state are recorded in lastAction\n");
+        sb.append("  with a \"debug:\" prefix. Check __gameState or press O for\n");
+        sb.append("  the on-screen overlay to see the result.\n");
+        sb.append("  __gameState itself is read-only.\n");
+        sb.append("Examples:\n");
+        sb.append("  __gameDebug.setFloor(5)\n");
+        sb.append("  __gameDebug.setFloor(3, \"12345\")\n");
+        sb.append("  __gameDebug.giveItem(\"DRINK\")\n");
+        sb.append("  __gameDebug.setHp(10)\n");
+        return sb.toString();
+    }
+
+    /** help() の1項目を追加する。メソッド名を HELP_DESC_COL まで空白で詰め、
+     * 説明文の2行目以降も同じ列にそろえる。 */
+    private static void appendHelpEntry(StringBuilder sb, String signature, String... lines) {
+        sb.append("  ");
+        sb.append(signature);
+        for (int i = signature.length() + 2; i < HELP_DESC_COL; i++) {
+            sb.append(' ');
+        }
+        sb.append(lines[0]);
+        sb.append('\n');
+        for (int i = 1; i < lines.length; i++) {
+            for (int j = 0; j < HELP_DESC_COL; j++) {
+                sb.append(' ');
+            }
+            sb.append(lines[i]);
+            sb.append('\n');
+        }
+    }
+
+    /** help() 用のアイテム種類名の一覧。Item.Kind から作る。
+     * 1行に3種類ずつ並べ、続きの行も説明文の列にそろえる。 */
+    private static String helpKindList() {
+        StringBuilder kinds = new StringBuilder();
+        Item.Kind[] values = Item.Kind.values();
+        for (int i = 0; i < values.length; i++) {
+            if (i > 0) {
+                if (i % 3 == 0) {
+                    kinds.append(",\n");
+                    for (int j = 0; j < HELP_DESC_COL; j++) {
+                        kinds.append(' ');
+                    }
+                } else {
+                    kinds.append(", ");
+                }
+            }
+            kinds.append(values[i].name());
+        }
+        kinds.append('.');
+        return kinds.toString();
+    }
 }

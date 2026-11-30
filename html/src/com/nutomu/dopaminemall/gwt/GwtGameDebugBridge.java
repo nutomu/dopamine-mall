@@ -10,7 +10,8 @@ import com.nutomu.dopaminemall.DopamineMallGame;
  * false を返す（何もしない）。
  * 例：__gameDebug.setFloor(5)、__gameDebug.setFloor(5, "12345")、
  * __gameDebug.giveItem("FRYING_PAN")、__gameDebug.setHp(10)、
- * __gameDebug.setAttack(20)、__gameDebug.setDefense(5)、__gameDebug.resetDebug() */
+ * __gameDebug.setAttack(20)、__gameDebug.setDefense(5)、__gameDebug.resetDebug()、
+ * __gameDebug.help()（使い方の説明文を返す） */
 public class GwtGameDebugBridge {
     /** window.__gameDebug を作る。HtmlLauncher から呼ぶ。 */
     public static void install() {
@@ -39,6 +40,9 @@ public class GwtGameDebugBridge {
             },
             resetDebug: function() {
                 @com.nutomu.dopaminemall.DopamineMallGame::debugResetDebug()();
+            },
+            help: function() {
+                return @com.nutomu.dopaminemall.DopamineMallGame::debugHelp()();
             }
         };
     }-*/;

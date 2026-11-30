@@ -78,6 +78,12 @@ public class DopamineMallGame extends Game {
         }
     }
 
+    /** __gameDebug.help() から呼ぶ。使い方の説明文を返す。
+     * 説明文はゲームの状態に触れないので、画面の有無にかかわらず返せる。 */
+    public static String debugHelp() {
+        return DebugActions.help();
+    }
+
     @Override
     public void create() {
         setScreen(new MallScreen(this));
