@@ -1496,7 +1496,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
-                titleMenuIndex = (titleMenuIndex + 1) % 3;
+                titleMenuIndex = (titleMenuIndex + 2) % 3;
                 recordLastAction("menu_up", true);
                 return true;
             }
