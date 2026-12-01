@@ -123,6 +123,7 @@ public final class Localization {
         put("msg.hit_by", "%s hit you for %d dmg!", "%sの攻撃！%d ダメージ！");
         put("msg.game_over", "GAME OVER...", "ゲームオーバー…");
         put("msg.no_enemy_ahead", "No enemy ahead!", "目の前に敵はいない。");
+        put("msg.wall_bump", "It's a wall.", "壁だ。");
         put("msg.no_weapon", "No weapon to switch to.", "切り替える武器がない。");
         put("msg.no_staff", "No staff yet.", "杖はまだない。");
         put("msg.no_arrow", "No arrows yet.", "矢はまだない。");

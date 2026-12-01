@@ -261,6 +261,13 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 音楽・タイトル画面・店内放送・演出（M6）。 */
     private MusicManager music = new MusicManager();
+    /** 効果音（タスク25：壁ぶつかりの「ドン」）。BGM とは別系統。 */
+    private SoundEffects sfx = new SoundEffects();
+    /** ダッシュ中に壁ぶつかりの反応を出したかどうか（連打防止）。 */
+    private boolean dashBumpShown = false;
+    /** ダッシュ中に最後に進んだ方向（方向転換で dashBumpShown をリセットする）。 */
+    private int dashLastDx = 0;
+    private int dashLastDy = 0;
     private boolean titleScreen = true;
     /** タイトル画面のメニュー選択（0=ゲームスタート、1=スプライト確認、2=デバッグメニュー）。 */
     private int titleMenuIndex = 0;
@@ -428,6 +435,7 @@ public class MallScreen implements Screen, InputProcessor {
         sprites = new Sprites();
         loadFloor();
         music.load();
+        sfx.load();
         music.playTitle();
         buildVersion = loadBuildVersion();
         Gdx.input.setInputProcessor(this);
@@ -678,6 +686,9 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (!floor.isWalkable(nx, ny)) {
+            // タスク25：壁にぶつかったら分かる反応を付ける（メッセージ＋効果音）。
+            message = Localization.t("msg.wall_bump");
+            sfx.playBump();
             return false;
         }
         moveDist = (float) Math.sqrt(dx * dx + dy * dy);
@@ -1002,11 +1013,20 @@ public class MallScreen implements Screen, InputProcessor {
         int ny = playerY + dy;
         playerFacing = directionOf(dx, dy);
         if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
+            // タスク25：ダッシュが壁で止まったときも1回だけ反応を出す
+            // （Bを押しっぱなしにしても連打しないよう dashBumpShown で抑える）。
+            if (!dashBumpShown) {
+                message = Localization.t("msg.wall_bump");
+                sfx.playBump();
+                dashBumpShown = true;
+            }
             return false;
         }
         moveDist = (float) Math.sqrt(dx * dx + dy * dy);
         playerX = nx;
         playerY = ny;
+        // ダッシュが1マス進めたら、次に壁にぶつかったとき改めて反応を出す。
+        dashBumpShown = false;
         turn++;
         updateVisibility();
         pickUpItem();
@@ -1034,20 +1054,32 @@ public class MallScreen implements Screen, InputProcessor {
     private void updateHeldInput(float delta) {
         if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu) {
             dashTimer = 0f;
+            dashBumpShown = false;
             return;
         }
         if (isYHeld() || isLHeld()) {
             dashTimer = 0f;
+            dashBumpShown = false;
             return;
         }
         if (!isBHeld()) {
             dashTimer = 0f;
+            dashBumpShown = false;
+            dashLastDx = 0;
+            dashLastDy = 0;
             return;
         }
         int[] dir = heldDirection();
         if (dir == null) {
             dashTimer = 0f;
+            dashBumpShown = false;
             return;
+        }
+        // 方向が変わったら、壁ぶつかりの反応を改めて出す（別の壁にぶつかったため）。
+        if (dir[0] != dashLastDx || dir[1] != dashLastDy) {
+            dashBumpShown = false;
+            dashLastDx = dir[0];
+            dashLastDy = dir[1];
         }
         dashTimer += delta;
         if (dashTimer >= DASH_STEP_TIME) {
@@ -1645,6 +1677,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             case Input.Keys.N:
                 music.setMuted(!music.isMuted());
+                sfx.setMuted(music.isMuted());
                 message = Localization.t(music.isMuted() ? "hud.music_off" : "hud.music_on");
                 recordLastAction("toggle_music", true);
                 return true;
@@ -3422,6 +3455,7 @@ public class MallScreen implements Screen, InputProcessor {
     @Override
     public void dispose() {
         music.dispose();
+        sfx.dispose();
         if (sprites != null) {
             sprites.dispose();
         }
