@@ -192,7 +192,8 @@ public class FloorGenerator {
         int shelfCount = 1 + random.nextInt(2);
         for (int i = 0; i < shelfCount; i++) {
             int sx = x0 + 1 + random.nextInt(x1 - x0 - 1);
-            int sy = y0 + 1 + random.nextInt(y1 - y0 - 1);
+            // 棚は北側の壁際にだけ置く（正面の画像しかないため。南を向いて部屋の中に向く）。
+            int sy = y0 + 1;
             if (f.tiles[sx][sy] != Floor.Tile.FLOOR) {
                 continue;
             }
@@ -232,10 +233,11 @@ public class FloorGenerator {
                 }
             }
         }
-        // 生鮮コーナー：上部にカウンターを並べる
+        // 生鮮コーナー：上部（北側）にカウンターを並べる。
+        // 北側の壁際に置くことで正面が南（売り場側）を向く。y=h-3 は南側で向きが逆だったため修正。
         for (int x = 4; x <= w - 5; x++) {
             if ((x - 4) % 7 < 4) {
-                f.tiles[x][h - 3] = Floor.Tile.COUNTER;
+                f.tiles[x][1] = Floor.Tile.COUNTER;
             }
         }
         return f;
@@ -336,6 +338,10 @@ public class FloorGenerator {
                     && y >= floor.mhY0 && y <= floor.mhY1) {
                 continue;
             }
+            // トイレは安全地帯：敵もアイテムも中に置かない。
+            if (isInToilet(floor, x, y)) {
+                continue;
+            }
             boolean occupied = false;
             for (Enemy e : enemies) {
                 if (e.x == x && e.y == y) {
@@ -349,6 +355,17 @@ public class FloorGenerator {
             return new int[]{x, y};
         }
         return null;
+    }
+
+    /** そのタイルがトイレの施設内かどうか（安全地帯）。 */
+    private static boolean isInToilet(Floor floor, int x, int y) {
+        for (FacilityPlacement fp : floor.facilities) {
+            if (fp.kind == Facility.TOILET && x >= fp.x0 && x <= fp.x1
+                    && y >= fp.y0 && y <= fp.y1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** モンスターハウスを作る。ランダムな場所を中心に5x5〜7x7の範囲を決め、敵を詰め込む。 */
@@ -427,6 +444,10 @@ public class FloorGenerator {
                 continue;
             }
             if ((x == floor.escX && y == floor.escY) || (x == floor.stairX && y == floor.stairY)) {
+                continue;
+            }
+            // トイレは安全地帯：アイテムも中に置かない。
+            if (isInToilet(floor, x, y)) {
                 continue;
             }
             boolean occupied = false;

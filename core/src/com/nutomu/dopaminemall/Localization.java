@@ -124,6 +124,18 @@ public final class Localization {
         put("msg.game_over", "GAME OVER...", "ゲームオーバー…");
         put("msg.no_enemy_ahead", "No enemy ahead!", "目の前に敵はいない。");
         put("msg.wall_bump", "It's a wall.", "壁だ。");
+        put("msg.info_desk", "Info desk: the stairs are %s, about %d tiles away.",
+                "案内所：階段は%sの方、約%dマス先にあるよ。");
+        put("msg.toilet", "Toilet: a safe place. Enemies won't come in, and HP slowly recovers.",
+                "トイレ：ここは安全地帯。敵は入ってこないし、HPが少しずつ回復するよ。");
+        put("dir.n", "north", "北");
+        put("dir.ne", "northeast", "北東");
+        put("dir.e", "east", "東");
+        put("dir.se", "southeast", "南東");
+        put("dir.s", "south", "南");
+        put("dir.sw", "southwest", "南西");
+        put("dir.w", "west", "西");
+        put("dir.nw", "northwest", "北西");
         put("msg.no_weapon", "No weapon to switch to.", "切り替える武器がない。");
         put("msg.no_staff", "No staff yet.", "杖はまだない。");
         put("msg.no_arrow", "No arrows yet.", "矢はまだない。");

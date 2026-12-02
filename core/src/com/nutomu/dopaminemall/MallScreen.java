@@ -258,6 +258,9 @@ public class MallScreen implements Screen, InputProcessor {
     /** ボスとモンスターハウス（M5）。 */
     private boolean isBossFloor = false;
     private boolean monsterHouseAnnounced = false;
+    /** 施設の案内メッセージ（Q6・Q15：案内所とトイレのふるまい）。階ごとに1回だけ出す。 */
+    private boolean infoDeskAnnounced = false;
+    private boolean toiletAnnounced = false;
 
     /** 音楽・タイトル画面・店内放送・演出（M6）。 */
     private MusicManager music = new MusicManager();
@@ -478,6 +481,8 @@ public class MallScreen implements Screen, InputProcessor {
         spawnProps();
         isBossFloor = Enemy.isBossFloor(floorNumber);
         monsterHouseAnnounced = false;
+        infoDeskAnnounced = false;
+        toiletAnnounced = false;
         monsterHouseMusic = false;
         updateVisibility();
         // 店内放送：階を上がったときは特別な放送を流す。
@@ -702,6 +707,7 @@ public class MallScreen implements Screen, InputProcessor {
         enemyTurn();
         if (!gameOver) {
             checkMonsterHouseEntry();
+            checkFacilityEntry();
         }
         Floor.Tile t = floor.tiles[nx][ny];
         if (t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS) {
@@ -771,6 +777,71 @@ public class MallScreen implements Screen, InputProcessor {
             monsterHouseMusic = true;
             updateMusic();
         }
+    }
+
+    /**
+     * 施設に入ったかどうかを調べる。初めて入ったときにだけメッセージで知らせる。
+     * 案内所（Q6決定）：階段の方角と距離を教える。トイレ（Q6決定）：安全地帯であることを教える。
+     */
+    private void checkFacilityEntry() {
+        FacilityPlacement fp = facilityAt(playerX, playerY);
+        if (fp == null) {
+            return;
+        }
+        if (fp.kind == Facility.INFO_DESK && !infoDeskAnnounced) {
+            infoDeskAnnounced = true;
+            int dx = floor.stairX - playerX;
+            int dy = floor.stairY - playerY;
+            int dist = Math.max(Math.abs(dx), Math.abs(dy));
+            message = Localization.t("msg.info_desk", compassName(dx, dy), dist);
+            recordEvent("info_desk");
+        } else if (fp.kind == Facility.TOILET && !toiletAnnounced) {
+            toiletAnnounced = true;
+            message = Localization.t("msg.toilet");
+            recordEvent("toilet");
+        }
+    }
+
+    /** プレイヤーが立っている施設（なければ null）。 */
+    private FacilityPlacement facilityAt(int x, int y) {
+        if (floor == null || floor.facilities == null) {
+            return null;
+        }
+        for (FacilityPlacement fp : floor.facilities) {
+            if (x >= fp.x0 && x <= fp.x1 && y >= fp.y0 && y <= fp.y1) {
+                return fp;
+            }
+        }
+        return null;
+    }
+
+    /** 方角を8方位の名前で返す（dx, dy はプレイヤーから見た先への差）。 */
+    private static String compassName(int dx, int dy) {
+        int sx = dx == 0 ? 0 : (dx > 0 ? 1 : -1);
+        int sy = dy == 0 ? 0 : (dy > 0 ? 1 : -1);
+        if (sx == 0 && sy == -1) {
+            return Localization.t("dir.n");
+        }
+        if (sx == 1 && sy == -1) {
+            return Localization.t("dir.ne");
+        }
+        if (sx == 1 && sy == 0) {
+            return Localization.t("dir.e");
+        }
+        if (sx == 1 && sy == 1) {
+            return Localization.t("dir.se");
+        }
+        if (sx == 0 && sy == 1) {
+            return Localization.t("dir.s");
+        }
+        if (sx == -1 && sy == 1) {
+            return Localization.t("dir.sw");
+        }
+        if (sx == -1 && sy == 0) {
+            return Localization.t("dir.w");
+        }
+        // sx == -1 && sy == -1（dx = dy = 0 は階段が施設内にないため実質起きない）。
+        return Localization.t("dir.nw");
     }
 
     /**
@@ -1035,6 +1106,7 @@ public class MallScreen implements Screen, InputProcessor {
         enemyTurn();
         if (!gameOver) {
             checkMonsterHouseEntry();
+            checkFacilityEntry();
         }
         Floor.Tile t = floor.tiles[nx][ny];
         if (t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS) {
@@ -1319,11 +1391,25 @@ public class MallScreen implements Screen, InputProcessor {
                 e.facing = directionOf(dx, dy);
             }
         }
+        // トイレ：安全地帯でHPが少しずつ回復する（Q6決定。1ターンに1回復。調整はプレイテストで）。
+        // 敵の攻撃を受けて倒れた直後は回復しない（gameOver のときは動かない）。
+        if (!gameOver) {
+            FacilityPlacement fp = facilityAt(playerX, playerY);
+            if (fp != null && fp.kind == Facility.TOILET && playerHp < PLAYER_MAX_HP) {
+                playerHp = Math.min(PLAYER_MAX_HP, playerHp + 1);
+            }
+        }
     }
 
     /** 敵がそのタイルに移動できるか（歩行可能・他の敵なし・プレイヤーの位置でない）。 */
     private boolean canEnemyMoveTo(Enemy self, int x, int y) {
         if (!floor.isWalkable(x, y)) {
+            return false;
+        }
+        // トイレは安全地帯：敵は入ってこない（Q6決定）。
+        // ただし隣接した敵の攻撃は届く（入ってはいないが殴れる）。入室を防ぐだけのゆるい実装。
+        FacilityPlacement fp = facilityAt(x, y);
+        if (fp != null && fp.kind == Facility.TOILET) {
             return false;
         }
         if (x == playerX && y == playerY) {
