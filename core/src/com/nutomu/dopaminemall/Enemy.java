@@ -8,15 +8,29 @@ import java.util.Random;
  * - 店員：普通・プレイヤーを追う
  * - 警備員：強い・プレイヤーを追う・たまに出現
  * M5：階層テーマで敵の顔ぶれを変える。
- * - 1〜4階：下層（客・店員・警備員）
- * - 5〜9階：着ぐるみ（マスコット）と展示から逃げ出した動物
- * - 10〜14階：UMA
- * - 15階以上：天使や神話の存在
+ * - 1〜50階：下層（客・店員・警備員）
+ * - 51〜80階：着ぐるみ（マスコット）と展示から逃げ出した動物
+ * - 81〜89階：UMA
+ * - 90階以上：天使や神話の存在（天界・平面）
  * 各階層に2種ずつ以上の新しい敵を追加。階層が上がるほど基本ステータスも上がる。
- * ボス：5階ごとにその階層を代表する強力な敵1体（店長／巨大着ぐるみ／大天使）。
- * ステータスは階が上がるほど少し補正される。
+ * ボス：階層の節目にその階層を代表する強力な敵1体。
+ * 下層：アルバイト／バイトリーダー／社員／副店長（中ボス）、店長（大ボス）。
+ * 中層：下層ボスの狂った版（天界の混入による変容）。
+ * 上層：天使（中ボス）、大天使（大ボス）。
+ * ステータスはフロア難易度（Q21決定）で決まる。
+ * 中ボスは D+3 で計算して HP×3・攻撃×1.3、大ボスは D+5 で計算して HP×5・攻撃×1.5。
  */
 public class Enemy {
+    /** ボスの格。中ボスは大ボスの5階下に出る。 */
+    public enum BossRank {
+        /** 通常の敵（ボスではない）。 */
+        NONE,
+        /** 中ボス。 */
+        MID,
+        /** 大ボス。 */
+        MAJOR
+    }
+
     /** 敵の種類。 */
     public enum Kind {
         /** 客：HP8／攻撃3、ピンク色、記号 'c'。 */
@@ -46,7 +60,25 @@ public class Enemy {
         /** 巨大着ぐるみ：10Fのボス。基準はクマの着ぐるみ相当、記号 'B'、橙色。 */
         GIANT_MASCOT("巨大着ぐるみ", "Giant Mascot", 'B', 22, 7, 0.9f, 0.5f, 0.1f),
         /** 大天使：15F以上のボス。基準は天使相当、記号 'B'、明るい金色。 */
-        ARCHANGEL("大天使", "Archangel", 'B', 48, 16, 1.0f, 0.95f, 0.3f);
+        ARCHANGEL("大天使", "Archangel", 'B', 48, 16, 1.0f, 0.95f, 0.3f),
+        /** アルバイト：下層の中ボス（9F）。店員より弱い、記号 'B'、水色。 */
+        PART_TIMER("アルバイト", "Part-Timer", 'B', 10, 4, 0.6f, 0.8f, 1.0f),
+        /** バイトリーダー：下層の中ボス（19F）。店員と警備員の間、記号 'B'、青緑色。 */
+        SHIFT_LEADER("バイトリーダー", "Shift Leader", 'B', 16, 6, 0.3f, 0.8f, 0.8f),
+        /** 社員：下層の中ボス（29F）。正社員、記号 'B'、灰青色。 */
+        EMPLOYEE("社員", "Employee", 'B', 18, 6, 0.6f, 0.6f, 0.8f),
+        /** 副店長：下層の中ボス（44F）。店長の右腕、記号 'B'、濃い紫色。 */
+        ASSISTANT_MANAGER("副店長", "Assistant Manager", 'B', 20, 7, 0.5f, 0.3f, 0.7f),
+        /** 狂ったアルバイト：中層の中ボス（59F）。清掃に取り憑かれた、記号 'B'、病的な緑色。 */
+        MAD_PART_TIMER("狂ったアルバイト", "Mad Part-Timer", 'B', 14, 6, 0.5f, 0.9f, 0.3f),
+        /** 狂ったバイトリーダー：中層の中ボス（64F）。独裁的なシフトリーダー、記号 'B'、暗い赤色。 */
+        MAD_SHIFT_LEADER("狂ったバイトリーダー", "Mad Shift Leader", 'B', 20, 8, 0.8f, 0.2f, 0.2f),
+        /** 狂った社員：中層の中ボス（69F）。売上ノルマに取り憑かれた、記号 'B'、濁った金色。 */
+        MAD_EMPLOYEE("狂った社員", "Mad Employee", 'B', 22, 8, 0.8f, 0.7f, 0.2f),
+        /** 狂った副店長：中層の中ボス（74F）。万引きを疑う偏執狂、記号 'B'、暗いマゼンタ。 */
+        MAD_ASSISTANT_MANAGER("狂った副店長", "Mad Assistant Manager", 'B', 26, 9, 0.7f, 0.2f, 0.6f),
+        /** 狂った店長：中層の大ボス（79F）。完全に変容した店長、記号 'B'、黒ずんだ金色。 */
+        MAD_MANAGER("狂った店長", "Mad Manager", 'B', 30, 10, 0.6f, 0.5f, 0.1f);
 
         /** 日本語名（仕様上の名称）。 */
         public final String japaneseName;
@@ -99,23 +131,39 @@ public class Enemy {
     public final int defense = 0;
     /** ボスかどうか。ボスは HP が大幅に高く、攻撃も強い。 */
     public final boolean isBoss;
+    /** ボスの格（NONE／MID／MAJOR）。isBoss は bossRank != NONE と同じ。 */
+    public final BossRank bossRank;
 
     public Enemy(Kind kind, int x, int y, int floorNumber) {
-        this(kind, x, y, floorNumber, false);
+        this(kind, x, y, floorNumber, BossRank.NONE);
     }
 
     public Enemy(Kind kind, int x, int y, int floorNumber, boolean isBoss) {
+        this(kind, x, y, floorNumber, isBoss ? BossRank.MAJOR : BossRank.NONE);
+    }
+
+    public Enemy(Kind kind, int x, int y, int floorNumber, BossRank bossRank) {
         this.kind = kind;
         this.x = x;
         this.y = y;
-        this.isBoss = isBoss;
+        this.bossRank = bossRank;
+        this.isBoss = bossRank != BossRank.NONE;
         this.rx = x;
         this.ry = y;
-        // 階が上がるほど少し強くなる：HP +2／階、攻撃 +1／2階。
-        // ボスは通常敵の約5倍のHP、攻撃は約1.5倍。
-        int scaledHp = kind.baseHp + (floorNumber - 1) * 2;
-        int scaledAttack = kind.baseAttack + (floorNumber - 1) / 2;
-        if (isBoss) {
+        // Q21決定：フロア難易度 D = 階数。HP +2／階、攻撃 +1／2階。
+        // 中ボスは D+3 で計算して HP×3・攻撃×1.3、大ボスは D+5 で計算して HP×5・攻撃×1.5。
+        int d = floorNumber;
+        if (bossRank == BossRank.MID) {
+            d = floorNumber + 3;
+        } else if (bossRank == BossRank.MAJOR) {
+            d = floorNumber + 5;
+        }
+        int scaledHp = kind.baseHp + (d - 1) * 2;
+        int scaledAttack = kind.baseAttack + (d - 1) / 2;
+        if (bossRank == BossRank.MID) {
+            this.maxHp = scaledHp * 3;
+            this.attack = Math.round(scaledAttack * 1.3f);
+        } else if (bossRank == BossRank.MAJOR) {
             this.maxHp = scaledHp * 5;
             this.attack = Math.round(scaledAttack * 1.5f);
         } else {
@@ -139,24 +187,24 @@ public class Enemy {
     /** 階数に応じた階層テーマ名（HUD 表示用）。現在の言語で返す。 */
     public static String themeName(int floorNumber) {
         if (Localization.isJapanese()) {
-            if (floorNumber <= 4) {
+            if (floorNumber <= 50) {
                 return "下層モール";
             }
-            if (floorNumber <= 9) {
+            if (floorNumber <= 80) {
                 return "着ぐるみ・動物";
             }
-            if (floorNumber <= 14) {
+            if (floorNumber <= 89) {
                 return "UMA";
             }
             return "天界";
         }
-        if (floorNumber <= 4) {
+        if (floorNumber <= 50) {
             return "LOWER MALL";
         }
-        if (floorNumber <= 9) {
+        if (floorNumber <= 80) {
             return "MASCOT & ANIMALS";
         }
-        if (floorNumber <= 14) {
+        if (floorNumber <= 89) {
             return "UMA";
         }
         return "CELESTIAL";
@@ -165,9 +213,12 @@ public class Enemy {
     /** 階数に応じた出現種別を決める。 */
     public static Kind pickKind(int floorNumber, Random random) {
         double r = random.nextDouble();
-        if (floorNumber <= 4) {
+        if (floorNumber <= 50) {
             // 下層：客・店員・警備員。警備員は階が上がるほど出やすくなる。
             double guardChance = 0.05 + (floorNumber - 1) * 0.02;
+            if (guardChance > 0.30) {
+                guardChance = 0.30;
+            }
             if (r < guardChance) {
                 return Kind.GUARD;
             }
@@ -176,14 +227,14 @@ public class Enemy {
             }
             return r < 0.55 ? Kind.CUSTOMER : Kind.CLERK;
         }
-        if (floorNumber <= 9) {
+        if (floorNumber <= 80) {
             // 着ぐるみ・動物フロア：クマ／ウサギの着ぐるみ、逃げ出した犬／サル。
             if (r < 0.30) return Kind.BEAR_MASCOT;
             if (r < 0.55) return Kind.RABBIT_MASCOT;
             if (r < 0.80) return Kind.ESCAPED_DOG;
             return Kind.ESCAPED_MONKEY;
         }
-        if (floorNumber <= 14) {
+        if (floorNumber <= 89) {
             // UMAフロア：ツチノコ／雪男。
             return r < 0.55 ? Kind.TSUCHINOKO : Kind.YETI;
         }
@@ -191,14 +242,78 @@ public class Enemy {
         return r < 0.55 ? Kind.ANGEL : Kind.LION_GOD;
     }
 
-    /** ボスフロア（5階ごと）のボスの種類を決める。 */
+    /** ボスが出る階かどうか。 */
+    public static boolean isBossFloor(int floorNumber) {
+        switch (floorNumber) {
+            case 9:
+            case 19:
+            case 29:
+            case 44:
+            case 49:
+            case 59:
+            case 64:
+            case 69:
+            case 74:
+            case 79:
+            case 84:
+            case 89:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** ボスフロアのボスの格（中ボス／大ボス）。ボスフロア以外では NONE。 */
+    public static BossRank bossRank(int floorNumber) {
+        switch (floorNumber) {
+            case 49:
+            case 79:
+            case 89:
+                return BossRank.MAJOR;
+            case 9:
+            case 19:
+            case 29:
+            case 44:
+            case 59:
+            case 64:
+            case 69:
+            case 74:
+            case 84:
+                return BossRank.MID;
+            default:
+                return BossRank.NONE;
+        }
+    }
+
+    /** ボスフロアのボスの種類を決める。ボスフロア以外では null。 */
     public static Kind bossKind(int floorNumber) {
-        if (floorNumber == 5) {
-            return Kind.MANAGER;
+        switch (floorNumber) {
+            case 9:
+                return Kind.PART_TIMER;
+            case 19:
+                return Kind.SHIFT_LEADER;
+            case 29:
+                return Kind.EMPLOYEE;
+            case 44:
+                return Kind.ASSISTANT_MANAGER;
+            case 49:
+                return Kind.MANAGER;
+            case 59:
+                return Kind.MAD_PART_TIMER;
+            case 64:
+                return Kind.MAD_SHIFT_LEADER;
+            case 69:
+                return Kind.MAD_EMPLOYEE;
+            case 74:
+                return Kind.MAD_ASSISTANT_MANAGER;
+            case 79:
+                return Kind.MAD_MANAGER;
+            case 84:
+                return Kind.ANGEL;
+            case 89:
+                return Kind.ARCHANGEL;
+            default:
+                return null;
         }
-        if (floorNumber == 10) {
-            return Kind.GIANT_MASCOT;
-        }
-        return Kind.ARCHANGEL;
     }
 }

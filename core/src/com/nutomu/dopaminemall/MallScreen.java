@@ -476,7 +476,7 @@ public class MallScreen implements Screen, InputProcessor {
         enemies = FloorGenerator.spawnEnemies(floor, floorNumber);
         items = FloorGenerator.spawnItems(floor, floorNumber, enemies);
         spawnProps();
-        isBossFloor = floorNumber % 5 == 0;
+        isBossFloor = Enemy.isBossFloor(floorNumber);
         monsterHouseAnnounced = false;
         monsterHouseMusic = false;
         updateVisibility();
@@ -501,8 +501,7 @@ public class MallScreen implements Screen, InputProcessor {
                 Sprites.Prop.TRASH};
         Sprites.Prop[] upperKinds = {Sprites.Prop.LANTERN, Sprites.Prop.LAMP,
                 Sprites.Prop.PLANT, Sprites.Prop.COINS, Sprites.Prop.SIGN};
-        Sprites.Prop[] kinds = floorNumber <= 4 ? lowerKinds
-                : (floorNumber <= 9 ? lowerKinds : upperKinds);
+        Sprites.Prop[] kinds = floorNumber <= 50 ? lowerKinds : upperKinds;
         int count = 6 + (int) (Math.random() * 5);
         int tries = 0;
         while (props.size() < count && tries < 200) {
@@ -1779,10 +1778,25 @@ public class MallScreen implements Screen, InputProcessor {
         return 72f;
     }
 
-    /** ボスの種類かどうか（店長／巨大着ぐるみ／大天使）。 */
+    /** ボスの種類かどうか（下層・中層・上層のボス全種）。 */
     private static boolean isBossKind(Enemy.Kind kind) {
-        return kind == Enemy.Kind.MANAGER || kind == Enemy.Kind.GIANT_MASCOT
-                || kind == Enemy.Kind.ARCHANGEL;
+        switch (kind) {
+            case MANAGER:
+            case GIANT_MASCOT:
+            case ARCHANGEL:
+            case PART_TIMER:
+            case SHIFT_LEADER:
+            case EMPLOYEE:
+            case ASSISTANT_MANAGER:
+            case MAD_PART_TIMER:
+            case MAD_SHIFT_LEADER:
+            case MAD_EMPLOYEE:
+            case MAD_ASSISTANT_MANAGER:
+            case MAD_MANAGER:
+                return true;
+            default:
+                return false;
+        }
     }
 
     /** デバッグモードで表示中のキャラクターの、向きと行に応じたスプライト名。
@@ -3099,15 +3113,15 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 階層別の雰囲気：上層ほど暗く神秘的にするオーバーレイの色と不透明度。 */
     private float[] themeOverlay() {
-        if (floorNumber <= 4) {
+        if (floorNumber <= 50) {
             // 下層：明るい現代のモール（オーバーレイなし）
             return new float[]{1f, 0.96f, 0.85f, 0f};
         }
-        if (floorNumber <= 9) {
+        if (floorNumber <= 80) {
             // 中層：やや落ち着いた光
             return new float[]{0.85f, 0.88f, 1f, 0.08f};
         }
-        if (floorNumber <= 14) {
+        if (floorNumber <= 89) {
             // 上層：暗めで霧がかった感じ
             return new float[]{0.10f, 0.14f, 0.28f, 0.20f};
         }
@@ -3117,13 +3131,13 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** プレイヤーを中心とした光の強さ（上層ほど強く）。 */
     private float lightStrength() {
-        if (floorNumber <= 4) {
+        if (floorNumber <= 50) {
             return 1f;
         }
-        if (floorNumber <= 9) {
+        if (floorNumber <= 80) {
             return 1.2f;
         }
-        if (floorNumber <= 14) {
+        if (floorNumber <= 89) {
             return 1.6f;
         }
         return 2f;
@@ -3184,12 +3198,12 @@ public class MallScreen implements Screen, InputProcessor {
         return (int) (walkAnimTime / 0.06f) % 4;
     }
 
-    /** 上層の霧：フロア上に霧スプライトのパーティクルを漂わせる（5Fから）。 */
+    /** 上層の霧：フロア上に霧スプライトのパーティクルを漂わせる（中層51Fから）。 */
     private void updateFog(float delta) {
-        if (floorNumber <= 4) {
+        if (floorNumber <= 50) {
             return;
         }
-        float alpha = 0.08f + (floorNumber - 5) * 0.02f;
+        float alpha = 0.08f + (floorNumber - 51) * 0.02f;
         if (alpha > 0.15f) {
             alpha = 0.15f;
         }

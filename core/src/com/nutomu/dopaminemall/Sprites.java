@@ -373,6 +373,18 @@ public class Sprites {
                 return "giant_bear";
             case ARCHANGEL:
                 return "archangel";
+            case PART_TIMER:
+            case SHIFT_LEADER:
+            case EMPLOYEE:
+            case MAD_PART_TIMER:
+            case MAD_EMPLOYEE:
+                return "clerk";
+            case ASSISTANT_MANAGER:
+            case MAD_SHIFT_LEADER:
+            case MAD_ASSISTANT_MANAGER:
+                return "guard";
+            case MAD_MANAGER:
+                return "manager";
             default:
                 return "customer";
         }
@@ -450,6 +462,18 @@ public class Sprites {
                 return cached("giant_bear");
             case ARCHANGEL:
                 return cached("archangel");
+            case PART_TIMER:
+            case SHIFT_LEADER:
+            case EMPLOYEE:
+            case MAD_PART_TIMER:
+            case MAD_EMPLOYEE:
+                return cached("clerk");
+            case ASSISTANT_MANAGER:
+            case MAD_SHIFT_LEADER:
+            case MAD_ASSISTANT_MANAGER:
+                return cached("guard");
+            case MAD_MANAGER:
+                return cached("manager");
             default:
                 return cached("customer");
         }

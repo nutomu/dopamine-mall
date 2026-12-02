@@ -372,12 +372,12 @@ public class FloorGenerator {
     }
 
     // ---- 敵の配置（M3）：スタート地点の近く（3マス以内）には配置しない ----
-    // M5：ボスフロア（5階ごと）にボス1体、フロアごとに10%でモンスターハウスを追加。
+    // ボスフロア（Q14・Q19決定の12階）にボス1体、フロアごとに10%でモンスターハウスを追加。
 
     /**
      * フロアに敵を配置する。数は階数に応じて増やす（1階で4〜6体）。
      * スタート地点の近く（3マス以内）や階段の上には配置しない。
-     * ボスフロア（5階ごと）にはその階層を代表するボスを1体追加する。
+     * ボスフロア（Q14・Q19決定の12階）にはその階のボスを1体追加する。
      * 10%の確率でモンスターハウス（ランダムな場所に敵6〜10体）を作る。
      */
     public static List<Enemy> spawnEnemies(Floor floor, int floorNumber) {
@@ -400,11 +400,12 @@ public class FloorGenerator {
             }
             enemies.add(new Enemy(Enemy.pickKind(floorNumber, random), pos[0], pos[1], floorNumber));
         }
-        // ボスフロア：その階層を代表するボスを1体配置する。
-        if (floorNumber % 5 == 0) {
+        // ボスフロア：その階のボスを1体配置する（Q14・Q19決定のボス階）。
+        if (Enemy.isBossFloor(floorNumber)) {
             int[] pos = randomFreeTile(floor, enemies, random);
             if (pos != null) {
-                enemies.add(new Enemy(Enemy.bossKind(floorNumber), pos[0], pos[1], floorNumber, true));
+                enemies.add(new Enemy(Enemy.bossKind(floorNumber), pos[0], pos[1],
+                        floorNumber, Enemy.bossRank(floorNumber)));
             }
         }
         return enemies;
