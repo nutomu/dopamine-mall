@@ -1,11 +1,9 @@
 package com.nutomu.dopaminemall;
 
-/** フロアタイプ（下層のショッピングモールらしい5種類）。 */
+/** フロアタイプ（3種類）。ゲームセンター・フードコートはフロアタイプではなく施設（Q15決定）。 */
 public enum FloorType {
     TENANT("テナントフロア", "TENANT FLOOR"),
     SUPERMARKET("スーパーフロア", "SUPERMARKET"),
-    GAME_CENTER("ゲームセンター", "GAME CENTER"),
-    FOOD_COURT("フードコート", "FOOD COURT"),
     EVENT("イベントフロア", "EVENT FLOOR");
 
     /** 日本語名（仕様上の名称）。 */

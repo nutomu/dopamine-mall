@@ -2187,8 +2187,22 @@ public class MallScreen implements Screen, InputProcessor {
             sb.append(",\"y\":").append(floor.stairY).append('}');
             sb.append(",\"escalator\":{\"x\":").append(floor.escX);
             sb.append(",\"y\":").append(floor.escY).append('}');
+            sb.append(",\"facilities\":[");
+            for (int i = 0; i < floor.facilities.size(); i++) {
+                FacilityPlacement p = floor.facilities.get(i);
+                if (i > 0) {
+                    sb.append(',');
+                }
+                sb.append("{\"kind\":\"").append(p.kind.name()).append('"');
+                sb.append(",\"x0\":").append(p.x0);
+                sb.append(",\"y0\":").append(p.y0);
+                sb.append(",\"x1\":").append(p.x1);
+                sb.append(",\"y1\":").append(p.y1);
+                sb.append('}');
+            }
+            sb.append(']');
         } else {
-            sb.append(",\"stairs\":null,\"escalator\":null");
+            sb.append(",\"stairs\":null,\"escalator\":null,\"facilities\":[]");
         }
         sb.append(",\"message\":");
         appendJsonString(sb, message);
@@ -3099,10 +3113,6 @@ public class MallScreen implements Screen, InputProcessor {
         switch (floor.type) {
             case SUPERMARKET:
                 return new float[]{0.9f, 1f, 0.9f};
-            case GAME_CENTER:
-                return new float[]{0.95f, 0.9f, 1f};
-            case FOOD_COURT:
-                return new float[]{1f, 0.95f, 0.85f};
             case EVENT:
                 return new float[]{0.9f, 0.95f, 1f};
             case TENANT:

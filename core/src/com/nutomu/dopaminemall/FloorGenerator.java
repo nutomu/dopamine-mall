@@ -1,6 +1,7 @@
 package com.nutomu.dopaminemall;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
@@ -13,10 +14,11 @@ public class FloorGenerator {
 
     /**
      * 階数からフロアタイプを選ぶ。階数で候補を絞ってランダム。
+     * フロアタイプは3種類（Q15決定）。ゲームセンター・フードコートは
+     * フロアタイプではなく施設（部屋）として配置される。
      * - イベントフロアはどの階でも稀（8%）に出現する。
      * - 1〜2階：テナント／スーパー中心。
-     * - 3〜4階：テナント／スーパー／ゲームセンター／フードコート。
-     * - 5階以上：4タイプ均等寄り。
+     * - 3階以上：テナント／スーパー均等寄り。
      */
     public static FloorType selectType(int floorNumber, Random random) {
         if (random.nextDouble() < 0.08) {
@@ -25,16 +27,8 @@ public class FloorGenerator {
         double r = random.nextDouble();
         if (floorNumber <= 2) {
             return r < 0.55 ? FloorType.TENANT : FloorType.SUPERMARKET;
-        } else if (floorNumber <= 4) {
-            if (r < 0.30) return FloorType.TENANT;
-            if (r < 0.55) return FloorType.SUPERMARKET;
-            if (r < 0.80) return FloorType.GAME_CENTER;
-            return FloorType.FOOD_COURT;
         } else {
-            if (r < 0.20) return FloorType.TENANT;
-            if (r < 0.40) return FloorType.SUPERMARKET;
-            if (r < 0.65) return FloorType.GAME_CENTER;
-            return FloorType.FOOD_COURT;
+            return r < 0.5 ? FloorType.TENANT : FloorType.SUPERMARKET;
         }
     }
 
@@ -102,12 +96,6 @@ public class FloorGenerator {
             case SUPERMARKET:
                 floor = buildSupermarket(random);
                 break;
-            case GAME_CENTER:
-                floor = buildGameCenter(random);
-                break;
-            case FOOD_COURT:
-                floor = buildFoodCourt(random);
-                break;
             case EVENT:
                 floor = buildEvent(random);
                 break;
@@ -120,6 +108,7 @@ public class FloorGenerator {
         floor.startX = start[0];
         floor.startY = start[1];
         placeStairs(floor, random);
+        placeFacilities(floor, seed);
         return floor;
     }
 
@@ -248,95 +237,6 @@ public class FloorGenerator {
             if ((x - 4) % 7 < 4) {
                 f.tiles[x][h - 3] = Floor.Tile.COUNTER;
             }
-        }
-        return f;
-    }
-
-    // ---- ゲームセンター：大部屋に大小の筐体をランダム配置 ----
-
-    private static Floor buildGameCenter(Random random) {
-        int w = 36;
-        int h = 28;
-        Floor f = new Floor(FloorType.GAME_CENTER, w, h);
-        borderWalls(f);
-        int placed = 0;
-        for (int i = 0; i < 120 && placed < 42; i++) {
-            int mw = 1;
-            int mh = 1;
-            double r = random.nextDouble();
-            if (r < 0.6) {
-                mw = 1;
-                mh = 1;
-            } else if (r < 0.9) {
-                if (random.nextBoolean()) {
-                    mw = 2;
-                    mh = 1;
-                } else {
-                    mw = 1;
-                    mh = 2;
-                }
-            } else {
-                mw = 2;
-                mh = 2;
-            }
-            int x = 2 + random.nextInt(w - 3 - mw);
-            int y = 2 + random.nextInt(h - 3 - mh);
-            if (Math.abs(x - 2) + Math.abs(y - 2) < 4) {
-                continue;
-            }
-            boolean ok = true;
-            for (int ix = x; ix < x + mw && ok; ix++) {
-                for (int iy = y; iy < y + mh && ok; iy++) {
-                    if (f.tiles[ix][iy] != Floor.Tile.FLOOR) {
-                        ok = false;
-                    }
-                }
-            }
-            if (!ok) {
-                continue;
-            }
-            for (int ix = x; ix < x + mw; ix++) {
-                for (int iy = y; iy < y + mh; iy++) {
-                    f.tiles[ix][iy] = Floor.Tile.MACHINE;
-                }
-            }
-            placed++;
-        }
-        return f;
-    }
-
-    // ---- フードコート：広い大部屋、カウンター店舗とテーブル ----
-
-    private static Floor buildFoodCourt(Random random) {
-        int w = 40;
-        int h = 30;
-        Floor f = new Floor(FloorType.FOOD_COURT, w, h);
-        borderWalls(f);
-        // カウンター店舗：上辺に沿って区切って並べる
-        for (int x = 3; x <= w - 4; x++) {
-            if ((x - 3) % 6 < 4) {
-                f.tiles[x][h - 2] = Floor.Tile.COUNTER;
-            }
-        }
-        // 右辺にもカウンター
-        for (int y = 4; y <= h - 5; y++) {
-            if ((y - 4) % 6 < 4) {
-                f.tiles[w - 2][y] = Floor.Tile.COUNTER;
-            }
-        }
-        // テーブル：中央に点在
-        int placed = 0;
-        for (int i = 0; i < 80 && placed < 16; i++) {
-            int x = 6 + random.nextInt(w - 12);
-            int y = 5 + random.nextInt(h - 10);
-            if (f.tiles[x][y] != Floor.Tile.FLOOR) {
-                continue;
-            }
-            if (Math.abs(x - 2) + Math.abs(y - 2) < 4) {
-                continue;
-            }
-            f.tiles[x][y] = Floor.Tile.TABLE;
-            placed++;
         }
         return f;
     }
@@ -601,5 +501,99 @@ public class FloorGenerator {
             }
         }
         return new int[]{bestX, bestY};
+    }
+
+    // ---- 施設の配置（Q15決定：毎階1〜2施設をランダムで） ----
+
+    /**
+     * 施設を配置する。6施設（案内所・トイレ・フードコート・ゲームセンター・
+     * 倉庫・警備室）から重複なしで1〜2個選び、空いている床の範囲に部屋として置く。
+     * seed に黄金比定数を掛けて混ぜた Random（+3）を使うので、同じ seed なら
+     * 同じ配置が再現される。連番シードをそのまま使うと最初の nextInt(2) が
+     * 偏るため、掛け算で拡散する（generate() の試行シードと同じ手法）。
+     * 施設の振る舞い（案内所の階段案内、トイレの安全地帯など）は未実装 — 配置のみ。
+     */
+    private static void placeFacilities(Floor floor, long seed) {
+        Random random = new Random(seed * ATTEMPT_SEED_MIX + 3);
+        int count = 1 + random.nextInt(2);
+        List<Facility> kinds = new ArrayList<Facility>();
+        for (Facility k : Facility.values()) {
+            kinds.add(k);
+        }
+        Collections.shuffle(kinds, random);
+        for (int i = 0; i < count; i++) {
+            placeFacility(floor, kinds.get(i), random);
+        }
+    }
+
+    /**
+     * 施設1つを空いている床の範囲に置く。置ける場所が見つからなければ置かない。
+     * 部屋の広さは幅4〜6・高さ3〜5。範囲内はすべて床で、スタート・階段・
+     * エスカレーターから離れ、既存の施設と重ならないこと。家具は部屋の端に沿って置く
+     * （中央の通路を空ける）。フードコートはテーブルの隣に椅子も置く。
+     */
+    private static void placeFacility(Floor floor, Facility kind, Random random) {
+        for (int tries = 0; tries < 80; tries++) {
+            int w = 4 + random.nextInt(3);
+            int h = 3 + random.nextInt(3);
+            int x0 = 1 + random.nextInt(floor.w - 2 - w);
+            int y0 = 1 + random.nextInt(floor.h - 2 - h);
+            int x1 = x0 + w - 1;
+            int y1 = y0 + h - 1;
+            boolean ok = true;
+            for (int x = x0; x <= x1 && ok; x++) {
+                for (int y = y0; y <= y1 && ok; y++) {
+                    if (floor.tiles[x][y] != Floor.Tile.FLOOR) {
+                        ok = false;
+                    }
+                    if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= 3) {
+                        ok = false;
+                    }
+                    if ((x == floor.escX && y == floor.escY)
+                            || (x == floor.stairX && y == floor.stairY)) {
+                        ok = false;
+                    }
+                }
+            }
+            if (!ok) {
+                continue;
+            }
+            for (FacilityPlacement p : floor.facilities) {
+                if (x0 <= p.x1 + 1 && x1 >= p.x0 - 1 && y0 <= p.y1 + 1 && y1 >= p.y0 - 1) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (!ok) {
+                continue;
+            }
+            // 家具を置く（部屋の端に沿ってランダムに）。
+            int furniture = kind.furnitureCount();
+            for (int i = 0; i < furniture; i++) {
+                int fx = x0 + random.nextInt(w);
+                int fy = (random.nextBoolean() || h <= 3) ? y0 : y1;
+                if (random.nextBoolean()) {
+                    fx = random.nextBoolean() ? x0 : x1;
+                    fy = y0 + random.nextInt(h);
+                }
+                if (floor.tiles[fx][fy] != Floor.Tile.FLOOR) {
+                    continue;
+                }
+                floor.tiles[fx][fy] = kind.furnitureTile;
+                // フードコート：テーブルの隣に椅子を置く。
+                if (kind == Facility.FOOD_COURT) {
+                    int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+                    int[] d = dirs[random.nextInt(dirs.length)];
+                    int sx = fx + d[0];
+                    int sy = fy + d[1];
+                    if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1
+                            && floor.tiles[sx][sy] == Floor.Tile.FLOOR) {
+                        floor.tiles[sx][sy] = Floor.Tile.SEAT;
+                    }
+                }
+            }
+            floor.facilities.add(new FacilityPlacement(kind, x0, y0, x1, y1));
+            return;
+        }
     }
 }

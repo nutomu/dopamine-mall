@@ -248,9 +248,7 @@ public class Sprites {
     public Texture floorTexture(FloorType type) {
         switch (type) {
             case SUPERMARKET:
-            case FOOD_COURT:
                 return floorWood;
-            case GAME_CENTER:
             case EVENT:
                 return floorCarpet;
             case TENANT:

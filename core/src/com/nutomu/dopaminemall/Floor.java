@@ -1,6 +1,8 @@
 package com.nutomu.dopaminemall;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 
 /** 1フロア分のタイルデータ。 */
 public class Floor {
@@ -27,6 +29,8 @@ public class Floor {
     /** モンスターハウス（M5）：ある場合、敵が詰まった部屋の範囲。 */
     public boolean hasMonsterHouse = false;
     public int mhX0, mhY0, mhX1, mhY1;
+    /** このフロアの施設（Q15決定：毎階1〜2施設をランダムで配置）。 */
+    public final List<FacilityPlacement> facilities = new ArrayList<FacilityPlacement>();
     /** このフロアを生成したシード（再現用。FloorGenerator.generate が設定する）。
      * 敵・アイテムの配置もこのシードから派生する。 */
     public long seed = 0;

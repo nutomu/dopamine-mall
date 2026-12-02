@@ -27,18 +27,6 @@ public final class Announcements {
                             "新鮮な野菜が入荷しました！",
                             "お惣菜コーナーのセールをお見逃しなく！",
                     };
-                case GAME_CENTER:
-                    return new String[]{
-                            "新台入荷しました！",
-                            "本日はハイスコアチャレンジ開催中！",
-                            "クレーンゲームに挑戦してみてください！",
-                    };
-                case FOOD_COURT:
-                    return new String[]{
-                            "フードコートでごゆっくりどうぞ！",
-                            "本日のランチスペシャルをご用意しました！",
-                            "ドリンクバーはおかわり自由です！",
-                    };
                 case EVENT:
                 default:
                     return new String[]{
@@ -60,18 +48,6 @@ public final class Announcements {
                         "Today's special: fresh food corner!",
                         "Fresh vegetables just arrived!",
                         "Don't miss the deli sale!",
-                };
-            case GAME_CENTER:
-                return new String[]{
-                        "New machines just arrived!",
-                        "High score challenge today!",
-                        "Try the new crane game!",
-                };
-            case FOOD_COURT:
-                return new String[]{
-                        "Please relax at the food court!",
-                        "Today's lunch special is ready!",
-                        "Free refills at the drink bar!",
                 };
             case EVENT:
             default:
@@ -113,18 +89,6 @@ public final class Announcements {
                         "本日の特売は生鮮コーナーです！",
                         "新鮮な野菜が入荷しました！",
                         "お惣菜コーナーのセールをお見逃しなく！",
-                };
-            case GAME_CENTER:
-                return new String[]{
-                        "新台入荷しました！",
-                        "本日はハイスコアチャレンジ開催中！",
-                        "クレーンゲームに挑戦してみてください！",
-                };
-            case FOOD_COURT:
-                return new String[]{
-                        "フードコートでごゆっくりどうぞ！",
-                        "本日のランチスペシャルをご用意しました！",
-                        "ドリンクバーはおかわり自由です！",
                 };
             case EVENT:
             default:
