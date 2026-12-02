@@ -390,7 +390,10 @@ public class FloorGenerator {
             spawnMonsterHouse(floor, floorNumber, enemies, random);
         }
         int houseCount = enemies.size();
-        int count = 4 + (floorNumber - 1) + random.nextInt(3);
+        // 通常の敵の数：階数によらないランダムな密度（4〜6体）。
+        // 旧式は 4 + (階数-1) + 0〜2 で、89Fでは92〜94体になっていた。
+        // 密度は階数でほとんど変わらない（Q16・2026-12-03決定）。
+        int count = 4 + random.nextInt(3);
         int tries = 0;
         while (enemies.size() < houseCount + count && tries < 500) {
             tries++;
@@ -501,7 +504,8 @@ public class FloorGenerator {
     // ---- アイテムの配置（M4）：スタート地点の近く（3マス以内）や階段の上には配置しない ----
 
     /**
-     * フロアにアイテムを配置する。数は階数に応じて増やす（1階で4〜6個）。
+     * フロアにアイテムを配置する。数は階数によらないランダムな密度（4〜6個）。
+     * 旧式は 4 + (階数-1) + 0〜2 で、89Fでは約92個になっていた（Q16・2026-12-03決定）。
      * スタート地点の近く（3マス以内）や階段の上には配置しない。
      * アイテム同士・敵との重なりなし。
      */
@@ -509,7 +513,8 @@ public class FloorGenerator {
         // floor.seed から派生させる（同じ seed なら同じ配置が再現される）。
         Random random = new Random(floor.seed + 2);
         List<Item> items = new ArrayList<Item>();
-        int count = 4 + (floorNumber - 1) + random.nextInt(3);
+        // アイテムの数：階数によらないランダムな密度（4〜6個）。
+        int count = 4 + random.nextInt(3);
         int tries = 0;
         while (items.size() < count && tries < 500) {
             tries++;
