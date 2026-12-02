@@ -567,27 +567,36 @@ public class FloorGenerator {
             if (!ok) {
                 continue;
             }
-            // 家具を置く（部屋の端に沿ってランダムに）。
+            // 家具を置く。向きのある家具（筐体・棚・カウンター）は正面の画像しかないため、
+            // 部屋の北側の辺（y=y0）にだけ置く — 北側に置けば正面が部屋の中を向く。
+            // テーブルは向きが気にならないので、部屋の端ならどこでも置く。
+            // フードコートの椅子はテーブルの北側に置く（南向きに座ってテーブルに向く）。
             int furniture = kind.furnitureCount();
             for (int i = 0; i < furniture; i++) {
-                int fx = x0 + random.nextInt(w);
-                int fy = (random.nextBoolean() || h <= 3) ? y0 : y1;
-                if (random.nextBoolean()) {
-                    fx = random.nextBoolean() ? x0 : x1;
-                    fy = y0 + random.nextInt(h);
+                int fx;
+                int fy;
+                if (kind.furnitureTile == Floor.Tile.TABLE) {
+                    // テーブル：部屋の端に沿ってランダムに。
+                    fx = x0 + random.nextInt(w);
+                    fy = (random.nextBoolean() || h <= 3) ? y0 : y1;
+                    if (random.nextBoolean()) {
+                        fx = random.nextBoolean() ? x0 : x1;
+                        fy = y0 + random.nextInt(h);
+                    }
+                } else {
+                    // 向きのある家具：北側の辺にだけ置く。
+                    fx = x0 + random.nextInt(w);
+                    fy = y0;
                 }
                 if (floor.tiles[fx][fy] != Floor.Tile.FLOOR) {
                     continue;
                 }
                 floor.tiles[fx][fy] = kind.furnitureTile;
-                // フードコート：テーブルの隣に椅子を置く。
+                // フードコート：テーブルの北側に椅子を置く。
                 if (kind == Facility.FOOD_COURT) {
-                    int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-                    int[] d = dirs[random.nextInt(dirs.length)];
-                    int sx = fx + d[0];
-                    int sy = fy + d[1];
-                    if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1
-                            && floor.tiles[sx][sy] == Floor.Tile.FLOOR) {
+                    int sx = fx;
+                    int sy = fy - 1;
+                    if (sy >= y0 && floor.tiles[sx][sy] == Floor.Tile.FLOOR) {
                         floor.tiles[sx][sy] = Floor.Tile.SEAT;
                     }
                 }
