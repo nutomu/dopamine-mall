@@ -109,6 +109,10 @@ public final class Localization {
 
         put("msg.attacked", "Attacked %s for %d dmg!", "%sに %d ダメージ！");
         put("msg.defeated", "Defeated %s!", "%sを倒した！");
+        // Q28(a)：倒したときもダメージが分かるよう、倒しきれなかったときの
+        // msg.attacked と同じダメージ表示を入れたもの。倒したときはこちらを使う。
+        put("msg.defeated_with_damage", "Hit %s for %d dmg! Defeated %s!",
+                "%sに %d ダメージ！%sを倒した！");
         put("msg.defeated_boss", "Defeated BOSS %s! It dropped %s!",
                 "ボス %sを倒した！%sを落とした！");
         put("msg.monster_house", "Monster house! Enemies everywhere!",

@@ -147,6 +147,11 @@ public class MallScreen implements Screen, InputProcessor {
     static final float WALL_H = WALL_TOP_H + WALL_FRONT_H;
     static final int VIEW_W = 1280;
     static final int VIEW_H = 800;
+    /** HUD の高さ（px）。Q28(b)でメッセージログ 3 行分（2 行 × 28px）に
+     * 148 から広げた。drawHud と drawMinimap の位置はこの定数から決める。 */
+    static final int HUD_H = 204;
+    /** メッセージログに残す最大件数（Q28(b)）。HUD に 3 行表示する。 */
+    static final int MESSAGE_LOG_MAX = 3;
     /** 視界の広さ（プレイヤーから歩いて何マス先まで「行った場所」にするか）。 */
     static final int SIGHT = 8;
 
@@ -228,6 +233,9 @@ public class MallScreen implements Screen, InputProcessor {
     boolean gameOver = false;
     /** HUD 付近に表示する1行メッセージ（攻撃した／されたときなど）。 */
     String message = "";
+    /** 直近のメッセージ履歴（最大 MESSAGE_LOG_MAX 件。Q28(b)：HUD に 3 行表示する）。
+     * setMessage() で message と一緒に更新する。階が変わるときは clearMessage() で消す。 */
+    private List<String> messageLog = new ArrayList<String>();
 
     /** アイテム（M4）。 */
     static final int MAX_INVENTORY = 10;
@@ -492,7 +500,7 @@ public class MallScreen implements Screen, InputProcessor {
         monsterHouseMusic = false;
         // 前の階のメッセージが残らないようにする（プレイテスト#3・バグ2：
         // 階段で階が変わっても「壁だ。」などが表示されたままだった）。
-        message = "";
+        clearMessage();
         updateVisibility();
         // 店内放送：階を上がったときは特別な放送を流す。
         announcement = Announcements.welcome(floorNumber);
@@ -702,7 +710,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (!floor.isWalkable(nx, ny)) {
             // タスク25：壁にぶつかったら分かる反応を付ける（メッセージ＋効果音）。
-            message = Localization.t("msg.wall_bump");
+            setMessage(Localization.t("msg.wall_bump"));
             sfx.playBump();
             return false;
         }
@@ -744,7 +752,7 @@ public class MallScreen implements Screen, InputProcessor {
         slashX = nx;
         slashY = ny;
         if (target.isAlive()) {
-            message = Localization.t("msg.attacked", target.kind.label(), damage);
+            setMessage(Localization.t("msg.attacked", target.kind.label(), damage));
         } else {
             spawnDeathParticles(target);
             enemies.remove(target);
@@ -753,12 +761,15 @@ public class MallScreen implements Screen, InputProcessor {
                 Item.Kind[] loot = {Item.Kind.FRYING_PAN, Item.Kind.JACKET, Item.Kind.SWEETS};
                 Item.Kind drop = loot[(int) (Math.random() * loot.length)];
                 items.add(new Item(drop, target.x, target.y));
-                message = Localization.t("msg.defeated_boss",
-                        target.kind.label(), drop.label());
+                setMessage(Localization.t("msg.defeated_boss",
+                        target.kind.label(), drop.label()));
                 recordEvent("defeated_boss");
                 updateMusic();
             } else {
-                message = Localization.t("msg.defeated", target.kind.label());
+                // Q28(a)：倒したときもダメージを表示する（msg.defeated_with_damage）。
+                // ボスを倒したときはドロップ情報が大事なので msg.defeated_boss のまま。
+                setMessage(Localization.t("msg.defeated_with_damage",
+                        target.kind.label(), damage, target.kind.label()));
                 recordEvent("defeated");
                 // モンスターハウスの中の敵を倒しきったらボス曲から戻る。
                 if (monsterHouseMusic && !monsterHouseHasEnemies()) {
@@ -782,7 +793,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (playerX >= floor.mhX0 && playerX <= floor.mhX1
                 && playerY >= floor.mhY0 && playerY <= floor.mhY1) {
             monsterHouseAnnounced = true;
-            message = Localization.t("msg.monster_house");
+            setMessage(Localization.t("msg.monster_house"));
             recordEvent("monster_house");
             // モンスターハウスに入ったらボス曲に切り替わる。
             monsterHouseMusic = true;
@@ -804,11 +815,11 @@ public class MallScreen implements Screen, InputProcessor {
             int dx = floor.stairX - playerX;
             int dy = floor.stairY - playerY;
             int dist = Math.max(Math.abs(dx), Math.abs(dy));
-            message = Localization.t("msg.info_desk", compassName(dx, dy), dist);
+            setMessage(Localization.t("msg.info_desk", compassName(dx, dy), dist));
             recordEvent("info_desk");
         } else if (fp.kind == Facility.TOILET && !toiletAnnounced) {
             toiletAnnounced = true;
-            message = Localization.t("msg.toilet");
+            setMessage(Localization.t("msg.toilet"));
             recordEvent("toilet");
         }
     }
@@ -865,12 +876,12 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         if (inventory.size() >= MAX_INVENTORY) {
-            message = Localization.t("msg.inv_full_pickup", it.kind.label());
+            setMessage(Localization.t("msg.inv_full_pickup", it.kind.label()));
             return;
         }
         items.remove(it);
         inventory.add(it);
-        message = Localization.t("msg.picked_up", it.kind.label());
+        setMessage(Localization.t("msg.picked_up", it.kind.label()));
         recordEvent("picked_up");
     }
 
@@ -898,7 +909,7 @@ public class MallScreen implements Screen, InputProcessor {
             int before = playerHp;
             playerHp = Math.min(PLAYER_MAX_HP, playerHp + it.kind.heal);
             inventory.remove(index);
-            message = Localization.t("msg.used", it.kind.label(), playerHp - before);
+            setMessage(Localization.t("msg.used", it.kind.label(), playerHp - before));
             recordEvent("used");
             turn++;
             enemyTurn();
@@ -908,7 +919,7 @@ public class MallScreen implements Screen, InputProcessor {
         boolean isWeapon = it.kind.type == Item.Type.WEAPON;
         Item current = isWeapon ? equippedWeapon : equippedArmor;
         if (current != null && inventory.size() >= MAX_INVENTORY) {
-            message = Localization.t("msg.inv_full_swap");
+            setMessage(Localization.t("msg.inv_full_swap"));
             return false;
         }
         inventory.remove(index);
@@ -920,7 +931,7 @@ public class MallScreen implements Screen, InputProcessor {
         } else {
             equippedArmor = it;
         }
-        message = Localization.t("msg.equipped", it.kind.label());
+        setMessage(Localization.t("msg.equipped", it.kind.label()));
         recordEvent("equipped");
         turn++;
         enemyTurn();
@@ -1078,7 +1089,7 @@ public class MallScreen implements Screen, InputProcessor {
         int ny = playerY + dy;
         Enemy target = enemyAt(nx, ny);
         if (target == null) {
-            message = Localization.t("msg.no_enemy_ahead");
+            setMessage(Localization.t("msg.no_enemy_ahead"));
             return false;
         }
         attackEnemyAt(nx, ny, target);
@@ -1097,7 +1108,7 @@ public class MallScreen implements Screen, InputProcessor {
             // タスク25：ダッシュが壁で止まったときも1回だけ反応を出す
             // （Bを押しっぱなしにしても連打しないよう dashBumpShown で抑える）。
             if (!dashBumpShown) {
-                message = Localization.t("msg.wall_bump");
+                setMessage(Localization.t("msg.wall_bump"));
                 sfx.playBump();
                 dashBumpShown = true;
             }
@@ -1195,6 +1206,23 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** メッセージを表示する（Q28(b)）。message に代入しつつ履歴にも残す
+     * （最大 MESSAGE_LOG_MAX 件、古いものから捨てる）。HUD には履歴の
+     * 直近 3 行を出す。message への直接代入は使わず、こちらを使うこと。 */
+    private void setMessage(String text) {
+        message = text;
+        messageLog.add(text);
+        while (messageLog.size() > MESSAGE_LOG_MAX) {
+            messageLog.remove(0);
+        }
+    }
+
+    /** メッセージと履歴を消す（階が変わるとき・リスタート・ゲーム開始時）。 */
+    private void clearMessage() {
+        message = "";
+        messageLog.clear();
+    }
+
     /** 方向 (dx, dy) の名前（lastAction 用）。 */
     private static String dirName(int dx, int dy) {
         if (dx == 0 && dy == -1) {
@@ -1253,7 +1281,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
         }
         if (weapons.isEmpty()) {
-            message = Localization.t("msg.no_weapon");
+            setMessage(Localization.t("msg.no_weapon"));
             return false;
         }
         int cur = -1;
@@ -1266,12 +1294,12 @@ public class MallScreen implements Screen, InputProcessor {
         int next = (cur + 1) % weapons.size();
         Item target = weapons.get(next);
         if (target == equippedWeapon) {
-            message = Localization.t("msg.equipped", target.kind.label());
+            setMessage(Localization.t("msg.equipped", target.kind.label()));
             return true;
         }
         int idx = inventory.indexOf(target);
         if (idx < 0) {
-            message = Localization.t("msg.no_weapon");
+            setMessage(Localization.t("msg.no_weapon"));
             return false;
         }
         return useItem(idx);
@@ -1279,13 +1307,13 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** Q12：L+B＝杖を切り替える（杖のアイテムはまだないためメッセージのみ）。 */
     private boolean switchStaff() {
-        message = Localization.t("msg.no_staff");
+        setMessage(Localization.t("msg.no_staff"));
         return false;
     }
 
     /** Q12：L+A＝矢を切り替える（矢のアイテムはまだないためメッセージのみ）。 */
     private boolean switchArrow() {
-        message = Localization.t("msg.no_arrow");
+        setMessage(Localization.t("msg.no_arrow"));
         return false;
     }
 
@@ -1296,14 +1324,14 @@ public class MallScreen implements Screen, InputProcessor {
                 return useItem(i);
             }
         }
-        message = Localization.t("msg.no_consumable");
+        setMessage(Localization.t("msg.no_consumable"));
         return false;
     }
 
     /** Q12：L+R＝最近使った 5 つを循環して使う・装備する。 */
     private boolean cycleRecent() {
         if (recentItems.isEmpty()) {
-            message = Localization.t("msg.no_recent");
+            setMessage(Localization.t("msg.no_recent"));
             return false;
         }
         int size = recentItems.size();
@@ -1324,7 +1352,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return useItem(idx, false);
             }
         }
-        message = Localization.t("msg.no_recent_item");
+        setMessage(Localization.t("msg.no_recent_item"));
         return false;
     }
 
@@ -1357,11 +1385,11 @@ public class MallScreen implements Screen, InputProcessor {
                 slashTimer = SLASH_TIME;
                 slashX = playerX;
                 slashY = playerY;
-                message = Localization.t("msg.hit_by", e.kind.label(), damage);
+                setMessage(Localization.t("msg.hit_by", e.kind.label(), damage));
                 if (playerHp <= 0) {
                     playerHp = 0;
                     gameOver = true;
-                    message = Localization.t("msg.game_over");
+                    setMessage(Localization.t("msg.game_over"));
                     recordEvent("game_over");
                 }
                 continue;
@@ -1505,7 +1533,7 @@ public class MallScreen implements Screen, InputProcessor {
         turn = 0;
         playerHp = PLAYER_MAX_HP;
         gameOver = false;
-        message = "";
+        clearMessage();
         inventory = new ArrayList<Item>();
         equippedWeapon = null;
         equippedArmor = null;
@@ -1775,7 +1803,7 @@ public class MallScreen implements Screen, InputProcessor {
             case Input.Keys.N:
                 music.setMuted(!music.isMuted());
                 sfx.setMuted(music.isMuted());
-                message = Localization.t(music.isMuted() ? "hud.music_off" : "hud.music_on");
+                setMessage(Localization.t(music.isMuted() ? "hud.music_off" : "hud.music_on"));
                 recordLastAction("toggle_music", true);
                 return true;
             case Input.Keys.I:
@@ -1810,7 +1838,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** タイトル画面からゲームを開始する（ダンジョンの BGM に切り替わる）。 */
     private void startGame() {
         titleScreen = false;
-        message = "";
+        clearMessage();
         updateMusic();
     }
 
@@ -2136,6 +2164,8 @@ public class MallScreen implements Screen, InputProcessor {
         shapes.circle(pcx, pcy, TILE * 2.6f);
         shapes.setColor(1f, 0.85f, 0.45f, 0.025f * ls);
         shapes.circle(pcx, pcy, TILE * 4.0f);
+        // Q28(a)：敵のHPバー（ダメージを受けた敵のみ、スプライトのすぐ上に描く）
+        drawEnemyHpBars();
         // パーティクル（きらめき・撃破時の破片。霧はテクスチャ付きなので後で描く）
         for (Particle p : particles) {
             if (p.tex != null) {
@@ -2530,7 +2560,8 @@ public class MallScreen implements Screen, InputProcessor {
         float topY = camera.position.y + VIEW_H / 2f;
         float leftX = camera.position.x - VIEW_W / 2f;
         float panelLeft = leftX + 16;
-        float panelTop = topY - 156;
+        // Q28(b)：HUD が HUD_H に広がったので、パネルは HUD の下（8px 空ける）に置く。
+        float panelTop = topY - HUD_H - 8;
         float panelWidth = 1000;
         float lineH = 28;
         float panelHeight = 16 + lines.size() * lineH;
@@ -3179,6 +3210,36 @@ public class MallScreen implements Screen, InputProcessor {
                 px, py, height);
     }
 
+    /** 敵のHPバー（Q28(a)）：ダメージを受けた敵（hp < maxHp）のスプライトの
+     * すぐ上に小さなバーを描く。視線の移動が少なくなるよう HUD ではなく
+     * 敵のそばに表示する（にゅーいちの要望、2026-12-03）。未踏タイルの敵は
+     * 描かない（collectRenderables と同じく floor.visited で判定）。
+     * ボスは背が高い（90px、通常64px）のでスプライトの高さに合わせる。
+     * shapes.begin() の中で呼ぶこと（batch 使用中は呼べない）。 */
+    private void drawEnemyHpBars() {
+        for (Enemy e : enemies) {
+            if (e.hp >= e.maxHp || !floor.visited[e.x][e.y]) {
+                continue;
+            }
+            float px = tileX(e.rx);
+            float py = tileY(e.ry);
+            // 画面外の敵は描かない。
+            if (Math.abs(px - camera.position.x) > VIEW_W / 2f + 40
+                    || Math.abs(py - camera.position.y) > VIEW_H / 2f + 100) {
+                continue;
+            }
+            float height = e.isBoss ? 90 : 64;
+            float barW = 40f;
+            float barH = 5f;
+            float bx = px - barW / 2f;
+            float by = py + height + 4;
+            shapes.setColor(0f, 0f, 0f, 0.7f);
+            shapes.rect(bx, by, barW, barH);
+            shapes.setColor(0.2f, 0.9f, 0.35f, 1f);
+            shapes.rect(bx, by, barW * e.hp / (float) e.maxHp, barH);
+        }
+    }
+
     /** プレイヤーを補間位置に描く（歩行時の上下動と歩行フレームつき）。
      * 止まっているときは静止フレーム、移動の補間中は歩行フレームを使う。
      * 方向ごとの表示サイズを正規化し、足元に柔らかい影を描く。 */
@@ -3356,7 +3417,7 @@ public class MallScreen implements Screen, InputProcessor {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         shapes.setColor(0f, 0f, 0f, 0.55f);
-        shapes.rect(leftX, topY - 148, VIEW_W, 148);
+        shapes.rect(leftX, topY - HUD_H, VIEW_W, HUD_H);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
@@ -3383,9 +3444,12 @@ public class MallScreen implements Screen, InputProcessor {
             hudFont.setColor(Color.CYAN);
             hudFont.draw(batch, Localization.t("hud.pa") + announcement, leftX + 12, topY - 106);
         }
-        if (!message.isEmpty()) {
-            hudFont.setColor(Color.YELLOW);
-            hudFont.draw(batch, message, leftX + 12, topY - 134);
+        // Q28(b)：メッセージログの直近 3 行を表示する。新しいものが一番上
+        // （従来のメッセージ行 topY-134 と同じ位置）で、古いものが下に並ぶ。
+        hudFont.setColor(Color.YELLOW);
+        for (int i = 0; i < messageLog.size(); i++) {
+            String logLine = messageLog.get(messageLog.size() - 1 - i);
+            hudFont.draw(batch, logLine, leftX + 12, topY - 134 - i * 28);
         }
         batch.end();
     }
@@ -3504,7 +3568,7 @@ public class MallScreen implements Screen, InputProcessor {
         float mapH = floor.h * cell;
         float topY = camera.position.y + VIEW_H / 2f;
         float ox = camera.position.x + VIEW_W / 2f - mapW - 12;
-        float oy = topY - 148 - mapH - 12;
+        float oy = topY - HUD_H - mapH - 12;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
