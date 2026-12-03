@@ -3543,6 +3543,47 @@ public class MallScreen implements Screen, InputProcessor {
                 shapes.rect(ox + x * cell, oy + (floor.h - 1 - y) * cell, cell - 0.5f, cell - 0.5f);
             }
         }
+        // Q25(b)決定（2026-12-03、決定66）：探索済み範囲の階段・エスカレーター・
+        // 施設を分かりやすいマーカーで表示する。未探索の遠くの階段は表示しない
+        // （階段を探す緊張感を残すため）。探索済み判定は floor.visited を使う。
+        // 階段・エスカレーター：白い縁取り付きの大きなマーカーで目立たせる。
+        if (floor.visited[floor.stairX][floor.stairY]) {
+            float mx = ox + floor.stairX * cell;
+            float my = oy + (floor.h - 1 - floor.stairY) * cell;
+            shapes.setColor(1f, 1f, 1f, 1f);
+            shapes.rect(mx - 1.5f, my - 1.5f, cell + 3, cell + 3);
+            shapes.setColor(0.2f, 0.45f, 1f, 1f);
+            shapes.rect(mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
+        }
+        if (floor.visited[floor.escX][floor.escY]) {
+            float mx = ox + floor.escX * cell;
+            float my = oy + (floor.h - 1 - floor.escY) * cell;
+            shapes.setColor(1f, 1f, 1f, 1f);
+            shapes.rect(mx - 1.5f, my - 1.5f, cell + 3, cell + 3);
+            shapes.setColor(0.2f, 0.9f, 0.35f, 1f);
+            shapes.rect(mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
+        }
+        // 施設：いずれかのタイルが探索済みの場合、中心にオレンジのマーカーを表示する。
+        for (FacilityPlacement fp : floor.facilities) {
+            boolean discovered = false;
+            for (int x = fp.x0; x <= fp.x1 && !discovered; x++) {
+                for (int y = fp.y0; y <= fp.y1; y++) {
+                    if (floor.visited[x][y]) {
+                        discovered = true;
+                        break;
+                    }
+                }
+            }
+            if (!discovered) {
+                continue;
+            }
+            float cx = (fp.x0 + fp.x1) / 2f;
+            float cy = (fp.y0 + fp.y1) / 2f;
+            float mx = ox + cx * cell;
+            float my = oy + (floor.h - 1 - cy) * cell;
+            shapes.setColor(1f, 0.6f, 0.1f, 1f);
+            shapes.rect(mx - 1f, my - 1f, cell + 2, cell + 2);
+        }
         shapes.setColor(1f, 0.8f, 0.2f, 1f);
         shapes.rect(ox + playerX * cell - 1, oy + (floor.h - 1 - playerY) * cell - 1, cell + 2, cell + 2);
         for (Enemy e : enemies) {
