@@ -20,6 +20,7 @@ import com.badlogic.gdx.utils.viewport.Viewport;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Random;
 
 /**
  * M2：ダンジョン生成とターン制移動のテスト実装。
@@ -208,6 +209,10 @@ public class MallScreen implements Screen, InputProcessor {
     // DebugActions（デバッグメニューと window.__gameDebug の共通コア）から
     // 使うためパッケージ可視にする。
     int floorNumber = 1;
+    /** この周回のランシード。新しいゲームごとに振り直す（restart）。
+     * 各階の生成シードは FloorGenerator.floorSeed(runSeed, floorNumber) から
+     * 決めるため、同じ周回で同じ階に入り直すとまったく同じフロアになる。 */
+    private long runSeed = new Random().nextLong();
     private int turn = 0;
     private boolean showMinimap = false;
 
@@ -462,11 +467,12 @@ public class MallScreen implements Screen, InputProcessor {
         loadFloorWithSeed(null);
     }
 
-    /** シードを指定してフロアを作り直す（null ならランダムなシード）。
+    /** シードを指定してフロアを作り直す（null ならこの周回のシード）。
      * デバッグ操作（DebugActions）から使うためパッケージ可視。 */
     void loadFloorWithSeed(Long seed) {
-        floor = seed == null ? FloorGenerator.generate(floorNumber)
-                : FloorGenerator.generate(floorNumber, seed.longValue());
+        long floorSeed = seed == null ? FloorGenerator.floorSeed(runSeed, floorNumber)
+                : seed.longValue();
+        floor = FloorGenerator.generate(floorNumber, floorSeed);
         playerX = floor.startX;
         playerY = floor.startY;
         playerRx = playerX;
@@ -507,12 +513,14 @@ public class MallScreen implements Screen, InputProcessor {
         Sprites.Prop[] upperKinds = {Sprites.Prop.LANTERN, Sprites.Prop.LAMP,
                 Sprites.Prop.PLANT, Sprites.Prop.COINS, Sprites.Prop.SIGN};
         Sprites.Prop[] kinds = floorNumber <= 50 ? lowerKinds : upperKinds;
-        int count = 6 + (int) (Math.random() * 5);
+        // 装飾小物もフロアのシードから決める（同じ階に入り直すと配置も同じになる）。
+        Random random = new Random(floor.seed + 3);
+        int count = 6 + (int) (random.nextDouble() * 5);
         int tries = 0;
         while (props.size() < count && tries < 200) {
             tries++;
-            int x = 1 + (int) (Math.random() * (floor.w - 2));
-            int y = 1 + (int) (Math.random() * (floor.h - 2));
+            int x = 1 + (int) (random.nextDouble() * (floor.w - 2));
+            int y = 1 + (int) (random.nextDouble() * (floor.h - 2));
             if (floor.tiles[x][y] != Floor.Tile.FLOOR) {
                 continue;
             }
@@ -528,7 +536,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (enemyAt(x, y) != null || itemAt(x, y) != null || propAt(x, y) != null) {
                 continue;
             }
-            props.add(new Prop(x, y, kinds[(int) (Math.random() * kinds.length)]));
+            props.add(new Prop(x, y, kinds[(int) (random.nextDouble() * kinds.length)]));
         }
     }
 
@@ -1490,6 +1498,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** ゲームオーバーからのリスタート。最初からやり直す。 */
     private void restart() {
         floorNumber = 1;
+        runSeed = new Random().nextLong();
         turn = 0;
         playerHp = PLAYER_MAX_HP;
         gameOver = false;
@@ -2219,6 +2228,8 @@ public class MallScreen implements Screen, InputProcessor {
         } else {
             sb.append("null");
         }
+        // 周回のランシード（同じランシード＋同じ階数なら同じフロアが再現される）。
+        sb.append(",\"runSeed\":\"").append(runSeed).append('"');
         sb.append(",\"lastAction\":");
         appendJsonString(sb, lastAction);
         sb.append(",\"lastActionAccepted\":").append(lastActionAccepted);
@@ -2447,7 +2458,8 @@ public class MallScreen implements Screen, InputProcessor {
                 + "  sub: " + subScreenName()
                 + "  lang: " + (Localization.isJapanese() ? "ja" : "en"));
         lines.add("floor: " + floorNumber + "  turn: " + turn
-                + "  seed: " + (floor != null ? String.valueOf(floor.seed) : "null"));
+                + "  seed: " + (floor != null ? String.valueOf(floor.seed) : "null")
+                + "  runSeed: " + runSeed);
         lines.add("player: (" + playerX + "," + playerY + ") facing " + playerFacing
                 + "  hp " + playerHp + "/" + PLAYER_MAX_HP
                 + "  atk " + playerAttack() + "  def " + playerDefense());

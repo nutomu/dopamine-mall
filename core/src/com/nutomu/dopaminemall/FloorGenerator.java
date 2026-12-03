@@ -35,6 +35,16 @@ public class FloorGenerator {
     /** 1試行のシードを混ぜるための黄金比定数（試行ごとに別のシードにするため）。 */
     private static final long ATTEMPT_SEED_MIX = 0x9E3779B97F4A7C5L;
 
+    /**
+     * ランシードと階数から、その階の生成シードを決める。
+     * 階数が1つ違うだけでシードが大きく変わるよう黄金比定数を掛ける
+     * （連続したシードを Random に渡すと最初の小さい範囲の抽選が偏るため）。
+     * 同じランシード・同じ階数なら常に同じシードを返す。
+     */
+    public static long floorSeed(long runSeed, int floorNumber) {
+        return runSeed + (long) floorNumber * ATTEMPT_SEED_MIX;
+    }
+
     /** 指定した階数のフロアを生成する。到達可能性を検証し、ダメなら生成し直す。 */
     public static Floor generate(int floorNumber) {
         return generate(floorNumber, new Random().nextLong());
