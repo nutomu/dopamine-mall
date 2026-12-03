@@ -285,15 +285,15 @@ public class MallScreen implements Screen, InputProcessor {
     private int dashLastDx = 0;
     private int dashLastDy = 0;
     private boolean titleScreen = true;
-    /** タイトル画面のメニュー選択（0=ゲームスタート、1=スプライト確認、2=デバッグメニュー）。 */
+    /** タイトル画面のメニュー選択（0=ゲームスタート、1=スプライト確認）。 */
     private int titleMenuIndex = 0;
     /** スプライト確認デバッグモード（タイトル画面から開く）。 */
     private boolean spriteDebug = false;
     /** __gameState の画面オーバーレイ表示（O で切替。スクリーンショットから
      * 状態を読めるようにするデバッグ表示。表示のみでゲームプレイに影響しない）。 */
     private boolean showStateOverlay = false;
-    /** デバッグメニュー（G キー／タイトルメニューから開く。テスト用）。
-     * タイトル画面・ダンジョン内・ゲームオーバー画面で開ける。 */
+    /** デバッグメニュー（隠しコマンド Ctrl+Shift+G で開く。テスト用）。
+     * Q30(b)：G キー単独やタイトルメニューからは開けない。 */
     private boolean debugMenu = false;
     /** デバッグメニューで現在選んでいる行。 */
     private int debugMenuIndex = 0;
@@ -1594,10 +1594,11 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // デバッグメニュー（G で開閉。タイトル画面・ダンジョン内・ゲームオーバー画面
-        // で開ける）。開閉自体は状態を変えないので lastAction には記録しない。
+        // デバッグメニュー（隠しコマンド Ctrl+Shift+G で開閉。タイトル画面・ダンジョン内・
+        // ゲームオーバー画面で開ける）。開閉自体は状態を変えないので lastAction には記録しない。
         // スプライト確認画面では開けない（スプライト確認の分岐が先にあるため）。
-        if (keycode == Input.Keys.G) {
+        // G キー単独では開けない（通常プレイで誤って開くのを防ぐ。Q30(b)）。
+        if (keycode == Input.Keys.G && isDebugShortcutPressed()) {
             if (debugMenu) {
                 closeDebugMenu();
             } else {
@@ -1606,7 +1607,7 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         // デバッグメニューが開いているとき：上下で項目移動、左右で値を変更、
-        // Enter で適用する。B／Back／Esc で閉じる（G でも閉じる）。
+        // Enter で適用する。B／Back／Esc で閉じる（Ctrl+Shift+G でも閉じる）。
         // ゲーム本体への入力は通さない。
         if (debugMenu) {
             if (keycode == Input.Keys.B || keycode == Input.Keys.BACK
@@ -1639,7 +1640,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // タイトル画面：上下でメニュー（ゲームスタート／スプライト確認／デバッグメニュー）を選び、
+        // タイトル画面：上下でメニュー（ゲームスタート／スプライト確認）を選び、
         // 決定キーで実行する。Lキーで言語を切り替える。F1キーで直接スプライト確認を開く。
         if (titleScreen) {
             if (keycode == Input.Keys.L) {
@@ -1653,12 +1654,12 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
-                titleMenuIndex = (titleMenuIndex + 2) % 3;
+                titleMenuIndex = (titleMenuIndex + 1) % 2;
                 recordLastAction("menu_up", true);
                 return true;
             }
             if (keycode == Input.Keys.DOWN || keycode == Input.Keys.S) {
-                titleMenuIndex = (titleMenuIndex + 1) % 3;
+                titleMenuIndex = (titleMenuIndex + 1) % 2;
                 recordLastAction("menu_down", true);
                 return true;
             }
@@ -1667,8 +1668,6 @@ public class MallScreen implements Screen, InputProcessor {
                     || keycode == Input.Keys.BUTTON_START) {
                 if (titleMenuIndex == 1) {
                     openSpriteDebug();
-                } else if (titleMenuIndex == 2) {
-                    openDebugMenu();
                 } else {
                     startGame();
                 }
@@ -2344,6 +2343,17 @@ public class MallScreen implements Screen, InputProcessor {
 
     // ============ デバッグメニュー（テスト用） ============
 
+    /** デバッグメニューの隠しコマンド（Ctrl+Shift+G）が押されているかどうか。
+     * keyDown(G) の時点で Ctrl・Shift が押されていれば真。Ctrl・Shift は
+     * 左右どちらでもよい。Q30(b)：G キー単独では開けない。 */
+    private boolean isDebugShortcutPressed() {
+        boolean ctrl = Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT)
+                || Gdx.input.isKeyPressed(Input.Keys.CONTROL_RIGHT);
+        boolean shift = Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT)
+                || Gdx.input.isKeyPressed(Input.Keys.SHIFT_RIGHT);
+        return ctrl && shift;
+    }
+
     /** デバッグメニューを開く。指定値は現在の状態で初期化する。
      * 開閉自体は状態を変えないので lastAction には記録しない。 */
     private void openDebugMenu() {
@@ -2614,7 +2624,6 @@ public class MallScreen implements Screen, InputProcessor {
         if (titleScreen && !spriteDebug) {
             opts.add(Localization.t("title.menu_start"));
             opts.add(Localization.t("title.menu_debug"));
-            opts.add(Localization.t("title.menu_debugmenu"));
         } else if (showInventory && !inventory.isEmpty()) {
             for (Item it : inventory) {
                 opts.add(it.kind.label());
@@ -2695,25 +2704,22 @@ public class MallScreen implements Screen, InputProcessor {
         drawCentered(font, "DOPAMINE MALL", cx, cy + 20);
         hudFont.setColor(Color.WHITE);
         drawCentered(hudFont, Localization.t("title.subtitle"), cx, cy - 20);
-        // メニュー：ゲームスタート／スプライト確認／デバッグメニュー。選んでいる項目に ">" を付ける。
+        // メニュー：ゲームスタート／スプライト確認。選んでいる項目に ">" を付ける。
         hudFont.setColor(titleMenuIndex == 0 ? Color.YELLOW : Color.WHITE);
         drawCentered(hudFont, (titleMenuIndex == 0 ? "> " : "  ")
                 + Localization.t("title.menu_start"), cx, cy - 70);
         hudFont.setColor(titleMenuIndex == 1 ? Color.YELLOW : Color.WHITE);
         drawCentered(hudFont, (titleMenuIndex == 1 ? "> " : "  ")
                 + Localization.t("title.menu_debug"), cx, cy - 105);
-        hudFont.setColor(titleMenuIndex == 2 ? Color.YELLOW : Color.WHITE);
-        drawCentered(hudFont, (titleMenuIndex == 2 ? "> " : "  ")
-                + Localization.t("title.menu_debugmenu"), cx, cy - 140);
         hudFont.setColor(Color.LIGHT_GRAY);
-        drawCentered(hudFont, Localization.t("title.menu_hint"), cx, cy - 175);
-        drawCentered(hudFont, Localization.t("title.keys1"), cx, cy - 210);
-        drawCentered(hudFont, Localization.t("title.keys2"), cx, cy - 240);
+        drawCentered(hudFont, Localization.t("title.menu_hint"), cx, cy - 140);
+        drawCentered(hudFont, Localization.t("title.keys1"), cx, cy - 175);
+        drawCentered(hudFont, Localization.t("title.keys2"), cx, cy - 205);
         hudFont.setColor(Color.CYAN);
-        drawCentered(hudFont, Localization.t("title.language"), cx, cy - 280);
+        drawCentered(hudFont, Localization.t("title.language"), cx, cy - 245);
         // ビルドのバージョン（ハッシュ＋日時）。古いビルドかどうかの判別用。
         hudFont.setColor(Color.GRAY);
-        drawCentered(hudFont, "ビルド " + buildVersion, cx, cy - 320);
+        drawCentered(hudFont, "ビルド " + buildVersion, cx, cy - 285);
         batch.end();
     }
 

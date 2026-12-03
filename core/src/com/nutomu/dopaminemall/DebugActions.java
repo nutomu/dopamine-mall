@@ -3,7 +3,7 @@ package com.nutomu.dopaminemall;
 /**
  * テスト／デバッグ用の操作（デバッグメニューと window.__gameDebug の共通コア）。
  * 入り口は2つあるが、ゲーム状態を変える処理はすべてここに集約し、重複させない。
- * - ゲーム内のデバッグメニュー（G キー／タイトルメニューから開く。MallScreen）
+ * - ゲーム内のデバッグメニュー（隠しコマンド Ctrl+Shift+G で開く。MallScreen）
  * - window.__gameDebug（Web 版のみ。html モジュールの GwtGameDebugBridge から呼ぶ）
  * 状態を変える操作は lastAction に "debug:..." 付きで記録する（accepted 付き）。
  * recentEvents には追加しない（出来事ではなくデバッグ操作のため）。
