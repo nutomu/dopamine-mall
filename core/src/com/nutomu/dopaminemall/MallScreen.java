@@ -490,6 +490,9 @@ public class MallScreen implements Screen, InputProcessor {
         infoDeskAnnounced = false;
         toiletAnnounced = false;
         monsterHouseMusic = false;
+        // 前の階のメッセージが残らないようにする（プレイテスト#3・バグ2：
+        // 階段で階が変わっても「壁だ。」などが表示されたままだった）。
+        message = "";
         updateVisibility();
         // 店内放送：階を上がったときは特別な放送を流す。
         announcement = Announcements.welcome(floorNumber);

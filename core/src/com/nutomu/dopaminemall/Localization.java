@@ -126,8 +126,8 @@ public final class Localization {
         put("msg.wall_bump", "It's a wall.", "壁だ。");
         put("msg.info_desk", "Info desk: the stairs are %s, about %d tiles away.",
                 "案内所：階段は%sの方、約%dマス先にあるよ。");
-        put("msg.toilet", "Toilet: a safe place. Enemies won't come in, and HP slowly recovers.",
-                "トイレ：ここは安全地帯。敵は入ってこないし、HPが少しずつ回復するよ。");
+        put("msg.toilet", "Toilet: a safe place. Enemies won't come in, but watch out for attacks from outside. HP slowly recovers.",
+                "トイレ：敵は入ってこない安全地帯。ただし外からの攻撃には注意してね。HPが少しずつ回復するよ。");
         put("dir.n", "north", "北");
         put("dir.ne", "northeast", "北東");
         put("dir.e", "east", "東");
