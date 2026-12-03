@@ -215,7 +215,9 @@ public class Enemy {
         double r = random.nextDouble();
         if (floorNumber <= 50) {
             // 下層：客・店員・警備員。警備員は階が上がるほど出やすくなる。
-            double guardChance = 0.05 + (floorNumber - 1) * 0.02;
+            // 1階には警備員は出ない（Q24(a)：開始直後の瀕死をなくすため）。
+            double guardChance = floorNumber == 1 ? 0.0
+                    : 0.05 + (floorNumber - 1) * 0.02;
             if (guardChance > 0.30) {
                 guardChance = 0.30;
             }
