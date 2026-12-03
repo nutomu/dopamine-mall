@@ -40,12 +40,9 @@ public final class Localization {
         put("title.menu_start",
                 "START GAME",
                 "ゲームスタート");
-        put("title.menu_debug",
-                "SPRITE VIEWER",
-                "スプライト確認");
         put("title.menu_hint",
-                "Up/Down: select  Enter: confirm  F1: sprite viewer",
-                "上下キー：選択  エンター：決定  F1：スプライト確認");
+                "Enter: confirm  F1: sprite viewer",
+                "エンター：決定  F1：スプライト確認");
         put("title.keys1",
                 "Move: Arrow keys / WASD  (+Q/E/Z/C: diagonals)   [M] MAP   [I] ITEMS   [N] MUSIC",
                 "移動：矢印キー／WASD（＋Q/E/Z/C：ななめ）  [M]マップ  [I]持ち物  [N]音楽");

@@ -112,7 +112,7 @@ import java.util.Random;
  *   （norm.json）を使い、方向ごとの見た目の大きさのばらつきを抑える。
  *   同じ方向の全フレームに同じ倍率を使うため歩行中に脈打たない。
  *   足元には柔らかい影（半透明の楕円）を描く。
- * - スプライト確認デバッグモード：タイトル画面のメニューまたは F1 キーで
+ * - スプライト確認デバッグモード：デバッグメニューまたは F1 キーで
  *   開く。キャラクター種別ごとに8方向×停止／歩行／武器使用の3段を表示し、
  *   各セルの下に実寸（幅×高さ）とフレーム数を出す。左右キーで種別を切り替える。
  */
@@ -285,16 +285,34 @@ public class MallScreen implements Screen, InputProcessor {
     private int dashLastDx = 0;
     private int dashLastDy = 0;
     private boolean titleScreen = true;
-    /** タイトル画面のメニュー選択（0=ゲームスタート、1=スプライト確認）。 */
+    /** タイトル画面のメニュー項目数（Q30(b)：「ゲームスタート」1項目だけ）。 */
+    private static final int TITLE_MENU_COUNT = 1;
+    /** タイトル画面のメニュー選択（0=ゲームスタート）。 */
     private int titleMenuIndex = 0;
-    /** スプライト確認デバッグモード（タイトル画面から開く）。 */
+    /** スプライト確認デバッグモード（デバッグメニューまたは F1 キーから開く）。 */
     private boolean spriteDebug = false;
     /** __gameState の画面オーバーレイ表示（O で切替。スクリーンショットから
      * 状態を読めるようにするデバッグ表示。表示のみでゲームプレイに影響しない）。 */
     private boolean showStateOverlay = false;
-    /** デバッグメニュー（隠しコマンド Ctrl+Shift+G で開く。テスト用）。
+    /** デバッグメニュー（隠しコマンド：コナミコマンドで開く。テスト用）。
      * Q30(b)：G キー単独やタイトルメニューからは開けない。 */
     private boolean debugMenu = false;
+    /** コナミコマンドの入力種別（konamiInput の戻り値）。 */
+    private static final int KONAMI_UP = 0;
+    private static final int KONAMI_DOWN = 1;
+    private static final int KONAMI_LEFT = 2;
+    private static final int KONAMI_RIGHT = 3;
+    private static final int KONAMI_B = 4;
+    private static final int KONAMI_A = 5;
+    /** コナミコマンド（上上下下左右左右BA）の並び。キーボードの矢印キー＋B＋Aと、
+     * ゲームパッドの十字キー＋Bボタン＋Aボタンは同じ入力として判定する
+     * （十字キーは libGDX では矢印キーと同じキーコードになる）。 */
+    private static final int[] KONAMI_SEQUENCE = {
+            KONAMI_UP, KONAMI_UP, KONAMI_DOWN, KONAMI_DOWN,
+            KONAMI_LEFT, KONAMI_RIGHT, KONAMI_LEFT, KONAMI_RIGHT,
+            KONAMI_B, KONAMI_A};
+    /** コナミコマンドの進行位置（次に期待する入力の位置）。 */
+    private int konamiIndex = 0;
     /** デバッグメニューで現在選んでいる行。 */
     private int debugMenuIndex = 0;
     /** デバッグメニューで指定中の階数（Enter でその階へ移動する）。 */
@@ -1251,14 +1269,14 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 今の細かい画面状態（__gameState 公開用）。 */
     private String subScreenName() {
+        if (spriteDebug) {
+            return "debug";
+        }
         if (debugMenu) {
             return "debugmenu";
         }
         if (gameOver) {
             return "gameover";
-        }
-        if (spriteDebug) {
-            return "debug";
         }
         if (titleScreen) {
             return "title";
@@ -1564,6 +1582,27 @@ public class MallScreen implements Screen, InputProcessor {
         if (isDirectionKey(keycode)) {
             lastDirectionKey = keycode;
         }
+        // コナミコマンド（上上下下左右左右BA）でデバッグメニューを開く（Q30(b)）。
+        // 通常処理より先に判定する。押されたキーが次に期待する入力と一致したら
+        // その入力を消費して（移動・攻撃・メニュー移動などの通常処理はしないで）次へ進む。
+        // 一致しなかったら判定をリセットして、そのキーは通常通り処理する。
+        // デバッグメニューやスプライト確認が開いているときは判定しない。
+        // 注意：この判定のため、通常プレイで「上」を押すと最初の1回はコナミ入力として
+        // 消費されて移動しない（2回目も同様。3回目でリセットされて移動する）。
+        if (!debugMenu && !spriteDebug) {
+            int konami = konamiInput(keycode);
+            if (konami >= 0 && konami == KONAMI_SEQUENCE[konamiIndex]) {
+                konamiIndex++;
+                if (konamiIndex == KONAMI_SEQUENCE.length) {
+                    konamiIndex = 0;
+                    openDebugMenu();
+                }
+                return true;
+            }
+            // 一致しなかったらリセットする。ただしそのキーが並びの1文字目（上）なら
+            // 新しい並びの1文字目として数える。
+            konamiIndex = (konami == KONAMI_SEQUENCE[0]) ? 1 : 0;
+        }
         // __gameState の画面オーバーレイ表示の切替（O）。全画面で有効。
         // デバッグ用の表示切替なので lastAction には記録せず、recentEvents にも
         // 追加しない。クラウドのブラウザはファンクションキーを送れないため、
@@ -1572,7 +1611,9 @@ public class MallScreen implements Screen, InputProcessor {
             showStateOverlay = !showStateOverlay;
             return true;
         }
-        // スプライト確認デバッグモード：左右で種別切替、B／Back／Esc／F1 でタイトルへ。
+        // スプライト確認デバッグモード：左右で種別切替、B／Back／Esc／F1 で戻る。
+        // デバッグメニューから開いた場合はデバッグメニューへ、F1 で開いた場合は
+        // タイトル画面へ戻る（デバッグメニューが開いたままかどうかで決まる）。
         if (spriteDebug) {
             if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
                 moveDebugKind(-1);
@@ -1594,20 +1635,8 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // デバッグメニュー（隠しコマンド Ctrl+Shift+G で開閉。タイトル画面・ダンジョン内・
-        // ゲームオーバー画面で開ける）。開閉自体は状態を変えないので lastAction には記録しない。
-        // スプライト確認画面では開けない（スプライト確認の分岐が先にあるため）。
-        // G キー単独では開けない（通常プレイで誤って開くのを防ぐ。Q30(b)）。
-        if (keycode == Input.Keys.G && isDebugShortcutPressed()) {
-            if (debugMenu) {
-                closeDebugMenu();
-            } else {
-                openDebugMenu();
-            }
-            return true;
-        }
         // デバッグメニューが開いているとき：上下で項目移動、左右で値を変更、
-        // Enter で適用する。B／Back／Esc で閉じる（Ctrl+Shift+G でも閉じる）。
+        // Enter で適用する。B／Back／Esc で閉じる。
         // ゲーム本体への入力は通さない。
         if (debugMenu) {
             if (keycode == Input.Keys.B || keycode == Input.Keys.BACK
@@ -1640,8 +1669,8 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // タイトル画面：上下でメニュー（ゲームスタート／スプライト確認）を選び、
-        // 決定キーで実行する。Lキーで言語を切り替える。F1キーで直接スプライト確認を開く。
+        // タイトル画面：メニューは「ゲームスタート」1項目だけ。上下キーでは何も変わらない。
+        // 決定キーでゲーム開始する。Lキーで言語を切り替える。F1キーで直接スプライト確認を開く。
         if (titleScreen) {
             if (keycode == Input.Keys.L) {
                 toggleLanguage();
@@ -1654,23 +1683,19 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
-                titleMenuIndex = (titleMenuIndex + 1) % 2;
+                titleMenuIndex = (titleMenuIndex + TITLE_MENU_COUNT - 1) % TITLE_MENU_COUNT;
                 recordLastAction("menu_up", true);
                 return true;
             }
             if (keycode == Input.Keys.DOWN || keycode == Input.Keys.S) {
-                titleMenuIndex = (titleMenuIndex + 1) % 2;
+                titleMenuIndex = (titleMenuIndex + 1) % TITLE_MENU_COUNT;
                 recordLastAction("menu_down", true);
                 return true;
             }
             if (keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
                     || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.SPACE
                     || keycode == Input.Keys.BUTTON_START) {
-                if (titleMenuIndex == 1) {
-                    openSpriteDebug();
-                } else {
-                    startGame();
-                }
+                startGame();
                 recordLastAction("menu_confirm", true);
             }
             return true;
@@ -1849,7 +1874,7 @@ public class MallScreen implements Screen, InputProcessor {
         hudFont = Fonts.hudFont;
     }
 
-    /** スプライト確認デバッグモードを開く（タイトル画面から）。 */
+    /** スプライト確認デバッグモードを開く（デバッグメニューまたは F1 キーから）。 */
     private void openSpriteDebug() {
         spriteDebug = true;
         debugTime = 0f;
@@ -1961,17 +1986,9 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public boolean touchDown(int screenX, int screenY, int pointer, int button) {
-        // タイトル画面：スプライト確認のメニュー行をタップしたらデバッグモードを
-        // 開き、それ以外のタップでゲーム開始する。
+        // タイトル画面：タップでゲーム開始する（メニューは「ゲームスタート」1項目だけ）。
         if (titleScreen) {
-            Vector3 v = new Vector3(screenX, screenY, 0);
-            viewport.unproject(v);
-            float cy = camera.position.y;
-            if (v.y > cy - 125 && v.y < cy - 85) {
-                openSpriteDebug();
-            } else {
-                startGame();
-            }
+            startGame();
             return true;
         }
         if (gameOver) {
@@ -2241,7 +2258,7 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append("\",\"subScreen\":\"");
         sb.append(subScreenName());
         sb.append("\",\"menuOptions\":[");
-        // タイトルメニュー（3項目）または持ち物一覧の選択肢と、選んでいる位置。
+        // タイトルメニュー（1項目）または持ち物一覧の選択肢と、選んでいる位置。
         java.util.List<String> opts = currentMenuOptions();
         int focus = currentMenuFocus();
         for (int i = 0; i < opts.size(); i++) {
@@ -2343,15 +2360,30 @@ public class MallScreen implements Screen, InputProcessor {
 
     // ============ デバッグメニュー（テスト用） ============
 
-    /** デバッグメニューの隠しコマンド（Ctrl+Shift+G）が押されているかどうか。
-     * keyDown(G) の時点で Ctrl・Shift が押されていれば真。Ctrl・Shift は
-     * 左右どちらでもよい。Q30(b)：G キー単独では開けない。 */
-    private boolean isDebugShortcutPressed() {
-        boolean ctrl = Gdx.input.isKeyPressed(Input.Keys.CONTROL_LEFT)
-                || Gdx.input.isKeyPressed(Input.Keys.CONTROL_RIGHT);
-        boolean shift = Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT)
-                || Gdx.input.isKeyPressed(Input.Keys.SHIFT_RIGHT);
-        return ctrl && shift;
+    /** キーをコナミコマンドの入力種別に変換する（上・下・左・右・B・A）。
+     * libGDX では十字キー（DPAD_UP 等）は矢印キー（UP 等）と
+     * 同じキーコードのため、矢印キーを受けるだけでゲームパッドの十字キーも
+     * 同じ入力として扱われる。文字キーとボタン（B/BUTTON_B、A/BUTTON_A）も
+     * 同じ入力として扱う。WASD はコナミ入力ではない。コナミ入力でなければ -1。 */
+    private static int konamiInput(int keycode) {
+        switch (keycode) {
+            case Input.Keys.UP:
+                return KONAMI_UP;
+            case Input.Keys.DOWN:
+                return KONAMI_DOWN;
+            case Input.Keys.LEFT:
+                return KONAMI_LEFT;
+            case Input.Keys.RIGHT:
+                return KONAMI_RIGHT;
+            case Input.Keys.B:
+            case Input.Keys.BUTTON_B:
+                return KONAMI_B;
+            case Input.Keys.A:
+            case Input.Keys.BUTTON_A:
+                return KONAMI_A;
+            default:
+                return -1;
+        }
     }
 
     /** デバッグメニューを開く。指定値は現在の状態で初期化する。
@@ -2378,7 +2410,8 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** デバッグメニューの行（表示用。__gameState の menuOptions と共用）。
      * 行は英語ラベル（O オーバーレイと同じデバッグ表示の方針）。
-     * 0=階、1=アイテムを渡す、2=HP、3=攻撃力、4=防御力、5=上書き解除、6=閉じる。 */
+     * 0=階、1=アイテムを渡す、2=HP、3=攻撃力、4=防御力、5=上書き解除、
+     * 6=スプライト確認、7=閉じる。 */
     private java.util.List<String> debugMenuOptions() {
         java.util.List<String> rows = new java.util.ArrayList<String>();
         rows.add("Floor: " + debugFloorValue);
@@ -2387,6 +2420,7 @@ public class MallScreen implements Screen, InputProcessor {
         rows.add("ATK: " + pendingValueText(debugAttackValue, playerAttack()));
         rows.add("DEF: " + pendingValueText(debugDefenseValue, playerDefense()));
         rows.add("Reset ATK/DEF overrides");
+        rows.add("Sprite viewer");
         rows.add("Close");
         return rows;
     }
@@ -2433,6 +2467,8 @@ public class MallScreen implements Screen, InputProcessor {
         } else if (debugMenuIndex == 5) {
             debugActions.resetDebug();
         } else if (debugMenuIndex == 6) {
+            openSpriteDebug();
+        } else if (debugMenuIndex == 7) {
             closeDebugMenu();
         }
     }
@@ -2618,12 +2654,15 @@ public class MallScreen implements Screen, InputProcessor {
      * メニューが開いていなければ空。__gameState 公開用とオーバーレイ表示で共用。 */
     private java.util.List<String> currentMenuOptions() {
         java.util.List<String> opts = new java.util.ArrayList<String>();
+        // スプライト確認中はメニューを表示しない（デバッグメニューから開いた場合も同じ）。
+        if (spriteDebug) {
+            return opts;
+        }
         if (debugMenu) {
             return debugMenuOptions();
         }
         if (titleScreen && !spriteDebug) {
             opts.add(Localization.t("title.menu_start"));
-            opts.add(Localization.t("title.menu_debug"));
         } else if (showInventory && !inventory.isEmpty()) {
             for (Item it : inventory) {
                 opts.add(it.kind.label());
@@ -2634,6 +2673,9 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 現在開いているメニューで選んでいる位置。メニューがなければ -1。 */
     private int currentMenuFocus() {
+        if (spriteDebug) {
+            return -1;
+        }
         if (debugMenu) {
             return debugMenuIndex;
         }
@@ -2704,22 +2746,19 @@ public class MallScreen implements Screen, InputProcessor {
         drawCentered(font, "DOPAMINE MALL", cx, cy + 20);
         hudFont.setColor(Color.WHITE);
         drawCentered(hudFont, Localization.t("title.subtitle"), cx, cy - 20);
-        // メニュー：ゲームスタート／スプライト確認。選んでいる項目に ">" を付ける。
+        // メニュー：ゲームスタート1項目だけ。選んでいる項目に ">" を付ける。
         hudFont.setColor(titleMenuIndex == 0 ? Color.YELLOW : Color.WHITE);
         drawCentered(hudFont, (titleMenuIndex == 0 ? "> " : "  ")
                 + Localization.t("title.menu_start"), cx, cy - 70);
-        hudFont.setColor(titleMenuIndex == 1 ? Color.YELLOW : Color.WHITE);
-        drawCentered(hudFont, (titleMenuIndex == 1 ? "> " : "  ")
-                + Localization.t("title.menu_debug"), cx, cy - 105);
         hudFont.setColor(Color.LIGHT_GRAY);
-        drawCentered(hudFont, Localization.t("title.menu_hint"), cx, cy - 140);
-        drawCentered(hudFont, Localization.t("title.keys1"), cx, cy - 175);
-        drawCentered(hudFont, Localization.t("title.keys2"), cx, cy - 205);
+        drawCentered(hudFont, Localization.t("title.menu_hint"), cx, cy - 105);
+        drawCentered(hudFont, Localization.t("title.keys1"), cx, cy - 140);
+        drawCentered(hudFont, Localization.t("title.keys2"), cx, cy - 170);
         hudFont.setColor(Color.CYAN);
-        drawCentered(hudFont, Localization.t("title.language"), cx, cy - 245);
+        drawCentered(hudFont, Localization.t("title.language"), cx, cy - 210);
         // ビルドのバージョン（ハッシュ＋日時）。古いビルドかどうかの判別用。
         hudFont.setColor(Color.GRAY);
-        drawCentered(hudFont, "ビルド " + buildVersion, cx, cy - 285);
+        drawCentered(hudFont, "ビルド " + buildVersion, cx, cy - 250);
         batch.end();
     }
 
@@ -2745,7 +2784,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 3段にした一覧を表示する。歩行は実際の歩行フレームをアニメーションさせ、
      * 武器使用はゲーム内の攻撃アニメーション（突進＋斬撃＋フラッシュ）を
      * その向きで再生して表示する。各セルの下に実寸（幅×高さ）とフレーム数を出す。
-     * 左右キーで種別を切り替える。B／Back／Esc／F1 でタイトル画面に戻る。 */
+     * 左右キーで種別を切り替える。B／Back／Esc／F1 で戻る（開いた場所へ）。 */
     /** 小数を小数第2位まで表示する（String.format は GWT 非対応のため自前で整形）。 */
     private static String fmt2(float v) {
         boolean neg = v < 0;
