@@ -121,6 +121,9 @@ public final class Localization {
         put("msg.hit_by", "%s hit you for %d dmg!", "%sの攻撃！%d ダメージ！");
         put("msg.game_over", "GAME OVER...", "ゲームオーバー…");
         put("msg.no_enemy_ahead", "No enemy ahead!", "目の前に敵はいない。");
+        put("msg.face_reserve",
+                "Press a direction to change facing.",
+                "向きを変更する方向を押してね");
         put("msg.wall_bump", "It's a wall.", "壁だ。");
         put("msg.info_desk", "Info desk: the stairs are %s, about %d tiles away.",
                 "案内所：階段は%sの方、約%dマス先にあるよ。");

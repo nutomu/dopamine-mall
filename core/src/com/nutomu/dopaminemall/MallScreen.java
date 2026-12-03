@@ -192,6 +192,8 @@ public class MallScreen implements Screen, InputProcessor {
     private float playerRy;
     /** プレイヤーの向き（0=南〜7=南東）。 */
     private int playerFacing = 0;
+    /** 方向転換の予約（Fキー。タスク43）：次に押した方向キーで向きだけ変える。 */
+    private boolean faceReserved = false;
     /** 歩行アニメーションの位相（秒）。移動中だけ進み、止まっている間は凍結する。
      * キーリピートが補間より速いと補間進捗ではフレームが張り付くため、時間で駆動する。
      * 0.24秒（4フレーム1周期）で折り返す。 */
@@ -1114,6 +1116,13 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
+    /** 向きだけ変える（移動しない。ターンも消費しない）。
+     * Y＋方向と F 予約の方向転換で共用する（タスク43）。 */
+    private void changeFacing(int dx, int dy) {
+        playerFacing = directionOf(dx, dy);
+        recordLastAction("face:" + dirName(dx, dy), true);
+    }
+
     /** ダッシュで 1 マス進む（障害物・敵があれば進まず false を返す。攻撃はしない）。 */
     private boolean tryDashStep(int dx, int dy) {
         if (gameOver) {
@@ -1582,6 +1591,23 @@ public class MallScreen implements Screen, InputProcessor {
         if (isDirectionKey(keycode)) {
             lastDirectionKey = keycode;
         }
+        // 方向転換の予約（Fキー。タスク43）：予約中に方向キーを押すと向きだけ変える。
+        // 予約は次のキーで必ず消費される。方向キー以外なら予約をキャンセルして
+        // そのキーを通常通り処理する。Fの2回目はキャンセルだけ（改めて予約しない）。
+        if (faceReserved) {
+            faceReserved = false;
+            if (isDirectionKey(keycode) && !titleScreen && !gameOver
+                    && !spriteDebug && !debugMenu && !showInventory) {
+                int[] d = directionDelta(keycode);
+                changeFacing(d[0], d[1]);
+                return true;
+            }
+            if (keycode == Input.Keys.F) {
+                recordLastAction("face_reserve_cancel", true);
+                return true;
+            }
+            // それ以外のキーは通常通り処理する（下へ抜ける）。
+        }
         // コナミコマンド（上上下下左右左右BA）でデバッグメニューを開く（Q30(b)）。
         // 通常処理より先に判定する。押されたキーが次に期待する入力と一致したら
         // その入力を消費して（移動・攻撃・メニュー移動などの通常処理はしないで）次へ進む。
@@ -1765,11 +1791,49 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
         }
+        // ---- 単押しエイリアス（タスク43）：同時押し操作の別な押し方。常時有効。 ----
+        // 数字キー 1〜5 は L＋フェイスボタンの切り替えのエイリアス。
+        // 持ち物画面では数字キーはアイテム選択に使うため、ここには来ない
+        // （持ち物一覧の分岐が先にあって処理する）。
+        if (keycode == Input.Keys.NUM_1) {
+            recordLastAction("switch_weapon", switchWeapon());
+            return true;
+        }
+        if (keycode == Input.Keys.NUM_2) {
+            recordLastAction("switch_staff", switchStaff());
+            return true;
+        }
+        if (keycode == Input.Keys.NUM_3) {
+            recordLastAction("switch_arrow", switchArrow());
+            return true;
+        }
+        if (keycode == Input.Keys.NUM_4) {
+            recordLastAction("switch_other", switchOther());
+            return true;
+        }
+        if (keycode == Input.Keys.NUM_5) {
+            recordLastAction("cycle_recent", cycleRecent());
+            return true;
+        }
+        // Vキーで向いている方向に1マスダッシュする（B＋方向のエイリアス）。
+        // 同じ tryDashStep を呼ぶので、壁・敵で止まるルールもターン消費も同じ。
+        if (keycode == Input.Keys.V) {
+            int[] d = DIR_DXY[playerFacing];
+            recordLastAction("dash:" + dirName(d[0], d[1]), tryDashStep(d[0], d[1]));
+            return true;
+        }
+        // Fキーで方向転換を予約する（Y＋方向のエイリアス）。
+        // 次に押した方向キーで向きだけ変える。詳しくは keyDown 冒頭の予約処理を参照。
+        if (keycode == Input.Keys.F) {
+            faceReserved = true;
+            setMessage(Localization.t("msg.face_reserve"));
+            recordLastAction("face_reserve", true);
+            return true;
+        }
         // Y＋方向キーで向きだけ変える（Q9）。Y は修飾ボタン。
         if (isYHeld() && isDirectionKey(keycode)) {
             int[] d = directionDelta(keycode);
-            playerFacing = directionOf(d[0], d[1]);
-            recordLastAction("face:" + dirName(d[0], d[1]), true);
+            changeFacing(d[0], d[1]);
             return true;
         }
         // 修飾ボタン単独の押下はなにもしない（向き・ダッシュ・切り替えの修飾用）。
