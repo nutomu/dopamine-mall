@@ -49,6 +49,11 @@ public final class Localization {
         put("title.language",
                 "Language: English  (L: switch to Japanese)",
                 "言語：日本語  （Lキー：英語に切り替え）");
+        // タスク51：タイトル画面のビルド表示のラベル。英語モードのフォントには
+        // 日本語字形がないため、「ビルド 」をそのまま描くと豆腐になる。
+        put("title.build",
+                "Build ",
+                "ビルド ");
 
         // 操作説明のヘルプオーバーレイ（H キー。タスク45）。
         // B/Y の同時押し操作も含め、全操作のキーマッピングを表示する。

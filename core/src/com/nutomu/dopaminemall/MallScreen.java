@@ -1959,6 +1959,12 @@ public class MallScreen implements Screen, InputProcessor {
     private void startGame() {
         titleScreen = false;
         clearMessage();
+        // タスク50：1階の放送を現在の言語で作り直す。放送はコンストラクタの
+        // loadFloorWithSeed() で起動時言語で一度だけ決まっており、タイトル画面で
+        // L キーで言語を切り替えても作り直されないため、ここで再設定する。
+        announcement = Announcements.welcome(floorNumber);
+        announcementTurn = turn;
+        announcementIndex = 0;
         updateMusic();
     }
 
@@ -2924,8 +2930,9 @@ public class MallScreen implements Screen, InputProcessor {
         hudFont.setColor(Color.CYAN);
         drawCentered(hudFont, Localization.t("title.language"), cx, cy - 180);
         // ビルドのバージョン（ハッシュ＋日時）。古いビルドかどうかの判別用。
+        // タスク51：ラベルは言語別（英語モードのフォントに日本語字形はない）。
         hudFont.setColor(Color.GRAY);
-        drawCentered(hudFont, "ビルド " + buildVersion, cx, cy - 220);
+        drawCentered(hudFont, Localization.t("title.build") + buildVersion, cx, cy - 220);
         batch.end();
     }
 
@@ -3658,10 +3665,13 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // Q28(b)：メッセージログの直近 3 行を表示する。新しいものが一番上
         // （従来のメッセージ行 topY-134 と同じ位置）で、古いものが下に並ぶ。
-        hudFont.setColor(Color.YELLOW);
-        for (int i = 0; i < messageLog.size(); i++) {
-            String logLine = messageLog.get(messageLog.size() - 1 - i);
-            hudFont.draw(batch, logLine, leftX + 12, topY - 134 - i * 28);
+        // タスク49：ヘルプ表示中はログ行を描かない（ヘルプパネルからはみ出すため）。
+        if (!showHelp) {
+            hudFont.setColor(Color.YELLOW);
+            for (int i = 0; i < messageLog.size(); i++) {
+                String logLine = messageLog.get(messageLog.size() - 1 - i);
+                hudFont.draw(batch, logLine, leftX + 12, topY - 134 - i * 28);
+            }
         }
         batch.end();
     }
