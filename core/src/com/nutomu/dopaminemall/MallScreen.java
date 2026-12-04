@@ -3790,7 +3790,10 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** ミニマップ：オーバーレイ表示。通った道だけ表示する。 */
     private void drawMinimap() {
-        float cell = 4f;
+        // タスク46：1マス8pxに拡大（旧4px・約170×120pxでは階段・敵・
+        // ドアの区別がつかなかった）。最大44×32タイルで約352×256pxに
+        // なり、VIEW 1280×800・HUD 204pxの範囲に収まる。
+        float cell = 8f;
         float mapW = floor.w * cell;
         float mapH = floor.h * cell;
         float topY = camera.position.y + VIEW_H / 2f;
