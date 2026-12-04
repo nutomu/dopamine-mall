@@ -22,6 +22,9 @@ public class Floor {
     public final Tile[][] tiles;
     /** 行ったことのあるタイル（明るく表示する）。 */
     public final boolean[][] visited;
+    /** ドアのタイル（タスク44：部屋の出入口。buildRoom がドアを開ける際に
+     * 記録する。描画で目立たせ、ミニマップにも表示するために使う）。 */
+    public final boolean[][] doors;
     public int startX;
     public int startY;
     public int escX, escY;
@@ -41,6 +44,7 @@ public class Floor {
         this.h = h;
         tiles = new Tile[w][h];
         visited = new boolean[w][h];
+        doors = new boolean[w][h];
         for (int x = 0; x < w; x++) {
             for (int y = 0; y < h; y++) {
                 tiles[x][y] = Tile.FLOOR;

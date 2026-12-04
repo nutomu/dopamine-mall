@@ -197,6 +197,8 @@ public class FloorGenerator {
                 dy = y0 + 1 + random.nextInt(y1 - y0 - 1);
             }
             f.tiles[dx][dy] = Floor.Tile.FLOOR;
+            // タスク44：ドアの位置を記録する（描画で目立たせるため）。
+            f.doors[dx][dy] = true;
             doors.add(new int[]{dx, dy});
         }
         int shelfCount = 1 + random.nextInt(2);

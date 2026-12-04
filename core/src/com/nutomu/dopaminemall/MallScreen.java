@@ -3151,7 +3151,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (t == Floor.Tile.FLOOR) {
             // フロアタイプごとにわずかに色調を変える
-            float[] c = floorTint();
+            // タスク44：ドアのタイルは金色の敷居色で目立たせる（未踏は
+            // 上の分岐で暗色化済みのため、ここは踏破済みのみ）。
+            float[] c = floor.doors[x][y]
+                    ? new float[]{1.0f, 0.78f, 0.35f} : floorTint();
             batch.setColor(c[0], c[1], c[2], 1f);
             batch.draw(sprites.floorTexture(floor.type),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
@@ -3825,6 +3828,11 @@ public class MallScreen implements Screen, InputProcessor {
                     shapes.setColor(0.2f, 0.45f, 1f, 1f);
                 } else if (t == Floor.Tile.WALL) {
                     shapes.setColor(0.45f, 0.42f, 0.55f, 1f);
+                } else if (floor.doors[x][y]) {
+                    // タスク44：ドアのタイルは金色で目立たせる（出口の位置が
+                    // ミニマップでも分かるようにする）。階段（青）・
+                    // エスカレーター（緑）・施設（橙）とは別の色にする。
+                    shapes.setColor(1f, 0.8f, 0.2f, 1f);
                 } else if (t.isWalkable()) {
                     shapes.setColor(0.85f, 0.85f, 0.85f, 1f);
                 } else {
