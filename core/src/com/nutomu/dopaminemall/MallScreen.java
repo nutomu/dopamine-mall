@@ -937,6 +937,9 @@ public class MallScreen implements Screen, InputProcessor {
             recordEvent("used");
             turn++;
             enemyTurn();
+            // タスク48：使った後は持ち物画面を自動で閉じる（開いたままだと
+            // 空の持ち物が表示されて分かりにくいため）。失敗時は開いたまま。
+            showInventory = false;
             return true;
         }
         // 武器・防具の装備（交換）
@@ -959,6 +962,8 @@ public class MallScreen implements Screen, InputProcessor {
         recordEvent("equipped");
         turn++;
         enemyTurn();
+        // タスク48：装備した後も持ち物画面を自動で閉じる（使用時と同様）。
+        showInventory = false;
         return true;
     }
 
