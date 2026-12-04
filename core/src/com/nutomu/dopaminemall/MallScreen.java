@@ -296,6 +296,10 @@ public class MallScreen implements Screen, InputProcessor {
     /** __gameState の画面オーバーレイ表示（O で切替。スクリーンショットから
      * 状態を読めるようにするデバッグ表示。表示のみでゲームプレイに影響しない）。 */
     private boolean showStateOverlay = false;
+    /** 操作説明のヘルプオーバーレイ表示（H で開閉。タスク45）。
+     * 全操作のキーマッピングを表示する。ターンは消費しない。
+     * 開いている間は閉じるキー（H／B／Esc）以外の入力を受け付けない。 */
+    private boolean showHelp = false;
     /** デバッグメニュー（隠しコマンド：コナミコマンドで開く。テスト用）。
      * Q30(b)：G キー単独やタイトルメニューからは開けない。 */
     private boolean debugMenu = false;
@@ -1172,7 +1176,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 基本の長押しが連続移動だと、ダッシュの意味がなく、安全でもない
      * （2026-11-30、にゅーいちの指摘）。 */
     private void updateHeldInput(float delta) {
-        if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu) {
+        if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu || showHelp) {
             dashTimer = 0f;
             dashBumpShown = false;
             return;
@@ -1278,6 +1282,9 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 今の細かい画面状態（__gameState 公開用）。 */
     private String subScreenName() {
+        if (showHelp) {
+            return "help";
+        }
         if (spriteDebug) {
             return "debug";
         }
@@ -1634,6 +1641,25 @@ public class MallScreen implements Screen, InputProcessor {
                 konamiIndex = (konami == KONAMI_SEQUENCE[0]) ? 1 : 0;
                 // 通常処理へ抜ける
             }
+        }
+        // 操作説明のヘルプオーバーレイ（H。タスク45）。
+        // 開いているときは閉じるキー（H／B／Esc／ゲームパッドB）以外を
+        // 受け付けない（他の入力は通さない）。閉じるキー以外を押しても
+        // ターンは消費しない。タイトル画面・ダンジョン内・ゲームオーバー・
+        // デバッグ画面のどこでも開ける。
+        if (showHelp) {
+            if (keycode == Input.Keys.H || keycode == Input.Keys.B
+                    || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
+                    || keycode == Input.Keys.BUTTON_B) {
+                showHelp = false;
+                recordLastAction("close_help", true);
+            }
+            return true;
+        }
+        if (keycode == Input.Keys.H) {
+            showHelp = true;
+            recordLastAction("open_help", true);
+            return true;
         }
         // __gameState の画面オーバーレイ表示の切替（O）。全画面で有効。
         // デバッグ用の表示切替なので lastAction には記録せず、recentEvents にも
@@ -2057,15 +2083,19 @@ public class MallScreen implements Screen, InputProcessor {
     @Override
     public boolean touchDown(int screenX, int screenY, int pointer, int button) {
         // タイトル画面：タップでゲーム開始する（メニューは「ゲームスタート」1項目だけ）。
+        // ヘルプが開いているときはタップで開始しない（ヘルプは H／B／Esc で閉じる）。
         if (titleScreen) {
+            if (showHelp) {
+                return true;
+            }
             startGame();
             return true;
         }
         if (gameOver) {
             return true;
         }
-        if (showInventory) {
-            // 持ち物一覧が開いているときはタップ移動しない
+        if (showInventory || showHelp) {
+            // 持ち物一覧・ヘルプが開いているときはタップ移動しない
             return true;
         }
         // タップした方向へ1マス進む（斜めは横方向を優先）
@@ -2145,6 +2175,9 @@ public class MallScreen implements Screen, InputProcessor {
             if (showStateOverlay) {
                 drawStateOverlay();
             }
+            if (showHelp) {
+                drawHelp();
+            }
             return;
         }
 
@@ -2156,6 +2189,9 @@ public class MallScreen implements Screen, InputProcessor {
             }
             if (debugMenu) {
                 drawDebugMenu();
+            }
+            if (showHelp) {
+                drawHelp();
             }
             return;
         }
@@ -2310,6 +2346,9 @@ public class MallScreen implements Screen, InputProcessor {
         if (debugMenu) {
             drawDebugMenu();
         }
+        if (showHelp) {
+            drawHelp();
+        }
     }
 
     /** ゲーム状態のスナップショットを JSON にして Web 版に公開する（読み取り専用）。
@@ -2398,6 +2437,7 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append(",\"equippedArmor\":");
         appendEquipped(sb, equippedArmor);
         sb.append(",\"showInventory\":").append(showInventory);
+        sb.append(",\"showHelp\":").append(showHelp);
         if (floor != null) {
             sb.append(",\"stairs\":{\"x\":").append(floor.stairX);
             sb.append(",\"y\":").append(floor.stairY).append('}');
@@ -2541,6 +2581,64 @@ public class MallScreen implements Screen, InputProcessor {
         } else if (debugMenuIndex == 7) {
             closeDebugMenu();
         }
+    }
+
+    /** 操作説明のヘルプオーバーレイ（H で開く・閉じる。タスク45）。
+     * B/Y の同時押し操作も含め、全操作のキーマッピングを表示する。
+     * ターンは消費しない。暗い背景に明るい文字で、画面中央にパネルを出す。
+     * デバッグメニューの表示（コナミコマンド）は載せない。プレイヤー向けの
+     * ヘルプなので、デバッグ用の情報は出さない。 */
+    private void drawHelp() {
+        float cx = camera.position.x;
+        float cy = camera.position.y;
+        float panelW = 900;
+        float lineH = 28;
+        String[] rows = {
+            Localization.t("help.move"),
+            Localization.t("help.diag"),
+            Localization.t("help.attack"),
+            Localization.t("help.dash"),
+            Localization.t("help.face"),
+            Localization.t("help.diagonly"),
+            Localization.t("help.switch1"),
+            Localization.t("help.switch2"),
+            Localization.t("help.alias"),
+            Localization.t("help.inventory"),
+            Localization.t("help.minimap"),
+            Localization.t("help.wait"),
+            Localization.t("help.music"),
+            Localization.t("help.state"),
+            Localization.t("help.help"),
+        };
+        // 行：見出し1行＋操作15行＋閉じる案内1行。
+        int lines = 2 + rows.length;
+        float panelH = 30 + lines * lineH + 16;
+        float x0 = cx - panelW / 2f;
+        float y0 = cy + panelH / 2f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.85f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        float ty = y0 - 26;
+        hudFont.setColor(Color.YELLOW);
+        hudFont.draw(batch, Localization.t("help.title"), x0 + 16, ty);
+        for (int i = 0; i < rows.length; i++) {
+            ty -= lineH;
+            hudFont.setColor(Color.WHITE);
+            hudFont.draw(batch, rows[i], x0 + 16, ty);
+        }
+        ty -= lineH;
+        hudFont.setColor(Color.LIGHT_GRAY);
+        hudFont.draw(batch, Localization.t("help.hint"), x0 + 16, ty);
+        batch.end();
     }
 
     /** デバッグメニューの描画（中央パネル。持ち物一覧と同じ様式）。 */
@@ -2823,12 +2921,11 @@ public class MallScreen implements Screen, InputProcessor {
         hudFont.setColor(Color.LIGHT_GRAY);
         drawCentered(hudFont, Localization.t("title.menu_hint"), cx, cy - 105);
         drawCentered(hudFont, Localization.t("title.keys1"), cx, cy - 140);
-        drawCentered(hudFont, Localization.t("title.keys2"), cx, cy - 170);
         hudFont.setColor(Color.CYAN);
-        drawCentered(hudFont, Localization.t("title.language"), cx, cy - 210);
+        drawCentered(hudFont, Localization.t("title.language"), cx, cy - 180);
         // ビルドのバージョン（ハッシュ＋日時）。古いビルドかどうかの判別用。
         hudFont.setColor(Color.GRAY);
-        drawCentered(hudFont, "ビルド " + buildVersion, cx, cy - 250);
+        drawCentered(hudFont, "ビルド " + buildVersion, cx, cy - 220);
         batch.end();
     }
 

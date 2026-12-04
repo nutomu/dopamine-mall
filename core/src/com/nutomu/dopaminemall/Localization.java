@@ -41,17 +41,68 @@ public final class Localization {
                 "START GAME",
                 "ゲームスタート");
         put("title.menu_hint",
-                "Enter: confirm  F1: sprite viewer",
-                "エンター：決定  F1：スプライト確認");
+                "Enter: confirm  B: cancel  H: help",
+                "エンター：決定  B：キャンセル  H：操作説明");
         put("title.keys1",
-                "Move: Arrow keys / WASD  (+Q/E/Z/C: diagonals)   [M] MAP   [I] ITEMS   [N] MUSIC",
-                "移動：矢印キー／WASD（＋Q/E/Z/C：ななめ）  [M]マップ  [I]持ち物  [N]音楽");
-        put("title.keys2",
-                "Gamepad / Fire TV remote: D-pad to move, START items, A start",
-                "ゲームパッド／Fire TVリモコン：十字キーで移動、STARTで持ち物、Aではじめる");
+                "Move: Arrow keys / WASD",
+                "移動：矢印キー／WASD");
         put("title.language",
                 "Language: English  (L: switch to Japanese)",
                 "言語：日本語  （Lキー：英語に切り替え）");
+
+        // 操作説明のヘルプオーバーレイ（H キー。タスク45）。
+        // B/Y の同時押し操作も含め、全操作のキーマッピングを表示する。
+        put("help.title",
+                "CONTROLS",
+                "操作説明");
+        put("help.hint",
+                "H / B / Esc: close",
+                "H／B／Esc：閉じる");
+        put("help.move",
+                "Move: Arrow keys / WASD  (1 key = 1 tile)",
+                "移動：矢印キー／WASD（1キー1マス）");
+        put("help.diag",
+                "Diagonals: Q / E / Z / C",
+                "ななめ移動：Q／E／Z／C");
+        put("help.attack",
+                "Attack: X  (front and diagonals)",
+                "攻撃：X（正面・ななめ）");
+        put("help.dash",
+                "Dash: B + direction  (2 tiles)",
+                "ダッシュ：B＋方向キー（2マス進む）");
+        put("help.face",
+                "Face only: Y + direction  (no move)",
+                "向きだけ変更：Y＋方向キー（移動しない）");
+        put("help.diagonly",
+                "Diagonals only: R1 + direction  (gamepad)",
+                "ななめのみ移動：R1＋方向キー（ゲームパッド）");
+        put("help.switch1",
+                "Switch weapon/item: L+Y weapon, L+B staff, L+A arrow",
+                "武器・アイテム切り替え：L＋Y 武器、L＋B 杖、L＋A 矢");
+        put("help.switch2",
+                "  L+X other, L+R recent 5 in order",
+                "　L＋X その他、L＋R 最近使った5つを順に切り替え");
+        put("help.alias",
+                "Number keys 1-5: switch shortcuts",
+                "数字キー1〜5：切り替えのショートカット");
+        put("help.inventory",
+                "Inventory: I  (or START)",
+                "持ち物：I（または START）");
+        put("help.minimap",
+                "Minimap: M",
+                "ミニマップ：M");
+        put("help.wait",
+                "Wait: SPACE  (1 turn)",
+                "待機：Space（1ターン待つ）");
+        put("help.music",
+                "Music on/off: N",
+                "音楽 ON／OFF：N");
+        put("help.state",
+                "Game state overlay: O",
+                "ゲーム状態：O");
+        put("help.help",
+                "Help: H  (open / close)",
+                "ヘルプ：H（開く／閉じる）");
 
         put("debug.title",
                 "SPRITE VIEWER",
