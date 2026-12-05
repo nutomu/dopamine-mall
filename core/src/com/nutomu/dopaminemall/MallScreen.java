@@ -3135,6 +3135,19 @@ public class MallScreen implements Screen, InputProcessor {
     /** 床パス：タイルの床テクスチャだけを描く（batch.begin() の中で呼ぶこと）。
      * 壁タイルの下には床を描かない。未踏は暗色化し、踏破済みのFLOORタイル
      * のみに floorTint を掛ける（地形タイルの床には掛けない。現行通り）。 */
+    /** 床タイルのバリアント（0/1）。階シードと座標のハッシュで決める。
+     * 階ごとにパターンが変わり、同じ階ではセルごとに安定する。
+     * （2026-12-06、コード生成タイル v2。2バリアントを混ぜて
+     * 床の繰り返し感を減らす） */
+    private int floorVariant(int x, int y) {
+        long h = floor.seed + (long) x * 0x9E3779B97F4A7C5L
+                + (long) y * 0xC2B2AE3D27D4EB4FL;
+        h ^= h >>> 33;
+        h *= 0xff51afd7ed558ccdL;
+        h ^= h >>> 33;
+        return (int) (h & 1L);
+    }
+
     private void drawFloor(int x, int y) {
         Floor.Tile t = floor.tiles[x][y];
         if (t == Floor.Tile.WALL) {
@@ -3144,7 +3157,7 @@ public class MallScreen implements Screen, InputProcessor {
         float py = tileY(y);
         if (!floor.visited[x][y]) {
             batch.setColor(0.05f, 0.05f, 0.08f, 1f);
-            batch.draw(sprites.floorTexture(floor.type),
+            batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             batch.setColor(1f, 1f, 1f, 1f);
             return;
@@ -3156,11 +3169,11 @@ public class MallScreen implements Screen, InputProcessor {
             float[] c = floor.doors[x][y]
                     ? new float[]{1.0f, 0.78f, 0.35f} : floorTint();
             batch.setColor(c[0], c[1], c[2], 1f);
-            batch.draw(sprites.floorTexture(floor.type),
+            batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             batch.setColor(1f, 1f, 1f, 1f);
         } else {
-            batch.draw(sprites.floorTexture(floor.type),
+            batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
         }
     }
