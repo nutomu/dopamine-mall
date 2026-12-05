@@ -43,9 +43,14 @@ public class Sprites {
     /** スプライト名 → 実測値（norm.json が読めない場合は空）。 */
     private final Map<String, Norm> norm = new HashMap<String, Norm>();
 
-    public final Texture floorMall;
-    public final Texture floorWood;
-    public final Texture floorCarpet;
+    /** 床タイル（コード生成 v2。素材ごとに a/b の2バリアント。
+     * 階シード＋座標のハッシュで選び、同じ階ではセルごとに安定する）。 */
+    public final Texture floorMallA;
+    public final Texture floorMallB;
+    public final Texture floorWoodA;
+    public final Texture floorWoodB;
+    public final Texture floorCarpetA;
+    public final Texture floorCarpetB;
     public final Texture wall;
     /** 壁のオートタイル（上面の露出辺を暗くした8バリアント）。
      * ビット：0=北が露出、1=東が露出、2=西が露出。南は上面と前面の
@@ -83,9 +88,12 @@ public class Sprites {
 
     public Sprites() {
         loadNorm();
-        floorMall = load("floor_mall");
-        floorWood = load("floor_wood");
-        floorCarpet = load("floor_carpet");
+        floorMallA = load("floor_mall_a");
+        floorMallB = load("floor_mall_b");
+        floorWoodA = load("floor_wood_a");
+        floorWoodB = load("floor_wood_b");
+        floorCarpetA = load("floor_carpet_a");
+        floorCarpetB = load("floor_carpet_b");
         wall = load("wall");
         for (int i = 0; i < wallAuto.length; i++) {
             wallAuto[i] = load("wall_auto/wall_" + i);
@@ -244,16 +252,17 @@ public class Sprites {
         return wallAuto[mask & 7];
     }
 
-    /** フロアタイプごとの床タイル。 */
-    public Texture floorTexture(FloorType type) {
+    /** フロアタイプとバリアント（0/1）ごとの床タイル。 */
+    public Texture floorTexture(FloorType type, int variant) {
+        boolean b = (variant & 1) == 1;
         switch (type) {
             case SUPERMARKET:
-                return floorWood;
+                return b ? floorWoodB : floorWoodA;
             case EVENT:
-                return floorCarpet;
+                return b ? floorCarpetB : floorCarpetA;
             case TENANT:
             default:
-                return floorMall;
+                return b ? floorMallB : floorMallA;
         }
     }
 
@@ -280,7 +289,7 @@ public class Sprites {
                 return stairs;
             case FLOOR:
             default:
-                return floorMall;
+                return floorMallA;
         }
     }
 
