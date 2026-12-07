@@ -315,7 +315,7 @@ public class FloorGenerator {
             if (pos == null) {
                 break;
             }
-            enemies.add(new Enemy(Enemy.pickKind(floorNumber, random), pos[0], pos[1], floorNumber));
+            enemies.add(Enemy.spawnMob(Enemy.pickKind(floorNumber, random), pos[0], pos[1], floorNumber, random));
         }
         // ボスフロア：その階のボスを1体配置する（Q14・Q19決定のボス階）。
         if (Enemy.isBossFloor(floorNumber)) {
@@ -421,7 +421,7 @@ public class FloorGenerator {
         int count = Math.min(tiles.size(), 6 + random.nextInt(5));
         for (int i = 0; i < count; i++) {
             int[] pos = tiles.remove(random.nextInt(tiles.size()));
-            enemies.add(new Enemy(Enemy.pickKind(floorNumber, random), pos[0], pos[1], floorNumber));
+            enemies.add(Enemy.spawnMob(Enemy.pickKind(floorNumber, random), pos[0], pos[1], floorNumber, random));
         }
         floor.hasMonsterHouse = true;
         floor.mhX0 = x0;

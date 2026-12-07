@@ -91,4 +91,12 @@ public class Item {
         if (r < 0.90) return Kind.APRON;
         return Kind.JACKET;
     }
+
+    /** ランダムな消耗品を1つ選ぶ（敵のドロップ用。ドリンク40%・おにぎり35%・スイーツ25%）。 */
+    public static Kind pickConsumableKind(Random random) {
+        double r = random.nextDouble();
+        if (r < 0.40) return Kind.DRINK;
+        if (r < 0.75) return Kind.ONIGIRI;
+        return Kind.SWEETS;
+    }
 }
