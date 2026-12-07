@@ -165,6 +165,15 @@ public final class Localization {
                 "%sに %d ダメージ！%sを倒した！");
         put("msg.defeated_boss", "Defeated BOSS %s! It dropped %s!",
                 "ボス %sを倒した！%sを落とした！");
+        // 敵のドロップ（2026-12-07決定）：通常モブは低確率で消耗品を落とす。
+        // 盗む敵を倒すと盗まれたアイテムを必ず返す。
+        put("msg.drop", "%s dropped %s!",
+                "%sが%sを落とした！");
+        put("msg.stolen_returned", "Recovered stolen %s!",
+                "盗まれた%sを取り戻した！");
+        // 盗む敵（万引き犯・スリ）が主人公のアイテムを盗んだとき。
+        put("msg.stolen", "%s stole your %s!",
+                "%sに%sを盗まれた！");
         put("msg.monster_house", "Monster house! Enemies everywhere!",
                 "モンスターハウスだ！敵だらけだ！");
         put("msg.inv_full_pickup", "Inventory is full! Cannot pick up %s.",

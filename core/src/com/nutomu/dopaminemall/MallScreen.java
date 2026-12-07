@@ -230,6 +230,12 @@ public class MallScreen implements Screen, InputProcessor {
     int playerHp = PLAYER_MAX_HP;
     /** 敵がプレイヤーを追い始める距離（マンハッタン距離）。 */
     private static final int CHASE_RANGE = 5;
+    /** 通常モブを倒したときに消耗品をドロップする確率（2026-12-07決定。低確率のドキドキ感が狙い）。 */
+    private static final double DROP_CHANCE = 0.12;
+    /** 盗む敵（万引き犯・スリ）が攻撃時にアイテムを盗む確率。 */
+    private static final double STEAL_CHANCE = 0.5;
+    /** 盗む敵が持ち歩ける盗品の上限（持ち物をごっそり奪われないための歯止め）。 */
+    private static final int MAX_STOLEN = 3;
 
     private List<Enemy> enemies = new ArrayList<Enemy>();
     boolean gameOver = false;
@@ -795,6 +801,8 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(Localization.t("msg.defeated_with_damage",
                         target.kind.label(), damage, target.kind.label()));
                 recordEvent("defeated");
+                // アイテムドロップ（2026-12-07決定）：盗品の返却か低確率の消耗品ドロップ。
+                handleEnemyDrop(target);
                 // モンスターハウスの中の敵を倒しきったらボス曲から戻る。
                 if (monsterHouseMusic && !monsterHouseHasEnemies()) {
                     monsterHouseMusic = false;
@@ -804,6 +812,64 @@ public class MallScreen implements Screen, InputProcessor {
         }
         turn++;
         enemyTurn();
+    }
+
+    /**
+     * 敵を倒したときのアイテムドロップ（2026-12-07決定）。
+     * 盗品を持っている敵は盗んだものを必ず全て落として返す。
+     * それ以外の通常モブは DROP_CHANCE の確率でランダムな消耗品を1つ落とす。
+     */
+    private void handleEnemyDrop(Enemy target) {
+        if (!target.stolenItems.isEmpty()) {
+            StringBuilder names = new StringBuilder();
+            for (int i = 0; i < target.stolenItems.size(); i++) {
+                Item.Kind kind = target.stolenItems.get(i);
+                dropItemAtOrNear(kind, target.x, target.y);
+                if (i > 0) {
+                    names.append(Localization.isJapanese() ? "、" : ", ");
+                }
+                names.append(kind.label());
+            }
+            setMessage(Localization.t("msg.stolen_returned", names.toString()));
+            recordEvent("stolen_returned");
+            return;
+        }
+        if (Math.random() < DROP_CHANCE) {
+            Item.Kind drop = Item.pickConsumableKind(new java.util.Random());
+            dropItemAtOrNear(drop, target.x, target.y);
+            setMessage(Localization.t("msg.drop", target.kind.label(), drop.label()));
+            recordEvent("drop");
+        }
+    }
+
+    /**
+     * アイテムを指定マスに落とす。すでにアイテムがあるマスなら、周囲8マスの
+     * 歩行可能で敵・アイテムのないマスを探す。見つからなければそのまま置く
+     * （同じマスのアイテムは踏むたびに1つずつ拾える）。
+     */
+    private void dropItemAtOrNear(Item.Kind kind, int x, int y) {
+        if (itemAt(x, y) == null) {
+            items.add(new Item(kind, x, y));
+            return;
+        }
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx == 0 && dy == 0) {
+                    continue;
+                }
+                int nx = x + dx;
+                int ny = y + dy;
+                if (!floor.isWalkable(nx, ny)) {
+                    continue;
+                }
+                if (enemyAt(nx, ny) != null || itemAt(nx, ny) != null) {
+                    continue;
+                }
+                items.add(new Item(kind, nx, ny));
+                return;
+            }
+        }
+        items.add(new Item(kind, x, y));
     }
 
     /**
@@ -1430,6 +1496,10 @@ public class MallScreen implements Screen, InputProcessor {
                     gameOver = true;
                     setMessage(Localization.t("msg.game_over"));
                     recordEvent("game_over");
+                } else if (e.isThief()) {
+                    // 盗む敵（万引き犯・スリ）：攻撃時に確率で持ち物を1つ盗む。
+                    // 盗んだものはその敵が持ち歩き、倒すと必ず落として返す。
+                    trySteal(e);
                 }
                 continue;
             }
@@ -1477,6 +1547,25 @@ public class MallScreen implements Screen, InputProcessor {
                 playerHp = Math.min(PLAYER_MAX_HP, playerHp + 1);
             }
         }
+    }
+
+    /**
+     * 盗む敵（万引き犯・スリ）の盗みを試みる。攻撃が当たった直後に呼ぶ。
+     * 確率で持ち物（装備中を除く）から1つ盗み、その敵が持ち歩く。
+     * 盗品はその敵を倒すと必ず落として返す（アイテムドロップの仕様）。
+     */
+    private void trySteal(Enemy thief) {
+        if (inventory.isEmpty() || thief.stolenItems.size() >= MAX_STOLEN) {
+            return;
+        }
+        if (Math.random() >= STEAL_CHANCE) {
+            return;
+        }
+        int index = (int) (Math.random() * inventory.size());
+        Item stolen = inventory.remove(index);
+        thief.stolenItems.add(stolen.kind);
+        setMessage(Localization.t("msg.stolen", thief.kind.label(), stolen.kind.label()));
+        recordEvent("stolen");
     }
 
     /** 敵がそのタイルに移動できるか（歩行可能・他の敵なし・プレイヤーの位置でない）。 */
@@ -2430,6 +2519,7 @@ public class MallScreen implements Screen, InputProcessor {
             sb.append(",\"x\":").append(e.x);
             sb.append(",\"y\":").append(e.y);
             sb.append(",\"hp\":").append(e.hp);
+            sb.append(",\"strong\":").append(e.strong);
             sb.append('}');
         }
         sb.append("],\"inventory\":[");

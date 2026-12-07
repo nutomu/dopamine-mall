@@ -333,8 +333,23 @@ public class Sprites {
     public String enemySpriteName(Enemy.Kind kind, int dir) {
         switch (kind) {
             case CUSTOMER:
+            case VOYEUR:
+            case GROPER:
+            case PICKPOCKET:
+            case COMPLAINER:
+            case NUISANCE_STREAMER:
+            case SHOPLIFTER:
                 return "customer_" + dir;
-            case CLERK:
+            case PART_TIMER:
+            case SHIFT_LEADER:
+            case EMPLOYEE:
+            case CHARISMATIC_CLERK:
+            case DISCOUNT_CLERK:
+            case ARCADE_CLERK:
+            case SLACKING_CLERK:
+            case MEDDLESOME_CLERK:
+            case MAD_PART_TIMER:
+            case MAD_EMPLOYEE:
                 return "clerk_" + dir;
             case GUARD:
                 return "guard_" + dir;
@@ -353,8 +368,23 @@ public class Sprites {
     public String enemySpriteName(Enemy.Kind kind) {
         switch (kind) {
             case CUSTOMER:
+            case VOYEUR:
+            case GROPER:
+            case PICKPOCKET:
+            case COMPLAINER:
+            case NUISANCE_STREAMER:
+            case SHOPLIFTER:
                 return "customer";
-            case CLERK:
+            case PART_TIMER:
+            case SHIFT_LEADER:
+            case EMPLOYEE:
+            case CHARISMATIC_CLERK:
+            case DISCOUNT_CLERK:
+            case ARCADE_CLERK:
+            case SLACKING_CLERK:
+            case MEDDLESOME_CLERK:
+            case MAD_PART_TIMER:
+            case MAD_EMPLOYEE:
                 return "clerk";
             case GUARD:
                 return "guard";
@@ -380,12 +410,6 @@ public class Sprites {
                 return "giant_bear";
             case ARCHANGEL:
                 return "archangel";
-            case PART_TIMER:
-            case SHIFT_LEADER:
-            case EMPLOYEE:
-            case MAD_PART_TIMER:
-            case MAD_EMPLOYEE:
-                return "clerk";
             case ASSISTANT_MANAGER:
             case MAD_SHIFT_LEADER:
             case MAD_ASSISTANT_MANAGER:
@@ -401,7 +425,22 @@ public class Sprites {
     public boolean hasDirectionSprites(Enemy.Kind kind) {
         switch (kind) {
             case CUSTOMER:
-            case CLERK:
+            case VOYEUR:
+            case GROPER:
+            case PICKPOCKET:
+            case COMPLAINER:
+            case NUISANCE_STREAMER:
+            case SHOPLIFTER:
+            case PART_TIMER:
+            case SHIFT_LEADER:
+            case EMPLOYEE:
+            case CHARISMATIC_CLERK:
+            case DISCOUNT_CLERK:
+            case ARCADE_CLERK:
+            case SLACKING_CLERK:
+            case MEDDLESOME_CLERK:
+            case MAD_PART_TIMER:
+            case MAD_EMPLOYEE:
             case GUARD:
             case BEAR_MASCOT:
             case ESCAPED_DOG:
@@ -422,8 +461,23 @@ public class Sprites {
     public Texture enemyTexture(Enemy.Kind kind, int dir) {
         switch (kind) {
             case CUSTOMER:
+            case VOYEUR:
+            case GROPER:
+            case PICKPOCKET:
+            case COMPLAINER:
+            case NUISANCE_STREAMER:
+            case SHOPLIFTER:
                 return cached("customer_" + dir);
-            case CLERK:
+            case PART_TIMER:
+            case SHIFT_LEADER:
+            case EMPLOYEE:
+            case CHARISMATIC_CLERK:
+            case DISCOUNT_CLERK:
+            case ARCADE_CLERK:
+            case SLACKING_CLERK:
+            case MEDDLESOME_CLERK:
+            case MAD_PART_TIMER:
+            case MAD_EMPLOYEE:
                 return cached("clerk_" + dir);
             case GUARD:
                 return cached("guard_" + dir);
@@ -442,8 +496,23 @@ public class Sprites {
     public Texture enemyTexture(Enemy.Kind kind) {
         switch (kind) {
             case CUSTOMER:
+            case VOYEUR:
+            case GROPER:
+            case PICKPOCKET:
+            case COMPLAINER:
+            case NUISANCE_STREAMER:
+            case SHOPLIFTER:
                 return cached("customer");
-            case CLERK:
+            case PART_TIMER:
+            case SHIFT_LEADER:
+            case EMPLOYEE:
+            case CHARISMATIC_CLERK:
+            case DISCOUNT_CLERK:
+            case ARCADE_CLERK:
+            case SLACKING_CLERK:
+            case MEDDLESOME_CLERK:
+            case MAD_PART_TIMER:
+            case MAD_EMPLOYEE:
                 return cached("clerk");
             case GUARD:
                 return cached("guard");
@@ -469,12 +538,6 @@ public class Sprites {
                 return cached("giant_bear");
             case ARCHANGEL:
                 return cached("archangel");
-            case PART_TIMER:
-            case SHIFT_LEADER:
-            case EMPLOYEE:
-            case MAD_PART_TIMER:
-            case MAD_EMPLOYEE:
-                return cached("clerk");
             case ASSISTANT_MANAGER:
             case MAD_SHIFT_LEADER:
             case MAD_ASSISTANT_MANAGER:

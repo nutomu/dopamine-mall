@@ -1,5 +1,7 @@
 package com.nutomu.dopaminemall;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 /**
@@ -14,13 +16,19 @@ import java.util.Random;
  * - 90階以上：天使や神話の存在（天界・平面）
  * 各階層に2種ずつ以上の新しい敵を追加。階層が上がるほど基本ステータスも上がる。
  * ボス：階層の節目にその階層を代表する強力な敵1体。
- * 下層：アルバイト／バイトリーダー／社員／副店長（中ボス）、店長（大ボス）。
+ * 下層：アルバイト 田中／バイトリーダー／幹部候補社員／副店長（中ボス）、店長（大ボス）。
  * 中層：下層ボスの狂った版（天界の混入による変容）。
  * 上層：天使（中ボス）、大天使（大ボス）。
  * ステータスはフロア難易度（Q21決定）で決まる。
  * 中ボスは D+3 で計算して HP×3・攻撃×1.3、大ボスは D+5 で計算して HP×5・攻撃×1.5。
+ * 強モブ（2026-12-07決定）：通常モブの少し強い個体。+1フロア分の加点
+ * （HP+2・攻撃+0.5ほど）で、出現率は5%程度。名前や見た目には出さない。
+ * 下層モブ（2026-12-07決定）：モブの店員（CLERK）は廃止し、モブのアルバイト・
+ * 社員に分割（社員の方が少し強い）。客系・店員系のモブを大幅に追加した。
  */
 public class Enemy {
+    /** 強モブとして出現する確率（通常モブのみ。2026-12-07決定）。 */
+    public static final double STRONG_CHANCE = 0.05;
     /** ボスの格。中ボスは大ボスの5階下に出る。 */
     public enum BossRank {
         /** 通常の敵（ボスではない）。 */
@@ -35,10 +43,30 @@ public class Enemy {
     public enum Kind {
         /** 客：HP8／攻撃3、ピンク色、記号 'c'。 */
         CUSTOMER("客", "Customer", 'c', 8, 3, 1.0f, 0.55f, 0.75f),
-        /** 店員：HP14／攻撃5、オレンジ色、記号 's'。 */
-        CLERK("店員", "Clerk", 's', 14, 5, 1.0f, 0.55f, 0.2f),
         /** 警備員：HP24／攻撃8、赤色、記号 'G'。 */
         GUARD("警備員", "Guard", 'G', 24, 8, 0.9f, 0.15f, 0.15f),
+        /** 盗撮犯：HP8／攻撃3、暗い紫色、記号 'v'。プチパニックに乗じて盗撮する客。 */
+        VOYEUR("盗撮犯", "Voyeur", 'v', 8, 3, 0.5f, 0.3f, 0.7f),
+        /** 痴漢：HP10／攻撃3、茶色、記号 'g'。プチパニックの混雑に乗じて痴漢する客。 */
+        GROPER("痴漢", "Groper", 'g', 10, 3, 0.6f, 0.4f, 0.2f),
+        /** スリ：HP8／攻撃4、暗い灰色、記号 'p'。主人公のアイテムをすり取る。 */
+        PICKPOCKET("スリ", "Pickpocket", 'p', 8, 4, 0.4f, 0.4f, 0.45f),
+        /** クレーマー：HP12／攻撃4、赤橙色、記号 'C'。主人公を店員と間違えて文句を言う客。 */
+        COMPLAINER("クレーマー", "Complainer", 'C', 12, 4, 1.0f, 0.3f, 0.2f),
+        /** 迷惑系配信者：HP10／攻撃3、明るい水色、記号 'n'。配信しながら騒ぐ客。 */
+        NUISANCE_STREAMER("迷惑系配信者", "Nuisance Streamer", 'n', 10, 3, 0.2f, 0.8f, 0.9f),
+        /** 万引き犯：HP12／攻撃4、くすんだ緑色、記号 'S'。主人公のアイテムを盗む。 */
+        SHOPLIFTER("万引き犯", "Shoplifter", 'S', 12, 4, 0.4f, 0.6f, 0.3f),
+        /** カリスマ店員：HP18／攻撃6、金色、記号 'K'。ブランドショップの有名店員。店員の中で強め。 */
+        CHARISMATIC_CLERK("カリスマ店員", "Charismatic Clerk", 'K', 18, 6, 1.0f, 0.8f, 0.2f),
+        /** 割引シールを貼る店員：HP12／攻撃4、緑色、記号 'D'。アイテムに割引シールを貼る店員。 */
+        DISCOUNT_CLERK("割引シールを貼る店員", "Discount Clerk", 'D', 12, 4, 0.3f, 0.8f, 0.3f),
+        /** ゲームセンター店員：HP14／攻撃5、紫色、記号 'a'。メダルを投げてくる店員。 */
+        ARCADE_CLERK("ゲームセンター店員", "Arcade Clerk", 'a', 14, 5, 0.6f, 0.4f, 0.9f),
+        /** サボる店員：HP10／攻撃3、灰色、記号 'z'。やる気がなくあまり動かない店員。 */
+        SLACKING_CLERK("サボる店員", "Slacking Clerk", 'z', 10, 3, 0.6f, 0.6f, 0.6f),
+        /** おせっかい店員：HP12／攻撃5、ピンク色、記号 'o'。服のアドバイスをしながら付きまとう店員。 */
+        MEDDLESOME_CLERK("おせっかい店員", "Meddlesome Clerk", 'o', 12, 5, 1.0f, 0.6f, 0.7f),
         /** クマの着ぐるみ：HP22／攻撃7、茶色、記号 'b'（5〜9階）。 */
         BEAR_MASCOT("クマの着ぐるみ", "Bear Mascot", 'b', 22, 7, 0.6f, 0.4f, 0.2f),
         /** ウサギの着ぐるみ：HP16／攻撃6、白っぽいピンク、記号 'r'（5〜9階）。 */
@@ -61,21 +89,21 @@ public class Enemy {
         GIANT_MASCOT("巨大着ぐるみ", "Giant Mascot", 'B', 22, 7, 0.9f, 0.5f, 0.1f),
         /** 大天使：15F以上のボス。基準は天使相当、記号 'B'、明るい金色。 */
         ARCHANGEL("大天使", "Archangel", 'B', 48, 16, 1.0f, 0.95f, 0.3f),
-        /** アルバイト：下層の中ボス（9F）。店員より弱い、記号 'B'、水色。 */
-        PART_TIMER("アルバイト", "Part-Timer", 'B', 10, 4, 0.6f, 0.8f, 1.0f),
+        /** アルバイト 田中：下層の中ボス（9F）。長く勤めるベテランで社員よりホールを知る、記号 'B'、水色。 */
+        PART_TIMER("アルバイト 田中", "Part-Timer Tanaka", 'B', 10, 4, 0.6f, 0.8f, 1.0f),
         /** バイトリーダー：下層の中ボス（19F）。店員と警備員の間、記号 'B'、青緑色。 */
         SHIFT_LEADER("バイトリーダー", "Shift Leader", 'B', 16, 6, 0.3f, 0.8f, 0.8f),
-        /** 社員：下層の中ボス（29F）。正社員、記号 'B'、灰青色。 */
-        EMPLOYEE("社員", "Employee", 'B', 18, 6, 0.6f, 0.6f, 0.8f),
+        /** 幹部候補社員：下層の中ボス（29F）。店の評判と自分の出世を気にする、記号 'B'、灰青色。 */
+        EMPLOYEE("幹部候補社員", "Executive Candidate", 'B', 18, 6, 0.6f, 0.6f, 0.8f),
         /** 副店長：下層の中ボス（44F）。店長の右腕、記号 'B'、濃い紫色。 */
         ASSISTANT_MANAGER("副店長", "Assistant Manager", 'B', 20, 7, 0.5f, 0.3f, 0.7f),
-        /** 狂ったアルバイト：中層の中ボス（59F）。清掃に取り憑かれた、記号 'B'、病的な緑色。 */
-        MAD_PART_TIMER("狂ったアルバイト", "Mad Part-Timer", 'B', 14, 6, 0.5f, 0.9f, 0.3f),
+        /** 狂ったアルバイト 田中：中層の中ボス（59F）。清掃に取り憑かれた、記号 'B'、病的な緑色。 */
+        MAD_PART_TIMER("狂ったアルバイト 田中", "Mad Part-Timer Tanaka", 'B', 14, 6, 0.5f, 0.9f, 0.3f),
         /** 狂ったバイトリーダー：中層の中ボス（64F）。独裁的なシフトリーダー、記号 'B'、暗い赤色。 */
         MAD_SHIFT_LEADER("狂ったバイトリーダー", "Mad Shift Leader", 'B', 20, 8, 0.8f, 0.2f, 0.2f),
-        /** 狂った社員：中層の中ボス（69F）。売上ノルマに取り憑かれた、記号 'B'、濁った金色。 */
-        MAD_EMPLOYEE("狂った社員", "Mad Employee", 'B', 22, 8, 0.8f, 0.7f, 0.2f),
-        /** 狂った副店長：中層の中ボス（74F）。万引きを疑う偏執狂、記号 'B'、暗いマゼンタ。 */
+        /** 狂った幹部候補社員：中層の中ボス（69F）。売上ノルマに取り憑かれた、記号 'B'、濁った金色。 */
+        MAD_EMPLOYEE("狂った幹部候補社員", "Mad Executive Candidate", 'B', 22, 8, 0.8f, 0.7f, 0.2f),
+        /** 狂った副店長：中層の中ボス（74F）。店の金は自分のものと思い込むいかれた守銭奴、記号 'B'、暗いマゼンタ。 */
         MAD_ASSISTANT_MANAGER("狂った副店長", "Mad Assistant Manager", 'B', 26, 9, 0.7f, 0.2f, 0.6f),
         /** 狂った店長：中層の大ボス（79F）。完全に変容した店長、記号 'B'、黒ずんだ金色。 */
         MAD_MANAGER("狂った店長", "Mad Manager", 'B', 30, 10, 0.6f, 0.5f, 0.1f);
@@ -133,30 +161,43 @@ public class Enemy {
     public final boolean isBoss;
     /** ボスの格（NONE／MID／MAJOR）。isBoss は bossRank != NONE と同じ。 */
     public final BossRank bossRank;
+    /** 強モブかどうか（通常モブの少し強い個体。+1フロア分の加点。名前や見た目には出さない）。 */
+    public final boolean strong;
+    /** 盗んだアイテム（盗む敵のみ。倒されると全てその場に落として返す）。 */
+    public final List<Item.Kind> stolenItems = new ArrayList<Item.Kind>();
 
     public Enemy(Kind kind, int x, int y, int floorNumber) {
-        this(kind, x, y, floorNumber, BossRank.NONE);
+        this(kind, x, y, floorNumber, BossRank.NONE, false);
     }
 
     public Enemy(Kind kind, int x, int y, int floorNumber, boolean isBoss) {
-        this(kind, x, y, floorNumber, isBoss ? BossRank.MAJOR : BossRank.NONE);
+        this(kind, x, y, floorNumber, isBoss ? BossRank.MAJOR : BossRank.NONE, false);
     }
 
     public Enemy(Kind kind, int x, int y, int floorNumber, BossRank bossRank) {
+        this(kind, x, y, floorNumber, bossRank, false);
+    }
+
+    public Enemy(Kind kind, int x, int y, int floorNumber, BossRank bossRank, boolean strong) {
         this.kind = kind;
         this.x = x;
         this.y = y;
         this.bossRank = bossRank;
         this.isBoss = bossRank != BossRank.NONE;
+        // 強モブは通常モブだけ（ボスには適用しない）。
+        this.strong = strong && bossRank == BossRank.NONE;
         this.rx = x;
         this.ry = y;
         // Q21決定：フロア難易度 D = 階数。HP +2／階、攻撃 +1／2階。
         // 中ボスは D+3 で計算して HP×3・攻撃×1.3、大ボスは D+5 で計算して HP×5・攻撃×1.5。
+        // 強モブは D+1 で計算する（HP+2・攻撃+0.5ほど）。
         int d = floorNumber;
         if (bossRank == BossRank.MID) {
             d = floorNumber + 3;
         } else if (bossRank == BossRank.MAJOR) {
             d = floorNumber + 5;
+        } else if (this.strong) {
+            d = floorNumber + 1;
         }
         int scaledHp = kind.baseHp + (d - 1) * 2;
         int scaledAttack = kind.baseAttack + (d - 1) / 2;
@@ -182,6 +223,20 @@ public class Enemy {
         int damage = Math.max(1, rawAttack - defense);
         hp -= damage;
         return damage;
+    }
+
+    /** アイテムを盗む敵かどうか（万引き犯・スリ）。 */
+    public boolean isThief() {
+        return kind == Kind.SHOPLIFTER || kind == Kind.PICKPOCKET;
+    }
+
+    /**
+     * 通常モブを生成する。STRONG_CHANCE の確率で強モブになる。
+     * ボスはここでは作らない（ボスフロアで別途生成する）。
+     */
+    public static Enemy spawnMob(Kind kind, int x, int y, int floorNumber, Random random) {
+        boolean strong = random.nextDouble() < STRONG_CHANCE;
+        return new Enemy(kind, x, y, floorNumber, BossRank.NONE, strong);
     }
 
     /** 階数に応じた階層テーマ名（HUD 表示用）。現在の言語で返す。 */
@@ -214,7 +269,8 @@ public class Enemy {
     public static Kind pickKind(int floorNumber, Random random) {
         double r = random.nextDouble();
         if (floorNumber <= 50) {
-            // 下層：客・店員・警備員。警備員は階が上がるほど出やすくなる。
+            // 下層：客・店員系・悪さをする奴ら・警備員。
+            // 警備員は階が上がるほど出やすくなる。
             // 1階には警備員は出ない（Q24(a)：開始直後の瀕死をなくすため）。
             double guardChance = floorNumber == 1 ? 0.0
                     : 0.05 + (floorNumber - 1) * 0.02;
@@ -224,10 +280,27 @@ public class Enemy {
             if (r < guardChance) {
                 return Kind.GUARD;
             }
+            double r2 = random.nextDouble();
             if (floorNumber <= 2) {
-                return r < 0.70 ? Kind.CUSTOMER : Kind.CLERK;
+                // 序盤は客とアルバイトだけ（やさしめ）。
+                return r2 < 0.70 ? Kind.CUSTOMER : Kind.PART_TIMER;
             }
-            return r < 0.55 ? Kind.CUSTOMER : Kind.CLERK;
+            // 3階以降：下層モブの重み付き抽選（合計100%。客が最も多く、
+            // 万引き犯はレア。店員系・悪さ系がバラエティを担う）。
+            if (r2 < 0.30) return Kind.CUSTOMER;            // 30%
+            if (r2 < 0.42) return Kind.PART_TIMER;          // 12%
+            if (r2 < 0.50) return Kind.EMPLOYEE;            // 8%
+            if (r2 < 0.55) return Kind.VOYEUR;              // 5%
+            if (r2 < 0.60) return Kind.GROPER;              // 5%
+            if (r2 < 0.65) return Kind.PICKPOCKET;          // 5%
+            if (r2 < 0.72) return Kind.COMPLAINER;          // 7%
+            if (r2 < 0.77) return Kind.NUISANCE_STREAMER;   // 5%
+            if (r2 < 0.81) return Kind.CHARISMATIC_CLERK;   // 4%
+            if (r2 < 0.85) return Kind.DISCOUNT_CLERK;      // 4%
+            if (r2 < 0.90) return Kind.ARCADE_CLERK;        // 5%
+            if (r2 < 0.94) return Kind.SLACKING_CLERK;      // 4%
+            if (r2 < 0.98) return Kind.MEDDLESOME_CLERK;    // 4%
+            return Kind.SHOPLIFTER;                         // 2%
         }
         if (floorNumber <= 80) {
             // 着ぐるみ・動物フロア：クマ／ウサギの着ぐるみ、逃げ出した犬／サル。
