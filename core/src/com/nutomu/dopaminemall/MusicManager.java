@@ -64,7 +64,7 @@ public class MusicManager {
         current.play();
     }
 
-    /** ミュート切替（Nキー）。再生中の曲の音量だけを変える。 */
+    /** ミュート切替（デバッグメニュー）。再生中の曲の音量だけを変える。 */
     public void setMuted(boolean muted) {
         this.muted = muted;
         if (current != null) {

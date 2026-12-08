@@ -15,7 +15,7 @@ import java.util.Map;
  * - 対応言語は英語と日本語の2つ。
  * - 起動時は端末の言語設定（Locale）で自動判定する（日本語なら日本語、それ以外は英語）。
  *   ただし保存された言語設定がある場合はそちらを優先する。
- * - 言語はタイトル画面で L キーで切り替えられ、Preferences に保存される。
+ * - 言語はタイトル画面で Y キーで切り替えられ、Preferences に保存される。
  * - フォントが読めない環境では英語表示にフォールバックする（Fonts 側で切り替える）。
  */
 public final class Localization {
@@ -41,73 +41,74 @@ public final class Localization {
                 "START GAME",
                 "ゲームスタート");
         put("title.menu_hint",
-                "Enter: confirm  B: cancel  H: help",
-                "エンター：決定  B：キャンセル  H：操作説明");
+                "Enter: confirm  N: cancel  Tab: help",
+                "エンター：決定  N：キャンセル  Tab：操作説明");
         put("title.keys1",
-                "Move: Arrow keys / WASD",
-                "移動：矢印キー／WASD");
+                "Move: Arrow keys / QWE / ASD / ZXC",
+                "移動：矢印キー／QWE・ASD・ZXC");
         put("title.language",
-                "Language: English  (L: switch to Japanese)",
-                "言語：日本語  （Lキー：英語に切り替え）");
+                "Language: English  (Y: switch to Japanese)",
+                "言語：日本語  （Yキー：英語に切り替え）");
         // タスク51：タイトル画面のビルド表示のラベル。英語モードのフォントには
         // 日本語字形がないため、「ビルド 」をそのまま描くと豆腐になる。
         put("title.build",
                 "Build ",
                 "ビルド ");
 
-        // 操作説明のヘルプオーバーレイ（H キー。タスク45）。
-        // B/Y の同時押し操作も含め、全操作のキーマッピングを表示する。
+        // 操作説明のヘルプオーバーレイ（Tab キー。タスク45）。
+        // N/H の同時押し操作も含め、全操作のキーマッピングを表示する。
+        // （2026-12-08 キーボード配置変更）
         put("help.title",
                 "CONTROLS",
                 "操作説明");
         put("help.hint",
-                "H / B / Esc: close",
-                "H／B／Esc：閉じる");
+                "Tab / N / Esc: close",
+                "Tab／N／Esc：閉じる");
         put("help.move",
-                "Move: Arrow keys / WASD  (1 key = 1 tile)",
-                "移動：矢印キー／WASD（1キー1マス）");
+                "Move: Arrow keys / QWE / ASD / ZXC  (1 key = 1 tile)",
+                "移動：矢印キー／QWE・ASD・ZXC（1キー1マス）");
         put("help.diag",
                 "Diagonals: Q / E / Z / C",
                 "ななめ移動：Q／E／Z／C");
         put("help.attack",
-                "Attack: X  (front and diagonals)",
-                "攻撃：X（正面・ななめ）");
+                "Attack: J  (front and diagonals)",
+                "攻撃：J（正面・ななめ）");
         put("help.dash",
-                "Dash: B + direction  (2 tiles)",
-                "ダッシュ：B＋方向キー（2マス進む）");
+                "Dash: N + direction  (2 tiles)",
+                "ダッシュ：N＋方向キー（2マス進む）");
         put("help.face",
-                "Face only: Y + direction  (no move)",
-                "向きだけ変更：Y＋方向キー（移動しない）");
+                "Face only: H + direction  (no move)",
+                "向きだけ変更：H＋方向キー（移動しない）");
         put("help.diagonly",
-                "Diagonals only: R1 + direction  (gamepad)",
-                "ななめのみ移動：R1＋方向キー（ゲームパッド）");
+                "Diagonals only: U / R1 + 2 directions",
+                "ななめのみ移動：U／R1＋方向キー2つ");
         put("help.switch1",
-                "Switch weapon/item: L+Y weapon, L+B staff, L+A arrow",
-                "武器・アイテム切り替え：L＋Y 武器、L＋B 杖、L＋A 矢");
+                "Switch weapon/item: Y+H weapon, Y+N staff, Y+M arrow",
+                "武器・アイテム切り替え：Y＋H 武器、Y＋N 杖、Y＋M 矢");
         put("help.switch2",
-                "  L+X other, L+R recent 5 in order",
-                "　L＋X その他、L＋R 最近使った5つを順に切り替え");
+                "  Y+J other, Y+U recent 5 in order",
+                "　Y＋J その他、Y＋U 最近使った5つを順に切り替え");
         put("help.alias",
-                "Number keys 1-5: switch shortcuts",
-                "数字キー1〜5：切り替えのショートカット");
+                "Number keys 1-5: weapon / staff / arrow / other / recent",
+                "数字キー1〜5：武器／杖／矢／その他／最近の切り替え");
         put("help.inventory",
                 "Inventory: I  (or START)",
                 "持ち物：I（または START）");
         put("help.minimap",
-                "Minimap: M",
-                "ミニマップ：M");
+                "Minimap: SPACE",
+                "ミニマップ：Space");
         put("help.wait",
-                "Wait: SPACE  (1 turn)",
-                "待機：Space（1ターン待つ）");
+                "Wait: S / .  (1 turn)",
+                "待機：S／.（1ターン待つ）");
         put("help.music",
-                "Music on/off: N",
-                "音楽 ON／OFF：N");
+                "Music on/off: debug menu",
+                "音楽 ON／OFF：デバッグメニューで切り替え");
         put("help.state",
                 "Game state overlay: O",
                 "ゲーム状態：O");
         put("help.help",
-                "Help: H  (open / close)",
-                "ヘルプ：H（開く／閉じる）");
+                "Help: Tab  (open / close)",
+                "ヘルプ：Tab（開く／閉じる）");
 
         put("debug.title",
                 "SPRITE VIEWER",
@@ -125,8 +126,8 @@ public final class Localization {
                 "ATTACK",
                 "武器使用");
         put("debug.hint",
-                "Left/Right: character  B/Back: title",
-                "左右キー：キャラ切替  B/Back：タイトルへ");
+                "Left/Right: character  N/Back: title",
+                "左右キー：キャラ切替  N/Back：タイトルへ");
         put("debug.cell",
                 "%dx%d  %d frames",
                 "%dx%d  %dフレーム");
@@ -150,8 +151,8 @@ public final class Localization {
         put("hud.arm", "ARM", "防具");
         put("hud.turn", "TURN %d", "ターン %d");
         put("hud.keys",
-                "[M] MAP   [I]/[START] ITEMS   [N] MUSIC   [SPACE] WAIT   [Q/E/Z/C] DIAG",
-                "[M]マップ   [I]/[START]持ち物   [N]音楽   [SPACE]待機   [Q/E/Z/C]ななめ移動");
+                "[SPACE] MAP   [I]/[START] ITEMS   [S] WAIT   [QWE/ASD/ZXC] MOVE",
+                "[SPACE]マップ   [I]/[START]持ち物   [S]待機   [QWE/ASD/ZXC]移動");
         put("hud.boss_floor", "!! BOSS FLOOR !!", "！！ボスフロア！！");
         put("hud.pa", "PA: ", "放送：");
         put("hud.music_on", "Music: ON", "音楽：オン");
