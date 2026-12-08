@@ -1810,7 +1810,7 @@ public class MallScreen implements Screen, InputProcessor {
      * シール付きのアイテムは効果が弱くなる（消耗品は回復量が半分、
      * 武器・防具はボーナスが1減る）。貼る対象がない（持ち物が空か、
      * 全てシール付き）ときや確率で外れたときは false を返し、通常攻撃に進む。
-     * 装備中のアイテムは対象外（持ち物リストのみ。ゆるめの仮仕様）。
+     * 装備中のアイテムや、矢系アイテム（ダーツ等、割引シールの効果がないもの）は対象外。
      * 盗まれて返却されたアイテムも、割引シールの状態はそのまま維持される。
      */
     private boolean tryApplySticker(Enemy clerk) {
@@ -1819,7 +1819,8 @@ public class MallScreen implements Screen, InputProcessor {
         }
         List<Integer> candidates = new ArrayList<Integer>();
         for (int i = 0; i < inventory.size(); i++) {
-            if (!inventory.get(i).discounted) {
+            Item item = inventory.get(i);
+            if (!item.discounted && item.kind.type != Item.Type.ARROW) {
                 candidates.add(Integer.valueOf(i));
             }
         }
