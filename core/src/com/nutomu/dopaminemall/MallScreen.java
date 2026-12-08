@@ -244,6 +244,8 @@ public class MallScreen implements Screen, InputProcessor {
     private static final int MEDDLESOME_CHASE_RANGE = 8;
     /** ゲームセンター店員がメダルを投げる射程（チェビシェフ距離）。 */
     private static final int ARCADE_RANGE = 4;
+    /** ダーツの射程（シレンの矢と同じ10マス）。 */
+    private static final int ARROW_RANGE = 10;
     /** 割引シールを貼る店員が隣接時に攻撃の代わりにシールを貼る確率。 */
     private static final double STICKER_CHANCE = 0.5;
 
@@ -874,34 +876,42 @@ public class MallScreen implements Screen, InputProcessor {
         if (target.isAlive()) {
             setMessage(Localization.t("msg.attacked", target.kind.label(), damage));
         } else {
-            spawnDeathParticles(target);
-            enemies.remove(target);
-            if (target.isBoss) {
-                // ボスを倒すと良いアイテムをその場に落とす。
-                Item.Kind[] loot = {Item.Kind.FRYING_PAN, Item.Kind.JACKET, Item.Kind.SWEETS};
-                Item.Kind drop = loot[(int) (Math.random() * loot.length)];
-                items.add(new Item(drop, target.x, target.y));
-                setMessage(Localization.t("msg.defeated_boss",
-                        target.kind.label(), drop.label()));
-                recordEvent("defeated_boss");
-                updateMusic();
-            } else {
-                // Q28(a)：倒したときもダメージを表示する（msg.defeated_with_damage）。
-                // ボスを倒したときはドロップ情報が大事なので msg.defeated_boss のまま。
-                setMessage(Localization.t("msg.defeated_with_damage",
-                        target.kind.label(), damage, target.kind.label()));
-                recordEvent("defeated");
-                // アイテムドロップ（2026-12-07決定）：盗品の返却か低確率の消耗品ドロップ。
-                handleEnemyDrop(target);
-                // モンスターハウスの中の敵を倒しきったらボス曲から戻る。
-                if (monsterHouseMusic && !monsterHouseHasEnemies()) {
-                    monsterHouseMusic = false;
-                    updateMusic();
-                }
-            }
+            onEnemyDefeated(target, damage);
         }
         turn++;
         enemyTurn();
+    }
+
+    /**
+     * 敵を倒したときの後処理（死亡演出・ドロップ・モンスターハウス音楽・ボス報酬）。
+     * attackEnemyAt と throwDartAt から共通で使う。
+     */
+    private void onEnemyDefeated(Enemy target, int damage) {
+        spawnDeathParticles(target);
+        enemies.remove(target);
+        if (target.isBoss) {
+            // ボスを倒すと良いアイテムをその場に落とす。
+            Item.Kind[] loot = {Item.Kind.FRYING_PAN, Item.Kind.JACKET, Item.Kind.SWEETS};
+            Item.Kind drop = loot[(int) (Math.random() * loot.length)];
+            items.add(new Item(drop, target.x, target.y));
+            setMessage(Localization.t("msg.defeated_boss",
+                    target.kind.label(), drop.label()));
+            recordEvent("defeated_boss");
+            updateMusic();
+        } else {
+            // Q28(a)：倒したときもダメージを表示する（msg.defeated_with_damage）。
+            // ボスを倒したときはドロップ情報が大事なので msg.defeated_boss のまま。
+            setMessage(Localization.t("msg.defeated_with_damage",
+                    target.kind.label(), damage, target.kind.label()));
+            recordEvent("defeated");
+            // アイテムドロップ（2026-12-07決定）：盗品の返却か低確率の消耗品ドロップ。
+            handleEnemyDrop(target);
+            // モンスターハウスの中の敵を倒しきったらボス曲から戻る。
+            if (monsterHouseMusic && !monsterHouseHasEnemies()) {
+                monsterHouseMusic = false;
+                updateMusic();
+            }
+        }
     }
 
     /**
@@ -1109,6 +1119,18 @@ public class MallScreen implements Screen, InputProcessor {
             // 空の持ち物が表示されて分かりにくいため）。失敗時は開いたまま。
             showInventory = false;
             return true;
+        }
+        // ダーツを投げる（指定したダーツを使う。投げたダーツは消える）。
+        if (it.kind.type == Item.Type.ARROW) {
+            if (throwDartAt(index)) {
+                turn++;
+                enemyTurn();
+                // タスク48：使った後は持ち物画面を自動で閉じる（開いたままだと
+                // 空の持ち物が表示されて分かりにくいため）。
+                showInventory = false;
+                return true;
+            }
+            return false;
         }
         // 武器・防具の装備（交換）
         boolean isWeapon = it.kind.type == Item.Type.WEAPON;
@@ -1529,10 +1551,77 @@ public class MallScreen implements Screen, InputProcessor {
         return false;
     }
 
-    /** Q12：L+A＝矢を切り替える（矢のアイテムはまだないためメッセージのみ）。 */
+    /** Q12：L+A＝ダーツを投げる。持ち物の中の最初のダーツを使う。 */
     private boolean switchArrow() {
-        setMessage(Localization.t("msg.no_arrow"));
+        int idx = -1;
+        for (int i = 0; i < inventory.size(); i++) {
+            if (inventory.get(i).kind == Item.Kind.DARTS) {
+                idx = i;
+                break;
+            }
+        }
+        if (idx < 0) {
+            setMessage(Localization.t("msg.no_arrow"));
+            return false;
+        }
+        if (throwDartAt(idx)) {
+            turn++;
+            enemyTurn();
+            return true;
+        }
         return false;
+    }
+
+    /**
+     * ダーツを投げる（2026-12-09実装。プレイヤーの遠距離武器）。
+     * 指定したインデックスのダーツを1つ消費し、向いている方向へ直線に飛ばす。
+     * 1マスずつ進み、敵がいるマスで止まってダメージを与える。
+     * ダメージはシレン式でプレイヤーの攻撃力で決まる（Enemy.calcDamage）。
+     * 壁（歩行不可タイル）に当たるか射程（ARROW_RANGE=10マス）を超えれば消える。
+     * ダーツは当たっても外れても消える（回収できない）。
+     * 飛行アニメーションはなし。瞬間的に命中させる。
+     * ターンの消費と enemyTurn() は呼び出し側で行う。
+     * @return ダーツを投げた場合は true（投げられなかった場合は false）。
+     */
+    private boolean throwDartAt(int index) {
+        if (gameOver || index < 0 || index >= inventory.size()) {
+            return false;
+        }
+        Item it = inventory.get(index);
+        if (it.kind != Item.Kind.DARTS) {
+            return false;
+        }
+        inventory.remove(index);
+        recordRecent(Item.Kind.DARTS);
+        int dx = DIR_DXY[playerFacing][0];
+        int dy = DIR_DXY[playerFacing][1];
+        int x = playerX;
+        int y = playerY;
+        for (int step = 1; step <= ARROW_RANGE; step++) {
+            x += dx;
+            y += dy;
+            if (!floor.isWalkable(x, y)) {
+                setMessage(Localization.t("msg.dart_wall"));
+                return true;
+            }
+            Enemy target = enemyAt(x, y);
+            if (target != null) {
+                int damage = target.takeDamage(playerAttack());
+                recordEvent("attack");
+                flash(1f, 1f, 0.6f);
+                attackFlashTimer = 0.2f;
+                attackFlashX = x;
+                attackFlashY = y;
+                if (target.isAlive()) {
+                    setMessage(Localization.t("msg.attacked", target.kind.label(), damage));
+                } else {
+                    onEnemyDefeated(target, damage);
+                }
+                return true;
+            }
+        }
+        setMessage(Localization.t("msg.dart_miss"));
+        return true;
     }
 
     /** Q12：L+X＝その他のアイテムを使う（回復アイテムを 1 つ使う）。 */
@@ -4124,6 +4213,8 @@ public class MallScreen implements Screen, InputProcessor {
                 desc = Localization.t("inv.heal", it.effectiveHeal());
             } else if (it.kind.type == Item.Type.WEAPON) {
                 desc = Localization.t("inv.atk", it.effectiveAttackBonus());
+            } else if (it.kind.type == Item.Type.ARROW) {
+                desc = Localization.t("inv.arrow");
             } else {
                 desc = Localization.t("inv.def", it.effectiveDefenseBonus());
             }

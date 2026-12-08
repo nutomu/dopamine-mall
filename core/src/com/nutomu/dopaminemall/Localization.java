@@ -83,14 +83,14 @@ public final class Localization {
                 "Diagonals only: U / R1 + 2 directions",
                 "ななめのみ移動：U／R1＋方向キー2つ");
         put("help.switch1",
-                "Switch weapon/item: Y+H weapon, Y+N staff, Y+M arrow",
-                "武器・アイテム切り替え：Y＋H 武器、Y＋N 杖、Y＋M 矢");
+                "Switch weapon/item: Y+H weapon, Y+N staff, Y+M dart",
+                "武器・アイテム切り替え：Y＋H 武器、Y＋N 杖、Y＋M ダーツ");
         put("help.switch2",
                 "  Y+J other, Y+U recent 5 in order",
                 "　Y＋J その他、Y＋U 最近使った5つを順に切り替え");
         put("help.alias",
-                "Number keys 1-5: weapon / staff / arrow / other / recent",
-                "数字キー1〜5：武器／杖／矢／その他／最近の切り替え");
+                "Number keys 1-5: weapon / staff / dart / other / recent",
+                "数字キー1〜5：武器／杖／ダーツ／その他／最近の切り替え");
         put("help.inventory",
                 "Inventory: I  (or START)",
                 "持ち物：I（または START）");
@@ -221,7 +221,10 @@ public final class Localization {
         put("dir.nw", "northwest", "北西");
         put("msg.no_weapon", "No weapon to switch to.", "切り替える武器がない。");
         put("msg.no_staff", "No staff yet.", "杖はまだない。");
-        put("msg.no_arrow", "No arrows yet.", "矢はまだない。");
+        put("msg.no_arrow", "No darts.", "ダーツがない。");
+        // ダーツ（2026-12-09実装）：壁に当たったとき・何にも当たらず飛んでいったとき。
+        put("msg.dart_wall", "The dart hit the wall.", "ダーツは壁に当たった。");
+        put("msg.dart_miss", "The dart flew off.", "ダーツは届かなかった。");
         put("msg.no_consumable", "No consumable item.", "使うアイテムがない。");
         put("msg.no_recent", "No recently used items.", "最近使ったアイテムがない。");
         put("msg.no_recent_item", "That item is no longer carried.",
@@ -235,6 +238,8 @@ public final class Localization {
         put("inv.heal", "Heal +%d", "回復 +%d");
         put("inv.atk", "ATK +%d", "攻撃 +%d");
         put("inv.def", "DEF +%d", "防御 +%d");
+        // ダーツ：投げると向いている方向へ直線に10マス飛ぶ（2026-12-09実装）。
+        put("inv.arrow", "Throw, range 10", "投げる（射程10マス）");
         // 割引シール付きの目印（持ち物画面の項目行・装備行に付ける）。
         put("inv.sticker", " [SALE]", "（割引）");
 

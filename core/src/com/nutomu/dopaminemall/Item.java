@@ -3,16 +3,18 @@ package com.nutomu.dopaminemall;
 import java.util.Random;
 
 /**
- * M4：アイテム（3系統）。
+ * M4：アイテム（4系統）。
  * - 回復：ドリンク（HP+10）、おにぎり（HP+15）、スイーツ（HP+25）。使うと即座に回復する。
  * - 武器：傘（攻撃+2）、フライパン（攻撃+4）。装備すると攻撃力に加算される。
  * - 防具：エプロン（防御+1）、ジャケット（防御+2）。装備すると防御力に加算される。
+ * - 矢：ダーツ。投げると向いている方向へ直線に飛び、敵に当たるとプレイヤーの
+ *   攻撃力でダメージを与える。射程10マス。当たっても外れても消える。
  * 武器・防具は1つずつ装備できる。
  */
 public class Item {
     /** アイテムの系統。 */
     public enum Type {
-        CONSUMABLE, WEAPON, ARMOR
+        CONSUMABLE, WEAPON, ARMOR, ARROW
     }
 
     /** アイテムの種類。 */
@@ -30,7 +32,10 @@ public class Item {
         /** エプロン：防御+1、白、記号 ']'。 */
         APRON("エプロン", "APRON", ']', Type.ARMOR, 0, 0, 1, 0.95f, 0.95f, 0.9f),
         /** ジャケット：防御+2、青色、記号 ']'。 */
-        JACKET("ジャケット", "JACKET", ']', Type.ARMOR, 0, 0, 2, 0.3f, 0.5f, 0.9f);
+        JACKET("ジャケット", "JACKET", ']', Type.ARMOR, 0, 0, 2, 0.3f, 0.5f, 0.9f),
+        /** ダーツ：投げると向いている方向へ直線に10マス飛ぶ。黄色、記号 '-'。
+         * 敵に当たるとプレイヤーの攻撃力でダメージ（シレン式）。当たっても外れても消える。 */
+        DARTS("ダーツ", "DARTS", '-', Type.ARROW, 0, 0, 0, 1.0f, 0.85f, 0.2f);
 
         /** 日本語名（仕様上の名称）。 */
         public final String japaneseName;
@@ -99,15 +104,17 @@ public class Item {
         return discounted ? Math.max(0, kind.defenseBonus - 1) : kind.defenseBonus;
     }
 
-    /** ランダムな種類を1つ選ぶ。回復が出やすく、強い武器・防具は出にくい。 */
+    /** ランダムな種類を1つ選ぶ。回復が出やすく、強い武器・防具は出にくい。
+     * ダーツは約10%。 */
     public static Kind pickKind(Random random) {
         double r = random.nextDouble();
-        if (r < 0.25) return Kind.DRINK;
-        if (r < 0.45) return Kind.ONIGIRI;
-        if (r < 0.55) return Kind.SWEETS;
-        if (r < 0.70) return Kind.UMBRELLA;
-        if (r < 0.78) return Kind.FRYING_PAN;
-        if (r < 0.90) return Kind.APRON;
+        if (r < 0.22) return Kind.DRINK;
+        if (r < 0.40) return Kind.ONIGIRI;
+        if (r < 0.50) return Kind.SWEETS;
+        if (r < 0.60) return Kind.DARTS;
+        if (r < 0.73) return Kind.UMBRELLA;
+        if (r < 0.80) return Kind.FRYING_PAN;
+        if (r < 0.91) return Kind.APRON;
         return Kind.JACKET;
     }
 
