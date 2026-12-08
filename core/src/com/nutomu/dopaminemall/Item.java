@@ -73,11 +73,30 @@ public class Item {
     public final Kind kind;
     public int x;
     public int y;
+    /** 割引シール付きかどうか（割引シールを貼る店員の特殊行動で付く）。
+     * 付いていると効果が弱くなる：消耗品は回復量が半分、武器・防具は
+     * ボーナスが1減る（最低0）。シールは剥がせない。 */
+    public boolean discounted = false;
 
     public Item(Kind kind, int x, int y) {
         this.kind = kind;
         this.x = x;
         this.y = y;
+    }
+
+    /** 実効の回復量（割引シール付きなら半分）。 */
+    public int effectiveHeal() {
+        return discounted ? kind.heal / 2 : kind.heal;
+    }
+
+    /** 実効の攻撃力ボーナス（割引シール付きなら1減る。最低0）。 */
+    public int effectiveAttackBonus() {
+        return discounted ? Math.max(0, kind.attackBonus - 1) : kind.attackBonus;
+    }
+
+    /** 実効の防御力ボーナス（割引シール付きなら1減る。最低0）。 */
+    public int effectiveDefenseBonus() {
+        return discounted ? Math.max(0, kind.defenseBonus - 1) : kind.defenseBonus;
     }
 
     /** ランダムな種類を1つ選ぶ。回復が出やすく、強い武器・防具は出にくい。 */

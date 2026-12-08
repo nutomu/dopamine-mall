@@ -236,6 +236,15 @@ public class MallScreen implements Screen, InputProcessor {
     private static final double STEAL_CHANCE = 0.5;
     /** 盗む敵が持ち歩ける盗品の上限（持ち物をごっそり奪われないための歯止め）。 */
     private static final int MAX_STOLEN = 3;
+    /** モブ4体の特殊な動き（2026-12-08実装。仮の値でゆるめに実装）。
+     * サボる店員がターンをスキップする確率。 */
+    private static final double SLACK_SKIP_CHANCE = 0.6;
+    /** おせっかい店員が主人公を追い始める距離（通常の CHASE_RANGE=5 より遠い）。 */
+    private static final int MEDDLESOME_CHASE_RANGE = 8;
+    /** ゲームセンター店員がメダルを投げる射程（チェビシェフ距離）。 */
+    private static final int ARCADE_RANGE = 4;
+    /** 割引シールを貼る店員が隣接時に攻撃の代わりにシールを貼る確率。 */
+    private static final double STICKER_CHANCE = 0.5;
 
     private List<Enemy> enemies = new ArrayList<Enemy>();
     boolean gameOver = false;
@@ -638,7 +647,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (debugAttackOverride != null) {
             return debugAttackOverride.intValue();
         }
-        return PLAYER_ATTACK + (equippedWeapon != null ? equippedWeapon.kind.attackBonus : 0);
+        return PLAYER_ATTACK + (equippedWeapon != null ? equippedWeapon.effectiveAttackBonus() : 0);
     }
 
     /** プレイヤーの防御力（素の防御力＋装備中の防具のボーナス。
@@ -647,7 +656,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (debugDefenseOverride != null) {
             return debugDefenseOverride.intValue();
         }
-        return PLAYER_DEFENSE + (equippedArmor != null ? equippedArmor.kind.defenseBonus : 0);
+        return PLAYER_DEFENSE + (equippedArmor != null ? equippedArmor.effectiveDefenseBonus() : 0);
     }
 
     /** 指定したタイルにあるアイテムを返す。なければ null。 */
@@ -997,7 +1006,8 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (it.kind.type == Item.Type.CONSUMABLE) {
             int before = playerHp;
-            playerHp = Math.min(PLAYER_MAX_HP, playerHp + it.kind.heal);
+            // 割引シール付きなら回復量は半分（Item.effectiveHeal）。
+            playerHp = Math.min(PLAYER_MAX_HP, playerHp + it.effectiveHeal());
             inventory.remove(index);
             setMessage(Localization.t("msg.used", it.kind.label(), playerHp - before));
             recordEvent("used");
@@ -1479,7 +1489,22 @@ public class MallScreen implements Screen, InputProcessor {
                 continue;
             }
             int dist = chebyshev(e.x, e.y, playerX, playerY);
+            // サボる店員：高確率でターンをスキップする（2026-12-08実装）。
+            if (e.kind == Enemy.Kind.SLACKING_CLERK && Math.random() < SLACK_SKIP_CHANCE) {
+                setMessage(Localization.t("msg.slacking_skip", e.kind.label()));
+                continue;
+            }
+            // ゲームセンター店員：射程内・射線が通ればメダルを投げる（2026-12-08実装）。
+            if (e.kind == Enemy.Kind.ARCADE_CLERK && dist >= 2 && dist <= ARCADE_RANGE
+                    && hasLineOfSight(e.x, e.y, playerX, playerY)) {
+                throwMedal(e);
+                continue;
+            }
             if (dist == 1) {
+                // 割引シールを貼る店員：確率で攻撃の代わりにシールを貼る（2026-12-08実装）。
+                if (e.kind == Enemy.Kind.DISCOUNT_CLERK && tryApplySticker(e)) {
+                    continue;
+                }
                 int damage = Math.max(1, e.attack - playerDefense());
                 playerHp -= damage;
                 recordEvent("damaged");
@@ -1505,7 +1530,15 @@ public class MallScreen implements Screen, InputProcessor {
             }
             int dx = 0;
             int dy = 0;
-            if (dist <= CHASE_RANGE) {
+            // おせっかい店員は通常より遠くから追う。サボる店員は追わずにうろつく
+            // （2026-12-08実装）。
+            int chaseRange = e.kind == Enemy.Kind.MEDDLESOME_CLERK
+                    ? MEDDLESOME_CHASE_RANGE : CHASE_RANGE;
+            if (dist <= chaseRange && e.kind != Enemy.Kind.SLACKING_CLERK) {
+                // おせっかい店員：通常の追跡範囲の外から追うときは分かるようにする。
+                if (e.kind == Enemy.Kind.MEDDLESOME_CLERK && dist > CHASE_RANGE) {
+                    setMessage(Localization.t("msg.meddlesome_chase", e.kind.label()));
+                }
                 // プレイヤーに近づく：8方向のうちチェビシェフ距離が最も縮む方向を選ぶ
                 int bestDist = dist;
                 for (int d = 0; d < 8; d++) {
@@ -1547,6 +1580,90 @@ public class MallScreen implements Screen, InputProcessor {
                 playerHp = Math.min(PLAYER_MAX_HP, playerHp + 1);
             }
         }
+    }
+
+    /**
+     * ゲームセンター店員のメダル投げ（2026-12-08実装）。
+     * 隣接攻撃の代わりに、射程内・射線が通るときに攻撃力分のダメージを
+     * 遠距離から与える。被弾時の画面フラッシュとメッセージは通常攻撃と同じ。
+     */
+    private void throwMedal(Enemy clerk) {
+        int damage = Math.max(1, clerk.attack - playerDefense());
+        playerHp -= damage;
+        recordEvent("damaged");
+        flash(1f, 0.2f, 0.2f);
+        clerk.facing = directionOf(playerX - clerk.x, playerY - clerk.y);
+        slashTimer = SLASH_TIME;
+        slashX = playerX;
+        slashY = playerY;
+        setMessage(Localization.t("msg.arcade_throw", clerk.kind.label(), damage));
+        if (playerHp <= 0) {
+            playerHp = 0;
+            gameOver = true;
+            setMessage(Localization.t("msg.game_over"));
+            recordEvent("game_over");
+        }
+    }
+
+    /**
+     * 割引シールを貼る店員のシール貼り（2026-12-08実装）。
+     * 隣接時、攻撃の代わりに持ち物からランダムに1つ選び、割引シール付きにする。
+     * シール付きのアイテムは効果が弱くなる（消耗品は回復量が半分、
+     * 武器・防具はボーナスが1減る）。貼る対象がない（持ち物が空か、
+     * 全てシール付き）ときや確率で外れたときは false を返し、通常攻撃に進む。
+     * 装備中のアイテムは対象外（持ち物リストのみ。ゆるめの仮仕様）。
+     * 盗まれて返却されたアイテムのシールは消える（盗品は種類だけを持ち歩くため）。
+     */
+    private boolean tryApplySticker(Enemy clerk) {
+        if (Math.random() >= STICKER_CHANCE) {
+            return false;
+        }
+        List<Integer> candidates = new ArrayList<Integer>();
+        for (int i = 0; i < inventory.size(); i++) {
+            if (!inventory.get(i).discounted) {
+                candidates.add(Integer.valueOf(i));
+            }
+        }
+        if (candidates.isEmpty()) {
+            return false;
+        }
+        Item target = inventory.get(
+                candidates.get((int) (Math.random() * candidates.size())).intValue());
+        target.discounted = true;
+        clerk.facing = directionOf(playerX - clerk.x, playerY - clerk.y);
+        setMessage(Localization.t("msg.discount_sticker", target.kind.label()));
+        recordEvent("discount_sticker");
+        return true;
+    }
+
+    /**
+     * 2タイル間の射線が通っているか（壁・家具などの歩けないタイルで遮断）。
+     * ブレゼンハムの直線で中間のタイルを調べる。始点・終点は調べない。
+     * 敵やプレイヤーのいるマスは遮らない（ゆるめの仮仕様）。
+     */
+    private boolean hasLineOfSight(int x0, int y0, int x1, int y1) {
+        int dx = Math.abs(x1 - x0);
+        int dy = Math.abs(y1 - y0);
+        int sx = x0 < x1 ? 1 : -1;
+        int sy = y0 < y1 ? 1 : -1;
+        int err = dx - dy;
+        int x = x0;
+        int y = y0;
+        while (x != x1 || y != y1) {
+            int e2 = 2 * err;
+            if (e2 > -dy) {
+                err -= dy;
+                x += sx;
+            }
+            if (e2 < dx) {
+                err += dx;
+                y += sy;
+            }
+            if ((x != x1 || y != y1) && !floor.isWalkable(x, y)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -2531,6 +2648,7 @@ public class MallScreen implements Screen, InputProcessor {
             sb.append("{\"kind\":\"").append(it.kind.name()).append('"');
             sb.append(",\"name\":");
             appendJsonString(sb, it.kind.label());
+            sb.append(",\"discounted\":").append(it.discounted);
             sb.append('}');
         }
         sb.append("],\"equippedWeapon\":");
@@ -3825,11 +3943,13 @@ public class MallScreen implements Screen, InputProcessor {
         hudFont.setColor(Color.WHITE);
         String wpn = equippedWeapon != null
                 ? equippedWeapon.kind.label() + " ("
-                + Localization.t("inv.atk", equippedWeapon.kind.attackBonus) + ")"
+                + Localization.t("inv.atk", equippedWeapon.effectiveAttackBonus()) + ")"
+                + (equippedWeapon.discounted ? Localization.t("inv.sticker") : "")
                 : "-";
         String arm = equippedArmor != null
                 ? equippedArmor.kind.label() + " ("
-                + Localization.t("inv.def", equippedArmor.kind.defenseBonus) + ")"
+                + Localization.t("inv.def", equippedArmor.effectiveDefenseBonus()) + ")"
+                + (equippedArmor.discounted ? Localization.t("inv.sticker") : "")
                 : "-";
         hudFont.draw(batch, Localization.t("hud.wpn") + ": " + wpn
                         + "    " + Localization.t("hud.arm") + ": " + arm,
@@ -3846,11 +3966,15 @@ public class MallScreen implements Screen, InputProcessor {
             Item it = inventory.get(i);
             String desc;
             if (it.kind.type == Item.Type.CONSUMABLE) {
-                desc = Localization.t("inv.heal", it.kind.heal);
+                desc = Localization.t("inv.heal", it.effectiveHeal());
             } else if (it.kind.type == Item.Type.WEAPON) {
-                desc = Localization.t("inv.atk", it.kind.attackBonus);
+                desc = Localization.t("inv.atk", it.effectiveAttackBonus());
             } else {
-                desc = Localization.t("inv.def", it.kind.defenseBonus);
+                desc = Localization.t("inv.def", it.effectiveDefenseBonus());
+            }
+            // 割引シール付きは実効値で表示し、目印を付ける。
+            if (it.discounted) {
+                desc += Localization.t("inv.sticker");
             }
             if (i == selectedItem) {
                 hudFont.setColor(Color.YELLOW);

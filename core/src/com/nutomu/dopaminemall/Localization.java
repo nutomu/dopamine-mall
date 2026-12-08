@@ -174,6 +174,19 @@ public final class Localization {
         // 盗む敵（万引き犯・スリ）が主人公のアイテムを盗んだとき。
         put("msg.stolen", "%s stole your %s!",
                 "%sに%sを盗まれた！");
+        // モブ4体の特殊な動き（2026-12-08実装。仮の値でゆるめに実装）。
+        // サボる店員：高確率でターンをスキップする。
+        put("msg.slacking_skip", "%s is slacking off.",
+                "%sはサボっている。");
+        // おせっかい店員：通常より遠くから主人公を追ってくる。
+        put("msg.meddlesome_chase", "%s is coming after you!",
+                "%sが近づいてくる！");
+        // ゲームセンター店員：射線が通ればメダルを投げて遠距離攻撃する。
+        put("msg.arcade_throw", "%s threw a medal! %d dmg!",
+                "%sがメダルを投げた！%d ダメージ！");
+        // 割引シールを貼る店員：隣接時、攻撃の代わりに持ち物へシールを貼る。
+        put("msg.discount_sticker", "A discount sticker was slapped on your %s!",
+                "%sに割引シールを貼られた！");
         put("msg.monster_house", "Monster house! Enemies everywhere!",
                 "モンスターハウスだ！敵だらけだ！");
         put("msg.inv_full_pickup", "Inventory is full! Cannot pick up %s.",
@@ -218,6 +231,8 @@ public final class Localization {
         put("inv.heal", "Heal +%d", "回復 +%d");
         put("inv.atk", "ATK +%d", "攻撃 +%d");
         put("inv.def", "DEF +%d", "防御 +%d");
+        // 割引シール付きの目印（持ち物画面の項目行・装備行に付ける）。
+        put("inv.sticker", " [SALE]", "（割引）");
 
         put("over.title", "GAME OVER", "ゲームオーバー");
         put("over.reached", "You reached %dF  /  TURN %d", "%d階まで到達  /  ターン %d");
