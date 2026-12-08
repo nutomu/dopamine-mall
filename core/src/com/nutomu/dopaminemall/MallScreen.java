@@ -221,7 +221,8 @@ public class MallScreen implements Screen, InputProcessor {
      * 決めるため、同じ周回で同じ階に入り直すとまったく同じフロアになる。 */
     private long runSeed = new Random().nextLong();
     private int turn = 0;
-    private boolean showMinimap = false;
+    /** ミニマップ表示モード（0: OFF、1: 全体図オーバーレイ、2: 右上角ミニマップ）。 */
+    private int minimapMode = 0;
 
     /** プレイヤーのステータス（M3）。 */
     static final int PLAYER_MAX_HP = 50;
@@ -2209,7 +2210,7 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("wait", waitTurn());
                 return true;
             case Input.Keys.SPACE:
-                showMinimap = !showMinimap;
+                minimapMode = (minimapMode + 1) % 3;
                 recordLastAction("toggle_minimap", true);
                 return true;
             case Input.Keys.I:
@@ -2609,7 +2610,7 @@ public class MallScreen implements Screen, InputProcessor {
         batch.end();
 
         drawHud();
-        if (showMinimap) {
+        if (minimapMode != 0) {
             drawMinimap();
         }
         if (showInventory) {
@@ -4134,31 +4135,57 @@ public class MallScreen implements Screen, InputProcessor {
         batch.end();
     }
 
-    /** ミニマップ：オーバーレイ表示。通った道だけ表示する。 */
+    /** ミニマップ：半透明オーバーレイ表示（全体図／右上角ミニマップ）。通った道だけ表示する。 */
     private void drawMinimap() {
-        // タスク46：1マス8pxに拡大（旧4px・約170×120pxでは階段・敵・
-        // ドアの区別がつかなかった）。最大44×32タイルで約352×256pxに
-        // なり、VIEW 1280×800・HUD 204pxの範囲に収まる。
-        float cell = 8f;
-        float mapW = floor.w * cell;
-        float mapH = floor.h * cell;
+        boolean fullOverlay = (minimapMode == 1);
         float topY = camera.position.y + VIEW_H / 2f;
-        float ox = camera.position.x + VIEW_W / 2f - mapW - 12;
-        float oy = topY - HUD_H - mapH - 12;
+        float playH = VIEW_H - HUD_H;
+        float cell;
+        float mapW;
+        float mapH;
+        float ox;
+        float oy;
+        if (fullOverlay) {
+            // モード1：全体図オーバーレイ（ゲーム領域の中央に広く半透明表示し、
+            // 後ろのゲーム画面が透けて見えるようにする）
+            float maxW = VIEW_W - 64f;
+            float maxH = playH - 48f;
+            cell = (float) Math.floor(Math.min(maxW / floor.w, maxH / floor.h));
+            if (cell < 8f) {
+                cell = 8f;
+            }
+            mapW = floor.w * cell;
+            mapH = floor.h * cell;
+            ox = camera.position.x - mapW / 2f;
+            oy = topY - HUD_H - playH / 2f - mapH / 2f;
+        } else {
+            // モード2：右上角ミニマップ（従来よりコンパクトかつ半透明にして視界を妨げない）
+            cell = 6f;
+            mapW = floor.w * cell;
+            mapH = floor.h * cell;
+            ox = camera.position.x + VIEW_W / 2f - mapW - 12;
+            oy = topY - HUD_H - mapH - 12;
+        }
+
+        float bgAlpha = fullOverlay ? 0.25f : 0.38f;
+        float borderAlpha = fullOverlay ? 0.35f : 0.45f;
+        float floorAlpha = fullOverlay ? 0.42f : 0.50f;
+        float wallAlpha = fullOverlay ? 0.55f : 0.60f;
+        float objAlpha = fullOverlay ? 0.50f : 0.55f;
+        float markerAlpha = fullOverlay ? 0.90f : 0.92f;
+        float gap = fullOverlay ? 1.0f : 0.5f;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        // ミニマップの背景を濃くして、表示されていることが一目で分かるようにする
-        // （2026-11-30、テストプレイで M を押しても表示されないと報告されたため。
-        //  コード上は実装済みで、見えにくいだけの可能性が高い）。
-        shapes.setColor(0f, 0f, 0f, 0.85f);
-        shapes.rect(ox - 4, oy - 4, mapW + 8, mapH + 8);
-        shapes.setColor(1f, 1f, 1f, 0.9f);
-        shapes.rect(ox - 4, oy + mapH + 2, mapW + 8, 2);
-        shapes.rect(ox - 4, oy - 6, mapW + 8, 2);
-        shapes.rect(ox - 6, oy - 4, 2, mapH + 8);
-        shapes.rect(ox + mapW + 4, oy - 4, 2, mapH + 8);
+        shapes.setColor(0f, 0f, 0f, bgAlpha);
+        shapes.rect(ox - 6, oy - 6, mapW + 12, mapH + 12);
+        shapes.setColor(1f, 1f, 1f, borderAlpha);
+        shapes.rect(ox - 6, oy + mapH + 4, mapW + 12, 2);
+        shapes.rect(ox - 6, oy - 6, mapW + 12, 2);
+        shapes.rect(ox - 6, oy - 6, 2, mapH + 12);
+        shapes.rect(ox + mapW + 4, oy - 6, 2, mapH + 12);
+
         for (int x = 0; x < floor.w; x++) {
             for (int y = 0; y < floor.h; y++) {
                 if (!floor.visited[x][y]) {
@@ -4166,49 +4193,44 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 Floor.Tile t = floor.tiles[x][y];
                 if (t == Floor.Tile.ESCALATOR) {
-                    shapes.setColor(0.2f, 0.9f, 0.35f, 1f);
+                    shapes.setColor(0.2f, 0.9f, 0.35f, markerAlpha);
                 } else if (t == Floor.Tile.STAIRS) {
-                    shapes.setColor(0.2f, 0.45f, 1f, 1f);
+                    shapes.setColor(0.2f, 0.45f, 1f, markerAlpha);
                 } else if (t == Floor.Tile.WALL) {
-                    shapes.setColor(0.45f, 0.42f, 0.55f, 1f);
+                    shapes.setColor(0.45f, 0.42f, 0.58f, wallAlpha);
                 } else if (floor.doors[x][y]) {
-                    // タスク44：ドアのタイルは金色で目立たせる（出口の位置が
-                    // ミニマップでも分かるようにする）。階段（青）・
-                    // エスカレーター（緑）・施設（橙）とは別の色にする。
-                    shapes.setColor(1f, 0.8f, 0.2f, 1f);
+                    // ドアのタイルは金色で目立たせる
+                    shapes.setColor(1f, 0.8f, 0.2f, 0.85f);
+                } else if (floor.slippery[x][y]) {
+                    // 滑る床は水色で判別しやすくする
+                    shapes.setColor(0.45f, 0.85f, 1f, 0.55f);
                 } else if (t.isWalkable()) {
-                    shapes.setColor(0.85f, 0.85f, 0.85f, 1f);
+                    shapes.setColor(0.78f, 0.86f, 0.96f, floorAlpha);
                 } else {
-                    shapes.setColor(0.5f, 0.45f, 0.35f, 1f);
+                    shapes.setColor(0.55f, 0.48f, 0.36f, objAlpha);
                 }
-                // ミニマップの上下：ゲーム画面では y=0（北）が上に来る
-                // （tileY(y) = -y*64）のに対し、ミニマップは oy + y*cell で
-                // 描いていたため、北が下・南が上と逆になっていた
-                // （2026-11-30、にゅーいちの指摘）。y を反転させて北を上にする。
-                shapes.rect(ox + x * cell, oy + (floor.h - 1 - y) * cell, cell - 0.5f, cell - 0.5f);
+                // ゲーム画面に合わせて y を反転させて北を上にする
+                shapes.rect(ox + x * cell, oy + (floor.h - 1 - y) * cell, cell - gap, cell - gap);
             }
         }
-        // Q25(b)決定（2026-12-03、決定66）：探索済み範囲の階段・エスカレーター・
-        // 施設を分かりやすいマーカーで表示する。未探索の遠くの階段は表示しない
-        // （階段を探す緊張感を残すため）。探索済み判定は floor.visited を使う。
-        // 階段・エスカレーター：白い縁取り付きの大きなマーカーで目立たせる。
+        // 探索済み範囲の階段・エスカレーター・施設を分かりやすいマーカーで表示する
         if (floor.visited[floor.stairX][floor.stairY]) {
             float mx = ox + floor.stairX * cell;
             float my = oy + (floor.h - 1 - floor.stairY) * cell;
-            shapes.setColor(1f, 1f, 1f, 1f);
+            shapes.setColor(1f, 1f, 1f, markerAlpha);
             shapes.rect(mx - 1.5f, my - 1.5f, cell + 3, cell + 3);
-            shapes.setColor(0.2f, 0.45f, 1f, 1f);
+            shapes.setColor(0.2f, 0.45f, 1f, markerAlpha);
             shapes.rect(mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
         }
         if (floor.visited[floor.escX][floor.escY]) {
             float mx = ox + floor.escX * cell;
             float my = oy + (floor.h - 1 - floor.escY) * cell;
-            shapes.setColor(1f, 1f, 1f, 1f);
+            shapes.setColor(1f, 1f, 1f, markerAlpha);
             shapes.rect(mx - 1.5f, my - 1.5f, cell + 3, cell + 3);
-            shapes.setColor(0.2f, 0.9f, 0.35f, 1f);
+            shapes.setColor(0.2f, 0.9f, 0.35f, markerAlpha);
             shapes.rect(mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
         }
-        // 施設：いずれかのタイルが探索済みの場合、中心にオレンジのマーカーを表示する。
+        // 施設：いずれかのタイルが探索済みの場合、中心にオレンジのマーカーを表示する
         for (FacilityPlacement fp : floor.facilities) {
             boolean discovered = false;
             for (int x = fp.x0; x <= fp.x1 && !discovered; x++) {
@@ -4226,19 +4248,25 @@ public class MallScreen implements Screen, InputProcessor {
             float cy = (fp.y0 + fp.y1) / 2f;
             float mx = ox + cx * cell;
             float my = oy + (floor.h - 1 - cy) * cell;
-            shapes.setColor(1f, 0.6f, 0.1f, 1f);
+            shapes.setColor(1f, 0.6f, 0.1f, markerAlpha);
             shapes.rect(mx - 1f, my - 1f, cell + 2, cell + 2);
         }
-        shapes.setColor(1f, 0.8f, 0.2f, 1f);
-        shapes.rect(ox + playerX * cell - 1, oy + (floor.h - 1 - playerY) * cell - 1, cell + 2, cell + 2);
+        // プレイヤー：白い外枠＋金色で現在地を一目で分かるようにする
+        float px = ox + playerX * cell;
+        float py = oy + (floor.h - 1 - playerY) * cell;
+        shapes.setColor(1f, 1f, 1f, 0.95f);
+        shapes.rect(px - 2f, py - 2f, cell + 4f, cell + 4f);
+        shapes.setColor(1f, 0.85f, 0.15f, 0.95f);
+        shapes.rect(px - 1f, py - 1f, cell + 2f, cell + 2f);
+
         for (Enemy e : enemies) {
             if (!floor.visited[e.x][e.y]) {
                 continue;
             }
             if (e.isBoss) {
-                shapes.setColor(1f, 0.85f, 0.2f, 1f);
+                shapes.setColor(1f, 0.85f, 0.2f, markerAlpha);
             } else {
-                shapes.setColor(1f, 0.25f, 0.25f, 1f);
+                shapes.setColor(1f, 0.25f, 0.25f, markerAlpha);
             }
             shapes.rect(ox + e.x * cell - 1, oy + (floor.h - 1 - e.y) * cell - 1, cell + 1, cell + 1);
         }

@@ -95,8 +95,8 @@ public final class Localization {
                 "Inventory: I  (or START)",
                 "持ち物：I（または START）");
         put("help.minimap",
-                "Minimap: SPACE",
-                "ミニマップ：Space");
+                "Minimap: SPACE (Full / Corner / Off)",
+                "ミニマップ：Space（全体図／角／OFF）");
         put("help.wait",
                 "Wait: S / .  (1 turn)",
                 "待機：S／.（1ターン待つ）");
