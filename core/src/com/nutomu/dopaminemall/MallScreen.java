@@ -684,6 +684,33 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
+     * デバッグ用：任意のステータスの敵をプレイヤーの隣に1体出現させる。
+     * 戦闘システムの検討（手順1）で、任意のステータスの敵と戦えるようにする。
+     * プレイヤーの周囲8タイルのうち、歩行可で敵のいない最初のタイルに置く。
+     * 空きがなければ false を返す。
+     */
+    boolean spawnDebugEnemy(Enemy.Kind kind, int hp, int attack, int defense) {
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx == 0 && dy == 0) {
+                    continue;
+                }
+                int nx = playerX + dx;
+                int ny = playerY + dy;
+                if (!floor.isWalkable(nx, ny)) {
+                    continue;
+                }
+                if (enemyAt(nx, ny) != null) {
+                    continue;
+                }
+                enemies.add(new Enemy(kind, nx, ny, hp, attack, defense));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * プレイヤーから歩いて SIGHT マス以内の場所を「行った場所」として記録する。
      * 隣接する壁や障害物も見えるようにする。
      */

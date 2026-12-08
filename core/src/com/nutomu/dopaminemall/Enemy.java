@@ -165,8 +165,9 @@ public class Enemy {
     public int hp;
     public final int maxHp;
     public final int attack;
-    /** 防御力（今は全種類 0）。 */
-    public final int defense = 0;
+    /** 防御力。デバッグ用の任意ステータス指定にも対応するため blank final とし、
+     * 各コンストラクタで設定する（通常は 0）。 */
+    public final int defense;
     /** ボスかどうか。ボスは HP が大幅に高く、攻撃も強い。 */
     public final boolean isBoss;
     /** ボスの格（NONE／MID／MAJOR）。isBoss は bossRank != NONE と同じ。 */
@@ -222,6 +223,27 @@ public class Enemy {
             this.attack = scaledAttack;
         }
         this.hp = maxHp;
+        this.defense = 0;
+    }
+
+    /**
+     * デバッグ用：ステータスを任意に指定して敵を作る（フロア補正なし）。
+     * 戦闘システムの検討（手順1）で、任意のステータスの敵と戦えるようにする。
+     * ボスではなく、強モブでもない。
+     */
+    public Enemy(Kind kind, int x, int y, int hp, int attack, int defense) {
+        this.kind = kind;
+        this.x = x;
+        this.y = y;
+        this.bossRank = BossRank.NONE;
+        this.isBoss = false;
+        this.strong = false;
+        this.rx = x;
+        this.ry = y;
+        this.maxHp = Math.max(1, hp);
+        this.hp = this.maxHp;
+        this.attack = Math.max(0, attack);
+        this.defense = Math.max(0, defense);
     }
 
     public boolean isAlive() {

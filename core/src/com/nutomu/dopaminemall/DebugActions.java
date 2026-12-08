@@ -111,6 +111,31 @@ public class DebugActions {
         return true;
     }
 
+    /** 任意のステータスの敵をプレイヤーの隣に1体出現させる。
+     * 戦闘システムの検討（手順1）で、任意のステータスの敵と戦えるようにする。
+     * 種類名は Enemy.Kind の名前（"DOPAKID_MALE"、"GUARD" など）。
+     * HP は 1..99、攻撃・防御は 0..99 に丸める。
+     * 隣に空きがなければ失敗する。 */
+    public boolean spawnEnemy(String kindName, int hp, int attack, int defense) {
+        if (kindName == null) {
+            screen.recordLastAction("debug:spawn_enemy", false);
+            return false;
+        }
+        Enemy.Kind kind;
+        try {
+            kind = Enemy.Kind.valueOf(kindName);
+        } catch (IllegalArgumentException e) {
+            screen.recordLastAction("debug:spawn_enemy", false);
+            return false;
+        }
+        int h = Math.max(1, Math.min(MAX_STAT, hp));
+        int a = Math.max(0, Math.min(MAX_STAT, attack));
+        int d = Math.max(0, Math.min(MAX_STAT, defense));
+        boolean ok = screen.spawnDebugEnemy(kind, h, a, d);
+        screen.recordLastAction("debug:spawn_enemy", ok);
+        return ok;
+    }
+
     /** 攻撃力・防御力のデバッグ用上書きを解除する（装備からの計算に戻る）。 */
     public void resetDebug() {
         screen.debugAttackOverride = null;
@@ -152,6 +177,12 @@ public class DebugActions {
                 "on top of base + equipment.");
         appendHelpEntry(sb, "setDefense(def)",
                 "Set defense directly (0.." + MAX_STAT + "). Same as attack.");
+        appendHelpEntry(sb, "spawnEnemy(kind, hp, atk, def)",
+                "Spawn one enemy next to the player with custom",
+                "stats. kind must be an Enemy.Kind name",
+                "(e.g. \"GUARD\", \"DOPAKID_MALE\"). hp is 1.." + MAX_STAT + ",",
+                "atk/def are 0.." + MAX_STAT + ". False if the kind is",
+                "invalid or there is no free tile next to the player.");
         appendHelpEntry(sb, "resetDebug()",
                 "Clear the attack/defense overrides.");
         appendHelpEntry(sb, "help()",

@@ -71,6 +71,11 @@ public class DopamineMallGame extends Game {
         return debugActions != null && debugActions.setDefense(defense);
     }
 
+    /** __gameDebug.spawnEnemy(kind, hp, atk, def) から呼ぶ。未登録なら false。 */
+    public static boolean debugSpawnEnemy(String kindName, int hp, int attack, int defense) {
+        return debugActions != null && debugActions.spawnEnemy(kindName, hp, attack, defense);
+    }
+
     /** __gameDebug.resetDebug() から呼ぶ。未登録なら何もしない。 */
     public static void debugResetDebug() {
         if (debugActions != null) {
