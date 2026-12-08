@@ -332,7 +332,8 @@ public class Sprites {
     /** 敵の種類と向きに対応するスプライト名（デバッグ表示用）。 */
     public String enemySpriteName(Enemy.Kind kind, int dir) {
         switch (kind) {
-            case CUSTOMER:
+            case DOPAKID_MALE:
+            case DOPAKID_FEMALE:
             case VOYEUR:
             case GROPER:
             case PICKPOCKET:
@@ -367,7 +368,8 @@ public class Sprites {
     /** 敵の種類に対応するスプライト名（デバッグ表示用）。 */
     public String enemySpriteName(Enemy.Kind kind) {
         switch (kind) {
-            case CUSTOMER:
+            case DOPAKID_MALE:
+            case DOPAKID_FEMALE:
             case VOYEUR:
             case GROPER:
             case PICKPOCKET:
@@ -424,7 +426,8 @@ public class Sprites {
     /** 敵の種類に8方向スプライトがあるかどうか。 */
     public boolean hasDirectionSprites(Enemy.Kind kind) {
         switch (kind) {
-            case CUSTOMER:
+            case DOPAKID_MALE:
+            case DOPAKID_FEMALE:
             case VOYEUR:
             case GROPER:
             case PICKPOCKET:
@@ -460,7 +463,8 @@ public class Sprites {
      * 従来の1枚絵をそのまま使う（向きは変わらない）。 */
     public Texture enemyTexture(Enemy.Kind kind, int dir) {
         switch (kind) {
-            case CUSTOMER:
+            case DOPAKID_MALE:
+            case DOPAKID_FEMALE:
             case VOYEUR:
             case GROPER:
             case PICKPOCKET:
@@ -495,7 +499,8 @@ public class Sprites {
     /** 敵の種類に対応するスプライト。 */
     public Texture enemyTexture(Enemy.Kind kind) {
         switch (kind) {
-            case CUSTOMER:
+            case DOPAKID_MALE:
+            case DOPAKID_FEMALE:
             case VOYEUR:
             case GROPER:
             case PICKPOCKET:
