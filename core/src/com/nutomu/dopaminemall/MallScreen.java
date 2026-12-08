@@ -27,10 +27,10 @@ import java.util.Random;
  * - 5種類のフロアタイプに応じたランダム生成（40x30タイル程度）。
  * - フロアは画面より広く、カメラがプレイヤーを追ってスクロールする。
  * - 視界：一度行った部屋と通路だけ明るく見える（主人公の空間把握）。
- * - ミニマップ：Mキーで切り替えるオーバーレイ表示。通った道だけ表示。
- * - ターン制：1マス移動＝1ターン。スペースキー／ピリオドキーで待機（1ターン）。
+ * - ミニマップ：Spaceキーで切り替えるオーバーレイ表示。通った道だけ表示。
+ * - ターン制：1マス移動＝1ターン。Sキー／ピリオドキーで待機（1ターン）。
  * - 階段：エスカレーター（緑）と非常階段（青）の2か所。乗ると次の階へ。
- * - 操作：矢印キー／WASD、タップ移動。ゲームパッド・Fire TVリモコンの十字キーは
+ * - 操作：矢印キー／QWE・ASD・ZXC、タップ移動。ゲームパッド・Fire TVリモコンの十字キーは
  *   Android側で矢印キーとして届くため特別な対応は不要。
  * M3：敵と戦闘のテスト実装。
  * - 敵は下層の3種類：客（弱い・数が多い）、店員（普通・追う）、警備員（強い・たまに出現）。
@@ -66,7 +66,7 @@ import java.util.Random;
  * 言語対応（英語・日本語）。
  * - 表示文字列はすべて Localization クラス（翻訳テーブル）で管理する。
  * - 起動時は端末の言語設定で自動判定し（日本語なら日本語、それ以外は英語）、
- *   タイトル画面で L キーを押すと切り替えられる。切り替えた言語は
+ *   タイトル画面で Y キーを押すと切り替えられる。切り替えた言語は
  *   Preferences に保存され、次回起動時も維持される。
  * - 日本語表示のときは Noto Sans JP のサブセットから事前に生成した
  *   ビットマップフォント（fonts/font32.fnt / font24.fnt）を読み込む。
@@ -75,7 +75,7 @@ import java.util.Random;
  * M6：音楽・演出・グラフィックスのテスト実装。
  * - BGM：生成チップチューンの WAV ループを3曲（タイトル／ダンジョン／ボス）。
  *   タイトル画面ではタイトル曲、ダンジョンでは環境音楽、ボスフロアと
- *   モンスターハウスでは緊迫感のある曲に切り替わる。Nキーでミュート切替。
+ *   モンスターハウスでは緊迫感のある曲に切り替わる。デバッグメニューでミュート切替。
  * - タイトル画面：ゲーム開始前に「DOPAMINE MALL」を表示し、Enterキーで開始。
  * - 店内放送：HUD にフロアタイプごとの放送文言が20ターンごとに流れる。
  *   階を上がったときは「Welcome to ○F!」の特別な放送。
@@ -91,7 +91,7 @@ import java.util.Random;
  *   ハイライト表示される。開閉・項目移動だけではターンを消費しない。
  * - Fire TV リモコンの Back ボタンがアプリに届くよう setCatchKey(BACK) する。
  * 8方向移動と向き・アニメーション、シレン風見下ろし。
- * - 移動は8方向。矢印キー／WASD は画面の方向（上＝北(0,-1)、下＝南(0,1)、
+ * - 移動は8方向。矢印キー／QWE・ASD・ZXC は画面の方向（上＝北(0,-1)、下＝南(0,1)、
  *   左＝西(-1,0)、右＝東(1,0)）に進み、残りの4方向は Q／E／Z／C キーで
  *   移動する（Q＝北西(-1,-1)、E＝北東(1,-1)、Z＝南西(-1,1)、C＝南東(1,1)）。
  *   ゲームパッド・Fire TV リモコンの十字キーは画面の4方向に対応する。
@@ -311,9 +311,9 @@ public class MallScreen implements Screen, InputProcessor {
     /** __gameState の画面オーバーレイ表示（O で切替。スクリーンショットから
      * 状態を読めるようにするデバッグ表示。表示のみでゲームプレイに影響しない）。 */
     private boolean showStateOverlay = false;
-    /** 操作説明のヘルプオーバーレイ表示（H で開閉。タスク45）。
+    /** 操作説明のヘルプオーバーレイ表示（Tab で開閉。タスク45）。
      * 全操作のキーマッピングを表示する。ターンは消費しない。
-     * 開いている間は閉じるキー（H／B／Esc）以外の入力を受け付けない。 */
+     * 開いている間は閉じるキー（Tab／N／Esc）以外の入力を受け付けない。 */
     private boolean showHelp = false;
     /** デバッグメニュー（隠しコマンド：コナミコマンドで開く。テスト用）。
      * Q30(b)：G キー単独やタイトルメニューからは開けない。 */
@@ -500,12 +500,15 @@ public class MallScreen implements Screen, InputProcessor {
         Gdx.input.setCatchKey(Input.Keys.BACK, true);
         // Web（HTML5）では矢印キーやスペースがブラウザに取られてページが
         // スクロールするため、ゲームで使うキーをブラウザに渡さない。
+        // Tab もブラウザのフォーカス移動に取られるため、同じくキャッチする
+        // （2026-12-08 キーボード配置変更：ヘルプが Tab キーになったため）。
         if (Gdx.app.getType() == Application.ApplicationType.WebGL) {
             Gdx.input.setCatchKey(Input.Keys.LEFT, true);
             Gdx.input.setCatchKey(Input.Keys.RIGHT, true);
             Gdx.input.setCatchKey(Input.Keys.UP, true);
             Gdx.input.setCatchKey(Input.Keys.DOWN, true);
             Gdx.input.setCatchKey(Input.Keys.SPACE, true);
+            Gdx.input.setCatchKey(Input.Keys.TAB, true);
         }
     }
 
@@ -1104,14 +1107,15 @@ public class MallScreen implements Screen, InputProcessor {
 
     // ============ 操作（Q8/Q9/Q11/Q12/Q13：長押し・修飾ボタン） ============
 
-    /** 方向キーの移動量を返す（方向キーでなければ null）。 */
+    /** 方向キーの移動量を返す（方向キーでなければ null）。
+     * 2026-12-08 キーボード配置変更：下は X キー（S は待機になった）。 */
     private static int[] directionDelta(int keycode) {
         switch (keycode) {
             case Input.Keys.UP:
             case Input.Keys.W:
                 return new int[]{0, -1};
             case Input.Keys.DOWN:
-            case Input.Keys.S:
+            case Input.Keys.X:
                 return new int[]{0, 1};
             case Input.Keys.LEFT:
             case Input.Keys.A:
@@ -1137,9 +1141,9 @@ public class MallScreen implements Screen, InputProcessor {
         return directionDelta(keycode) != null;
     }
 
-    /** ダッシュに関わるキー（B または方向キー）かどうか。 */
+    /** ダッシュに関わるキー（Bボタン／Nキー または方向キー）かどうか。 */
     private boolean isDashKey(int keycode) {
-        return keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.B
+        return keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
                 || isDirectionKey(keycode);
     }
 
@@ -1148,33 +1152,33 @@ public class MallScreen implements Screen, InputProcessor {
         return heldKeys.contains(Integer.valueOf(keycode));
     }
 
-    /** L（切り替えの修飾ボタン）が押されているか。 */
+    /** Lボタン（切り替えの修飾ボタン。キーボードは Y キー）が押されているか。 */
     private boolean isLHeld() {
-        return isHeld(Input.Keys.BUTTON_L1) || isHeld(Input.Keys.L);
+        return isHeld(Input.Keys.BUTTON_L1) || isHeld(Input.Keys.Y);
     }
 
-    /** Y（向き変更の修飾ボタン）が押されているか。 */
+    /** Yボタン（向き変更の修飾ボタン。キーボードは H キー）が押されているか。 */
     private boolean isYHeld() {
-        return isHeld(Input.Keys.BUTTON_Y) || isHeld(Input.Keys.Y);
+        return isHeld(Input.Keys.BUTTON_Y) || isHeld(Input.Keys.H);
     }
 
     /** R1（斜め移動のアシスト）が押されているか。
-     * キーボードの R キーも R1 として読む（Q8）。L・Y・B と同じく
-     * ゲームパッドとキーボードの両対応。L＋R の循環（Q12）では
-     * すでに R を R1 扱いしているため、ここも合わせる。
+     * キーボードの U キーも R1 として読む（Q8）。L・Y・B と同じく
+     * ゲームパッドとキーボードの両対応。
      * （2026-11-30、にゅーいちの指摘：Web検証で R1＋斜めが
-     * キーボードで動かない配線漏れ） */
+     * キーボードで動かない配線漏れ）
+     * （2026-12-08 キーボード配置変更：R キー → U キー） */
     private boolean isR1Held() {
-        return isHeld(Input.Keys.BUTTON_R1) || isHeld(Input.Keys.R);
+        return isHeld(Input.Keys.BUTTON_R1) || isHeld(Input.Keys.U);
     }
 
-    /** B（ダッシュの修飾ボタン）が押されているか。 */
+    /** Bボタン（ダッシュの修飾ボタン。キーボードは N キー）が押されているか。 */
     private boolean isBHeld() {
-        return isHeld(Input.Keys.BUTTON_B) || isHeld(Input.Keys.B);
+        return isHeld(Input.Keys.BUTTON_B) || isHeld(Input.Keys.N);
     }
 
     /** 今押されている方向キーから移動方向を決める。移動しない場合は null。
-     * Q/E/Z/C は単独で斜め。十字キー・WASD は R1 併用時のみ斜めにできる。 */
+     * Q/E/Z/C は単独で斜め。十字キー・W/X/A/D は R1 併用時のみ斜めにできる。 */
     private int[] heldDirection() {
         for (int k : new int[]{Input.Keys.Q, Input.Keys.E, Input.Keys.Z, Input.Keys.C}) {
             if (isHeld(k)) {
@@ -1186,7 +1190,7 @@ public class MallScreen implements Screen, InputProcessor {
         int count = 0;
         for (int k : new int[]{Input.Keys.UP, Input.Keys.DOWN,
                 Input.Keys.LEFT, Input.Keys.RIGHT,
-                Input.Keys.W, Input.Keys.S, Input.Keys.A, Input.Keys.D}) {
+                Input.Keys.W, Input.Keys.X, Input.Keys.A, Input.Keys.D}) {
             if (isHeld(k)) {
                 int[] d = directionDelta(k);
                 dx += d[0];
@@ -1893,13 +1897,13 @@ public class MallScreen implements Screen, InputProcessor {
             }
             // それ以外のキーは通常通り処理する（下へ抜ける）。
         }
-        // コナミコマンド（上上下下左右左右BA）でデバッグメニューを開く（Q30(b)）。
+        // コナミコマンド（上上下下左右左右NM）でデバッグメニューを開く（Q30(b)）。
         // 受け身の判定：入力は通常通り処理し、同時にコナミの並びとして追跡する。
         // 1〜9番目の入力は消費しない（通常プレイで上を押しても移動する）。
-        // 10番目（最後）の入力（A）だけは例外。Aを押して並びが完成したとき、
-        // そのAは通常処理しない（タイトル画面ではゲームを開始しない、
+        // 10番目（最後）の入力（M）だけは例外。Mを押して並びが完成したとき、
+        // そのMは通常処理しない（タイトル画面ではゲームを開始しない、
         // ゲーム内では移動・攻撃しない）で、代わりにデバッグメニューを開く。
-        // Aを押しても並びが完成しなかったときは、Aを通常通り処理する。
+        // Mを押しても並びが完成しなかったときは、Mを通常通り処理する。
         // デバッグメニューやスプライト確認が開いているときは判定しない。
         // （2026-12-03 修正：消費する方式だと通常プレイの「上」が
         // コナミ入力として消費されて北へ移動できなくなる不具合があった）
@@ -1920,13 +1924,14 @@ public class MallScreen implements Screen, InputProcessor {
                 // 通常処理へ抜ける
             }
         }
-        // 操作説明のヘルプオーバーレイ（H。タスク45）。
-        // 開いているときは閉じるキー（H／B／Esc／ゲームパッドB）以外を
+        // 操作説明のヘルプオーバーレイ（Tab。タスク45）。
+        // 開いているときは閉じるキー（Tab／N／Esc／ゲームパッドB）以外を
         // 受け付けない（他の入力は通さない）。閉じるキー以外を押しても
         // ターンは消費しない。タイトル画面・ダンジョン内・ゲームオーバー・
         // デバッグ画面のどこでも開ける。
+        // （2026-12-08 キーボード配置変更：H キー → Tab キー、閉じる B キー → N キー）
         if (showHelp) {
-            if (keycode == Input.Keys.H || keycode == Input.Keys.B
+            if (keycode == Input.Keys.TAB || keycode == Input.Keys.N
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
                     || keycode == Input.Keys.BUTTON_B) {
                 showHelp = false;
@@ -1934,7 +1939,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        if (keycode == Input.Keys.H) {
+        if (keycode == Input.Keys.TAB) {
             showHelp = true;
             recordLastAction("open_help", true);
             return true;
@@ -1947,9 +1952,10 @@ public class MallScreen implements Screen, InputProcessor {
             showStateOverlay = !showStateOverlay;
             return true;
         }
-        // スプライト確認デバッグモード：左右で種別切替、B／Back／Esc／F1 で戻る。
+        // スプライト確認デバッグモード：左右で種別切替、N／Back／Esc／F1 で戻る。
         // デバッグメニューから開いた場合はデバッグメニューへ、F1 で開いた場合は
         // タイトル画面へ戻る（デバッグメニューが開いたままかどうかで決まる）。
+        // （2026-12-08 キーボード配置変更：戻る B キー → N キー、言語 L キー → Y キー）
         if (spriteDebug) {
             if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
                 moveDebugKind(-1);
@@ -1959,23 +1965,24 @@ public class MallScreen implements Screen, InputProcessor {
                 moveDebugKind(1);
                 return true;
             }
-            if (keycode == Input.Keys.B || keycode == Input.Keys.BACK
+            if (keycode == Input.Keys.N || keycode == Input.Keys.BACK
                     || keycode == Input.Keys.ESCAPE || keycode == Input.Keys.F1
                     || keycode == Input.Keys.BUTTON_B) {
                 spriteDebug = false;
                 return true;
             }
-            if (keycode == Input.Keys.L) {
+            if (keycode == Input.Keys.Y) {
                 toggleLanguage();
                 return true;
             }
             return true;
         }
         // デバッグメニューが開いているとき：上下で項目移動、左右で値を変更、
-        // Enter で適用する。B／Back／Esc で閉じる。
+        // Enter で適用する。N／Back／Esc で閉じる。
         // ゲーム本体への入力は通さない。
+        // （2026-12-08 キーボード配置変更：閉じる B キー → N キー）
         if (debugMenu) {
-            if (keycode == Input.Keys.B || keycode == Input.Keys.BACK
+            if (keycode == Input.Keys.N || keycode == Input.Keys.BACK
                     || keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BUTTON_B) {
                 closeDebugMenu();
                 return true;
@@ -2006,9 +2013,10 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         // タイトル画面：メニューは「ゲームスタート」1項目だけ。上下キーでは何も変わらない。
-        // 決定キーでゲーム開始する。Lキーで言語を切り替える。F1キーで直接スプライト確認を開く。
+        // 決定キーでゲーム開始する。Yキーで言語を切り替える。F1キーで直接スプライト確認を開く。
+        // （2026-12-08 キーボード配置変更：言語 L キー → Y キー）
         if (titleScreen) {
-            if (keycode == Input.Keys.L) {
+            if (keycode == Input.Keys.Y) {
                 toggleLanguage();
                 recordLastAction("toggle_language", true);
                 return true;
@@ -2048,7 +2056,8 @@ public class MallScreen implements Screen, InputProcessor {
         // 持ち物一覧が開いているとき：開閉・項目移動はターンを消費しない。
         // 数字キーでの直接選択も残す（キーボード操作）。
         if (showInventory) {
-            if (keycode == Input.Keys.I || keycode == Input.Keys.BUTTON_B
+            if (keycode == Input.Keys.I || keycode == Input.Keys.N
+                    || keycode == Input.Keys.BUTTON_B
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
                     || keycode == Input.Keys.BUTTON_START) {
                 showInventory = false;
@@ -2078,25 +2087,26 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         // ---- ダンジョン内：修飾ボタン（Q8/Q9/Q11/Q12/Q13） ----
-        // L＋フェイスボタンで切り替え（Q12）。L は修飾ボタン。
+        // Lボタン（キーボードは Y キー）＋フェイスボタンで切り替え（Q12）。Lボタンは修飾ボタン。
+        // （2026-12-08 キーボード配置変更：Y＋H 武器、Y＋N 杖、Y＋M 矢、Y＋J その他、Y＋U 最近）
         if (isLHeld()) {
-            if (keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.Y) {
+            if (keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.H) {
                 recordLastAction("switch_weapon", switchWeapon());
                 return true;
             }
-            if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.B) {
+            if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N) {
                 recordLastAction("switch_staff", switchStaff());
                 return true;
             }
-            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.A) {
+            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M) {
                 recordLastAction("switch_arrow", switchArrow());
                 return true;
             }
-            if (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.X) {
+            if (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.J) {
                 recordLastAction("switch_other", switchOther());
                 return true;
             }
-            if (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.R) {
+            if (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U) {
                 recordLastAction("cycle_recent", cycleRecent());
                 return true;
             }
@@ -2125,48 +2135,52 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("cycle_recent", cycleRecent());
             return true;
         }
-        // Vキーで向いている方向に1マスダッシュする（B＋方向のエイリアス）。
+        // Vキーで向いている方向に1マスダッシュする（N＋方向のエイリアス）。
         // 同じ tryDashStep を呼ぶので、壁・敵で止まるルールもターン消費も同じ。
+        // （2026-12-08 キーボード配置変更：B＋方向 → N＋方向）
         if (keycode == Input.Keys.V) {
             int[] d = DIR_DXY[playerFacing];
             recordLastAction("dash:" + dirName(d[0], d[1]), tryDashStep(d[0], d[1]));
             return true;
         }
-        // Fキーで方向転換を予約する（Y＋方向のエイリアス）。
+        // Fキーで方向転換を予約する（H＋方向のエイリアス）。
         // 次に押した方向キーで向きだけ変える。詳しくは keyDown 冒頭の予約処理を参照。
+        // （2026-12-08 キーボード配置変更：Y＋方向 → H＋方向。予約後に押す方向キーは
+        // 新配置の方向キー（Q/W/E/A/D/Z/X/C＋矢印キー）。Xで下を向ける。Sは待機であって
+        // 方向キーではないので、Fの後にSを押した場合は予約をキャンセルする）
         if (keycode == Input.Keys.F) {
             faceReserved = true;
             setMessage(Localization.t("msg.face_reserve"));
             recordLastAction("face_reserve", true);
             return true;
         }
-        // Y＋方向キーで向きだけ変える（Q9）。Y は修飾ボタン。
+        // H＋方向キーで向きだけ変える（Q9）。H は Yボタン（向き変更の修飾ボタン）。
         if (isYHeld() && isDirectionKey(keycode)) {
             int[] d = directionDelta(keycode);
             changeFacing(d[0], d[1]);
             return true;
         }
         // 修飾ボタン単独の押下はなにもしない（向き・ダッシュ・切り替えの修飾用）。
-        if (keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.Y
-                || keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.B
-                || keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.L
-                || keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.R) {
+        if (keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.H
+                || keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
+                || keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y
+                || keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U) {
             return true;
         }
-        // Xボタンで向き先の隣接敵を攻撃する（Q11）。
-        if (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.X) {
+        // Xボタン（キーボードは J キー）で向き先の隣接敵を攻撃する（Q11）。
+        if (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.J) {
             recordLastAction("attack", attackFacing());
             return true;
         }
         switch (keycode) {
-            // 矢印キー／WASD は画面の方向に進む（上＝北、下＝南、左＝西、右＝東）。
+            // 矢印キー／W・X・A・D は画面の方向に進む（上＝北、下＝南、左＝西、右＝東）。
             // R1 併用時は斜めのみ（Q8）。1 方向だけでは動かない。
             case Input.Keys.UP:
             case Input.Keys.W:
                 recordLastAction("move:north", moveWithR1(0, -1));
                 return true;
             case Input.Keys.DOWN:
-            case Input.Keys.S:
+            case Input.Keys.X:
                 recordLastAction("move:south", moveWithR1(0, 1));
                 return true;
             case Input.Keys.LEFT:
@@ -2190,19 +2204,13 @@ public class MallScreen implements Screen, InputProcessor {
             case Input.Keys.C:
                 recordLastAction("move:southeast", tryMove(1, 1));
                 return true;
-            case Input.Keys.SPACE:
+            case Input.Keys.S:
             case Input.Keys.PERIOD:
                 recordLastAction("wait", waitTurn());
                 return true;
-            case Input.Keys.M:
+            case Input.Keys.SPACE:
                 showMinimap = !showMinimap;
                 recordLastAction("toggle_minimap", true);
-                return true;
-            case Input.Keys.N:
-                music.setMuted(!music.isMuted());
-                sfx.setMuted(music.isMuted());
-                setMessage(Localization.t(music.isMuted() ? "hud.music_off" : "hud.music_on"));
-                recordLastAction("toggle_music", true);
                 return true;
             case Input.Keys.I:
             case Input.Keys.BUTTON_START:
@@ -2239,14 +2247,14 @@ public class MallScreen implements Screen, InputProcessor {
         clearMessage();
         // タスク50：1階の放送を現在の言語で作り直す。放送はコンストラクタの
         // loadFloorWithSeed() で起動時言語で一度だけ決まっており、タイトル画面で
-        // L キーで言語を切り替えても作り直されないため、ここで再設定する。
+        // Y キーで言語を切り替えても作り直されないため、ここで再設定する。
         announcement = Announcements.welcome(floorNumber);
         announcementTurn = turn;
         announcementIndex = 0;
         updateMusic();
     }
 
-    /** 言語を切り替え、フォントを作り直す（タイトル画面・デバッグ画面の L キー用）。 */
+    /** 言語を切り替え、フォントを作り直す（タイトル画面・スプライト確認画面の Y キー用）。 */
     private void toggleLanguage() {
         Localization.toggleLanguage();
         Fonts.reload();
@@ -2367,7 +2375,7 @@ public class MallScreen implements Screen, InputProcessor {
     @Override
     public boolean touchDown(int screenX, int screenY, int pointer, int button) {
         // タイトル画面：タップでゲーム開始する（メニューは「ゲームスタート」1項目だけ）。
-        // ヘルプが開いているときはタップで開始しない（ヘルプは H／B／Esc で閉じる）。
+        // ヘルプが開いているときはタップで開始しない（ヘルプは Tab／N／Esc で閉じる）。
         if (titleScreen) {
             if (showHelp) {
                 return true;
@@ -2775,8 +2783,9 @@ public class MallScreen implements Screen, InputProcessor {
     /** キーをコナミコマンドの入力種別に変換する（上・下・左・右・B・A）。
      * libGDX では十字キー（DPAD_UP 等）は矢印キー（UP 等）と
      * 同じキーコードのため、矢印キーを受けるだけでゲームパッドの十字キーも
-     * 同じ入力として扱われる。文字キーとボタン（B/BUTTON_B、A/BUTTON_A）も
-     * 同じ入力として扱う。WASD はコナミ入力ではない。コナミ入力でなければ -1。 */
+     * 同じ入力として扱われる。文字キーとボタン（N/BUTTON_B、M/BUTTON_A）も
+     * 同じ入力として扱う。QWE/ASD/ZXC はコナミ入力ではない。コナミ入力でなければ -1。
+     * （2026-12-08 キーボード配置変更：B キー → N キー、A キー → M キー） */
     private static int konamiInput(int keycode) {
         switch (keycode) {
             case Input.Keys.UP:
@@ -2787,10 +2796,10 @@ public class MallScreen implements Screen, InputProcessor {
                 return KONAMI_LEFT;
             case Input.Keys.RIGHT:
                 return KONAMI_RIGHT;
-            case Input.Keys.B:
+            case Input.Keys.N:
             case Input.Keys.BUTTON_B:
                 return KONAMI_B;
-            case Input.Keys.A:
+            case Input.Keys.M:
             case Input.Keys.BUTTON_A:
                 return KONAMI_A;
             default:
@@ -2823,7 +2832,9 @@ public class MallScreen implements Screen, InputProcessor {
     /** デバッグメニューの行（表示用。__gameState の menuOptions と共用）。
      * 行は英語ラベル（O オーバーレイと同じデバッグ表示の方針）。
      * 0=階、1=アイテムを渡す、2=HP、3=攻撃力、4=防御力、5=上書き解除、
-     * 6=スプライト確認、7=閉じる。 */
+     * 6=スプライト確認、7=音楽、8=閉じる。
+     * （2026-12-08 キーボード配置変更：音楽のオン／オフを N キーから
+     * デバッグメニューへ移した。N は Bボタンになったため） */
     private java.util.List<String> debugMenuOptions() {
         java.util.List<String> rows = new java.util.ArrayList<String>();
         rows.add("Floor: " + debugFloorValue);
@@ -2833,6 +2844,7 @@ public class MallScreen implements Screen, InputProcessor {
         rows.add("DEF: " + pendingValueText(debugDefenseValue, playerDefense()));
         rows.add("Reset ATK/DEF overrides");
         rows.add("Sprite viewer");
+        rows.add("Music: " + (music.isMuted() ? "OFF" : "ON"));
         rows.add("Close");
         return rows;
     }
@@ -2845,7 +2857,17 @@ public class MallScreen implements Screen, InputProcessor {
         return pending + " (now " + current + ")";
     }
 
-    /** 選んでいる行の指定値を左右キーで変更する（Enter で適用するまでは反映しない）。 */
+    /** 音楽のオン／オフを切り替える（デバッグメニューの項目用。
+     * 2026-12-08 キーボード配置変更で N キーから移した）。 */
+    private void toggleMusic() {
+        music.setMuted(!music.isMuted());
+        sfx.setMuted(music.isMuted());
+        setMessage(Localization.t(music.isMuted() ? "hud.music_off" : "hud.music_on"));
+        recordLastAction("toggle_music", true);
+    }
+
+    /** 選んでいる行の指定値を左右キーで変更する（Enter で適用するまでは反映しない）。
+     * 音楽の行（7）は左右キーでも切り替える。 */
     private void adjustDebugRow(int delta) {
         if (debugMenuIndex == 0) {
             debugFloorValue = Math.max(DebugActions.MIN_FLOOR,
@@ -2861,6 +2883,8 @@ public class MallScreen implements Screen, InputProcessor {
         } else if (debugMenuIndex == 4) {
             debugDefenseValue = Math.max(0,
                     Math.min(DebugActions.MAX_STAT, debugDefenseValue + delta));
+        } else if (debugMenuIndex == 7) {
+            toggleMusic();
         }
     }
 
@@ -2881,12 +2905,14 @@ public class MallScreen implements Screen, InputProcessor {
         } else if (debugMenuIndex == 6) {
             openSpriteDebug();
         } else if (debugMenuIndex == 7) {
+            toggleMusic();
+        } else if (debugMenuIndex == 8) {
             closeDebugMenu();
         }
     }
 
-    /** 操作説明のヘルプオーバーレイ（H で開く・閉じる。タスク45）。
-     * B/Y の同時押し操作も含め、全操作のキーマッピングを表示する。
+    /** 操作説明のヘルプオーバーレイ（Tab で開く・閉じる。タスク45）。
+     * N/H の同時押し操作も含め、全操作のキーマッピングを表示する。
      * ターンは消費しない。暗い背景に明るい文字で、画面中央にパネルを出す。
      * デバッグメニューの表示（コナミコマンド）は載せない。プレイヤー向けの
      * ヘルプなので、デバッグ用の情報は出さない。 */
@@ -3254,7 +3280,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 3段にした一覧を表示する。歩行は実際の歩行フレームをアニメーションさせ、
      * 武器使用はゲーム内の攻撃アニメーション（突進＋斬撃＋フラッシュ）を
      * その向きで再生して表示する。各セルの下に実寸（幅×高さ）とフレーム数を出す。
-     * 左右キーで種別を切り替える。B／Back／Esc／F1 で戻る（開いた場所へ）。 */
+     * 左右キーで種別を切り替える。N／Back／Esc／F1 で戻る（開いた場所へ）。 */
     /** 小数を小数第2位まで表示する（String.format は GWT 非対応のため自前で整形）。 */
     private static String fmt2(float v) {
         boolean neg = v < 0;

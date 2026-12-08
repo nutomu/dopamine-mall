@@ -36,7 +36,7 @@ public class SoundEffects {
         bump.play(VOLUME);
     }
 
-    /** ミュート切替（Nキーで BGM と同期する）。 */
+    /** ミュート切替（デバッグメニューで BGM と同期する）。 */
     public void setMuted(boolean muted) {
         this.muted = muted;
     }
