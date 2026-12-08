@@ -73,6 +73,10 @@ public class Enemy {
         SLACKING_CLERK("サボる店員", "Slacking Clerk", 'z', 10, 3, 0.6f, 0.6f, 0.6f),
         /** おせっかい店員：HP12／攻撃5、ピンク色、記号 'o'。服のアドバイスをしながら付きまとう店員。 */
         MEDDLESOME_CLERK("おせっかい店員", "Meddlesome Clerk", 'o', 12, 5, 1.0f, 0.6f, 0.7f),
+        /** 清掃員：HP10／攻撃3、明るい水色、記号 'J'。
+         * 2026-12-06決定の範囲効果（モップ掛けで通った跡の床が滑る床になる）を
+         * 2026-12-08に実装。基礎値は弱い店員モブ相当の仮値（HP10／攻撃3）。 */
+        CLEANER("清掃員", "Cleaner", 'J', 10, 3, 0.55f, 0.85f, 0.95f),
         /** クマの着ぐるみ：HP22／攻撃7、茶色、記号 'b'（5〜9階）。 */
         BEAR_MASCOT("クマの着ぐるみ", "Bear Mascot", 'b', 22, 7, 0.6f, 0.4f, 0.2f),
         /** ウサギの着ぐるみ：HP16／攻撃6、白っぽいピンク、記号 'r'（5〜9階）。 */
@@ -296,20 +300,22 @@ public class Enemy {
             }
             // 3階以降：下層モブの重み付き抽選（合計100%。ドパガキ客が最も多く、
             // 万引き犯はレア。店員系・悪さ系がバラエティを担う）。
-            if (r2 < 0.15) return Kind.DOPAKID_MALE;       // 15%
-            if (r2 < 0.30) return Kind.DOPAKID_FEMALE;     // 15%
-            if (r2 < 0.42) return Kind.PART_TIMER;          // 12%
-            if (r2 < 0.50) return Kind.EMPLOYEE;            // 8%
-            if (r2 < 0.55) return Kind.VOYEUR;              // 5%
-            if (r2 < 0.60) return Kind.GROPER;              // 5%
-            if (r2 < 0.65) return Kind.PICKPOCKET;          // 5%
-            if (r2 < 0.72) return Kind.COMPLAINER;          // 7%
-            if (r2 < 0.77) return Kind.NUISANCE_STREAMER;   // 5%
-            if (r2 < 0.81) return Kind.CHARISMATIC_CLERK;   // 4%
-            if (r2 < 0.85) return Kind.DISCOUNT_CLERK;      // 4%
-            if (r2 < 0.90) return Kind.ARCADE_CLERK;        // 5%
-            if (r2 < 0.94) return Kind.SLACKING_CLERK;      // 4%
-            if (r2 < 0.98) return Kind.MEDDLESOME_CLERK;    // 4%
+            // 清掃員は2026-12-08に追加（5%。ドパガキ客の枠を少し削って調整）。
+            if (r2 < 0.125) return Kind.DOPAKID_MALE;      // 12.5%
+            if (r2 < 0.25) return Kind.DOPAKID_FEMALE;     // 12.5%
+            if (r2 < 0.37) return Kind.PART_TIMER;          // 12%
+            if (r2 < 0.45) return Kind.EMPLOYEE;            // 8%
+            if (r2 < 0.50) return Kind.VOYEUR;              // 5%
+            if (r2 < 0.55) return Kind.GROPER;              // 5%
+            if (r2 < 0.60) return Kind.PICKPOCKET;          // 5%
+            if (r2 < 0.67) return Kind.COMPLAINER;          // 7%
+            if (r2 < 0.72) return Kind.NUISANCE_STREAMER;   // 5%
+            if (r2 < 0.76) return Kind.CHARISMATIC_CLERK;   // 4%
+            if (r2 < 0.80) return Kind.DISCOUNT_CLERK;      // 4%
+            if (r2 < 0.85) return Kind.ARCADE_CLERK;        // 5%
+            if (r2 < 0.89) return Kind.SLACKING_CLERK;      // 4%
+            if (r2 < 0.93) return Kind.MEDDLESOME_CLERK;    // 4%
+            if (r2 < 0.98) return Kind.CLEANER;             // 5%
             return Kind.SHOPLIFTER;                         // 2%
         }
         if (floorNumber <= 80) {

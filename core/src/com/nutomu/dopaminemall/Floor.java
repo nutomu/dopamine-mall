@@ -25,6 +25,9 @@ public class Floor {
     /** ドアのタイル（タスク44：部屋の出入口。buildRoom がドアを開ける際に
      * 記録する。描画で目立たせ、ミニマップにも表示するために使う）。 */
     public final boolean[][] doors;
+    /** 滑る床のタイル（2026-12-08実装：清掃員が通った跡が滑る床になる。
+     * フロアごとに持つので、階が変わればリセットされる）。 */
+    public final boolean[][] slippery;
     public int startX;
     public int startY;
     public int escX, escY;
@@ -45,6 +48,7 @@ public class Floor {
         tiles = new Tile[w][h];
         visited = new boolean[w][h];
         doors = new boolean[w][h];
+        slippery = new boolean[w][h];
         for (int x = 0; x < w; x++) {
             for (int y = 0; y < h; y++) {
                 tiles[x][y] = Tile.FLOOR;
