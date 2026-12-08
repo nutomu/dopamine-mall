@@ -766,14 +766,64 @@ public class MallScreen implements Screen, InputProcessor {
         if (!gameOver) {
             checkMonsterHouseEntry();
             checkFacilityEntry();
+            // 滑る床：乗ったタイルが滑る床なら、入力した方向に滑り続ける
+            // （2026-12-08実装）。滑った先でもアイテム・施設をチェックする。
+            if (floor.slippery[playerX][playerY]) {
+                slideOnSlippery(dx, dy);
+                afterSlideChecks();
+            }
         }
-        Floor.Tile t = floor.tiles[nx][ny];
+        if (gameOver) {
+            return true;
+        }
+        // 滑って移動した後の位置で階段を判定する（nx・ny は最初の1歩）。
+        Floor.Tile t = floor.tiles[playerX][playerY];
         if (t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS) {
             recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
             floorNumber++;
             loadFloor();
         }
         return true;
+    }
+
+    /**
+     * 滑る床（2026-12-08実装）：今いるタイルが滑る床なら、指定した方向に
+     * 滑り続ける。滑った1マスごとに1ターン進み、その間、敵も動く。
+     * 壁・敵のいるマスにぶつかるか、滑らない床に着くまで止まらない。
+     * 敵・NPCのいるマスには入らない（敵は enemyAt で判定。NPC は
+     * コード上に実体がないため、敵と同じ扱いで止まる）。
+     * 落とし穴との相互作用は実装しない（罠システムが存在しないため後回し）。
+     * ダッシュ着地・斜め移動からも同じ方向へ滑る（破綻しないよう共通化）。
+     */
+    private void slideOnSlippery(int dx, int dy) {
+        if (!floor.slippery[playerX][playerY]) {
+            return;
+        }
+        setMessage(Localization.t("msg.slippery"));
+        while (!gameOver && floor.slippery[playerX][playerY]) {
+            int nx = playerX + dx;
+            int ny = playerY + dy;
+            if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
+                break;
+            }
+            playerX = nx;
+            playerY = ny;
+            playerFacing = directionOf(dx, dy);
+            moveDist = (float) Math.sqrt(dx * dx + dy * dy);
+            turn++;
+            updateVisibility();
+            enemyTurn();
+        }
+    }
+
+    /** 滑り終わった後の処理：最終位置でのアイテム拾いと施設チェック。 */
+    private void afterSlideChecks() {
+        if (gameOver) {
+            return;
+        }
+        pickUpItem();
+        checkMonsterHouseEntry();
+        checkFacilityEntry();
     }
 
     /** 指定マスの敵を攻撃する（ぶつかり攻撃と X ボタンの攻撃で共有）。 */
@@ -1241,8 +1291,18 @@ public class MallScreen implements Screen, InputProcessor {
         if (!gameOver) {
             checkMonsterHouseEntry();
             checkFacilityEntry();
+            // 滑る床：ダッシュの着地が滑る床なら、ダッシュ方向に滑り続ける
+            // （2026-12-08実装）。
+            if (floor.slippery[playerX][playerY]) {
+                slideOnSlippery(dx, dy);
+                afterSlideChecks();
+            }
         }
-        Floor.Tile t = floor.tiles[nx][ny];
+        if (gameOver) {
+            return true;
+        }
+        // 滑って移動した後の位置で階段を判定する（nx・ny はダッシュの1歩）。
+        Floor.Tile t = floor.tiles[playerX][playerY];
         if (t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS) {
             recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
             floorNumber++;
@@ -1567,6 +1627,13 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             }
             if ((dx != 0 || dy != 0) && canEnemyMoveTo(e, e.x + dx, e.y + dy)) {
+                // 清掃員：移動元のタイルを滑る床にする（2026-12-08実装）。
+                // 床タイルだけが対象（階段・エスカレーターは滑る床にしない）。
+                // 清掃員自身は滑らない（滑るのは主人公だけ）。
+                if (e.kind == Enemy.Kind.CLEANER
+                        && floor.tiles[e.x][e.y] == Floor.Tile.FLOOR) {
+                    floor.slippery[e.x][e.y] = true;
+                }
                 e.x += dx;
                 e.y += dy;
                 e.facing = directionOf(dx, dy);
@@ -2676,6 +2743,22 @@ public class MallScreen implements Screen, InputProcessor {
                 sb.append('}');
             }
             sb.append(']');
+            // 滑る床のタイル一覧（2026-12-08実装。Web検証用）。
+            sb.append(",\"slippery\":[");
+            boolean firstSlippery = true;
+            for (int x = 0; x < floor.w; x++) {
+                for (int y = 0; y < floor.h; y++) {
+                    if (floor.slippery[x][y]) {
+                        if (!firstSlippery) {
+                            sb.append(',');
+                        }
+                        firstSlippery = false;
+                        sb.append("{\"x\":").append(x);
+                        sb.append(",\"y\":").append(y).append('}');
+                    }
+                }
+            }
+            sb.append(']');
         } else {
             sb.append(",\"stairs\":null,\"escalator\":null,\"facilities\":[]");
         }
@@ -3379,6 +3462,13 @@ public class MallScreen implements Screen, InputProcessor {
             batch.setColor(c[0], c[1], c[2], 1f);
             batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+            // 滑る床：濡れて光った見た目にする（2026-12-08実装）。
+            // 床テクスチャを水色で半透明に重ねて、光沢を出す。
+            if (floor.slippery[x][y]) {
+                batch.setColor(0.65f, 0.85f, 1.0f, 0.45f);
+                batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
+                        px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+            }
             batch.setColor(1f, 1f, 1f, 1f);
         } else {
             batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),

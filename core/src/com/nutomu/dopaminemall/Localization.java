@@ -187,6 +187,9 @@ public final class Localization {
         // 割引シールを貼る店員：隣接時、攻撃の代わりに持ち物へシールを貼る。
         put("msg.discount_sticker", "A discount sticker was slapped on your %s!",
                 "%sに割引シールを貼られた！");
+        // 滑る床（2026-12-08実装）：滑る床に乗ると入力した方向に滑り続ける。
+        put("msg.slippery", "The floor is slippery! You slide!",
+                "床が滑る！滑ってしまった！");
         put("msg.monster_house", "Monster house! Enemies everywhere!",
                 "モンスターハウスだ！敵だらけだ！");
         put("msg.inv_full_pickup", "Inventory is full! Cannot pick up %s.",

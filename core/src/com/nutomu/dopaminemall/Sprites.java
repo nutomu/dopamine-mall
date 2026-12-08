@@ -349,6 +349,7 @@ public class Sprites {
             case ARCADE_CLERK:
             case SLACKING_CLERK:
             case MEDDLESOME_CLERK:
+            case CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
                 return "clerk_" + dir;
@@ -385,6 +386,7 @@ public class Sprites {
             case ARCADE_CLERK:
             case SLACKING_CLERK:
             case MEDDLESOME_CLERK:
+            case CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
                 return "clerk";
@@ -442,6 +444,7 @@ public class Sprites {
             case ARCADE_CLERK:
             case SLACKING_CLERK:
             case MEDDLESOME_CLERK:
+            case CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
             case GUARD:
@@ -480,6 +483,7 @@ public class Sprites {
             case ARCADE_CLERK:
             case SLACKING_CLERK:
             case MEDDLESOME_CLERK:
+            case CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
                 return cached("clerk_" + dir);
@@ -516,6 +520,7 @@ public class Sprites {
             case ARCADE_CLERK:
             case SLACKING_CLERK:
             case MEDDLESOME_CLERK:
+            case CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
                 return cached("clerk");
