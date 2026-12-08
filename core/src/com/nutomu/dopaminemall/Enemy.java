@@ -41,8 +41,14 @@ public class Enemy {
 
     /** 敵の種類。 */
     public enum Kind {
-        /** 客：HP8／攻撃3、ピンク色、記号 'c'。 */
-        CUSTOMER("客", "Customer", 'c', 8, 3, 1.0f, 0.55f, 0.75f),
+        /** ドパガキ男性客：HP8／攻撃3、青色、記号 'M'。
+         * 2026-12-06決定で CUSTOMER を男女に分割したうちの男性側。
+         * 基礎値は分割前の CUSTOMER と同じ。 */
+        DOPAKID_MALE("ドパガキ男性客", "Dopakid Male Customer", 'M', 8, 3, 0.3f, 0.6f, 1.0f),
+        /** ドパガキ女性客：HP8／攻撃3、ピンク色、記号 'F'。
+         * 2026-12-06決定で CUSTOMER を男女に分割したうちの女性側。
+         * 基礎値・色は分割前の CUSTOMER と同じ。 */
+        DOPAKID_FEMALE("ドパガキ女性客", "Dopakid Female Customer", 'F', 8, 3, 1.0f, 0.55f, 0.75f),
         /** 警備員：HP24／攻撃8、赤色、記号 'G'。 */
         GUARD("警備員", "Guard", 'G', 24, 8, 0.9f, 0.15f, 0.15f),
         /** 盗撮犯：HP8／攻撃3、暗い紫色、記号 'v'。プチパニックに乗じて盗撮する客。 */
@@ -283,11 +289,15 @@ public class Enemy {
             double r2 = random.nextDouble();
             if (floorNumber <= 2) {
                 // 序盤は客とアルバイトだけ（やさしめ）。
-                return r2 < 0.70 ? Kind.CUSTOMER : Kind.PART_TIMER;
+                // ドパガキ客は男女で半分ずつ（2026-12-08実装）。
+                if (r2 < 0.35) return Kind.DOPAKID_MALE;   // 35%
+                if (r2 < 0.70) return Kind.DOPAKID_FEMALE; // 35%
+                return Kind.PART_TIMER;                     // 30%
             }
-            // 3階以降：下層モブの重み付き抽選（合計100%。客が最も多く、
+            // 3階以降：下層モブの重み付き抽選（合計100%。ドパガキ客が最も多く、
             // 万引き犯はレア。店員系・悪さ系がバラエティを担う）。
-            if (r2 < 0.30) return Kind.CUSTOMER;            // 30%
+            if (r2 < 0.15) return Kind.DOPAKID_MALE;       // 15%
+            if (r2 < 0.30) return Kind.DOPAKID_FEMALE;     // 15%
             if (r2 < 0.42) return Kind.PART_TIMER;          // 12%
             if (r2 < 0.50) return Kind.EMPLOYEE;            // 8%
             if (r2 < 0.55) return Kind.VOYEUR;              // 5%
