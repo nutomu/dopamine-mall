@@ -174,7 +174,7 @@ public class Enemy {
     /** 強モブかどうか（通常モブの少し強い個体。+1フロア分の加点。名前や見た目には出さない）。 */
     public final boolean strong;
     /** 盗んだアイテム（盗む敵のみ。倒されると全てその場に落として返す）。 */
-    public final List<Item.Kind> stolenItems = new ArrayList<Item.Kind>();
+    public final List<Item> stolenItems = new ArrayList<Item>();
 
     public Enemy(Kind kind, int x, int y, int floorNumber) {
         this(kind, x, y, floorNumber, BossRank.NONE, false);

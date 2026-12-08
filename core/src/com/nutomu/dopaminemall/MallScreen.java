@@ -886,12 +886,12 @@ public class MallScreen implements Screen, InputProcessor {
         if (!target.stolenItems.isEmpty()) {
             StringBuilder names = new StringBuilder();
             for (int i = 0; i < target.stolenItems.size(); i++) {
-                Item.Kind kind = target.stolenItems.get(i);
-                dropItemAtOrNear(kind, target.x, target.y);
+                Item stolen = target.stolenItems.get(i);
+                dropItemAtOrNear(stolen, target.x, target.y);
                 if (i > 0) {
                     names.append(Localization.isJapanese() ? "、" : ", ");
                 }
-                names.append(kind.label());
+                names.append(stolen.kind.label());
             }
             setMessage(Localization.t("msg.stolen_returned", names.toString()));
             recordEvent("stolen_returned");
@@ -911,8 +911,15 @@ public class MallScreen implements Screen, InputProcessor {
      * （同じマスのアイテムは踏むたびに1つずつ拾える）。
      */
     private void dropItemAtOrNear(Item.Kind kind, int x, int y) {
+        dropItemAtOrNear(new Item(kind, x, y), x, y);
+    }
+
+    /** 既存の Item インスタンス（割引シールなどの状態を含む）を指定マスまたは周囲に落とす。 */
+    private void dropItemAtOrNear(Item item, int x, int y) {
         if (itemAt(x, y) == null) {
-            items.add(new Item(kind, x, y));
+            item.x = x;
+            item.y = y;
+            items.add(item);
             return;
         }
         for (int dy = -1; dy <= 1; dy++) {
@@ -928,11 +935,15 @@ public class MallScreen implements Screen, InputProcessor {
                 if (enemyAt(nx, ny) != null || itemAt(nx, ny) != null) {
                     continue;
                 }
-                items.add(new Item(kind, nx, ny));
+                item.x = nx;
+                item.y = ny;
+                items.add(item);
                 return;
             }
         }
-        items.add(new Item(kind, x, y));
+        item.x = x;
+        item.y = y;
+        items.add(item);
     }
 
     /**
@@ -1684,7 +1695,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 武器・防具はボーナスが1減る）。貼る対象がない（持ち物が空か、
      * 全てシール付き）ときや確率で外れたときは false を返し、通常攻撃に進む。
      * 装備中のアイテムは対象外（持ち物リストのみ。ゆるめの仮仕様）。
-     * 盗まれて返却されたアイテムのシールは消える（盗品は種類だけを持ち歩くため）。
+     * 盗まれて返却されたアイテムも、割引シールの状態はそのまま維持される。
      */
     private boolean tryApplySticker(Enemy clerk) {
         if (Math.random() >= STICKER_CHANCE) {
@@ -1752,7 +1763,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         int index = (int) (Math.random() * inventory.size());
         Item stolen = inventory.remove(index);
-        thief.stolenItems.add(stolen.kind);
+        thief.stolenItems.add(stolen);
         setMessage(Localization.t("msg.stolen", thief.kind.label(), stolen.kind.label()));
         recordEvent("stolen");
     }
