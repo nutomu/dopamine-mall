@@ -1608,7 +1608,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (e.kind == Enemy.Kind.DISCOUNT_CLERK && tryApplySticker(e)) {
                     continue;
                 }
-                int damage = Math.max(1, e.attack - playerDefense());
+                int damage = Enemy.calcDamage(e.attack, playerDefense());
                 playerHp -= damage;
                 recordEvent("damaged");
                 flash(1f, 0.2f, 0.2f);
@@ -1698,7 +1698,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 遠距離から与える。被弾時の画面フラッシュとメッセージは通常攻撃と同じ。
      */
     private void throwMedal(Enemy clerk) {
-        int damage = Math.max(1, clerk.attack - playerDefense());
+        int damage = Enemy.calcDamage(clerk.attack, playerDefense());
         playerHp -= damage;
         recordEvent("damaged");
         flash(1f, 0.2f, 0.2f);

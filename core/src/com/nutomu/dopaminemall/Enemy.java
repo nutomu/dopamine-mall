@@ -250,9 +250,24 @@ public class Enemy {
         return hp > 0;
     }
 
-    /** ダメージを受ける。ダメージは攻撃力−防御力、最低1。 */
+    /** 防御の乗算係数（2026-12-09決定：15/16）。トルネコ1式の調整値。 */
+    public static final double DEFENSE_FACTOR = 15.0 / 16.0;
+
+    /**
+     * ダメージ計算（2026-12-09決定：乗算＋±1/8乱数、トルネコ・シレン式）。
+     * ダメージ = max(1, round(攻撃力 × DEFENSE_FACTOR^防御力 × U))。
+     * U は 7/8〜9/8 の一様乱数。平均ダメージは決定的な計算と同じで、ぶれだけが加わる。
+     * 主人公の攻撃・敵の攻撃・メダル投げのすべてで使う。
+     */
+    public static int calcDamage(int attack, int defense) {
+        double base = attack * Math.pow(DEFENSE_FACTOR, defense);
+        base = base * (0.875 + 0.25 * Math.random());
+        return Math.max(1, (int) Math.round(base));
+    }
+
+    /** ダメージを受ける。ダメージは calcDamage（乗算＋±1/8乱数）で決まる。 */
     public int takeDamage(int rawAttack) {
-        int damage = Math.max(1, rawAttack - defense);
+        int damage = calcDamage(rawAttack, defense);
         hp -= damage;
         return damage;
     }
