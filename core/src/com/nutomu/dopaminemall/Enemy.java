@@ -246,6 +246,23 @@ public class Enemy {
         this.defense = Math.max(0, defense);
     }
 
+    /**
+     * 現在の言語での表示名を返す。
+     * 通常モブのアルバイト／社員は無名の一般店員として「アルバイト」／「社員」を返し、
+     * 固定ボス（bossRank != NONE）のみ固有名称（「アルバイト 田中」／「幹部候補社員」）を返す。
+     */
+    public String label() {
+        if (bossRank == BossRank.NONE) {
+            if (kind == Kind.PART_TIMER) {
+                return Localization.isJapanese() ? "アルバイト" : "Part-Timer";
+            }
+            if (kind == Kind.EMPLOYEE) {
+                return Localization.isJapanese() ? "社員" : "Employee";
+            }
+        }
+        return kind.label();
+    }
+
     public boolean isAlive() {
         return hp > 0;
     }

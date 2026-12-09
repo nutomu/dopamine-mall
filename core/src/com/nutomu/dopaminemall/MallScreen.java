@@ -914,7 +914,7 @@ public class MallScreen implements Screen, InputProcessor {
         slashX = nx;
         slashY = ny;
         if (target.isAlive()) {
-            setMessage(Localization.t("msg.attacked", target.kind.label(), damage));
+            setMessage(Localization.t("msg.attacked", target.label(), damage));
         } else {
             onEnemyDefeated(target, damage);
         }
@@ -935,14 +935,14 @@ public class MallScreen implements Screen, InputProcessor {
             Item.Kind drop = loot[(int) (Math.random() * loot.length)];
             items.add(new Item(drop, target.x, target.y));
             setMessage(Localization.t("msg.defeated_boss",
-                    target.kind.label(), drop.label()));
+                    target.label(), drop.label()));
             recordEvent("defeated_boss");
             updateMusic();
         } else {
             // Q28(a)：倒したときもダメージを表示する（msg.defeated_with_damage）。
             // ボスを倒したときはドロップ情報が大事なので msg.defeated_boss のまま。
             setMessage(Localization.t("msg.defeated_with_damage",
-                    target.kind.label(), damage, target.kind.label()));
+                    target.label(), damage, target.label()));
             recordEvent("defeated");
             // アイテムドロップ（2026-12-07決定）：盗品の返却か低確率の消耗品ドロップ。
             handleEnemyDrop(target);
@@ -1013,7 +1013,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (Math.random() < DROP_CHANCE) {
             Item.Kind drop = Item.pickConsumableKind(new java.util.Random());
             dropItemAtOrNear(drop, target.x, target.y);
-            setMessage(Localization.t("msg.drop", target.kind.label(), drop.label()));
+            setMessage(Localization.t("msg.drop", target.label(), drop.label()));
             recordEvent("drop");
         }
     }
@@ -1712,7 +1712,7 @@ public class MallScreen implements Screen, InputProcessor {
                 attackFlashX = x;
                 attackFlashY = y;
                 if (target.isAlive()) {
-                    setMessage(Localization.t("msg.attacked", target.kind.label(), damage));
+                    setMessage(Localization.t("msg.attacked", target.label(), damage));
                 } else {
                     onEnemyDefeated(target, damage);
                 }
@@ -1782,7 +1782,7 @@ public class MallScreen implements Screen, InputProcessor {
             int dist = chebyshev(e.x, e.y, playerX, playerY);
             // サボる店員：高確率でターンをスキップする（2026-12-08実装）。
             if (e.kind == Enemy.Kind.SLACKING_CLERK && Math.random() < SLACK_SKIP_CHANCE) {
-                setMessage(Localization.t("msg.slacking_skip", e.kind.label()));
+                setMessage(Localization.t("msg.slacking_skip", e.label()));
                 continue;
             }
             // ゲームセンター店員：射程内・射線が通ればメダルを投げる（2026-12-08実装）。
@@ -1806,7 +1806,7 @@ public class MallScreen implements Screen, InputProcessor {
                 slashTimer = SLASH_TIME;
                 slashX = playerX;
                 slashY = playerY;
-                setMessage(Localization.t("msg.hit_by", e.kind.label(), damage));
+                setMessage(Localization.t("msg.hit_by", e.label(), damage));
                 if (playerHp <= 0) {
                     playerHp = 0;
                     gameOver = true;
@@ -1828,7 +1828,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (dist <= chaseRange && e.kind != Enemy.Kind.SLACKING_CLERK) {
                 // おせっかい店員：通常の追跡範囲の外から追うときは分かるようにする。
                 if (e.kind == Enemy.Kind.MEDDLESOME_CLERK && dist > CHASE_RANGE) {
-                    setMessage(Localization.t("msg.meddlesome_chase", e.kind.label()));
+                    setMessage(Localization.t("msg.meddlesome_chase", e.label()));
                 }
                 // プレイヤーに近づく：8方向のうちチェビシェフ距離が最も縮む方向を選ぶ
                 int bestDist = dist;
@@ -1894,7 +1894,7 @@ public class MallScreen implements Screen, InputProcessor {
         slashTimer = SLASH_TIME;
         slashX = playerX;
         slashY = playerY;
-        setMessage(Localization.t("msg.arcade_throw", clerk.kind.label(), damage));
+        setMessage(Localization.t("msg.arcade_throw", clerk.label(), damage));
         if (playerHp <= 0) {
             playerHp = 0;
             gameOver = true;
@@ -1980,7 +1980,7 @@ public class MallScreen implements Screen, InputProcessor {
         int index = (int) (Math.random() * inventory.size());
         Item stolen = inventory.remove(index);
         thief.stolenItems.add(stolen);
-        setMessage(Localization.t("msg.stolen", thief.kind.label(), stolen.kind.label()));
+        setMessage(Localization.t("msg.stolen", thief.label(), stolen.kind.label()));
         recordEvent("stolen");
     }
 
