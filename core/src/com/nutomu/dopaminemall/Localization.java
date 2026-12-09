@@ -200,9 +200,12 @@ public final class Localization {
         put("msg.used", "Used %s! Recovered %d HP!", "%sを使った！HPが %d 回復した！");
         put("msg.equipped", "Equipped %s!", "%sを装備した！");
         // レベルアップ（手順4：2026-12-09決定の組み合わせ案）。
-        // HP全回復はシレン式。専用の効果音がないためメッセージだけ。
-        put("msg.level_up", "Level up! Lv %d! HP fully recovered!",
-                "レベルアップ！Lv %d！HPが全回復した！");
+        // シレン・トルネコ式：最大HPの上昇分だけ回復（全回復はしない）。
+        // ジングル（sounds/levelup.wav）を鳴らす。既に満タンの場合は回復なしの文言。
+        put("msg.level_up", "Level up! Lv %d! Recovered %d HP!",
+                "レベルアップ！Lv %d！HPが %d 回復した！");
+        put("msg.level_up_full", "Level up! Lv %d!",
+                "レベルアップ！Lv %d！");
         // 研磨剤：装備中の武器を+1強化する（1つの武器につき最大+3）。
         put("msg.polished", "Enhanced %s! Now +%d!",
                 "%sを強化した！＋%dになった！");
