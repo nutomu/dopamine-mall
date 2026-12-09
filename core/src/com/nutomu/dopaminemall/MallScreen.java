@@ -953,32 +953,40 @@ public class MallScreen implements Screen, InputProcessor {
             }
         }
         // 経験値を得る（手順4：2026-12-09決定の組み合わせ案）。
-        // 敵1体で 5＋階、ボスは×5。レベルアップしたらHP全回復（シレン式）。
+        // 敵1体で 5＋階、ボスは×5。レベルアップしたら最大HPの上昇分だけ回復（シレン・トルネコ式）。
         int exp = 5 + floorNumber;
         if (target.isBoss) {
             exp *= 5;
         }
-        if (gainExp(exp)) {
-            onLevelUp();
+        int levelsGained = gainExp(exp);
+        if (levelsGained > 0) {
+            onLevelUp(levelsGained);
         }
     }
 
-    /** 経験値を加算する。レベルアップしたら true（複数レベル上がることもある）。 */
-    boolean gainExp(int amount) {
+    /** 経験値を加算する。上がったレベル数を返す（複数レベル上がることもある）。 */
+    int gainExp(int amount) {
         playerExp += amount;
-        boolean leveled = false;
+        int gained = 0;
         while (playerLevel < MAX_LEVEL && playerExp >= expForLevel(playerLevel + 1)) {
             playerLevel++;
-            leveled = true;
+            gained++;
         }
-        return leveled;
+        return gained;
     }
 
-    /** レベルアップ時の処理：HPを全回復（シレン式）し、メッセージを出す。
-     * 効果音は専用の音源がないため、メッセージだけにする（2026-12-09）。 */
-    private void onLevelUp() {
-        playerHp = playerMaxHp();
-        setMessage(Localization.t("msg.level_up", playerLevel));
+    /** レベルアップ時の処理：最大HPの上昇分だけHPを回復し（シレン・トルネコ式）、
+     * メッセージを出してジングルを鳴らす。複数レベル上がった場合は上昇分×レベル数だけ回復する。
+     * 既にHPが満タンの場合は回復量0で、メッセージもHP回復なしの文言になる。 */
+    private void onLevelUp(int levelsGained) {
+        int recovered = Math.max(0, Math.min(playerMaxHp() - playerHp, HP_PER_LEVEL * levelsGained));
+        playerHp += recovered;
+        if (recovered > 0) {
+            setMessage(Localization.t("msg.level_up", playerLevel, recovered));
+        } else {
+            setMessage(Localization.t("msg.level_up_full", playerLevel));
+        }
+        sfx.playLevelUp();
         recordEvent("level_up");
     }
 
