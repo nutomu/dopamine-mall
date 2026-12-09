@@ -481,7 +481,7 @@ public class FloorGenerator {
             if (occupied) {
                 continue;
             }
-            items.add(new Item(Item.pickKind(random), x, y));
+            items.add(new Item(Item.pickKind(random, floorNumber), x, y));
         }
         return items;
     }

@@ -224,11 +224,27 @@ public class MallScreen implements Screen, InputProcessor {
     /** ミニマップ表示モード（0: OFF、1: 全体図オーバーレイ、2: 右上角ミニマップ）。 */
     private int minimapMode = 0;
 
-    /** プレイヤーのステータス（M3）。 */
-    static final int PLAYER_MAX_HP = 50;
+    /** プレイヤーのステータス（M3＋手順4：レベル・経験値）。
+     * レベル1で最大HP50・攻撃6・防御0。レベルアップでHP+3、4レベルごとに
+     * 攻撃+1、10レベルごとに防御+1（装備とは別に加算）。 */
+    static final int PLAYER_BASE_MAX_HP = 50;
     private static final int PLAYER_ATTACK = 6;
     private static final int PLAYER_DEFENSE = 0;
-    int playerHp = PLAYER_MAX_HP;
+    /** レベルアップに必要な累計経験値の係数：累計 8×レベル²（手順4）。 */
+    static final int EXP_FACTOR = 8;
+    /** 1レベルあたりの最大HP上昇。 */
+    static final int HP_PER_LEVEL = 3;
+    /** 攻撃力が1上がるレベル間隔。 */
+    static final int ATK_LEVEL_INTERVAL = 4;
+    /** 防御力が1上がるレベル間隔。 */
+    static final int DEF_LEVEL_INTERVAL = 10;
+    /** レベルの上限（89FでLv52が目標。余裕を持たせて99）。 */
+    static final int MAX_LEVEL = 99;
+    int playerHp = PLAYER_BASE_MAX_HP;
+    /** プレイヤーのレベル（手順4：経験値で上がる）。 */
+    int playerLevel = 1;
+    /** プレイヤーの累計経験値（手順4：敵1体で 5＋階、ボスは×5）。 */
+    int playerExp = 0;
     /** 敵がプレイヤーを追い始める距離（マンハッタン距離）。 */
     private static final int CHASE_RANGE = 5;
     /** 通常モブを倒したときに消耗品をドロップする確率（2026-12-07決定。低確率のドキドキ感が狙い）。 */
@@ -344,7 +360,9 @@ public class MallScreen implements Screen, InputProcessor {
     /** デバッグメニューで指定中のアイテム種類（Item.Kind.values() の位置）。 */
     private int debugItemIndex = 0;
     /** デバッグメニューで指定中の HP（Enter で適用する）。 */
-    private int debugHpValue = PLAYER_MAX_HP;
+    private int debugHpValue = PLAYER_BASE_MAX_HP;
+    /** デバッグメニューで指定中のレベル（Enter で適用するまでは反映しない）。 */
+    private int debugLevelValue = 1;
     /** デバッグメニューで指定中の攻撃力（Enter で適用する）。 */
     private int debugAttackValue = PLAYER_ATTACK;
     /** デバッグメニューで指定中の防御力（Enter で適用する）。 */
@@ -647,22 +665,44 @@ public class MallScreen implements Screen, InputProcessor {
         return false;
     }
 
-    /** プレイヤーの攻撃力（素手の攻撃力＋装備中の武器のボーナス。
+    /** レベル L に到達するのに必要な累計経験値（8×L²）。 */
+    static int expForLevel(int level) {
+        return EXP_FACTOR * level * level;
+    }
+
+    /** 現在のレベルでの最大HP（50＋3×(レベル−1)）。 */
+    int playerMaxHp() {
+        return PLAYER_BASE_MAX_HP + HP_PER_LEVEL * (playerLevel - 1);
+    }
+
+    /** レベルによる攻撃力ボーナス（4レベルごとに+1。Lv52で+13）。 */
+    private int levelAttackBonus() {
+        return playerLevel / ATK_LEVEL_INTERVAL;
+    }
+
+    /** レベルによる防御力ボーナス（10レベルごとに+1。Lv52で+5）。 */
+    private int levelDefenseBonus() {
+        return playerLevel / DEF_LEVEL_INTERVAL;
+    }
+
+    /** プレイヤーの攻撃力（素手の攻撃力＋レベルボーナス＋装備中の武器のボーナス。
      * デバッグ用の上書きがあればそちら。 上書き中は装備を変えてもこの値のまま）。 */
     private int playerAttack() {
         if (debugAttackOverride != null) {
             return debugAttackOverride.intValue();
         }
-        return PLAYER_ATTACK + (equippedWeapon != null ? equippedWeapon.effectiveAttackBonus() : 0);
+        return PLAYER_ATTACK + levelAttackBonus()
+                + (equippedWeapon != null ? equippedWeapon.effectiveAttackBonus() : 0);
     }
 
-    /** プレイヤーの防御力（素の防御力＋装備中の防具のボーナス。
+    /** プレイヤーの防御力（素の防御力＋レベルボーナス＋装備中の防具のボーナス。
      * デバッグ用の上書きがあればそちら）。 */
     private int playerDefense() {
         if (debugDefenseOverride != null) {
             return debugDefenseOverride.intValue();
         }
-        return PLAYER_DEFENSE + (equippedArmor != null ? equippedArmor.effectiveDefenseBonus() : 0);
+        return PLAYER_DEFENSE + levelDefenseBonus()
+                + (equippedArmor != null ? equippedArmor.effectiveDefenseBonus() : 0);
     }
 
     /** 指定したタイルにあるアイテムを返す。なければ null。 */
@@ -912,6 +952,34 @@ public class MallScreen implements Screen, InputProcessor {
                 updateMusic();
             }
         }
+        // 経験値を得る（手順4：2026-12-09決定の組み合わせ案）。
+        // 敵1体で 5＋階、ボスは×5。レベルアップしたらHP全回復（シレン式）。
+        int exp = 5 + floorNumber;
+        if (target.isBoss) {
+            exp *= 5;
+        }
+        if (gainExp(exp)) {
+            onLevelUp();
+        }
+    }
+
+    /** 経験値を加算する。レベルアップしたら true（複数レベル上がることもある）。 */
+    boolean gainExp(int amount) {
+        playerExp += amount;
+        boolean leveled = false;
+        while (playerLevel < MAX_LEVEL && playerExp >= expForLevel(playerLevel + 1)) {
+            playerLevel++;
+            leveled = true;
+        }
+        return leveled;
+    }
+
+    /** レベルアップ時の処理：HPを全回復（シレン式）し、メッセージを出す。
+     * 効果音は専用の音源がないため、メッセージだけにする（2026-12-09）。 */
+    private void onLevelUp() {
+        playerHp = playerMaxHp();
+        setMessage(Localization.t("msg.level_up", playerLevel));
+        recordEvent("level_up");
     }
 
     /**
@@ -1106,10 +1174,33 @@ public class MallScreen implements Screen, InputProcessor {
         if (record) {
             recordRecent(it.kind);
         }
+        // 研磨剤：装備中の武器を+1強化する（1つの武器につき最大+3）。
+        // 装備中の武器がない・最大まで強化済みなら使わず、ターンも消費しない。
+        if (it.kind == Item.Kind.POLISHING_AGENT) {
+            if (equippedWeapon == null) {
+                setMessage(Localization.t("msg.no_weapon_polish"));
+                return false;
+            }
+            if (equippedWeapon.enhanceLevel >= Item.MAX_ENHANCE) {
+                setMessage(Localization.t("msg.weapon_max_enhance", equippedWeapon.kind.label()));
+                return false;
+            }
+            equippedWeapon.enhanceLevel++;
+            inventory.remove(index);
+            setMessage(Localization.t("msg.polished", equippedWeapon.kind.label(),
+                    equippedWeapon.enhanceLevel));
+            recordEvent("polished");
+            turn++;
+            enemyTurn();
+            // タスク48：使った後は持ち物画面を自動で閉じる（開いたままだと
+            // 空の持ち物が表示されて分かりにくいため）。失敗時は開いたまま。
+            showInventory = false;
+            return true;
+        }
         if (it.kind.type == Item.Type.CONSUMABLE) {
             int before = playerHp;
             // 割引シール付きなら回復量は半分（Item.effectiveHeal）。
-            playerHp = Math.min(PLAYER_MAX_HP, playerHp + it.effectiveHeal());
+            playerHp = Math.min(playerMaxHp(), playerHp + it.effectiveHeal());
             inventory.remove(index);
             setMessage(Localization.t("msg.used", it.kind.label(), playerHp - before));
             recordEvent("used");
@@ -1775,8 +1866,8 @@ public class MallScreen implements Screen, InputProcessor {
         // 敵の攻撃を受けて倒れた直後は回復しない（gameOver のときは動かない）。
         if (!gameOver) {
             FacilityPlacement fp = facilityAt(playerX, playerY);
-            if (fp != null && fp.kind == Facility.TOILET && playerHp < PLAYER_MAX_HP) {
-                playerHp = Math.min(PLAYER_MAX_HP, playerHp + 1);
+            if (fp != null && fp.kind == Facility.TOILET && playerHp < playerMaxHp()) {
+                playerHp = Math.min(playerMaxHp(), playerHp + 1);
             }
         }
     }
@@ -1976,7 +2067,9 @@ public class MallScreen implements Screen, InputProcessor {
         floorNumber = 1;
         runSeed = new Random().nextLong();
         turn = 0;
-        playerHp = PLAYER_MAX_HP;
+        playerLevel = 1;
+        playerExp = 0;
+        playerHp = playerMaxHp();
         gameOver = false;
         clearMessage();
         inventory = new ArrayList<Item>();
@@ -2825,7 +2918,10 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append(",\"y\":").append(playerY);
         sb.append(",\"facing\":").append(playerFacing);
         sb.append(",\"hp\":").append(playerHp);
-        sb.append(",\"maxHp\":").append(PLAYER_MAX_HP);
+        sb.append(",\"maxHp\":").append(playerMaxHp());
+        sb.append(",\"level\":").append(playerLevel);
+        sb.append(",\"exp\":").append(playerExp);
+        sb.append(",\"expForNextLevel\":").append(expForLevel(playerLevel + 1));
         sb.append(",\"attack\":").append(playerAttack());
         sb.append(",\"defense\":").append(playerDefense());
         sb.append('}');
@@ -2853,6 +2949,7 @@ public class MallScreen implements Screen, InputProcessor {
             sb.append(",\"name\":");
             appendJsonString(sb, it.kind.label());
             sb.append(",\"discounted\":").append(it.discounted);
+            sb.append(",\"enhance\":").append(it.enhanceLevel);
             sb.append('}');
         }
         sb.append("],\"equippedWeapon\":");
@@ -2946,6 +3043,7 @@ public class MallScreen implements Screen, InputProcessor {
         debugHpValue = playerHp;
         debugAttackValue = playerAttack();
         debugDefenseValue = playerDefense();
+        debugLevelValue = playerLevel;
     }
 
     /** デバッグメニューを閉じる。 */
@@ -2960,8 +3058,8 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** デバッグメニューの行（表示用。__gameState の menuOptions と共用）。
      * 行は英語ラベル（O オーバーレイと同じデバッグ表示の方針）。
-     * 0=階、1=アイテムを渡す、2=HP、3=攻撃力、4=防御力、5=上書き解除、
-     * 6=スプライト確認、7=音楽、8=閉じる。
+     * 0=階、1=アイテムを渡す、2=HP、3=攻撃力、4=防御力、5=レベル、
+     * 6=上書き解除、7=スプライト確認、8=音楽、9=閉じる。
      * （2026-12-08 キーボード配置変更：音楽のオン／オフを N キーから
      * デバッグメニューへ移した。N は Bボタンになったため） */
     private java.util.List<String> debugMenuOptions() {
@@ -2971,6 +3069,7 @@ public class MallScreen implements Screen, InputProcessor {
         rows.add("HP: " + pendingValueText(debugHpValue, playerHp));
         rows.add("ATK: " + pendingValueText(debugAttackValue, playerAttack()));
         rows.add("DEF: " + pendingValueText(debugDefenseValue, playerDefense()));
+        rows.add("Level: " + pendingValueText(debugLevelValue, playerLevel));
         rows.add("Reset ATK/DEF overrides");
         rows.add("Sprite viewer");
         rows.add("Music: " + (music.isMuted() ? "OFF" : "ON"));
@@ -3005,14 +3104,17 @@ public class MallScreen implements Screen, InputProcessor {
             int count = Item.Kind.values().length;
             debugItemIndex = (debugItemIndex + delta + count) % count;
         } else if (debugMenuIndex == 2) {
-            debugHpValue = Math.max(0, Math.min(PLAYER_MAX_HP, debugHpValue + delta));
+            debugHpValue = Math.max(0, Math.min(playerMaxHp(), debugHpValue + delta));
         } else if (debugMenuIndex == 3) {
             debugAttackValue = Math.max(0,
                     Math.min(DebugActions.MAX_STAT, debugAttackValue + delta));
         } else if (debugMenuIndex == 4) {
             debugDefenseValue = Math.max(0,
                     Math.min(DebugActions.MAX_STAT, debugDefenseValue + delta));
-        } else if (debugMenuIndex == 7) {
+        } else if (debugMenuIndex == 5) {
+            debugLevelValue = Math.max(1,
+                    Math.min(MAX_LEVEL, debugLevelValue + delta));
+        } else if (debugMenuIndex == 8) {
             toggleMusic();
         }
     }
@@ -3030,12 +3132,14 @@ public class MallScreen implements Screen, InputProcessor {
         } else if (debugMenuIndex == 4) {
             debugActions.setDefense(debugDefenseValue);
         } else if (debugMenuIndex == 5) {
-            debugActions.resetDebug();
+            debugActions.setLevel(debugLevelValue);
         } else if (debugMenuIndex == 6) {
-            openSpriteDebug();
+            debugActions.resetDebug();
         } else if (debugMenuIndex == 7) {
-            toggleMusic();
+            openSpriteDebug();
         } else if (debugMenuIndex == 8) {
+            toggleMusic();
+        } else if (debugMenuIndex == 9) {
             closeDebugMenu();
         }
     }
@@ -3165,7 +3269,8 @@ public class MallScreen implements Screen, InputProcessor {
                 + "  seed: " + (floor != null ? String.valueOf(floor.seed) : "null")
                 + "  runSeed: " + runSeed);
         lines.add("player: (" + playerX + "," + playerY + ") facing " + playerFacing
-                + "  hp " + playerHp + "/" + PLAYER_MAX_HP
+                + "  lv " + playerLevel + " exp " + playerExp
+                + "  hp " + playerHp + "/" + playerMaxHp()
                 + "  atk " + playerAttack() + "  def " + playerDefense());
         StringBuilder eb = new StringBuilder();
         eb.append("enemies: ").append(enemies.size()).append("  ");
@@ -3322,6 +3427,8 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append("{\"kind\":\"").append(item.kind.name()).append('"');
         sb.append(",\"name\":");
         appendJsonString(sb, item.kind.label());
+        sb.append(",\"discounted\":").append(item.discounted);
+        sb.append(",\"enhance\":").append(item.enhanceLevel);
         sb.append('}');
     }
 
@@ -4123,7 +4230,8 @@ public class MallScreen implements Screen, InputProcessor {
                         + "  -  " + floor.type.label()
                         + "  [" + Enemy.themeName(floorNumber) + "]" + bossMark,
                 leftX + 12, topY - 22);
-        hudFont.draw(batch, "HP " + playerHp + "/" + PLAYER_MAX_HP
+        hudFont.draw(batch, Localization.t("hud.level", playerLevel)
+                        + "   HP " + playerHp + "/" + playerMaxHp()
                         + "   " + Localization.t("hud.atk") + " " + playerAttack()
                         + "   " + Localization.t("hud.def") + " " + playerDefense()
                         + "   " + Localization.t("hud.wpn") + " "
@@ -4187,7 +4295,9 @@ public class MallScreen implements Screen, InputProcessor {
         ty -= lineH;
         hudFont.setColor(Color.WHITE);
         String wpn = equippedWeapon != null
-                ? equippedWeapon.kind.label() + " ("
+                ? equippedWeapon.kind.label()
+                + (equippedWeapon.enhanceLevel > 0 ? "+" + equippedWeapon.enhanceLevel : "")
+                + " ("
                 + Localization.t("inv.atk", equippedWeapon.effectiveAttackBonus()) + ")"
                 + (equippedWeapon.discounted ? Localization.t("inv.sticker") : "")
                 : "-";
@@ -4211,7 +4321,11 @@ public class MallScreen implements Screen, InputProcessor {
             Item it = inventory.get(i);
             String desc;
             if (it.kind.type == Item.Type.CONSUMABLE) {
-                desc = Localization.t("inv.heal", it.effectiveHeal());
+                if (it.kind == Item.Kind.POLISHING_AGENT) {
+                    desc = Localization.t("inv.polish");
+                } else {
+                    desc = Localization.t("inv.heal", it.effectiveHeal());
+                }
             } else if (it.kind.type == Item.Type.WEAPON) {
                 desc = Localization.t("inv.atk", it.effectiveAttackBonus());
             } else if (it.kind.type == Item.Type.ARROW) {
@@ -4223,15 +4337,17 @@ public class MallScreen implements Screen, InputProcessor {
             if (it.discounted) {
                 desc += Localization.t("inv.sticker");
             }
+            String itemLabel = it.kind.label()
+                    + (it.enhanceLevel > 0 ? "+" + it.enhanceLevel : "");
             if (i == selectedItem) {
                 hudFont.setColor(Color.YELLOW);
                 hudFont.draw(batch, "> " + (i + 1) % 10 + ". " + it.kind.symbol + " "
-                                + it.kind.label() + "  -  " + desc,
+                                + itemLabel + "  -  " + desc,
                         x0 + 16, ty);
             } else {
                 hudFont.setColor(Color.WHITE);
                 hudFont.draw(batch, "  " + (i + 1) % 10 + ". " + it.kind.symbol + " "
-                                + it.kind.label() + "  -  " + desc,
+                                + itemLabel + "  -  " + desc,
                         x0 + 16, ty);
             }
         }

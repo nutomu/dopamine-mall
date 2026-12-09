@@ -77,10 +77,11 @@ public class DebugActions {
         return true;
     }
 
-    /** HP を設定する（0..最大HP に丸める）。0 にするとゲームオーバーになる。
+    /** HP を設定する（0..現在の最大HP に丸める。最大HP はレベルで変わる）。
+     * 0 にするとゲームオーバーになる。
      * 0 より大きい値を入れてゲームオーバー中なら解除する（復活）。 */
     public boolean setHp(int hp) {
-        int clamped = Math.max(0, Math.min(MallScreen.PLAYER_MAX_HP, hp));
+        int clamped = Math.max(0, Math.min(screen.playerMaxHp(), hp));
         screen.playerHp = clamped;
         if (clamped == 0) {
             screen.gameOver = true;
@@ -108,6 +109,39 @@ public class DebugActions {
         int clamped = Math.max(0, Math.min(MAX_STAT, defense));
         screen.debugDefenseOverride = Integer.valueOf(clamped);
         screen.recordLastAction("debug:set_defense", true);
+        return true;
+    }
+
+    /** レベルを設定する（1..99 に丸める）。経験値はそのレベルの累計に合わせる
+     * （そのレベルにちょうど到達した状態）。レベルを下げたとき、HP が新しい
+     * 最大HP を超えていたら最大HP に合わせる。 */
+    public boolean setLevel(int level) {
+        int clamped = Math.max(1, Math.min(MallScreen.MAX_LEVEL, level));
+        screen.playerLevel = clamped;
+        screen.playerExp = MallScreen.expForLevel(clamped);
+        if (screen.playerHp > screen.playerMaxHp()) {
+            screen.playerHp = screen.playerMaxHp();
+        }
+        screen.recordLastAction("debug:set_level", true);
+        return true;
+    }
+
+    /** 経験値を設定する（0以上に丸める）。レベルは累計経験値から再計算する
+     * （下がることもある）。レベルが下がって HP が新しい最大HP を超えたら
+     * 最大HP に合わせる。 */
+    public boolean setExp(int exp) {
+        int clamped = Math.max(0, exp);
+        screen.playerExp = clamped;
+        int level = 1;
+        while (level < MallScreen.MAX_LEVEL
+                && clamped >= MallScreen.expForLevel(level + 1)) {
+            level++;
+        }
+        screen.playerLevel = level;
+        if (screen.playerHp > screen.playerMaxHp()) {
+            screen.playerHp = screen.playerMaxHp();
+        }
+        screen.recordLastAction("debug:set_exp", true);
         return true;
     }
 
@@ -170,13 +204,21 @@ public class DebugActions {
                 "False if the kind is invalid or the inventory",
                 "is full (max " + MallScreen.MAX_INVENTORY + ").");
         appendHelpEntry(sb, "setHp(hp)",
-                "Set HP, clamped to 0.." + MallScreen.PLAYER_MAX_HP + ". 0 = game over;",
+                "Set HP, clamped to 0..current max HP (50 + 3",
+                "per level). 0 = game over;",
                 "a value above 0 revives from game over.");
         appendHelpEntry(sb, "setAttack(atk)",
                 "Set attack directly (0.." + MAX_STAT + "). Debug override",
                 "on top of base + equipment.");
         appendHelpEntry(sb, "setDefense(def)",
                 "Set defense directly (0.." + MAX_STAT + "). Same as attack.");
+        appendHelpEntry(sb, "setLevel(level)",
+                "Set level (1.." + MallScreen.MAX_LEVEL + "). EXP is set",
+                "to the cumulative EXP for that level.",
+                "Max HP becomes 50 + 3 per level.");
+        appendHelpEntry(sb, "setExp(exp)",
+                "Set total EXP (0 or more). Level is recomputed",
+                "from cumulative EXP (8 x level^2).");
         appendHelpEntry(sb, "spawnEnemy(kind, hp, atk, def)",
                 "Spawn one enemy next to the player with custom",
                 "stats. kind must be an Enemy.Kind name",

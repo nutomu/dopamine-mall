@@ -145,6 +145,7 @@ public final class Localization {
 
         put("hud.game_name", "DOPAMINE MALL", "ドパミン・モール");
         put("hud.floor", "%dF", "%d階");
+        put("hud.level", "Lv %d", "Lv %d");
         put("hud.atk", "ATK", "攻撃");
         put("hud.def", "DEF", "防御");
         put("hud.wpn", "WPN", "武器");
@@ -198,6 +199,17 @@ public final class Localization {
         put("msg.picked_up", "Picked up %s!", "%sを拾った！");
         put("msg.used", "Used %s! Recovered %d HP!", "%sを使った！HPが %d 回復した！");
         put("msg.equipped", "Equipped %s!", "%sを装備した！");
+        // レベルアップ（手順4：2026-12-09決定の組み合わせ案）。
+        // HP全回復はシレン式。専用の効果音がないためメッセージだけ。
+        put("msg.level_up", "Level up! Lv %d! HP fully recovered!",
+                "レベルアップ！Lv %d！HPが全回復した！");
+        // 研磨剤：装備中の武器を+1強化する（1つの武器につき最大+3）。
+        put("msg.polished", "Enhanced %s! Now +%d!",
+                "%sを強化した！＋%dになった！");
+        put("msg.no_weapon_polish", "No weapon equipped to enhance.",
+                "装備中の武器がないよ。");
+        put("msg.weapon_max_enhance", "%s is already fully enhanced.",
+                "%sはもう最大まで強化してあるよ。");
         put("msg.inv_full_swap", "Inventory is full! Cannot swap equipment.",
                 "持ち物がいっぱい！装備を交換できない。");
         put("msg.hit_by", "%s hit you for %d dmg!", "%sの攻撃！%d ダメージ！");
@@ -240,6 +252,8 @@ public final class Localization {
         put("inv.def", "DEF +%d", "防御 +%d");
         // ダーツ：投げると向いている方向へ直線に10マス飛ぶ（2026-12-09実装）。
         put("inv.arrow", "Throw, range 10", "投げる（射程10マス）");
+        // 研磨剤：装備中の武器を+1強化する。
+        put("inv.polish", "Enhance weapon +1", "武器を強化 +1");
         // 割引シール付きの目印（持ち物画面の項目行・装備行に付ける）。
         put("inv.sticker", " [SALE]", "（割引）");
 
