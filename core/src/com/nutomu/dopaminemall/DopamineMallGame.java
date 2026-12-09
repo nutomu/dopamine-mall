@@ -71,6 +71,16 @@ public class DopamineMallGame extends Game {
         return debugActions != null && debugActions.setDefense(defense);
     }
 
+    /** __gameDebug.setLevel(level) から呼ぶ。未登録なら false。 */
+    public static boolean debugSetLevel(int level) {
+        return debugActions != null && debugActions.setLevel(level);
+    }
+
+    /** __gameDebug.setExp(exp) から呼ぶ。未登録なら false。 */
+    public static boolean debugSetExp(int exp) {
+        return debugActions != null && debugActions.setExp(exp);
+    }
+
     /** __gameDebug.spawnEnemy(kind, hp, atk, def) から呼ぶ。未登録なら false。 */
     public static boolean debugSpawnEnemy(String kindName, int hp, int attack, int defense) {
         return debugActions != null && debugActions.spawnEnemy(kindName, hp, attack, defense);
