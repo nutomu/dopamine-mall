@@ -137,19 +137,24 @@ public class MallScreen implements Screen, InputProcessor {
         return Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2));
     }
 
-    /** 1マスの画面サイズ（四角いチップの幅・高さ。シレン風見下ろし）。 */
-    static final int TILE = 64;
+    /** 1マスの画面サイズ（四角いチップの幅・高さ。シレン風見下ろし）。
+     * Q40・決定73で 64 → 102 に変更（中央8×7表示）。 */
+    static final int TILE = 102;
     /** 壁の上面の高さ（1タイル分）。 */
     static final int WALL_TOP_H = TILE;
-    /** 壁の前面の高さ（0.75タイル分。Q4・決定54で前面64px→48pxに変更）。 */
+    /** 壁の前面の高さ（Q4・決定54で前面64px→48pxに変更。TILE=102でも48pxのまま）。 */
     static final int WALL_FRONT_H = 48;
-    /** 壁チップの高さ（上面64px＋前面48px＝112px。下端をタイルの下端に合わせ、上に48pxはみ出す）。 */
+    /** 壁チップの高さ（上面102px＋前面48px＝150px。下端をタイルの下端に合わせ、上に48pxはみ出す）。 */
     static final float WALL_H = WALL_TOP_H + WALL_FRONT_H;
     static final int VIEW_W = 1280;
-    static final int VIEW_H = 800;
-    /** HUD の高さ（px）。Q28(b)でメッセージログ 3 行分（2 行 × 28px）に
-     * 148 から広げた。drawHud と drawMinimap の位置はこの定数から決める。 */
-    static final int HUD_H = 204;
+    /** 画面の高さ（Q40・決定73で 800 → 720 に変更。16:9）。 */
+    static final int VIEW_H = 720;
+    /** ダンジョン表示の列数・行数（Q40・決定73：中央8×7）。 */
+    static final int DUNGEON_COLS = 8;
+    static final int DUNGEON_ROWS = 7;
+    /** 左右の闇エリアの幅（(VIEW_W - DUNGEON_COLS*TILE) / 2 = 232）。
+     * ダンジョン幅は 8*102=816、左右に各232pxの闇が残る。 */
+    static final int SIDE_W = (VIEW_W - DUNGEON_COLS * TILE) / 2;
     /** メッセージログに残す最大件数（Q28(b)）。HUD に 3 行表示する。 */
     static final int MESSAGE_LOG_MAX = 3;
     /** 視界の広さ（プレイヤーから歩いて何マス先まで「行った場所」にするか）。 */
@@ -222,7 +227,9 @@ public class MallScreen implements Screen, InputProcessor {
     private long runSeed = new Random().nextLong();
     private int turn = 0;
     /** ミニマップ表示モード（0: OFF、1: 全体図オーバーレイ、2: 右上角ミニマップ）。 */
-    private int minimapMode = 0;
+    /** ミニマップの表示モード（0=オフ、1=全体図、2=右の闇のコンパクト表示）。
+     * Q40：右の闇のミニマップを既定で表示する（Spaceで切り替え）。 */
+    private int minimapMode = 2;
 
     /** プレイヤーのステータス（M3＋手順4：レベル・経験値）。
      * レベル1で最大HP50・攻撃6・防御0。レベルアップでHP+3、4レベルごとに
@@ -2774,14 +2781,15 @@ public class MallScreen implements Screen, InputProcessor {
                 batch.setColor(1f, 1f, 1f, alpha);
                 float sx = tileX(slashX);
                 float sy = tileY(slashY);
-                batch.draw(sprites.slash, sx - 32, sy - 32, 64, 64);
+                batch.draw(sprites.slash, sx - TILE / 2f, sy - TILE / 2f, TILE, TILE);
             }
             if (attackFlashTimer > 0) {
                 float alpha = attackFlashTimer / 0.2f;
                 batch.setColor(1f, 1f, 1f, alpha);
                 float fx = tileX(attackFlashX);
                 float fy = tileY(attackFlashY);
-                batch.draw(sprites.hitstar, fx - 24, fy - 24, 48, 48);
+                batch.draw(sprites.hitstar, fx - TILE * 0.375f, fy - TILE * 0.375f,
+                        TILE * 0.75f, TILE * 0.75f);
             }
             batch.setColor(1f, 1f, 1f, 1f);
             batch.end();
@@ -3344,8 +3352,8 @@ public class MallScreen implements Screen, InputProcessor {
         float topY = camera.position.y + VIEW_H / 2f;
         float leftX = camera.position.x - VIEW_W / 2f;
         float panelLeft = leftX + 16;
-        // Q28(b)：HUD が HUD_H に広がったので、パネルは HUD の下（8px 空ける）に置く。
-        float panelTop = topY - HUD_H - 8;
+        // Q40：上部HUD帯は廃止されたので、パネルは画面の上端から8px空けて置く。
+        float panelTop = topY - 8;
         float panelWidth = 1000;
         float lineH = 28;
         float panelHeight = 16 + lines.size() * lineH;
@@ -3609,9 +3617,10 @@ public class MallScreen implements Screen, InputProcessor {
                     float ty = feetY - dir[1] * TILE * 0.62f;
                     float alpha = 1f - attackPhase;
                     batch.setColor(1f, 1f, 1f, alpha);
-                    batch.draw(sprites.slash, tx - 32, ty - 32, 64, 64);
+                    batch.draw(sprites.slash, tx - TILE / 2f, ty - TILE / 2f, TILE, TILE);
                     batch.setColor(1f, 1f, 0.6f, alpha);
-                    batch.draw(sprites.hitstar, tx - 24, ty - 24, 48, 48);
+                    batch.draw(sprites.hitstar, tx - TILE * 0.375f, ty - TILE * 0.375f,
+                            TILE * 0.75f, TILE * 0.75f);
                     batch.setColor(1f, 1f, 1f, 1f);
                 }
                 // セルの下に実寸（幅×高さ）とフレーム数を表示する
@@ -3651,41 +3660,41 @@ public class MallScreen implements Screen, InputProcessor {
                 break;
             case SHELF:
                 // テナントフロア（ブティック・雑貨店）は本棚、スーパーは商品棚。
-                // 家具は幅を1タイル（64px）に収める。高さは幅が64px以内に
-                // なる最大値（本棚160x139→55、商品棚160x158→63）。
+                // 家具は幅を1タイル（TILE px）に収める。高さは TILE=64 時代の
+                // 値を TILE/64 で拡大したもの（本棚160x139→55、商品棚160x158→63）。
                 // 幅がタイルをはみ出すと壁にめり込んだ不自然な表示になる
                 // （2026-11-30、にゅーいちの指摘：描画を原理に沿って見直し）。
                 if (floor.type == FloorType.TENANT) {
-                    drawAnchored(sprites.bookshelf, px, py, 55);
+                    drawAnchored(sprites.bookshelf, px, py, 55 * TILE / 64f);
                 } else {
-                    drawAnchored(sprites.shelf, px, py, 63);
+                    drawAnchored(sprites.shelf, px, py, 63 * TILE / 64f);
                 }
                 break;
             case MACHINE:
-                // ゲーム筐体126x160→81（幅63.8）
-                drawAnchored(sprites.arcade, px, py, 81);
+                // ゲーム筐体126x160→81（幅63.8、TILE=64時代の値）
+                drawAnchored(sprites.arcade, px, py, 81 * TILE / 64f);
                 break;
             case TABLE:
-                // テーブル160x96→38（幅63.3）
-                drawAnchored(sprites.table, px, py, 38);
+                // テーブル160x96→38（幅63.3、TILE=64時代の値）
+                drawAnchored(sprites.table, px, py, 38 * TILE / 64f);
                 break;
             case COUNTER:
-                // カウンター160x158→63（幅63.8）
-                drawAnchored(sprites.counter, px, py, 63);
+                // カウンター160x158→63（幅63.8、TILE=64時代の値）
+                drawAnchored(sprites.counter, px, py, 63 * TILE / 64f);
                 break;
             case STAGE:
-                // ステージ160x115→46（幅64.0）
-                drawAnchored(sprites.stage, px, py, 46);
+                // ステージ160x115→46（幅64.0、TILE=64時代の値）
+                drawAnchored(sprites.stage, px, py, 46 * TILE / 64f);
                 break;
             case SEAT:
-                // ベンチ160x70→28（幅64.0）
-                drawAnchored(sprites.bench, px, py, 28);
+                // ベンチ160x70→28（幅64.0、TILE=64時代の値）
+                drawAnchored(sprites.bench, px, py, 28 * TILE / 64f);
                 break;
             case ESCALATOR:
-                drawAnchored(sprites.escalator, px, py, 72);
+                drawAnchored(sprites.escalator, px, py, 72 * TILE / 64f);
                 break;
             case STAIRS:
-                drawAnchored(sprites.stairs, px, py, 72);
+                drawAnchored(sprites.stairs, px, py, 72 * TILE / 64f);
                 break;
             case FLOOR:
             default:
@@ -3964,17 +3973,18 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 装飾小物を描く。 */
     private void drawProp(Prop prop, float px, float py) {
+        // 高さは TILE=64 時代の値を TILE/64 で拡大したもの。
         float height;
         switch (prop.kind) {
             case VENDING:
             case LAMP:
-                height = 72;
+                height = 72 * TILE / 64f;
                 break;
             case SIGN:
-                height = 64;
+                height = TILE;
                 break;
             case COINS:
-                height = 40;
+                height = 40 * TILE / 64f;
                 break;
             case LANTERN:
             case PLANT:
@@ -3982,7 +3992,7 @@ public class MallScreen implements Screen, InputProcessor {
             case CART:
             case BENCH:
             default:
-                height = 56;
+                height = 56 * TILE / 64f;
                 break;
         }
         drawAnchored(sprites.propTexture(prop.kind), px, py, height);
@@ -3993,7 +4003,7 @@ public class MallScreen implements Screen, InputProcessor {
         float px = tileX(it.x);
         float py = tileY(it.y);
         Texture tex = sprites.itemTexture(it.kind);
-        float h = 28;
+        float h = 28 * TILE / 64f;
         float w = h * tex.getWidth() / (float) tex.getHeight();
         batch.draw(tex, px - w / 2f, py - h / 2f, w, h);
     }
@@ -4003,9 +4013,10 @@ public class MallScreen implements Screen, InputProcessor {
     private void drawCharacter(Enemy e) {
         float px = tileX(e.rx);
         float py = tileY(e.ry);
-        float height = e.isBoss ? 90 : 64;
+        // 通常は1タイル分、ボスは1.4タイル分（TILE=64時代は90px・通常64px）。
+        float height = e.isBoss ? TILE * 1.4f : TILE;
         // 影は地面（突進していない位置）に描く
-        sprites.drawShadow(batch, px, py, e.isBoss ? 56 : 40);
+        sprites.drawShadow(batch, px, py, e.isBoss ? TILE * 0.875f : TILE * 0.625f);
         // 攻撃時の突進：攻撃方向へ素早く出て戻る
         if (e.lungeTimer > 0) {
             float progress = 1f - e.lungeTimer / ATTACK_LUNGE_TIME;
@@ -4022,7 +4033,7 @@ public class MallScreen implements Screen, InputProcessor {
      * すぐ上に小さなバーを描く。視線の移動が少なくなるよう HUD ではなく
      * 敵のそばに表示する（にゅーいちの要望、2026-12-03）。未踏タイルの敵は
      * 描かない（collectRenderables と同じく floor.visited で判定）。
-     * ボスは背が高い（90px、通常64px）のでスプライトの高さに合わせる。
+     * ボスは背が高い（1.4タイル、通常1タイル）のでスプライトの高さに合わせる。
      * shapes.begin() の中で呼ぶこと（batch 使用中は呼べない）。 */
     private void drawEnemyHpBars() {
         for (Enemy e : enemies) {
@@ -4036,11 +4047,11 @@ public class MallScreen implements Screen, InputProcessor {
                     || Math.abs(py - camera.position.y) > VIEW_H / 2f + 100) {
                 continue;
             }
-            float height = e.isBoss ? 90 : 64;
-            float barW = 40f;
-            float barH = 5f;
+            float height = e.isBoss ? TILE * 1.4f : TILE;
+            float barW = TILE * 0.625f;
+            float barH = 5 * TILE / 64f;
             float bx = px - barW / 2f;
-            float by = py + height + 4;
+            float by = py + height + 4 * TILE / 64f;
             shapes.setColor(0f, 0f, 0f, 0.7f);
             shapes.rect(bx, by, barW, barH);
             shapes.setColor(0.2f, 0.9f, 0.35f, 1f);
@@ -4055,7 +4066,7 @@ public class MallScreen implements Screen, InputProcessor {
         float px = tileX(playerRx);
         float py = tileY(playerRy);
         // 影は地面（上下動・突進していない位置）に描く
-        sprites.drawShadow(batch, px, py, 40);
+        sprites.drawShadow(batch, px, py, TILE * 0.625f);
         py += bob;
         // 攻撃時の突進：攻撃方向へ素早く出て戻る
         if (attackLungeTimer > 0) {
@@ -4068,7 +4079,7 @@ public class MallScreen implements Screen, InputProcessor {
         String name = playerMoving()
                 ? sprites.heroSpriteName(playerFacing, walkFrame())
                 : sprites.heroIdleSpriteName(playerFacing);
-        sprites.drawCharacter(batch, name, px, py, 64);
+        sprites.drawCharacter(batch, name, px, py, TILE);
     }
 
     /** プレイヤーが移動の補間中かどうか（歩行フレームと静止の切り替え用）。 */
@@ -4166,7 +4177,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (!playerMoving()) {
             return 0f;
         }
-        return (float) Math.abs(Math.sin(walkAnimTime * Math.PI / 0.12f)) * 3f;
+        return (float) (Math.abs(Math.sin(walkAnimTime * Math.PI / 0.12f)) * 3 * TILE / 64f);
     }
 
     /** 歩行フレーム：移動中は時間で切り替える。歩行1サイクルは全方向0.24秒
@@ -4220,52 +4231,171 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** HUD：階数とフロアタイプ名、HP・攻撃力・防御力・装備、ターン数、キー案内、店内放送、メッセージ。 */
+    /** 左右の闇のグラデーション：画面端側の色（ほぼ不透明な黒）。 */
+    private static final Color DARK_EDGE = new Color(0f, 0f, 0f, 0.92f);
+    /** 左右の闇のグラデーション：ダンジョン端側の色（透明）。 */
+    private static final Color DARK_FADE = new Color(0f, 0f, 0f, 0f);
+
+    /** 右の闇に置くミニマップ（モード2）の1マスサイズ。右の闇の幅に収まるよう決める。 */
+    private float minimapCell() {
+        float rw = SIDE_W - 24;
+        return Math.min(6f, (float) Math.floor(rw / Math.max(1, floor.w)));
+    }
+
+    /** 「ラベル：値」を1行で描く。幅に収まらなければラベル行と値行（字下げ）の2行にする。
+     * 次の行の y を返す。 */
+    private float drawLabelValue(float x, float maxW, float y, String label, String value) {
+        float lineH = 28f;
+        String one = label + value;
+        layout.setText(hudFont, one);
+        if (layout.width <= maxW) {
+            hudFont.draw(batch, one, x, y);
+            return y - lineH;
+        }
+        hudFont.draw(batch, label, x, y);
+        hudFont.draw(batch, "  " + value, x, y - lineH);
+        return y - lineH * 2;
+    }
+
+    /** テキストを横幅 maxW に収まるよう文字単位で折り返して描く。次の行の y を返す。 */
+    private float drawWrapped(float x, float maxW, float y, String text) {
+        float lineH = 28f;
+        String rest = text;
+        while (!rest.isEmpty()) {
+            int n = 0;
+            while (n < rest.length()) {
+                layout.setText(hudFont, rest.substring(0, n + 1));
+                if (layout.width > maxW) {
+                    break;
+                }
+                n++;
+            }
+            if (n == 0) {
+                n = 1;
+            }
+            hudFont.draw(batch, rest.substring(0, n), x, y);
+            y -= lineH;
+            rest = rest.substring(n);
+        }
+        return y;
+    }
+
+    /** 左右の闇にUIを描く（Q40・決定73：上部204pxのHUD帯は廃止）。
+     * 左の闇：ステータス（階数・フロア種別・Lv・HPバー・HP数値・ATK・DEF・武器・防具・ターン）と
+     * 店内放送・メッセージログ。右の闇：持ち物サマリとメニュー案内（ミニマップは drawMinimap）。
+     * 左右の闇はダンジョン端から画面端へグラデーションで暗くする。 */
     private void drawHud() {
         float topY = camera.position.y + VIEW_H / 2f;
+        float bottomY = camera.position.y - VIEW_H / 2f;
         float leftX = camera.position.x - VIEW_W / 2f;
+        float rightX = camera.position.x + VIEW_W / 2f;
+        float dungeonRight = rightX - SIDE_W;
+        float lineH = 28f;
+
+        // HPバーの位置（左側のHP行に合わせる。階数・テーマ・Lvの3行の次がHP行）。
+        float hpBarY = topY - lineH * 4 + 1;
+        float hpBarW = 100f;
+        float hpBarH = 14f;
+        float hpRatio = playerMaxHp() > 0 ? (float) playerHp / playerMaxHp() : 0f;
+
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.55f);
-        shapes.rect(leftX, topY - HUD_H, VIEW_W, HUD_H);
+        // 左の闇：左端はほぼ不透明な黒、ダンジョン端は透明（グラデーション）。
+        shapes.rect(leftX, bottomY, SIDE_W, VIEW_H,
+                DARK_EDGE, DARK_FADE, DARK_FADE, DARK_EDGE);
+        // 右の闇：ダンジョン端は透明、右端はほぼ不透明な黒。
+        shapes.rect(dungeonRight, bottomY, SIDE_W, VIEW_H,
+                DARK_FADE, DARK_EDGE, DARK_EDGE, DARK_FADE);
+        // HPバー（左側）：背景＋現在HP分。
+        shapes.setColor(0f, 0f, 0f, 0.7f);
+        shapes.rect(leftX + 12, hpBarY, hpBarW, hpBarH);
+        shapes.setColor(0.2f, 0.9f, 0.35f, 1f);
+        shapes.rect(leftX + 12, hpBarY, hpBarW * hpRatio, hpBarH);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        float lx = leftX + 12;
+        float lw = SIDE_W - 24;
+        float y = topY - lineH;
         hudFont.setColor(Color.WHITE);
-        String bossMark = isBossFloor ? "  " + Localization.t("hud.boss_floor") : "";
-        hudFont.draw(batch, Localization.t("hud.game_name") + "  "
-                        + Localization.t("hud.floor", floorNumber)
-                        + "  -  " + floor.type.label()
-                        + "  [" + Enemy.themeName(floorNumber) + "]" + bossMark,
-                leftX + 12, topY - 22);
-        hudFont.draw(batch, Localization.t("hud.level", playerLevel)
-                        + "   HP " + playerHp + "/" + playerMaxHp()
-                        + "   " + Localization.t("hud.atk") + " " + playerAttack()
-                        + "   " + Localization.t("hud.def") + " " + playerDefense()
-                        + "   " + Localization.t("hud.wpn") + " "
-                        + (equippedWeapon != null ? equippedWeapon.kind.label() : "-")
-                        + "   " + Localization.t("hud.arm") + " "
-                        + (equippedArmor != null ? equippedArmor.kind.label() : "-"),
-                leftX + 12, topY - 50);
-        hudFont.draw(batch, Localization.t("hud.turn", turn) + "   " + Localization.t("hud.keys"),
-                leftX + 12, topY - 78);
+        // 階数・フロア種別
+        hudFont.draw(batch, Localization.t("hud.floor", floorNumber)
+                        + "  -  " + floor.type.label(), lx, y);
+        y -= lineH;
+        // テーマ・ボスマーク
+        String theme = "[" + Enemy.themeName(floorNumber) + "]";
+        if (isBossFloor) {
+            theme += "  " + Localization.t("hud.boss_floor");
+        }
+        hudFont.draw(batch, theme, lx, y);
+        y -= lineH;
+        // Lv
+        hudFont.draw(batch, Localization.t("hud.level", playerLevel), lx, y);
+        y -= lineH;
+        // HP数値（バーは shapes で描画済み。バーの右に数値を置く）
+        hudFont.draw(batch, "HP " + playerHp + "/" + playerMaxHp(),
+                lx + hpBarW + 8, y);
+        y -= lineH;
+        // ATK・DEF
+        hudFont.draw(batch, Localization.t("hud.atk") + " " + playerAttack()
+                        + "   " + Localization.t("hud.def") + " " + playerDefense(),
+                lx, y);
+        y -= lineH;
+        // 武器・防具（長い名前は2行に分ける）
+        y = drawLabelValue(lx, lw, y,
+                Localization.t("hud.wpn") + "：",
+                equippedWeapon != null ? equippedWeapon.kind.label() : "-");
+        y = drawLabelValue(lx, lw, y,
+                Localization.t("hud.arm") + "：",
+                equippedArmor != null ? equippedArmor.kind.label() : "-");
+        // ターン
+        hudFont.draw(batch, Localization.t("hud.turn", turn), lx, y);
+        y -= lineH;
+        // 店内放送（あれば、シアン）
         if (!announcement.isEmpty()) {
             hudFont.setColor(Color.CYAN);
-            hudFont.draw(batch, Localization.t("hud.pa") + announcement, leftX + 12, topY - 106);
+            y = drawWrapped(lx, lw, y,
+                    Localization.t("hud.pa") + announcement);
         }
-        // Q28(b)：メッセージログの直近 3 行を表示する。新しいものが一番上
-        // （従来のメッセージ行 topY-134 と同じ位置）で、古いものが下に並ぶ。
+        // メッセージログの直近3行（新しいものが一番上）。
         // タスク49：ヘルプ表示中はログ行を描かない（ヘルプパネルからはみ出すため）。
         if (!showHelp) {
             hudFont.setColor(Color.YELLOW);
             for (int i = 0; i < messageLog.size(); i++) {
                 String logLine = messageLog.get(messageLog.size() - 1 - i);
-                hudFont.draw(batch, logLine, leftX + 12, topY - 134 - i * 28);
+                y = drawWrapped(lx, lw, y, logLine);
             }
         }
+        // 右の闇：持ち物サマリとメニュー案内（ミニマップは drawMinimap）。
+        float rx = dungeonRight + 12;
+        float rw = SIDE_W - 24;
+        float ry;
+        if (minimapMode == 2) {
+            // コンパクトミニマップが右の闇にあるので、その下に置く。
+            ry = topY - 12 - floor.h * minimapCell() - lineH;
+        } else {
+            // ミニマップが右の闇にない（オフ／全体図）ときは右の闇の上端から置く。
+            ry = topY - lineH;
+        }
+        hudFont.setColor(Color.WHITE);
+        hudFont.draw(batch, Localization.t("inv.title", inventory.size(), MAX_INVENTORY),
+                rx, ry);
+        ry -= lineH;
+        int shown = Math.min(3, inventory.size());
+        for (int i = 0; i < shown; i++) {
+            Item it = inventory.get(i);
+            ry = drawWrapped(rx, rw, ry, (i + 1) + ". " + it.kind.label());
+        }
+        if (inventory.isEmpty()) {
+            hudFont.setColor(Color.LIGHT_GRAY);
+            hudFont.draw(batch, Localization.t("inv.empty"), rx, ry);
+            ry -= lineH;
+        }
+        hudFont.setColor(Color.LIGHT_GRAY);
+        hudFont.draw(batch, "Tab: " + Localization.t("help.title"), rx, ry);
         batch.end();
     }
 
@@ -4392,21 +4522,20 @@ public class MallScreen implements Screen, InputProcessor {
         batch.end();
     }
 
-    /** ミニマップ：半透明オーバーレイ表示（全体図／右上角ミニマップ）。通った道だけ表示する。 */
+    /** ミニマップ：半透明オーバーレイ表示（全体図／右の闇のミニマップ）。通った道だけ表示する。 */
     private void drawMinimap() {
         boolean fullOverlay = (minimapMode == 1);
         float topY = camera.position.y + VIEW_H / 2f;
-        float playH = VIEW_H - HUD_H;
         float cell;
         float mapW;
         float mapH;
         float ox;
         float oy;
         if (fullOverlay) {
-            // モード1：全体図オーバーレイ（ゲーム領域の中央に広く半透明表示し、
+            // モード1：全体図オーバーレイ（ダンジョン領域の中央に広く半透明表示し、
             // 後ろのゲーム画面が透けて見えるようにする）
-            float maxW = VIEW_W - 64f;
-            float maxH = playH - 48f;
+            float maxW = DUNGEON_COLS * TILE - 64f;
+            float maxH = DUNGEON_ROWS * TILE - 48f;
             cell = (float) Math.floor(Math.min(maxW / floor.w, maxH / floor.h));
             if (cell < 8f) {
                 cell = 8f;
@@ -4414,14 +4543,14 @@ public class MallScreen implements Screen, InputProcessor {
             mapW = floor.w * cell;
             mapH = floor.h * cell;
             ox = camera.position.x - mapW / 2f;
-            oy = topY - HUD_H - playH / 2f - mapH / 2f;
+            oy = camera.position.y - mapH / 2f;
         } else {
-            // モード2：右上角ミニマップ（従来よりコンパクトかつ半透明にして視界を妨げない）
-            cell = 6f;
+            // モード2：右の闇のミニマップ（右上にコンパクトに表示）
+            cell = minimapCell();
             mapW = floor.w * cell;
             mapH = floor.h * cell;
             ox = camera.position.x + VIEW_W / 2f - mapW - 12;
-            oy = topY - HUD_H - mapH - 12;
+            oy = topY - mapH - 12;
         }
 
         float bgAlpha = fullOverlay ? 0.25f : 0.38f;
