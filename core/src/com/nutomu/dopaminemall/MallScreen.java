@@ -252,6 +252,8 @@ public class MallScreen implements Screen, InputProcessor {
     int playerLevel = 1;
     /** プレイヤーの累計経験値（手順4：敵1体で 5＋階、ボスは×5）。 */
     int playerExp = 0;
+    /** プレイヤーの所持金（Q38・決定71：Phase 1、初期値0、階を移動しても保持）。 */
+    int playerGold = 0;
     /** 敵がプレイヤーを追い始める距離（マンハッタン距離）。 */
     private static final int CHASE_RANGE = 5;
     /** 通常モブを倒したときに消耗品をドロップする確率（2026-12-07決定。低確率のドキドキ感が狙い）。 */
@@ -965,6 +967,15 @@ public class MallScreen implements Screen, InputProcessor {
         if (target.isBoss) {
             exp *= 5;
         }
+        // お金ドロップ（Q38・決定71：Phase 1。既存のアイテムドロップとは別に扱う）。
+        int gold = 2 + floorNumber + (int) (Math.random() * 3);
+        if (target.isBoss) {
+            gold *= 5;
+        }
+        playerGold += gold;
+        setMessage(Localization.t("msg.gold_gained", gold));
+        recordEvent("gold_gained");
+
         int levelsGained = gainExp(exp);
         if (levelsGained > 0) {
             onLevelUp(levelsGained);
@@ -2084,6 +2095,7 @@ public class MallScreen implements Screen, InputProcessor {
         turn = 0;
         playerLevel = 1;
         playerExp = 0;
+        playerGold = 0;
         playerHp = playerMaxHp();
         gameOver = false;
         clearMessage();
@@ -2940,6 +2952,7 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append(",\"expForNextLevel\":").append(expForLevel(playerLevel + 1));
         sb.append(",\"attack\":").append(playerAttack());
         sb.append(",\"defense\":").append(playerDefense());
+        sb.append(",\"gold\":").append(playerGold);
         sb.append('}');
         sb.append(",\"enemies\":[");
         for (int i = 0; i < enemies.size(); i++) {
@@ -3287,7 +3300,7 @@ public class MallScreen implements Screen, InputProcessor {
         lines.add("player: (" + playerX + "," + playerY + ") facing " + playerFacing
                 + "  lv " + playerLevel + " exp " + playerExp
                 + "  hp " + playerHp + "/" + playerMaxHp()
-                + "  atk " + playerAttack() + "  def " + playerDefense());
+                + "  atk " + playerAttack() + "  def " + playerDefense() + "  gold " + playerGold);
         StringBuilder eb = new StringBuilder();
         eb.append("enemies: ").append(enemies.size()).append("  ");
         int shown = Math.min(3, enemies.size());
@@ -4353,6 +4366,11 @@ public class MallScreen implements Screen, InputProcessor {
                 equippedArmor != null ? equippedArmor.kind.label() : "-");
         // ターン
         hudFont.draw(batch, Localization.t("hud.turn", turn), lx, y);
+        y -= lineH;
+        // 所持金（Q38・Phase 1）
+        hudFont.setColor(Color.GOLD);
+        hudFont.draw(batch, Localization.t("hud.gold", playerGold), lx, y);
+        hudFont.setColor(Color.WHITE);
         y -= lineH;
         // 店内放送（あれば、シアン）
         if (!announcement.isEmpty()) {
