@@ -10,7 +10,7 @@ public class HtmlLauncher extends GwtApplication {
     @Override
     public GwtApplicationConfiguration getConfig() {
         // デスクトップ版と同じ 1280x720 のキャンバス。
-        // ゲーム内部は FitViewport(1280x800) で描画される。
+        // ゲーム内部は FitViewport(1280x720) で描画される（Q40・16:9）。
         GwtApplicationConfiguration config = new GwtApplicationConfiguration(1280, 720);
         return config;
     }
