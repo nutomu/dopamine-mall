@@ -2574,7 +2574,7 @@ public class MallScreen implements Screen, InputProcessor {
     private String debugSpriteName(int dir, int row, int frame) {
         if (debugIsHero()) {
             if (row == 1) {
-                return sprites.heroSpriteName(dir, frame % sprites.heroFrameCount());
+                return sprites.heroSpriteName(dir, frame % sprites.heroFrameCount(dir));
             }
             return sprites.heroIdleSpriteName(dir);
         }
@@ -4169,13 +4169,16 @@ public class MallScreen implements Screen, InputProcessor {
         return (float) Math.abs(Math.sin(walkAnimTime * Math.PI / 0.12f)) * 3f;
     }
 
-    /** 歩行フレーム（0〜3）：移動中は時間で切り替える（1フレーム約0.06秒）。
+    /** 歩行フレーム：移動中は時間で切り替える。歩行1サイクルは全方向0.24秒
+     * （8フレーム方向は1フレーム0.03秒、4フレーム方向は0.06秒）。
      * 止まっているときは0（静止フレームを使うため）。 */
     private int walkFrame() {
         if (!playerMoving()) {
             return 0;
         }
-        return (int) (walkAnimTime / 0.06f) % 4;
+        int frames = sprites.heroFrameCount(playerFacing);
+        float frameTime = 0.24f / frames;
+        return (int) (walkAnimTime / frameTime) % frames;
     }
 
     /** 上層の霧：フロア上に霧スプライトのパーティクルを漂わせる（中層51Fから）。 */
