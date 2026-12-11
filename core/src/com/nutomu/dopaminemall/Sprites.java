@@ -361,7 +361,8 @@ public class Sprites {
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
                 return "clerk_" + dir;
-            case GUARD:
+            case GUARD_YOUNG:
+            case GUARD_OLD:
                 return "guard_" + dir;
             case BEAR_MASCOT:
                 return "bear_" + dir;
@@ -398,7 +399,8 @@ public class Sprites {
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
                 return "clerk";
-            case GUARD:
+            case GUARD_YOUNG:
+            case GUARD_OLD:
                 return "guard";
             case BEAR_MASCOT:
                 return "bear";
@@ -455,7 +457,8 @@ public class Sprites {
             case CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
-            case GUARD:
+            case GUARD_YOUNG:
+            case GUARD_OLD:
             case BEAR_MASCOT:
             case ESCAPED_DOG:
             case ANGEL:
@@ -473,6 +476,10 @@ public class Sprites {
                 return "dopakid_male";
             case PART_TIMER:
                 return "part_timer_tanaka";
+            case GUARD_YOUNG:
+                return "guard_young";
+            case GUARD_OLD:
+                return "guard_old";
             default:
                 return null;
         }
@@ -521,7 +528,8 @@ public class Sprites {
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
                 return cached("clerk_" + dir);
-            case GUARD:
+            case GUARD_YOUNG:
+            case GUARD_OLD:
                 return cached("guard_" + dir);
             case BEAR_MASCOT:
                 return cached("bear_" + dir);
@@ -558,7 +566,8 @@ public class Sprites {
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
                 return cached("clerk");
-            case GUARD:
+            case GUARD_YOUNG:
+            case GUARD_OLD:
                 return cached("guard");
             case BEAR_MASCOT:
                 return cached("bear");
