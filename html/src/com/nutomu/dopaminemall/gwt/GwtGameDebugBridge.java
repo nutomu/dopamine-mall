@@ -12,7 +12,7 @@ import com.nutomu.dopaminemall.DopamineMallGame;
  * __gameDebug.giveItem("FRYING_PAN")、__gameDebug.setHp(10)、
  * __gameDebug.setAttack(20)、__gameDebug.setDefense(5)、
  * __gameDebug.setLevel(10)、__gameDebug.setExp(800)、
- * __gameDebug.spawnEnemy("GUARD", 24, 8, 0)、__gameDebug.resetDebug()、
+ * __gameDebug.spawnEnemy("GUARD_YOUNG", 24, 8, 0)、__gameDebug.resetDebug()、
  * __gameDebug.help()（使い方の説明文を返す） */
 public class GwtGameDebugBridge {
     /** window.__gameDebug を作る。HtmlLauncher から呼ぶ。 */

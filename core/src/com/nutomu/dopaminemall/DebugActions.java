@@ -147,7 +147,7 @@ public class DebugActions {
 
     /** 任意のステータスの敵をプレイヤーの隣に1体出現させる。
      * 戦闘システムの検討（手順1）で、任意のステータスの敵と戦えるようにする。
-     * 種類名は Enemy.Kind の名前（"DOPAKID_MALE"、"GUARD" など）。
+     * 種類名は Enemy.Kind の名前（"DOPAKID_MALE"、"GUARD_YOUNG" など）。
      * HP は 1..99、攻撃・防御は 0..99 に丸める。
      * 隣に空きがなければ失敗する。 */
     public boolean spawnEnemy(String kindName, int hp, int attack, int defense) {
@@ -222,7 +222,7 @@ public class DebugActions {
         appendHelpEntry(sb, "spawnEnemy(kind, hp, atk, def)",
                 "Spawn one enemy next to the player with custom",
                 "stats. kind must be an Enemy.Kind name",
-                "(e.g. \"GUARD\", \"DOPAKID_MALE\"). hp is 1.." + MAX_STAT + ",",
+                "(e.g. \"GUARD_YOUNG\", \"DOPAKID_MALE\"). hp is 1.." + MAX_STAT + ",",
                 "atk/def are 0.." + MAX_STAT + ". False if the kind is",
                 "invalid or there is no free tile next to the player.");
         appendHelpEntry(sb, "resetDebug()",
