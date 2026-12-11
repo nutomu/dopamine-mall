@@ -49,8 +49,13 @@ public class Enemy {
          * 2026-12-06決定で CUSTOMER を男女に分割したうちの女性側。
          * 基礎値・色は分割前の CUSTOMER と同じ。 */
         DOPAKID_FEMALE("ドパガキ女性客", "Dopakid Female Customer", 'F', 8, 3, 1.0f, 0.55f, 0.75f),
-        /** 警備員：HP24／攻撃8、赤色、記号 'G'。 */
-        GUARD("警備員", "Guard", 'G', 24, 8, 0.9f, 0.15f, 0.15f),
+        /** 若警備員：HP26／攻撃8、赤色、記号 'G'。
+         * 2026-12-12決定で GUARD を若・老に分割したうちの若い側。
+         * 老警備員より少し強い。 */
+        GUARD_YOUNG("若警備員", "Young Guard", 'G', 26, 8, 0.9f, 0.15f, 0.15f),
+        /** 老警備員：HP22／攻撃7、赤色、記号 'g'。
+         * 2026-12-12決定で GUARD を若・老に分割したうちの年配側。 */
+        GUARD_OLD("老警備員", "Old Guard", 'g', 22, 7, 0.75f, 0.2f, 0.2f),
         /** 盗撮犯：HP8／攻撃3、暗い紫色、記号 'v'。プチパニックに乗じて盗撮する客。 */
         VOYEUR("盗撮犯", "Voyeur", 'v', 8, 3, 0.5f, 0.3f, 0.7f),
         /** 痴漢：HP10／攻撃3、茶色、記号 'g'。プチパニックの混雑に乗じて痴漢する客。 */
@@ -342,7 +347,8 @@ public class Enemy {
                 guardChance = 0.30;
             }
             if (r < guardChance) {
-                return Kind.GUARD;
+                // 警備員は若・老で半分ずつ（2026-12-12分割）。
+                return random.nextBoolean() ? Kind.GUARD_YOUNG : Kind.GUARD_OLD;
             }
             double r2 = random.nextDouble();
             if (floorNumber <= 2) {
