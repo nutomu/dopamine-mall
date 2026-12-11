@@ -304,7 +304,7 @@ public class Sprites {
 
     /** 主人公の向きと歩行フレームに対応するスプライト。
      * dir は 0=南〜7=南東、frame は方向ごとのフレーム数未満
-     * （d0=8、他=4。heroFrameCount(dir) 参照）。 */
+     * （全方向8。heroFrameCount(dir) 参照）。 */
     public Texture heroTexture(int dir, int frame) {
         return cached("hero_d" + dir + "_f" + frame);
     }
@@ -325,10 +325,10 @@ public class Sprites {
         return "hero_d" + dir + "_idle";
     }
 
-    /** 主人公の歩行フレーム数（方向ごと）。正面（d0）はちび動画歩行法の
-     * 8フレーム版、他方向は旧4フレーム版のまま。 */
+    /** 主人公の歩行フレーム数（方向ごと）。全方向ちび動画歩行法の
+     * 8フレーム版。 */
     public int heroFrameCount(int dir) {
-        return dir == 0 ? 8 : 4;
+        return 8;
     }
 
     /** 主人公の歩行フレーム数の最大値（デバッグ表示の歩行サイクル用）。
