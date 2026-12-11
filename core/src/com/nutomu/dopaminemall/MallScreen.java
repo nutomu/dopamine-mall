@@ -3684,16 +3684,18 @@ public class MallScreen implements Screen, InputProcessor {
                 drawAnchored(sprites.table, px, py, 38 * TILE / 64f);
                 break;
             case COUNTER:
-                // カウンター160x158→63（幅63.8、TILE=64時代の値）
-                drawAnchored(sprites.counter, px, py, 63 * TILE / 64f);
+                // カウンターはカナタ描き直し（2026-12-12）で横長（109x72）に
+                // なったため、幅が1タイルに収まる高さに調整。
+                drawAnchored(sprites.counter, px, py, 42 * TILE / 64f);
                 break;
             case STAGE:
                 // ステージ160x115→46（幅64.0、TILE=64時代の値）
                 drawAnchored(sprites.stage, px, py, 46 * TILE / 64f);
                 break;
             case SEAT:
-                // ベンチ160x70→28（幅64.0、TILE=64時代の値）
-                drawAnchored(sprites.bench, px, py, 28 * TILE / 64f);
+                // ベンチはカナタ描き直し（2026-12-12）で横長（219x79）に
+                // なったため、幅が1タイルに収まる高さに調整。
+                drawAnchored(sprites.bench, px, py, 23 * TILE / 64f);
                 break;
             case ESCALATOR:
                 drawAnchored(sprites.escalator, px, py, 72 * TILE / 64f);
@@ -3991,11 +3993,15 @@ public class MallScreen implements Screen, InputProcessor {
             case COINS:
                 height = 40 * TILE / 64f;
                 break;
+            case BENCH:
+                // カナタ描き直し（2026-12-12）で横長になったため、
+                // 従来の表示幅（約2タイル）を保つ高さに調整。
+                height = 46 * TILE / 64f;
+                break;
             case LANTERN:
             case PLANT:
             case TRASH:
             case CART:
-            case BENCH:
             default:
                 height = 56 * TILE / 64f;
                 break;
