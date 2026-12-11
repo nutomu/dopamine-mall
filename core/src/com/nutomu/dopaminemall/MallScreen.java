@@ -199,9 +199,12 @@ public class MallScreen implements Screen, InputProcessor {
     private int playerFacing = 0;
     /** 方向転換の予約（Fキー。タスク43）：次に押した方向キーで向きだけ変える。 */
     private boolean faceReserved = false;
-    /** 歩行アニメーションの位相（秒）。移動中だけ進み、止まっている間は凍結する。
+    /** 歩行アニメーション1サイクルの長さ（秒）。シレン式に静止中も歩行を続け、
+     * 静止時と移動時で同じ速度にする（2026-12-11決定、プレビューで0.96秒を選択）。 */
+    private static final float WALK_CYCLE = 0.96f;
+    /** 歩行アニメーションの位相（秒）。静止中も常に進む（常時歩行）。
      * キーリピートが補間より速いと補間進捗ではフレームが張り付くため、時間で駆動する。
-     * 0.24秒（4フレーム1周期）で折り返す。 */
+     * WALK_CYCLEで折り返す。 */
     private float walkAnimTime = 0f;
     /** ビルドのバージョン表示（タイトル画面用。CI が version.txt を生成する）。 */
     private String buildVersion = "dev";
@@ -4076,9 +4079,7 @@ public class MallScreen implements Screen, InputProcessor {
             px += d[0] * mag * TILE;
             py += -d[1] * mag * TILE;
         }
-        String name = playerMoving()
-                ? sprites.heroSpriteName(playerFacing, walkFrame())
-                : sprites.heroIdleSpriteName(playerFacing);
+        String name = sprites.heroSpriteName(playerFacing, walkFrame());
         sprites.drawCharacter(batch, name, px, py, TILE);
     }
 
@@ -4135,15 +4136,12 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 移動アニメーション：描画位置を目標タイルへ滑らかに寄せる（約0.12秒で1マス）。
-     * 歩行の位相（walkAnimTime）は移動中だけ進め、止まっている間は凍結する。
-     * 止まるたびに 0 にリセットすると、ゆっくり1歩ずつタップしたときに毎歩
-     * f0 から始まって同じ足ばかり出るため。0.24秒（4フレーム1周期）で折り返す。 */
+     * 歩行の位相（walkAnimTime）は静止中も常に進める（シレン式の常時歩行）。
+     * WALK_CYCLEで折り返す。 */
     private void updateAnimation(float delta) {
-        if (playerMoving()) {
-            walkAnimTime += delta;
-            if (walkAnimTime >= 0.24f) {
-                walkAnimTime -= 0.24f;
-            }
+        walkAnimTime += delta;
+        if (walkAnimTime >= WALK_CYCLE) {
+            walkAnimTime -= WALK_CYCLE;
         }
         float speed = 1f / 0.12f;
         float step = speed * delta;
@@ -4172,23 +4170,18 @@ public class MallScreen implements Screen, InputProcessor {
         return current + Math.signum(target - current) * step;
     }
 
-    /** 歩行時の上下動：移動中だけ小さく跳ねる（1歩＝0.12秒ごとに1回上に跳ねる）。 */
+    /** 歩行時の上下動：常時歩行に合わせて小さく跳ねる（1歩＝WALK_CYCLE/2ごとに
+     * 1回上に跳ねる）。 */
     private float playerBob() {
-        if (!playerMoving()) {
-            return 0f;
-        }
-        return (float) (Math.abs(Math.sin(walkAnimTime * Math.PI / 0.12f)) * 3 * TILE / 64f);
+        return (float) (Math.abs(Math.sin(walkAnimTime * Math.PI / (WALK_CYCLE / 2f)))
+                * 3 * TILE / 64f);
     }
 
-    /** 歩行フレーム：移動中は時間で切り替える。歩行1サイクルは全方向0.24秒
-     * （8フレーム方向は1フレーム0.03秒、4フレーム方向は0.06秒）。
-     * 止まっているときは0（静止フレームを使うため）。 */
+    /** 歩行フレーム：常時歩行のため静止中も時間で切り替える。
+     * 歩行1サイクルはWALK_CYCLE秒（8フレームで1フレーム0.12秒）。 */
     private int walkFrame() {
-        if (!playerMoving()) {
-            return 0;
-        }
         int frames = sprites.heroFrameCount(playerFacing);
-        float frameTime = 0.24f / frames;
+        float frameTime = WALK_CYCLE / frames;
         return (int) (walkAnimTime / frameTime) % frames;
     }
 
