@@ -151,6 +151,7 @@ public final class Localization {
         put("hud.wpn", "WPN", "武器");
         put("hud.arm", "ARM", "防具");
         put("hud.turn", "TURN %d", "ターン %d");
+        put("hud.gold", "GOLD %d G", "所持金 %d G");
         put("hud.keys",
                 "[SPACE] MAP   [I]/[START] ITEMS   [S] WAIT   [QWE/ASD/ZXC] MOVE",
                 "[SPACE]マップ   [I]/[START]持ち物   [S]待機   [QWE/ASD/ZXC]移動");
@@ -161,6 +162,7 @@ public final class Localization {
 
         put("msg.attacked", "Attacked %s for %d dmg!", "%sに %d ダメージ！");
         put("msg.defeated", "Defeated %s!", "%sを倒した！");
+        put("msg.gold_gained", "Got %d G!", "%d G を手に入れた！");
         // Q28(a)：倒したときもダメージが分かるよう、倒しきれなかったときの
         // msg.attacked と同じダメージ表示を入れたもの。倒したときはこちらを使う。
         put("msg.defeated_with_damage", "Hit %s for %d dmg! Defeated %s!",
