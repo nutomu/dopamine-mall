@@ -202,6 +202,8 @@ public class MallScreen implements Screen, InputProcessor {
     /** 歩行アニメーション1サイクルの長さ（秒）。シレン式に静止中も歩行を続け、
      * 静止時と移動時で同じ速度にする（2026-12-11決定、プレビューで0.96秒を選択）。 */
     private static final float WALK_CYCLE = 0.96f;
+    /** 1マスの移動にかける時間（秒）。2026-12-11に0.12秒から半分の速度に変更。 */
+    private static final float MOVE_TIME = 0.24f;
     /** 歩行アニメーションの位相（秒）。静止中も常に進む（常時歩行）。
      * キーリピートが補間より速いと補間進捗ではフレームが張り付くため、時間で駆動する。
      * WALK_CYCLEで折り返す。 */
@@ -4135,7 +4137,7 @@ public class MallScreen implements Screen, InputProcessor {
         return 2f;
     }
 
-    /** 移動アニメーション：描画位置を目標タイルへ滑らかに寄せる（約0.12秒で1マス）。
+    /** 移動アニメーション：描画位置を目標タイルへ滑らかに寄せる（MOVE_TIME秒で1マス）。
      * 歩行の位相（walkAnimTime）は静止中も常に進める（シレン式の常時歩行）。
      * WALK_CYCLEで折り返す。 */
     private void updateAnimation(float delta) {
@@ -4143,7 +4145,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (walkAnimTime >= WALK_CYCLE) {
             walkAnimTime -= WALK_CYCLE;
         }
-        float speed = 1f / 0.12f;
+        float speed = 1f / MOVE_TIME;
         float step = speed * delta;
         playerRx = approach(playerRx, playerX, step);
         playerRy = approach(playerRy, playerY, step);
