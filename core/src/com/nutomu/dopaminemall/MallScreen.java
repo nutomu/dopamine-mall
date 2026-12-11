@@ -2591,6 +2591,9 @@ public class MallScreen implements Screen, InputProcessor {
             return sprites.heroIdleSpriteName(dir);
         }
         Enemy.Kind kind = debugKind();
+        if (row == 1) {
+            return sprites.enemySpriteName(kind, dir, frame);
+        }
         if (sprites.hasDirectionSprites(kind)) {
             return sprites.enemySpriteName(kind, dir);
         }
@@ -4036,7 +4039,15 @@ public class MallScreen implements Screen, InputProcessor {
             px += d[0] * mag * TILE;
             py += -d[1] * mag * TILE;
         }
-        sprites.drawCharacter(batch, sprites.enemySpriteName(e.kind, e.facing),
+        // ちび歩行の敵は主人公と同じ常時歩行サイクルでフレームを切り替える。
+        // 個体ごとに位相をずらして全員が同期しないようにする。
+        int frame = 0;
+        if (sprites.enemyFrameCount(e.kind) > 1) {
+            int phase = System.identityHashCode(e) & 7;
+            frame = ((int) (walkAnimTime / (WALK_CYCLE / 8f)) + phase) % 8;
+        }
+        sprites.drawCharacter(batch,
+                sprites.enemySpriteName(e.kind, e.facing, frame),
                 px, py, height);
     }
 
