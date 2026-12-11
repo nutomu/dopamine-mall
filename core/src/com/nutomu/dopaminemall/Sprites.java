@@ -465,9 +465,33 @@ public class Sprites {
         }
     }
 
-    /** 敵の種類の歩行フレーム数（デバッグ表示用。8方向の敵も1フレーム）。 */
+    /** ちび動画歩行法の8フレーム歩行を持つ敵のスプライトキー。
+     * 該当しない種類は null（従来の8方向1フレーム／1枚絵を使う）。 */
+    public String enemyChibiKey(Enemy.Kind kind) {
+        switch (kind) {
+            case DOPAKID_MALE:
+                return "dopakid_male";
+            default:
+                return null;
+        }
+    }
+
+    /** 敵の種類の歩行フレーム数。ちび歩行の敵は8、それ以外は1。 */
     public int enemyFrameCount(Enemy.Kind kind) {
-        return 1;
+        return enemyChibiKey(kind) != null ? 8 : 1;
+    }
+
+    /** 敵の種類・向き・歩行フレームに対応するスプライト名。
+     * ちび歩行の敵はフレームで切り替わり、それ以外は向きのみ。 */
+    public String enemySpriteName(Enemy.Kind kind, int dir, int frame) {
+        String key = enemyChibiKey(kind);
+        if (key != null) {
+            return key + "_d" + dir + "_f" + (frame % 8);
+        }
+        if (hasDirectionSprites(kind)) {
+            return enemySpriteName(kind, dir);
+        }
+        return enemySpriteName(kind);
     }
 
     /** 敵の種類と向きに対応するスプライト。8方向シートがない種類は
