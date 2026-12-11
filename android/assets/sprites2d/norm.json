@@ -1575,6 +1575,582 @@
   "x": 0,
   "y": 0
  },
+ "part_timer_tanaka_d0_f0": {
+  "area": 2666,
+  "h": 101,
+  "scale": 0.999,
+  "w": 48,
+  "x": 0,
+  "y": 2
+ },
+ "part_timer_tanaka_d0_f1": {
+  "area": 2685,
+  "h": 101,
+  "scale": 0.999,
+  "w": 47,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d0_f2": {
+  "area": 2707,
+  "h": 101,
+  "scale": 0.999,
+  "w": 46,
+  "x": 3,
+  "y": 2
+ },
+ "part_timer_tanaka_d0_f3": {
+  "area": 2570,
+  "h": 101,
+  "scale": 0.999,
+  "w": 45,
+  "x": 3,
+  "y": 2
+ },
+ "part_timer_tanaka_d0_f4": {
+  "area": 2547,
+  "h": 101,
+  "scale": 0.999,
+  "w": 44,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d0_f5": {
+  "area": 2736,
+  "h": 101,
+  "scale": 0.999,
+  "w": 46,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d0_f6": {
+  "area": 2661,
+  "h": 100,
+  "scale": 0.999,
+  "w": 45,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d0_f7": {
+  "area": 2611,
+  "h": 100,
+  "scale": 0.999,
+  "w": 46,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d0_idle": {
+  "area": 2966,
+  "h": 100,
+  "scale": 1.009,
+  "w": 46,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d1_f0": {
+  "area": 2404,
+  "h": 101,
+  "scale": 0.999,
+  "w": 51,
+  "x": 4,
+  "y": 2
+ },
+ "part_timer_tanaka_d1_f1": {
+  "area": 2399,
+  "h": 101,
+  "scale": 0.999,
+  "w": 42,
+  "x": 0,
+  "y": 2
+ },
+ "part_timer_tanaka_d1_f2": {
+  "area": 2412,
+  "h": 101,
+  "scale": 0.999,
+  "w": 41,
+  "x": 3,
+  "y": 2
+ },
+ "part_timer_tanaka_d1_f3": {
+  "area": 2395,
+  "h": 101,
+  "scale": 0.999,
+  "w": 51,
+  "x": 3,
+  "y": 2
+ },
+ "part_timer_tanaka_d1_f4": {
+  "area": 2656,
+  "h": 101,
+  "scale": 0.999,
+  "w": 59,
+  "x": -2,
+  "y": 2
+ },
+ "part_timer_tanaka_d1_f5": {
+  "area": 2580,
+  "h": 100,
+  "scale": 0.999,
+  "w": 55,
+  "x": -1,
+  "y": 2
+ },
+ "part_timer_tanaka_d1_f6": {
+  "area": 2429,
+  "h": 101,
+  "scale": 0.999,
+  "w": 50,
+  "x": 3,
+  "y": 2
+ },
+ "part_timer_tanaka_d1_f7": {
+  "area": 2428,
+  "h": 101,
+  "scale": 0.999,
+  "w": 39,
+  "x": 3,
+  "y": 2
+ },
+ "part_timer_tanaka_d1_idle": {
+  "area": 2712,
+  "h": 100,
+  "scale": 1.009,
+  "w": 41,
+  "x": 0,
+  "y": 2
+ },
+ "part_timer_tanaka_d2_f0": {
+  "area": 2251,
+  "h": 101,
+  "scale": 0.999,
+  "w": 37,
+  "x": 4,
+  "y": 2
+ },
+ "part_timer_tanaka_d2_f1": {
+  "area": 2477,
+  "h": 101,
+  "scale": 0.999,
+  "w": 54,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d2_f2": {
+  "area": 2558,
+  "h": 100,
+  "scale": 0.999,
+  "w": 53,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d2_f3": {
+  "area": 2225,
+  "h": 100,
+  "scale": 0.999,
+  "w": 39,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d2_f4": {
+  "area": 2440,
+  "h": 102,
+  "scale": 0.999,
+  "w": 47,
+  "x": 6,
+  "y": 2
+ },
+ "part_timer_tanaka_d2_f5": {
+  "area": 2653,
+  "h": 101,
+  "scale": 0.999,
+  "w": 62,
+  "x": -2,
+  "y": 2
+ },
+ "part_timer_tanaka_d2_f6": {
+  "area": 2764,
+  "h": 100,
+  "scale": 0.999,
+  "w": 59,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d2_f7": {
+  "area": 2161,
+  "h": 101,
+  "scale": 0.999,
+  "w": 38,
+  "x": 5,
+  "y": 2
+ },
+ "part_timer_tanaka_d2_idle": {
+  "area": 2378,
+  "h": 101,
+  "scale": 0.999,
+  "w": 32,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d3_f0": {
+  "area": 2689,
+  "h": 101,
+  "scale": 0.999,
+  "w": 50,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d3_f1": {
+  "area": 2571,
+  "h": 101,
+  "scale": 0.999,
+  "w": 42,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d3_f2": {
+  "area": 2601,
+  "h": 101,
+  "scale": 0.999,
+  "w": 35,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d3_f3": {
+  "area": 2541,
+  "h": 101,
+  "scale": 0.999,
+  "w": 40,
+  "x": 4,
+  "y": 2
+ },
+ "part_timer_tanaka_d3_f4": {
+  "area": 2565,
+  "h": 101,
+  "scale": 0.999,
+  "w": 42,
+  "x": 0,
+  "y": 2
+ },
+ "part_timer_tanaka_d3_f5": {
+  "area": 2596,
+  "h": 101,
+  "scale": 0.999,
+  "w": 36,
+  "x": -2,
+  "y": 2
+ },
+ "part_timer_tanaka_d3_f6": {
+  "area": 2630,
+  "h": 101,
+  "scale": 0.999,
+  "w": 43,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d3_f7": {
+  "area": 2693,
+  "h": 101,
+  "scale": 0.999,
+  "w": 49,
+  "x": 3,
+  "y": 2
+ },
+ "part_timer_tanaka_d3_idle": {
+  "area": 2900,
+  "h": 101,
+  "scale": 0.999,
+  "w": 43,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d4_f0": {
+  "area": 2766,
+  "h": 101,
+  "scale": 0.999,
+  "w": 45,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d4_f1": {
+  "area": 2698,
+  "h": 101,
+  "scale": 0.999,
+  "w": 43,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d4_f2": {
+  "area": 2708,
+  "h": 101,
+  "scale": 0.999,
+  "w": 42,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d4_f3": {
+  "area": 2715,
+  "h": 101,
+  "scale": 0.999,
+  "w": 43,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d4_f4": {
+  "area": 2781,
+  "h": 100,
+  "scale": 0.999,
+  "w": 44,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d4_f5": {
+  "area": 2662,
+  "h": 101,
+  "scale": 0.999,
+  "w": 42,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d4_f6": {
+  "area": 2705,
+  "h": 101,
+  "scale": 0.999,
+  "w": 42,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d4_f7": {
+  "area": 2709,
+  "h": 101,
+  "scale": 0.999,
+  "w": 43,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d4_idle": {
+  "area": 2918,
+  "h": 100,
+  "scale": 1.009,
+  "w": 46,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d5_f0": {
+  "area": 2380,
+  "h": 101,
+  "scale": 0.999,
+  "w": 43,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d5_f1": {
+  "area": 2352,
+  "h": 101,
+  "scale": 0.999,
+  "w": 36,
+  "x": 5,
+  "y": 2
+ },
+ "part_timer_tanaka_d5_f2": {
+  "area": 2409,
+  "h": 101,
+  "scale": 0.999,
+  "w": 34,
+  "x": 3,
+  "y": 2
+ },
+ "part_timer_tanaka_d5_f3": {
+  "area": 2559,
+  "h": 101,
+  "scale": 0.999,
+  "w": 44,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d5_f4": {
+  "area": 2605,
+  "h": 102,
+  "scale": 0.999,
+  "w": 49,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d5_f5": {
+  "area": 2499,
+  "h": 101,
+  "scale": 0.999,
+  "w": 43,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d5_f6": {
+  "area": 2397,
+  "h": 101,
+  "scale": 0.999,
+  "w": 32,
+  "x": 3,
+  "y": 2
+ },
+ "part_timer_tanaka_d5_f7": {
+  "area": 2344,
+  "h": 101,
+  "scale": 0.999,
+  "w": 38,
+  "x": 0,
+  "y": 2
+ },
+ "part_timer_tanaka_d5_idle": {
+  "area": 2780,
+  "h": 101,
+  "scale": 0.999,
+  "w": 41,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d6_f0": {
+  "area": 2490,
+  "h": 101,
+  "scale": 0.999,
+  "w": 47,
+  "x": -1,
+  "y": 2
+ },
+ "part_timer_tanaka_d6_f1": {
+  "area": 2855,
+  "h": 101,
+  "scale": 0.999,
+  "w": 63,
+  "x": 4,
+  "y": 2
+ },
+ "part_timer_tanaka_d6_f2": {
+  "area": 2834,
+  "h": 101,
+  "scale": 0.999,
+  "w": 63,
+  "x": 4,
+  "y": 2
+ },
+ "part_timer_tanaka_d6_f3": {
+  "area": 2312,
+  "h": 102,
+  "scale": 0.999,
+  "w": 42,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d6_f4": {
+  "area": 2245,
+  "h": 101,
+  "scale": 0.999,
+  "w": 35,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d6_f5": {
+  "area": 2604,
+  "h": 101,
+  "scale": 0.999,
+  "w": 49,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d6_f6": {
+  "area": 2608,
+  "h": 101,
+  "scale": 0.999,
+  "w": 50,
+  "x": 5,
+  "y": 2
+ },
+ "part_timer_tanaka_d6_f7": {
+  "area": 2170,
+  "h": 100,
+  "scale": 0.999,
+  "w": 32,
+  "x": 3,
+  "y": 2
+ },
+ "part_timer_tanaka_d6_idle": {
+  "area": 2268,
+  "h": 101,
+  "scale": 0.999,
+  "w": 32,
+  "x": 3,
+  "y": 2
+ },
+ "part_timer_tanaka_d7_f0": {
+  "area": 2431,
+  "h": 101,
+  "scale": 0.999,
+  "w": 35,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d7_f1": {
+  "area": 2577,
+  "h": 101,
+  "scale": 0.999,
+  "w": 47,
+  "x": 2,
+  "y": 2
+ },
+ "part_timer_tanaka_d7_f2": {
+  "area": 2469,
+  "h": 101,
+  "scale": 0.999,
+  "w": 54,
+  "x": 5,
+  "y": 2
+ },
+ "part_timer_tanaka_d7_f3": {
+  "area": 2568,
+  "h": 100,
+  "scale": 0.999,
+  "w": 58,
+  "x": 6,
+  "y": 2
+ },
+ "part_timer_tanaka_d7_f4": {
+  "area": 2448,
+  "h": 101,
+  "scale": 0.999,
+  "w": 50,
+  "x": 4,
+  "y": 2
+ },
+ "part_timer_tanaka_d7_f5": {
+  "area": 2471,
+  "h": 100,
+  "scale": 0.999,
+  "w": 40,
+  "x": 1,
+  "y": 2
+ },
+ "part_timer_tanaka_d7_f6": {
+  "area": 2367,
+  "h": 101,
+  "scale": 0.999,
+  "w": 37,
+  "x": 0,
+  "y": 2
+ },
+ "part_timer_tanaka_d7_f7": {
+  "area": 2399,
+  "h": 101,
+  "scale": 0.999,
+  "w": 38,
+  "x": 0,
+  "y": 2
+ },
+ "part_timer_tanaka_d7_idle": {
+  "area": 2778,
+  "h": 100,
+  "scale": 1.009,
+  "w": 42,
+  "x": 2,
+  "y": 2
+ },
  "rabbit": {
   "area": 8519,
   "h": 160,
