@@ -39,7 +39,13 @@ public final class Localization {
                 "永遠に登れるショッピングモールがダンジョンのローグライクRPG");
         put("title.menu_start",
                 "START GAME",
-                "ゲームスタート");
+                "ゲーム開始");
+        put("title.menu_help",
+                "HOW TO PLAY",
+                "操作説明");
+        put("title.menu_language",
+                "LANGUAGE",
+                "言語切り替え");
         put("title.menu_hint",
                 "Enter: confirm  N: cancel  Tab: help",
                 "エンター：決定  N：キャンセル  Tab：操作説明");

@@ -392,9 +392,9 @@ public class MallScreen implements Screen, InputProcessor {
     private int dashLastDx = 0;
     private int dashLastDy = 0;
     private boolean titleScreen = true;
-    /** タイトル画面のメニュー項目数（Q30(b)：「ゲームスタート」1項目だけ）。 */
-    private static final int TITLE_MENU_COUNT = 1;
-    /** タイトル画面のメニュー選択（0=ゲームスタート）。 */
+    /** タイトル画面のメニュー項目数（ゲーム開始／操作説明／言語切り替え、2026-12-13）。 */
+    private static final int TITLE_MENU_COUNT = 3;
+    /** タイトル画面のメニュー選択（0=ゲーム開始、1=操作説明、2=言語切り替え）。 */
     private int titleMenuIndex = 0;
     /** スプライト確認デバッグモード（デバッグメニューまたは F1 キーから開く）。 */
     private boolean spriteDebug = false;
@@ -2696,9 +2696,9 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // タイトル画面：メニューは「ゲームスタート」1項目だけ。上下キーでは何も変わらない。
-        // 決定キーでゲーム開始する。Yキーで言語を切り替える。F1キーで直接スプライト確認を開く。
-        // （2026-12-08 キーボード配置変更：言語 L キー → Y キー）
+        // タイトル画面：メニューはゲーム開始／操作説明／言語切り替えの3項目。
+        // 上下で選択、決定（A/B）で実行。F1キーで直接スプライト確認を開く。
+        // （2026-12-13 メニュー3項目化）
         if (titleScreen) {
             if (keycode == Input.Keys.Y) {
                 toggleLanguage();
@@ -2721,9 +2721,17 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             if (keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
-                    || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.SPACE
+                    || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.BUTTON_B
+                    || keycode == Input.Keys.M || keycode == Input.Keys.N
+                    || keycode == Input.Keys.SPACE
                     || keycode == Input.Keys.BUTTON_START) {
-                startGame();
+                if (titleMenuIndex == 0) {
+                    startGame();
+                } else if (titleMenuIndex == 1) {
+                    showHelp = true;
+                } else {
+                    toggleLanguage();
+                }
                 recordLastAction("menu_confirm", true);
             }
             return true;
@@ -3999,51 +4007,62 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append('"');
     }
 
-    /** タイトル画面。Enterキー／タップでゲーム開始する。Lキーで言語を切り替える。
-     * 背景はルナのタイトル画像（2026-12-13採用、50階建てモール）。
-     * ロゴは上部の霞んだ余白、メニューは下部の半透明帯に置く。 */
+    /** タイトル画面（2026-12-13 レイアウト決定）。
+     * 背景はルナのタイトル画像、ロゴはネオン横1行の透過画像（上寄せ、
+     * 主人公との空間を広く取る）。メニューは左下・左寄せ・上下パディング
+     * 均等で、ゲーム開始／操作説明／言語切り替えの3項目。
+     * build情報は右下端に黒文字で小さく表示する。サブタイトルなし。 */
     private void drawTitle() {
         float cx = camera.position.x;
         float cy = camera.position.y;
+        float left = cx - VIEW_W / 2f;
+        float bottom = cy - VIEW_H / 2f;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         batch.setColor(Color.WHITE);
-        batch.draw(sprites.titleBackground, cx - VIEW_W / 2f, cy - VIEW_H / 2f,
-                VIEW_W, VIEW_H);
+        batch.draw(sprites.titleBackground, left, bottom, VIEW_W, VIEW_H);
+        // ロゴ：幅868（光の広がり込み）、上端から24px。
+        float logoW = 868f;
+        float logoH = logoW * sprites.titleLogo.getHeight()
+                / sprites.titleLogo.getWidth();
+        batch.draw(sprites.titleLogo, cx - logoW / 2f,
+                cy + VIEW_H / 2f - 24f - logoH, logoW, logoH);
         batch.end();
 
+        // メニューパネル（左下、340x195、余白40）。
+        float panelW = 340f;
+        float panelH = 195f;
+        float panelX = left + 40f;
+        float panelY = bottom + 40f;
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        // ロゴとメニューの可読性のための半透明帯（上部・下部）。
-        shapes.setColor(0f, 0f, 0f, 0.28f);
-        shapes.rect(cx - VIEW_W / 2f, cy + VIEW_H / 2f - 150, VIEW_W, 150);
-        shapes.setColor(0f, 0f, 0f, 0.45f);
-        shapes.rect(cx - 300, cy - VIEW_H / 2f, 600, 190);
+        shapes.setColor(0f, 0f, 0f, 0.43f);
+        shapes.rect(panelX, panelY, panelW, panelH);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batch.begin();
-        // ロゴは影付きで上部余白に。
-        font.setColor(Color.BLACK);
-        drawCentered(font, "DOPAMINE MALL", cx + 3, cy + 277);
-        font.setColor(Color.YELLOW);
-        drawCentered(font, "DOPAMINE MALL", cx, cy + 280);
-        hudFont.setColor(Color.WHITE);
-        drawCentered(hudFont, Localization.t("title.subtitle"), cx, cy + 232);
-        // メニュー：ゲームスタート1項目だけ。選んでいる項目に ">" を付ける。
-        hudFont.setColor(titleMenuIndex == 0 ? Color.YELLOW : Color.WHITE);
-        drawCentered(hudFont, (titleMenuIndex == 0 ? "> " : "  ")
-                + Localization.t("title.menu_start"), cx, cy - 205);
-        hudFont.setColor(Color.LIGHT_GRAY);
-        drawCentered(hudFont, Localization.t("title.menu_hint"), cx, cy - 240);
-        drawCentered(hudFont, Localization.t("title.keys1"), cx, cy - 270);
-        hudFont.setColor(Color.CYAN);
-        drawCentered(hudFont, Localization.t("title.language"), cx, cy - 305);
-        // ビルドのバージョン（ハッシュ＋日時）。古いビルドかどうかの判別用。
-        hudFont.setColor(Color.LIGHT_GRAY);
-        drawCentered(hudFont, Localization.t("title.build") + buildVersion, cx, cy - 340);
+        String[] items = {
+            Localization.t("title.menu_start"),
+            Localization.t("title.menu_help"),
+            Localization.t("title.menu_language"),
+        };
+        for (int i = 0; i < items.length; i++) {
+            font.setColor(i == titleMenuIndex
+                    ? new Color(1f, 0.92f, 0.47f, 1f) : Color.WHITE);
+            float y = panelY + panelH / 2f + (1 - i) * 52f + 11f;
+            font.draw(batch, (i == titleMenuIndex ? "> " : "   ") + items[i],
+                    panelX + 50f, y);
+        }
+        // build情報（ハッシュ＋日時）：右下端、黒、小さく。
+        BitmapFont small = Fonts.hudSmallFont;
+        String build = "build " + buildVersion;
+        layout.setText(small, build);
+        small.setColor(Color.BLACK);
+        small.draw(batch, build, left + VIEW_W - 12f - layout.width,
+                bottom + 24f);
         batch.end();
     }
 
