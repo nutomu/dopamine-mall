@@ -442,8 +442,8 @@ public class MallScreen implements Screen, InputProcessor {
         int x, y;
         /** 決定的なタイブレーク用ID（タイルは y*10000+x、敵は敵一覧の添字、プレイヤーは0）。 */
         int id;
-        /** 未踏タイルの壁・家具は暗色化して描く。 */
-        boolean dark;
+        /** 未踏タイルの壁・家具の明るさ（1=通常、暗闇フェードで下がる）。 */
+        float shade = 1f;
         Enemy enemy;
         Item item;
         Prop prop;
@@ -492,7 +492,7 @@ public class MallScreen implements Screen, InputProcessor {
         r.enemy = null;
         r.item = null;
         r.prop = null;
-        r.dark = false;
+        r.shade = 1f;
         return r;
     }
 
@@ -3741,6 +3741,77 @@ public class MallScreen implements Screen, InputProcessor {
         return (int) (h & 1L);
     }
 
+    /** 暗闇フェード（2026-12-12）：未踏タイルの明るさ。踏破済みタイル
+     * からの距離でなめらかに暗くなり、境界がマス目で切れず、床が奥に
+     * 続いて暗闇に消える見た目になる。距離はBFSで計算し、踏破数が
+     * 変わったときだけ再計算する。 */
+    private int[][] darknessDist;
+    private int darknessVisitedCount = -1;
+    private Floor darknessFloor;
+
+    private float darknessShade(int x, int y) {
+        if (floor.visited[x][y]) {
+            return 1f;
+        }
+        ensureDarknessDist();
+        int d = darknessDist[x][y];
+        if (d < 0) {
+            return 0.04f;
+        }
+        // 距離1で0.42、2で0.16、3以上で0.04へなめらかに落とす
+        float t = Math.min(1f, d / 3f);
+        float smooth = t * t * (3f - 2f * t);
+        return 1f - smooth * 0.96f;
+    }
+
+    private void ensureDarknessDist() {
+        int count = 0;
+        for (int x = 0; x < floor.w; x++) {
+            for (int y = 0; y < floor.h; y++) {
+                if (floor.visited[x][y]) {
+                    count++;
+                }
+            }
+        }
+        if (darknessFloor == floor && darknessVisitedCount == count
+                && darknessDist != null) {
+            return;
+        }
+        darknessFloor = floor;
+        darknessVisitedCount = count;
+        darknessDist = new int[floor.w][floor.h];
+        java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<int[]>();
+        for (int x = 0; x < floor.w; x++) {
+            for (int y = 0; y < floor.h; y++) {
+                if (floor.visited[x][y]) {
+                    darknessDist[x][y] = 0;
+                    queue.add(new int[]{x, y});
+                } else {
+                    darknessDist[x][y] = -1;
+                }
+            }
+        }
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!queue.isEmpty()) {
+            int[] cur = queue.poll();
+            int d = darknessDist[cur[0]][cur[1]];
+            if (d >= 3) {
+                continue;
+            }
+            for (int[] dir : dirs) {
+                int nx = cur[0] + dir[0];
+                int ny = cur[1] + dir[1];
+                if (nx < 0 || ny < 0 || nx >= floor.w || ny >= floor.h) {
+                    continue;
+                }
+                if (darknessDist[nx][ny] < 0) {
+                    darknessDist[nx][ny] = d + 1;
+                    queue.add(new int[]{nx, ny});
+                }
+            }
+        }
+    }
+
     private void drawFloor(int x, int y) {
         Floor.Tile t = floor.tiles[x][y];
         if (t == Floor.Tile.WALL) {
@@ -3749,7 +3820,8 @@ public class MallScreen implements Screen, InputProcessor {
         float px = tileX(x);
         float py = tileY(y);
         if (!floor.visited[x][y]) {
-            batch.setColor(0.05f, 0.05f, 0.08f, 1f);
+            float shade = darknessShade(x, y);
+            batch.setColor(shade, shade, shade * 1.3f, 1f);
             batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             batch.setColor(1f, 1f, 1f, 1f);
@@ -3831,7 +3903,7 @@ public class MallScreen implements Screen, InputProcessor {
                     r.x = x;
                     r.y = y;
                     r.id = y * 10000 + x;
-                    r.dark = !visited;
+                    r.shade = darknessShade(x, y);
                     renderables.add(r);
                 } else if (t != Floor.Tile.FLOOR) {
                     // 家具・地形（SHELF/MACHINE/TABLE/COUNTER/STAGE/SEAT/ESCALATOR/STAIRS）
@@ -3852,7 +3924,7 @@ public class MallScreen implements Screen, InputProcessor {
                     r.x = x;
                     r.y = y;
                     r.id = y * 10000 + x;
-                    r.dark = !visited;
+                    r.shade = darknessShade(x, y);
                     renderables.add(r);
                     }
                 } else {
@@ -3912,8 +3984,8 @@ public class MallScreen implements Screen, InputProcessor {
     /** Renderable 1つを既存の描画メソッドで描く（batch.begin() の中で呼ぶこと）。
      * 未踏タイルの壁・家具は暗色化する。 */
     private void drawRenderable(Renderable r, float bob) {
-        if (r.dark) {
-            batch.setColor(0.05f, 0.05f, 0.08f, 1f);
+        if (r.shade < 1f) {
+            batch.setColor(r.shade, r.shade, r.shade * 1.3f, 1f);
         }
         switch (r.kind) {
             case Renderable.KIND_ITEM:
@@ -3937,7 +4009,7 @@ public class MallScreen implements Screen, InputProcessor {
                 drawPlayer(bob);
                 break;
         }
-        if (r.dark) {
+        if (r.shade < 1f) {
             batch.setColor(1f, 1f, 1f, 1f);
         }
     }
