@@ -84,6 +84,8 @@ public class Sprites {
      * （2026-11-30、にゅーいちの指摘：表示改善後にカクカクになった）。 */
     public final Texture floorShadowAtlas;
     public final TextureRegion[] floorShadow = new TextureRegion[4];
+    /** タイトル画面背景（ルナ採用、2026-12-13）。1280x720。 */
+    public final Texture titleBackground;
 
     /** 装飾用の小物の種類。 */
     public enum Prop {
@@ -123,6 +125,7 @@ public class Sprites {
         for (int i = 0; i < floorShadow.length; i++) {
             floorShadow[i] = new TextureRegion(floorShadowAtlas, i * 64, 0, 64, 64);
         }
+        titleBackground = loadPath("splash/title.jpg");
     }
 
     /** norm.json（キャラクタースプライトの実測値）を読み込む。
@@ -249,7 +252,11 @@ public class Sprites {
     }
 
     private Texture load(String name) {
-        Texture t = new Texture(Gdx.files.internal("sprites2d/" + name + ".png"));
+        return loadPath("sprites2d/" + name + ".png");
+    }
+
+    private Texture loadPath(String path) {
+        Texture t = new Texture(Gdx.files.internal(path));
         t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         all.add(t);
         return t;
