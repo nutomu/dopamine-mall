@@ -349,6 +349,19 @@ public class MallScreen implements Screen, InputProcessor {
     /** __gameState の画面オーバーレイ表示（O で切替。スクリーンショットから
      * 状態を読めるようにするデバッグ表示。表示のみでゲームプレイに影響しない）。 */
     private boolean showStateOverlay = false;
+    /** FPS 計測（2026-12-13、にゅーいち依頼）：描画が著しく重くなっていないか
+     * テストプレイで確認できるよう、直近フレームの所要時間を保持する。
+     * 通常画面には表示せず、デバッグメニューと __gameState でのみ公開する。 */
+    private static final int FPS_WINDOW_FRAMES = 300;
+    private final float[] frameTimes = new float[FPS_WINDOW_FRAMES];
+    private int frameTimeIndex = 0;
+    private int frameTimeCount = 0;
+    /** 直近ウィンドウの平均 FPS（フレーム時間の平均の逆数）。 */
+    private float fpsAvg = 0f;
+    /** 直近ウィンドウの最低 FPS（最も遅いフレームの逆数。低下検知用）。 */
+    private float fpsMin = 0f;
+    /** 直近ウィンドウで最も遅いフレームの所要時間（ミリ秒）。 */
+    private float frameMsMax = 0f;
     /** 操作説明のヘルプオーバーレイ表示（Tab で開閉。タスク45）。
      * 全操作のキーマッピングを表示する。ターンは消費しない。
      * 開いている間は閉じるキー（Tab／N／Esc）以外の入力を受け付けない。 */
@@ -2714,6 +2727,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public void render(float delta) {
+        updateFps(delta);
         Gdx.gl.glClearColor(0.02f, 0.02f, 0.03f, 1f);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
         viewport.apply();
@@ -2910,6 +2924,38 @@ public class MallScreen implements Screen, InputProcessor {
      * 橋が未登録のプラットフォーム（Android／デスクトップ）では何もしない。
      * JSON.parse で毎回新しいプレーンな JS オブジェクトが作られるので、
      * 公開先で書き換えてもゲーム本体の状態には触れない。 */
+    /** FPS 計測の更新（render の冒頭で毎フレーム呼ぶ）。
+     * 直近 FPS_WINDOW_FRAMES フレーム（60fps で約5秒）のフレーム時間を
+     * リングバッファに保持し、平均 FPS と最低 FPS（最遅フレーム）を出す。
+     * タブ切替などの異常に長い delta（0.5秒超）は計測から除外する。 */
+    private void updateFps(float delta) {
+        if (delta <= 0f || delta > 0.5f) {
+            return;
+        }
+        frameTimes[frameTimeIndex] = delta;
+        frameTimeIndex = (frameTimeIndex + 1) % FPS_WINDOW_FRAMES;
+        if (frameTimeCount < FPS_WINDOW_FRAMES) {
+            frameTimeCount++;
+        }
+        float sum = 0f;
+        float max = 0f;
+        for (int i = 0; i < frameTimeCount; i++) {
+            sum += frameTimes[i];
+            if (frameTimes[i] > max) {
+                max = frameTimes[i];
+            }
+        }
+        fpsAvg = frameTimeCount / sum;
+        fpsMin = 1f / max;
+        frameMsMax = max * 1000f;
+    }
+
+    /** 小数1桁の文字列（FPS 表示・JSON 公開用。ロケールに依存しない）。 */
+    private static String fmt1(float v) {
+        int scaled = Math.round(v * 10f);
+        return (scaled / 10) + "." + (scaled % 10);
+    }
+
     private void publishStateSnapshot() {
         StringBuilder sb = new StringBuilder(512);
         sb.append('{');
@@ -2932,6 +2978,10 @@ public class MallScreen implements Screen, InputProcessor {
             appendJsonString(sb, opts.get(i));
         }
         sb.append("],\"focusedIndex\":").append(focus);
+        // FPS 計測（2026-12-13）：直近約5秒の平均 FPS・最低 FPS・最遅フレーム ms。
+        sb.append(",\"fps\":").append(fmt1(fpsAvg));
+        sb.append(",\"fpsMin\":").append(fmt1(fpsMin));
+        sb.append(",\"frameMsMax\":").append(fmt1(frameMsMax));
         sb.append(",\"isAnimating\":").append(playerMoving());
         sb.append(",\"isGameOver\":").append(gameOver);
         sb.append(",\"seed\":");
@@ -3251,8 +3301,8 @@ public class MallScreen implements Screen, InputProcessor {
         float panelW = 700;
         float lineH = 30;
         java.util.List<String> rows = debugMenuOptions();
-        // 行：見出し＋状態2行＋案内1行＋項目行。
-        int lines = 4 + rows.size();
+        // 行：見出し＋状態3行＋案内1行＋項目行。
+        int lines = 5 + rows.size();
         float panelH = 30 + lines * lineH + 16;
         float x0 = cx - panelW / 2f;
         float y0 = cy + panelH / 2f;
@@ -3263,7 +3313,7 @@ public class MallScreen implements Screen, InputProcessor {
         shapes.setColor(0f, 0f, 0f, 0.85f);
         shapes.rect(x0, y0 - panelH, panelW, panelH);
         // 選んでいる項目のハイライト（項目行の背景を薄い黄色にする）。
-        float selBaseline = y0 - 26 - (4 + debugMenuIndex) * lineH;
+        float selBaseline = y0 - 26 - (5 + debugMenuIndex) * lineH;
         shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
         shapes.rect(x0 + 8, selBaseline - 21, panelW - 16, lineH);
         shapes.end();
@@ -3281,6 +3331,10 @@ public class MallScreen implements Screen, InputProcessor {
         ty -= lineH;
         hudFont.draw(batch, "seed: " + (floor != null ? String.valueOf(floor.seed) : "null"),
                 x0 + 16, ty);
+        ty -= lineH;
+        // FPS（直近約5秒の平均・最低・最遅フレーム。著しい低下の確認用）。
+        hudFont.draw(batch, "fps " + fmt1(fpsAvg) + "  min " + fmt1(fpsMin)
+                + "  worst " + fmt1(frameMsMax) + "ms", x0 + 16, ty);
         ty -= lineH;
         hudFont.setColor(Color.LIGHT_GRAY);
         hudFont.draw(batch, "Up/Down: select  Left/Right: change  Enter: apply", x0 + 16, ty);
