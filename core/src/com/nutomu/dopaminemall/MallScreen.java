@@ -2995,6 +2995,11 @@ public class MallScreen implements Screen, InputProcessor {
         updateAnimation(delta);
         updateHeldInput(delta);
         updateFog(delta);
+        // カメラは描画位置（playerRx/playerRy）の更新後に合わせる。
+        // render冒頭のfollowCameraだけだと1フレーム前の位置にカメラが残り、
+        // 移動開始・停止時に主人公だけが画面上でがくっとずれて見える
+        // （2026-12-13、にゅーいちの指摘）。
+        followCamera();
 
         // 3/4見下ろし描画（2026-11-28）：床を全部先に描き、壁・家具・小物・
         // アイテム・敵・プレイヤーを足元の前後位置で奥から手前に描く。
