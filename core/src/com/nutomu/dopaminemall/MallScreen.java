@@ -146,6 +146,11 @@ public class MallScreen implements Screen, InputProcessor {
     static final int WALL_FRONT_H = 48;
     /** 壁チップの高さ（上面102px＋前面48px＝150px。下端をタイルの下端に合わせ、上に48pxはみ出す）。 */
     static final float WALL_H = WALL_TOP_H + WALL_FRONT_H;
+    /** 壁装飾帯の高さ（前面48px＋上面約28px。シオリ本番セット絵のスライス）。 */
+    static final int WALL_DECO_H = WALL_FRONT_H + 28;
+    /** 壁装飾の種類（Sprites.wallDeco の添字）。 */
+    static final int DECO_SUPERMARKET = 0;
+    static final int DECO_GAME_CENTER = 1;
     static final int VIEW_W = 1280;
     /** 画面の高さ（Q40・決定73で 800 → 720 に変更。16:9）。 */
     static final int VIEW_H = 720;
@@ -3887,6 +3892,7 @@ public class MallScreen implements Screen, InputProcessor {
     private void collectRenderables() {
         renderables.clear();
         renderablePoolUsed = 0;
+        ensureWallDeco();
         for (int y = 0; y < floor.h; y++) {
             for (int x = 0; x < floor.w; x++) {
                 Floor.Tile t = floor.tiles[x][y];
@@ -3941,6 +3947,19 @@ public class MallScreen implements Screen, InputProcessor {
                         r.prop = prop;
                         renderables.add(r);
                     }
+                }
+                // 壁でないタイルの壁装飾（ゲームセンターの背景フォールバック）。
+                // 壁ランクで集めるので同じ行の家具・キャラより先に描かれる。
+                if (t != Floor.Tile.WALL && wallDecoKind[x][y] >= 0) {
+                    Renderable r = obtainRenderable();
+                    r.kind = Renderable.KIND_WALL;
+                    r.footX = tileX(x);
+                    r.footY = tileY(y);
+                    r.x = x;
+                    r.y = y;
+                    r.id = y * 10000 + x;
+                    r.shade = darknessShade(x, y);
+                    renderables.add(r);
                 }
                 Item it = itemAt(x, y);
                 if (it != null && visited) {
@@ -4060,10 +4079,102 @@ public class MallScreen implements Screen, InputProcessor {
         return mask;
     }
 
-    /** 壁を描く。隣で変わる上面バリアント（オートタイル）を選ぶ。 */
+    /** 壁を描く。隣で変わる上面バリアント（オートタイル）を選ぶ。
+     * 壁装飾のある壁では、通常壁の上に装飾帯（下端76px）を重ねる。
+     * 装飾帯だけだと上面が欠けて浮いて見えるため、上面は通常壁を残す。
+     * 未踏の暗色化は drawRenderable の shade がそのまま効く。 */
     private void drawWall(int x, int y, float px, float py) {
-        batch.draw(sprites.wallAutoTexture(wallAutoMask(x, y)),
-                px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
+        if (floor.tiles[x][y] == Floor.Tile.WALL) {
+            batch.draw(sprites.wallAutoTexture(wallAutoMask(x, y)),
+                    px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
+        }
+        ensureWallDeco();
+        int kind = wallDecoKind[x][y];
+        if (kind >= 0) {
+            batch.draw(sprites.wallDecoTexture(kind, wallDecoSlice[x][y]),
+                    px - TILE / 2f, py - TILE / 2f, TILE, WALL_DECO_H);
+        }
+    }
+
+    /** 壁装飾の配置（フロアごとに1回計算してキャッシュ）。
+     * wallDecoKind: -1=なし、0=スーパー、1=ゲームセンター。
+     * wallDecoSlice: セット絵のスライス番号0〜3（長さ調整は循環）。 */
+    private int[][] wallDecoKind;
+    private int[][] wallDecoSlice;
+    private Floor wallDecoFloor;
+
+    private void ensureWallDeco() {
+        if (wallDecoFloor == floor && wallDecoKind != null) {
+            return;
+        }
+        wallDecoFloor = floor;
+        wallDecoKind = new int[floor.w][floor.h];
+        wallDecoSlice = new int[floor.w][floor.h];
+        for (int x = 0; x < floor.w; x++) {
+            for (int y = 0; y < floor.h; y++) {
+                wallDecoKind[x][y] = -1;
+            }
+        }
+        // スーパーフロア：入口のない外周の北壁・南壁にセット絵を繰り返す。
+        // 角は通常壁のまま（角タイルは未制作）。
+        if (floor.type == FloorType.SUPERMARKET) {
+            for (int x = 1; x < floor.w - 1; x++) {
+                decorateWall(x, 0, DECO_SUPERMARKET, (x - 1) % 4);
+                decorateWall(x, floor.h - 1, DECO_SUPERMARKET, (x - 1) % 4);
+            }
+        }
+        // ゲームセンター施設：部屋の北側に接する壁を優先し、なければ南側。
+        // 壁の並びがセット（4タイル）に収まれば中央寄せでスライスを選び、
+        // 長ければスライスを循環させる（繰り返しタイル素材は不採用のため）。
+        for (FacilityPlacement p : floor.facilities) {
+            if (p.kind != Facility.GAME_CENTER) {
+                continue;
+            }
+            if (!decorateFacilityWall(p, p.y0 - 1)
+                    && !decorateFacilityWall(p, p.y1 + 1)) {
+                // 施設は壁のない開けた区画に置かれることも多い。その場合は
+                // 北辺の行（筐体が並ぶ行）の背景として装飾帯を描く。
+                int width = p.x1 - p.x0 + 1;
+                int offset = width < 4 ? (4 - width) / 2 : 0;
+                for (int x = p.x0; x <= p.x1; x++) {
+                    wallDecoKind[x][p.y0] = DECO_GAME_CENTER;
+                    wallDecoSlice[x][p.y0] = (offset + x - p.x0) % 4;
+                }
+            }
+        }
+    }
+
+    private void decorateWall(int x, int y, int kind, int slice) {
+        if (floor.inBounds(x, y) && floor.tiles[x][y] == Floor.Tile.WALL) {
+            wallDecoKind[x][y] = kind;
+            wallDecoSlice[x][y] = slice;
+        }
+    }
+
+    /** 施設の範囲 x0〜x1 の真上（または真下）の行にある壁を装飾する。
+     * 2タイル以上の壁の並びがなければ false（装飾しない）。 */
+    private boolean decorateFacilityWall(FacilityPlacement p, int y) {
+        if (y < 0 || y >= floor.h) {
+            return false;
+        }
+        int run = 0;
+        for (int x = p.x0; x <= p.x1; x++) {
+            if (floor.tiles[x][y] == Floor.Tile.WALL) {
+                run++;
+            }
+        }
+        if (run < 2) {
+            return false;
+        }
+        int offset = run < 4 ? (4 - run) / 2 : 0;
+        int i = 0;
+        for (int x = p.x0; x <= p.x1; x++) {
+            if (floor.tiles[x][y] == Floor.Tile.WALL) {
+                decorateWall(x, y, DECO_GAME_CENTER, (offset + i) % 4);
+                i++;
+            }
+        }
+        return true;
     }
 
     /** 装飾小物を描く。 */
