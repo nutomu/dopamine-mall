@@ -92,8 +92,8 @@ public final class Localization {
                 "Number keys 1-5: weapon / staff / dart / other / recent",
                 "数字キー1〜5：武器／杖／ダーツ／その他／最近の切り替え");
         put("help.inventory",
-                "Inventory: I  (or START)",
-                "持ち物：I（または START）");
+                "Inventory: I  (or START), up to 20 items",
+                "持ち物：I（または START）、最大20個");
         put("help.minimap",
                 "Minimap: SPACE (Full / Corner / Off)",
                 "ミニマップ：Space（全体図／角／OFF）");
@@ -107,8 +107,8 @@ public final class Localization {
                 "Game state overlay: O",
                 "ゲーム状態：O");
         put("help.dopamine1",
-                "Dopamine drains over time. Refill it by defeating enemies,",
-                "ドーパミンは時間で減る。敵を倒す・フロアを登る・");
+                "DP (dopamine) drains over time. Refill it by defeating enemies,",
+                "DP（ドーパミン）は時間で減る。敵を倒す・フロアを登る・");
         put("help.dopamine2",
                 "climbing floors, or using drinks and sweets. Over 100%: ATK up, DEF down.",
                 "ドリンクやスイーツで回復。100%超えで攻撃上昇・防御低下。");
@@ -161,7 +161,17 @@ public final class Localization {
         put("hud.arm", "ARM", "防具");
         put("hud.turn", "TURN %d", "ターン %d");
         put("hud.gold", "GOLD %d G", "所持金 %d G");
-        put("hud.dopamine", "DOPAMINE %d%%", "ドーパミン %d%%");
+        put("hud.dopamine", "DP %d%%", "DP %d%%");
+        put("hud.minimap", "MINIMAP", "ミニマップ");
+        put("hud.recent", "Recent:", "最近：");
+        put("hud.recent_picked", "%s (picked up)", "%s（拾った）");
+        put("hud.recent_used", "%s (used)", "%s（使用）");
+        put("hud.recent_equipped", "%s (equipped)", "%s（装備）");
+        put("hud.controls", "CONTROLS", "操作");
+        put("hud.ctrl1", "A:OK  B:Dash", "A:決定 B:ダッシュ");
+        put("hud.ctrl2", "X:Attack Y:Face", "X:攻撃 Y:向き変更");
+        put("hud.ctrl3", "L/R:Diagonal", "L/R:斜め移動");
+        put("hud.ctrl4", "START:Items", "START:持ち物");
         put("hud.keys",
                 "[SPACE] MAP   [I]/[START] ITEMS   [S] WAIT   [QWE/ASD/ZXC] MOVE",
                 "[SPACE]マップ   [I]/[START]持ち物   [S]待機   [QWE/ASD/ZXC]移動");
@@ -264,9 +274,9 @@ public final class Localization {
                 "そのアイテムはもう持っていない。");
 
         put("inv.title", "ITEMS  (%d/%d)", "持ち物  （%d/%d）");
-        put("inv.hint1", "D-pad: select  [A]/[Enter] use  [B]/[I] close  /  1-0: use",
+        put("inv.hint1", "D-pad: select  [A]/[Enter] use  [B]/[I] close  /  1-0: first 10",
                 "十字キー：選択  [A]/[Enter]使う  [B]/[I]閉じる");
-        put("inv.hint2", "", "数字キー1-0：使う／装備");
+        put("inv.hint2", "", "数字キー1-0：先頭10個を使う／装備");
         put("inv.empty", "(empty)", "（からっぽ）");
         put("inv.heal", "Heal +%d", "回復 +%d");
         put("inv.dopamine", " Dopamine +%d%%", " ドーパミン +%d%%");
