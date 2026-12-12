@@ -3814,36 +3814,36 @@ public class MallScreen implements Screen, InputProcessor {
                 if (floor.type == FloorType.TENANT) {
                     drawAnchored(sprites.bookshelf, px, py, 55 * TILE / 64f);
                 } else {
-                    drawAnchored(sprites.shelf, px, py, 63 * TILE / 64f);
+                    drawAnchored(sprites.shelf, px, py, 63 * TILE / 102f); // シオリ新作、幅1タイル上限
                 }
                 break;
             case MACHINE:
                 // ゲーム筐体126x160→81（幅63.8、TILE=64時代の値）
-                drawAnchored(sprites.arcade, px, py, 81 * TILE / 64f);
+                drawAnchored(sprites.arcade, px, py, 89 * TILE / 102f); // 170cm
                 break;
             case TABLE:
                 // テーブル160x96→38（幅63.3、TILE=64時代の値）
-                drawAnchored(sprites.table, px, py, 38 * TILE / 64f);
+                drawAnchored(sprites.table, px, py, 37 * TILE / 102f); // 70cm
                 break;
             case COUNTER:
                 // カウンターはカナタ描き直し（2026-12-12）で横長（109x72）に
                 // なったため、幅が1タイルに収まる高さに調整。
-                drawAnchored(sprites.counter, px, py, 42 * TILE / 64f);
+                drawAnchored(sprites.counter, px, py, 47 * TILE / 102f); // 90cm
                 break;
             case STAGE:
                 // ステージ160x115→46（幅64.0、TILE=64時代の値）
-                drawAnchored(sprites.stage, px, py, 46 * TILE / 64f);
+                drawAnchored(sprites.stage, px, py, 45 * TILE / 102f); // 幅2タイル
                 break;
             case SEAT:
                 // ベンチはカナタ描き直し（2026-12-12）で横長（219x79）に
                 // なったため、幅が1タイルに収まる高さに調整。
-                drawAnchored(sprites.bench, px, py, 23 * TILE / 64f);
+                drawAnchored(sprites.bench, px, py, 42 * TILE / 102f); // 背もたれ80cm
                 break;
             case ESCALATOR:
-                drawAnchored(sprites.escalator, px, py, 72 * TILE / 64f);
+                drawAnchored(sprites.escalator, px, py, 115 * TILE / 102f);
                 break;
             case STAIRS:
-                drawAnchored(sprites.stairs, px, py, 72 * TILE / 64f);
+                drawAnchored(sprites.stairs, px, py, 115 * TILE / 102f);
                 break;
             case FLOOR:
             default:
@@ -4300,7 +4300,7 @@ public class MallScreen implements Screen, InputProcessor {
             case BENCH:
                 // カナタ描き直し（2026-12-12）で横長になったため、
                 // 従来の表示幅（約2タイル）を保つ高さに調整。
-                height = 46 * TILE / 64f;
+                height = 42 * TILE / 102f; // ベンチ背もたれ80cm
                 break;
             case LANTERN:
             case PLANT:
