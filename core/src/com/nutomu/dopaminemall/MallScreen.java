@@ -3873,7 +3873,9 @@ public class MallScreen implements Screen, InputProcessor {
      * エリアについてはすべて明るく表示する。未到達タイルが距離に応じて
      * 徐々に暗くなるフェード（2026-12-12実装）は廃止した。
      * まだ入ったことのない部屋だけは暗くして、中身（敵・アイテム・家具）
-     * が分からないようにする。敵・アイテム・小物は visited でも隠れる
+     * が分からないようにする。ただし部屋を囲む壁タイル自体（外側の前面と
+     * 上面）は明るく描く（2026-12-13指摘。壁の shade は collectRenderables
+     * で 1.0 に固定）。敵・アイテム・小物は visited でも隠れる
      * （updateVisibility が未入室の部屋を記録しないため）。
      */
     private float roomShade(int x, int y) {
@@ -4009,7 +4011,10 @@ public class MallScreen implements Screen, InputProcessor {
                     r.x = x;
                     r.y = y;
                     r.id = y * 10000 + x;
-                    r.shade = roomShade(x, y);
+                    // 壁タイル自体は明るく描く（2026-12-13指摘）：未入室の
+                    // 部屋でも、壁の外側（廊下側の前面）と上面は明るくて
+                    // よい。暗くするのは部屋内部のタイルのみ。
+                    r.shade = 1f;
                     renderables.add(r);
                 } else if (t != Floor.Tile.FLOOR) {
                     // 家具・地形（SHELF/MACHINE/TABLE/COUNTER/STAGE/SEAT/ESCALATOR/STAIRS）
@@ -4101,7 +4106,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** Renderable 1つを既存の描画メソッドで描く（batch.begin() の中で呼ぶこと）。
-     * 未入室の部屋の壁・家具は暗色化する。 */
+     * 未入室の部屋の家具は暗色化する（壁は明るいまま）。 */
     private void drawRenderable(Renderable r, float bob) {
         if (r.shade < 1f) {
             batch.setColor(r.shade, r.shade, r.shade * 1.3f, 1f);
@@ -4182,7 +4187,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** 壁を描く。隣で変わる上面バリアント（オートタイル）を選ぶ。
      * 壁装飾のある壁では、通常壁の上に装飾帯（下端76px）を重ねる。
      * 装飾帯だけだと上面が欠けて浮いて見えるため、上面は通常壁を残す。
-     * 未入室の部屋の暗色化は drawRenderable の shade がそのまま効く。 */
+     * 壁は未入室の部屋でも明るく描く（shade は常に1.0）。 */
     private void drawWall(int x, int y, float px, float py) {
         if (floor.tiles[x][y] == Floor.Tile.WALL) {
             batch.draw(sprites.wallAutoTexture(wallAutoMask(x, y)),
