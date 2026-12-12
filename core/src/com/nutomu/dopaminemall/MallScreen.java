@@ -460,7 +460,7 @@ public class MallScreen implements Screen, InputProcessor {
         int x, y;
         /** 決定的なタイブレーク用ID（タイルは y*10000+x、敵は敵一覧の添字、プレイヤーは0）。 */
         int id;
-        /** 未踏タイルの壁・家具の明るさ（1=通常、暗闇フェードで下がる）。 */
+        /** 壁・家具の明るさ（1=通常、未入室の部屋では暗くなる）。 */
         float shade = 1f;
         Enemy enemy;
         Item item;
@@ -787,9 +787,26 @@ public class MallScreen implements Screen, InputProcessor {
     /**
      * プレイヤーから歩いて SIGHT マス以内の場所を「行った場所」として記録する。
      * 隣接する壁や障害物も見えるようにする。
+     *
+     * ただし、まだ入ったことのない部屋の中は記録しない（2026-12-13決定：
+     * 未入室の部屋は暗くして中身が分からないようにする。モンスターハウス
+     * などのドキドキのため）。視界のBFSは未入室の部屋へ入らず、ドアの
+     * タイル（廊下側）までで止まる。部屋に足を踏み入れたら、その部屋
+     * 全体を記録して明るくする。
      */
     private void updateVisibility() {
-        int[][] dist = floor.distancesFrom(playerX, playerY);
+        int playerRoom = floor.roomId[playerX][playerY];
+        if (playerRoom >= 0 && !floor.roomEntered[playerRoom]) {
+            floor.roomEntered[playerRoom] = true;
+            for (int x = 0; x < floor.w; x++) {
+                for (int y = 0; y < floor.h; y++) {
+                    if (floor.roomId[x][y] == playerRoom) {
+                        floor.visited[x][y] = true;
+                    }
+                }
+            }
+        }
+        int[][] dist = sightDistances();
         for (int x = 0; x < floor.w; x++) {
             for (int y = 0; y < floor.h; y++) {
                 if (dist[x][y] >= 0 && dist[x][y] <= SIGHT) {
@@ -798,14 +815,62 @@ public class MallScreen implements Screen, InputProcessor {
                         for (int dy = -1; dy <= 1; dy++) {
                             int nx = x + dx;
                             int ny = y + dy;
-                            if (floor.inBounds(nx, ny)) {
-                                floor.visited[nx][ny] = true;
+                            if (!floor.inBounds(nx, ny)) {
+                                continue;
                             }
+                            // 未入室の部屋の中身は隣接でも記録しない
+                            // （壁の輪郭だけはミニマップに出てよい）。
+                            if (floor.isInUnenteredRoom(nx, ny)
+                                    && floor.tiles[nx][ny] != Floor.Tile.WALL) {
+                                continue;
+                            }
+                            floor.visited[nx][ny] = true;
                         }
                     }
                 }
             }
         }
+    }
+
+    /**
+     * プレイヤーからの歩行距離（8方向BFS）。未入室の部屋の中へは進まない
+     * （ドアのタイルまでは進める）。到達不能・未入室の部屋の中は -1。
+     */
+    private int[][] sightDistances() {
+        int[][] dist = new int[floor.w][floor.h];
+        for (int x = 0; x < floor.w; x++) {
+            for (int y = 0; y < floor.h; y++) {
+                dist[x][y] = -1;
+            }
+        }
+        if (!floor.isWalkable(playerX, playerY)) {
+            return dist;
+        }
+        java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<int[]>();
+        dist[playerX][playerY] = 0;
+        queue.add(new int[]{playerX, playerY});
+        int[] dx = {1, 1, 0, -1, -1, -1, 0, 1};
+        int[] dy = {1, 0, 1, 1, -1, 0, -1, -1};
+        while (!queue.isEmpty()) {
+            int[] cur = queue.poll();
+            int d = dist[cur[0]][cur[1]];
+            if (d >= SIGHT) {
+                continue;
+            }
+            for (int i = 0; i < 8; i++) {
+                int nx = cur[0] + dx[i];
+                int ny = cur[1] + dy[i];
+                if (!floor.isWalkable(nx, ny) || dist[nx][ny] >= 0) {
+                    continue;
+                }
+                if (floor.isInUnenteredRoom(nx, ny)) {
+                    continue;
+                }
+                dist[nx][ny] = d + 1;
+                queue.add(new int[]{nx, ny});
+            }
+        }
+        return dist;
     }
 
     /** カメラをプレイヤーに追従させる（フロアの端でははみ出さない）。描画用の補間位置を使う。 */
@@ -2845,6 +2910,8 @@ public class MallScreen implements Screen, InputProcessor {
             shapes.rect(camera.position.x - VIEW_W / 2f, camera.position.y - VIEW_H / 2f,
                     VIEW_W, VIEW_H);
         }
+        // 暗いフロア用の左右画面端フェード（将来用・デフォルト無効）
+        drawDarkFloorEdgeFade();
         // プレイヤーを中心とした柔らかい光（上層ほど強く。視界ルールは変えない）
         float ls = lightStrength();
         float pcx = tileX(playerRx);
@@ -3785,8 +3852,9 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 床パス：タイルの床テクスチャだけを描く（batch.begin() の中で呼ぶこと）。
-     * 壁タイルの下には床を描かない。未踏は暗色化し、踏破済みのFLOORタイル
-     * のみに floorTint を掛ける（地形タイルの床には掛けない。現行通り）。 */
+     * 壁タイルの下には床を描かない。未入室の部屋は暗色化し、それ以外は
+     * 明るく描く。FLOORタイルのみに floorTint を掛ける
+     * （地形タイルの床には掛けない。現行通り）。 */
     /** 床タイルのバリアント（0/1）。階シードと座標のハッシュで決める。
      * 階ごとにパターンが変わり、同じ階ではセルごとに安定する。
      * （2026-12-06、コード生成タイル v2。2バリアントを混ぜて
@@ -3800,75 +3868,48 @@ public class MallScreen implements Screen, InputProcessor {
         return (int) (h & 1L);
     }
 
-    /** 暗闇フェード（2026-12-12）：未踏タイルの明るさ。踏破済みタイル
-     * からの距離でなめらかに暗くなり、境界がマス目で切れず、床が奥に
-     * 続いて暗闇に消える見た目になる。距離はBFSで計算し、踏破数が
-     * 変わったときだけ再計算する。 */
-    private int[][] darknessDist;
-    private int darknessVisitedCount = -1;
-    private Floor darknessFloor;
-
-    private float darknessShade(int x, int y) {
-        if (floor.visited[x][y]) {
-            return 1f;
-        }
-        ensureDarknessDist();
-        int d = darknessDist[x][y];
-        if (d < 0) {
-            return 0.04f;
-        }
-        // 距離1で0.42、2で0.16、3以上で0.04へなめらかに落とす
-        float t = Math.min(1f, d / 3f);
-        float smooth = t * t * (3f - 2f * t);
-        return 1f - smooth * 0.96f;
+    /**
+     * タイルの明るさ（2026-12-13決定）：画面に収まる領域は、到達済み
+     * エリアについてはすべて明るく表示する。未到達タイルが距離に応じて
+     * 徐々に暗くなるフェード（2026-12-12実装）は廃止した。
+     * まだ入ったことのない部屋だけは暗くして、中身（敵・アイテム・家具）
+     * が分からないようにする。敵・アイテム・小物は visited でも隠れる
+     * （updateVisibility が未入室の部屋を記録しないため）。
+     */
+    private float roomShade(int x, int y) {
+        return floor.isInUnenteredRoom(x, y) ? 0.05f : 1f;
     }
 
-    private void ensureDarknessDist() {
-        int count = 0;
-        for (int x = 0; x < floor.w; x++) {
-            for (int y = 0; y < floor.h; y++) {
-                if (floor.visited[x][y]) {
-                    count++;
-                }
-            }
-        }
-        if (darknessFloor == floor && darknessVisitedCount == count
-                && darknessDist != null) {
+    /**
+     * 暗いフロア用の画面端フェード（将来用・デフォルト無効）。
+     * 現在左右のサイドUIにかかっている暗闇グラデーションを、暗い
+     * フロアではより中央まで広げるイメージ（2026-12-13補足）。
+     * 上下は暗くするか未決定のため実装しない。左右の広がり具合は
+     * darkFloorEdgeFadeTiles（タイル数）で調整できる。中層以上の
+     * 暗いフロアを作る場合は、このフラグ（またはフロア種別による
+     * 判定）を有効にする。
+     */
+    private boolean darkFloorEdgeFade = false;
+    private float darkFloorEdgeFadeTiles = 2f;
+
+    /** 左右の画面端フェードを描く（shapes.begin() の中で呼ぶこと）。
+     * 無効時は何もしない。 */
+    private void drawDarkFloorEdgeFade() {
+        if (!darkFloorEdgeFade) {
             return;
         }
-        darknessFloor = floor;
-        darknessVisitedCount = count;
-        darknessDist = new int[floor.w][floor.h];
-        java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<int[]>();
-        for (int x = 0; x < floor.w; x++) {
-            for (int y = 0; y < floor.h; y++) {
-                if (floor.visited[x][y]) {
-                    darknessDist[x][y] = 0;
-                    queue.add(new int[]{x, y});
-                } else {
-                    darknessDist[x][y] = -1;
-                }
-            }
-        }
-        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-        while (!queue.isEmpty()) {
-            int[] cur = queue.poll();
-            int d = darknessDist[cur[0]][cur[1]];
-            if (d >= 3) {
-                continue;
-            }
-            for (int[] dir : dirs) {
-                int nx = cur[0] + dir[0];
-                int ny = cur[1] + dir[1];
-                if (nx < 0 || ny < 0 || nx >= floor.w || ny >= floor.h) {
-                    continue;
-                }
-                if (darknessDist[nx][ny] < 0) {
-                    darknessDist[nx][ny] = d + 1;
-                    queue.add(new int[]{nx, ny});
-                }
-            }
-        }
+        float fade = darkFloorEdgeFadeTiles * TILE;
+        float left = camera.position.x - DUNGEON_COLS * TILE / 2f;
+        float right = camera.position.x + DUNGEON_COLS * TILE / 2f;
+        float bottom = camera.position.y - VIEW_H / 2f;
+        com.badlogic.gdx.graphics.Color dark =
+                new com.badlogic.gdx.graphics.Color(0f, 0f, 0.02f, 0.9f);
+        com.badlogic.gdx.graphics.Color clear =
+                new com.badlogic.gdx.graphics.Color(0f, 0f, 0.02f, 0f);
+        // 左・右の順に、端が濃く中央側が透明なグラデーション帯を描く。
+        // ShapeRenderer.rect の頂点色は左下・右下・右上・左上の順。
+        shapes.rect(left, bottom, fade, VIEW_H, dark, clear, clear, dark);
+        shapes.rect(right - fade, bottom, fade, VIEW_H, clear, dark, dark, clear);
     }
 
     private void drawFloor(int x, int y) {
@@ -3878,26 +3919,30 @@ public class MallScreen implements Screen, InputProcessor {
         }
         float px = tileX(x);
         float py = tileY(y);
-        if (!floor.visited[x][y]) {
-            float shade = darknessShade(x, y);
+        if (floor.isInUnenteredRoom(x, y)) {
+            // 未入室の部屋は暗くして中身を見せない（2026-12-13決定）。
+            float shade = roomShade(x, y);
             batch.setColor(shade, shade, shade * 1.3f, 1f);
             batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             batch.setColor(1f, 1f, 1f, 1f);
             return;
         }
+        // 到達済みエリアは画面内すべて明るく表示する（未踏の廊下も明るい。
+        // 敵・アイテム等の表示は visited で別途制御する）。
         if (t == Floor.Tile.FLOOR) {
             // フロアタイプごとにわずかに色調を変える
-            // タスク44：ドアのタイルは金色の敷居色で目立たせる（未踏は
-            // 上の分岐で暗色化済みのため、ここは踏破済みのみ）。
-            float[] c = floor.doors[x][y]
+            // タスク44：ドアのタイルは金色の敷居色で目立たせる
+            // （探索済みのドアのみ。未探索の入口は通常の床色）。
+            float[] c = floor.doors[x][y] && floor.visited[x][y]
                     ? new float[]{1.0f, 0.78f, 0.35f} : floorTint();
             batch.setColor(c[0], c[1], c[2], 1f);
             batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             // 滑る床：濡れて光った見た目にする（2026-12-08実装）。
             // 床テクスチャを水色で半透明に重ねて、光沢を出す。
-            if (floor.slippery[x][y]) {
+            // 探索済みのタイルのみ（未探索の滑る床は見せない）。
+            if (floor.slippery[x][y] && floor.visited[x][y]) {
                 batch.setColor(0.65f, 0.85f, 1.0f, 0.45f);
                 batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
                         px - TILE / 2f, py - TILE / 2f, TILE, TILE);
@@ -3912,11 +3957,12 @@ public class MallScreen implements Screen, InputProcessor {
     /** 壁に面する床タイルの辺に壁の影を描く（第2段階：床のオートタイル）。
      * 隣が壁（または範囲外）の辺だけに影を落とす。隣が床・家具・階段など
      * の辺には影を落とさない。角は2方向の影が重なって濃くなる。
-     * 踏破済みの FLOOR タイルだけが対象。未踏タイルは暗色化済みなので
-     * 影は描かない。影は1枚のアトラスから描くため、テクスチャ切替が
+     * 明るく表示される FLOOR タイルが対象（未入室の部屋の中は暗いので
+     * 影は描かない）。影は1枚のアトラスから描くため、テクスチャ切替が
      * なくバッチが1回で済む（高速化、2026-11-30）。 */
     private void drawFloorWallShadow(int x, int y) {
-        if (floor.tiles[x][y] != Floor.Tile.FLOOR || !floor.visited[x][y]) {
+        if (floor.tiles[x][y] != Floor.Tile.FLOOR
+                || floor.isInUnenteredRoom(x, y)) {
             return;
         }
         float px = tileX(x);
@@ -3963,7 +4009,7 @@ public class MallScreen implements Screen, InputProcessor {
                     r.x = x;
                     r.y = y;
                     r.id = y * 10000 + x;
-                    r.shade = darknessShade(x, y);
+                    r.shade = roomShade(x, y);
                     renderables.add(r);
                 } else if (t != Floor.Tile.FLOOR) {
                     // 家具・地形（SHELF/MACHINE/TABLE/COUNTER/STAGE/SEAT/ESCALATOR/STAIRS）
@@ -3984,7 +4030,7 @@ public class MallScreen implements Screen, InputProcessor {
                     r.x = x;
                     r.y = y;
                     r.id = y * 10000 + x;
-                    r.shade = darknessShade(x, y);
+                    r.shade = roomShade(x, y);
                     renderables.add(r);
                     }
                 } else {
@@ -4012,7 +4058,7 @@ public class MallScreen implements Screen, InputProcessor {
                     r.x = x;
                     r.y = y;
                     r.id = y * 10000 + x;
-                    r.shade = darknessShade(x, y);
+                    r.shade = roomShade(x, y);
                     renderables.add(r);
                 }
                 Item it = itemAt(x, y);
@@ -4055,7 +4101,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** Renderable 1つを既存の描画メソッドで描く（batch.begin() の中で呼ぶこと）。
-     * 未踏タイルの壁・家具は暗色化する。 */
+     * 未入室の部屋の壁・家具は暗色化する。 */
     private void drawRenderable(Renderable r, float bob) {
         if (r.shade < 1f) {
             batch.setColor(r.shade, r.shade, r.shade * 1.3f, 1f);
@@ -4136,7 +4182,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** 壁を描く。隣で変わる上面バリアント（オートタイル）を選ぶ。
      * 壁装飾のある壁では、通常壁の上に装飾帯（下端76px）を重ねる。
      * 装飾帯だけだと上面が欠けて浮いて見えるため、上面は通常壁を残す。
-     * 未踏の暗色化は drawRenderable の shade がそのまま効く。 */
+     * 未入室の部屋の暗色化は drawRenderable の shade がそのまま効く。 */
     private void drawWall(int x, int y, float px, float py) {
         if (floor.tiles[x][y] == Floor.Tile.WALL) {
             batch.draw(sprites.wallAutoTexture(wallAutoMask(x, y)),
