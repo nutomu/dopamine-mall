@@ -327,6 +327,582 @@
   "x": 1,
   "y": 1
  },
+ "dopakid_female_d0_f0": {
+  "area": 2570,
+  "h": 100,
+  "scale": 0.999,
+  "w": 44,
+  "x": 0,
+  "y": 2
+ },
+ "dopakid_female_d0_f1": {
+  "area": 2612,
+  "h": 100,
+  "scale": 0.999,
+  "w": 45,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d0_f2": {
+  "area": 2634,
+  "h": 100,
+  "scale": 0.999,
+  "w": 46,
+  "x": 3,
+  "y": 2
+ },
+ "dopakid_female_d0_f3": {
+  "area": 2550,
+  "h": 100,
+  "scale": 0.999,
+  "w": 44,
+  "x": 3,
+  "y": 2
+ },
+ "dopakid_female_d0_f4": {
+  "area": 2503,
+  "h": 100,
+  "scale": 0.999,
+  "w": 42,
+  "x": 3,
+  "y": 2
+ },
+ "dopakid_female_d0_f5": {
+  "area": 2610,
+  "h": 100,
+  "scale": 0.999,
+  "w": 45,
+  "x": 3,
+  "y": 2
+ },
+ "dopakid_female_d0_f6": {
+  "area": 2682,
+  "h": 100,
+  "scale": 0.999,
+  "w": 46,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d0_f7": {
+  "area": 2590,
+  "h": 100,
+  "scale": 0.999,
+  "w": 44,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d0_idle": {
+  "area": 2752,
+  "h": 100,
+  "scale": 0.999,
+  "w": 48,
+  "x": 3,
+  "y": 2
+ },
+ "dopakid_female_d1_f0": {
+  "area": 2204,
+  "h": 100,
+  "scale": 0.999,
+  "w": 39,
+  "x": -2,
+  "y": 2
+ },
+ "dopakid_female_d1_f1": {
+  "area": 2352,
+  "h": 100,
+  "scale": 0.999,
+  "w": 46,
+  "x": 1,
+  "y": 2
+ },
+ "dopakid_female_d1_f2": {
+  "area": 2428,
+  "h": 100,
+  "scale": 0.999,
+  "w": 48,
+  "x": 1,
+  "y": 2
+ },
+ "dopakid_female_d1_f3": {
+  "area": 2315,
+  "h": 100,
+  "scale": 0.999,
+  "w": 39,
+  "x": -2,
+  "y": 2
+ },
+ "dopakid_female_d1_f4": {
+  "area": 2269,
+  "h": 100,
+  "scale": 0.999,
+  "w": 40,
+  "x": -1,
+  "y": 2
+ },
+ "dopakid_female_d1_f5": {
+  "area": 2607,
+  "h": 100,
+  "scale": 0.999,
+  "w": 47,
+  "x": 1,
+  "y": 2
+ },
+ "dopakid_female_d1_f6": {
+  "area": 2694,
+  "h": 100,
+  "scale": 0.999,
+  "w": 51,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d1_f7": {
+  "area": 2410,
+  "h": 100,
+  "scale": 0.999,
+  "w": 43,
+  "x": 0,
+  "y": 2
+ },
+ "dopakid_female_d1_idle": {
+  "area": 2743,
+  "h": 100,
+  "scale": 0.999,
+  "w": 48,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d2_f0": {
+  "area": 2197,
+  "h": 100,
+  "scale": 0.999,
+  "w": 35,
+  "x": 0,
+  "y": 2
+ },
+ "dopakid_female_d2_f1": {
+  "area": 2503,
+  "h": 100,
+  "scale": 0.999,
+  "w": 47,
+  "x": 5,
+  "y": 2
+ },
+ "dopakid_female_d2_f2": {
+  "area": 2491,
+  "h": 100,
+  "scale": 0.999,
+  "w": 43,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d2_f3": {
+  "area": 2113,
+  "h": 100,
+  "scale": 0.999,
+  "w": 35,
+  "x": 0,
+  "y": 2
+ },
+ "dopakid_female_d2_f4": {
+  "area": 2131,
+  "h": 100,
+  "scale": 0.999,
+  "w": 35,
+  "x": 0,
+  "y": 2
+ },
+ "dopakid_female_d2_f5": {
+  "area": 2235,
+  "h": 100,
+  "scale": 0.999,
+  "w": 45,
+  "x": 5,
+  "y": 2
+ },
+ "dopakid_female_d2_f6": {
+  "area": 2291,
+  "h": 100,
+  "scale": 0.999,
+  "w": 44,
+  "x": 1,
+  "y": 2
+ },
+ "dopakid_female_d2_f7": {
+  "area": 2123,
+  "h": 100,
+  "scale": 0.999,
+  "w": 35,
+  "x": 0,
+  "y": 2
+ },
+ "dopakid_female_d2_idle": {
+  "area": 2254,
+  "h": 101,
+  "scale": 0.989,
+  "w": 37,
+  "x": 0,
+  "y": 2
+ },
+ "dopakid_female_d3_f0": {
+  "area": 2220,
+  "h": 100,
+  "scale": 0.999,
+  "w": 42,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d3_f1": {
+  "area": 2243,
+  "h": 100,
+  "scale": 0.999,
+  "w": 41,
+  "x": 1,
+  "y": 2
+ },
+ "dopakid_female_d3_f2": {
+  "area": 2268,
+  "h": 100,
+  "scale": 0.999,
+  "w": 37,
+  "x": -1,
+  "y": 2
+ },
+ "dopakid_female_d3_f3": {
+  "area": 2211,
+  "h": 100,
+  "scale": 0.999,
+  "w": 38,
+  "x": 0,
+  "y": 2
+ },
+ "dopakid_female_d3_f4": {
+  "area": 2363,
+  "h": 100,
+  "scale": 0.999,
+  "w": 43,
+  "x": 3,
+  "y": 2
+ },
+ "dopakid_female_d3_f5": {
+  "area": 2494,
+  "h": 100,
+  "scale": 0.999,
+  "w": 47,
+  "x": 4,
+  "y": 2
+ },
+ "dopakid_female_d3_f6": {
+  "area": 2452,
+  "h": 100,
+  "scale": 0.999,
+  "w": 44,
+  "x": 4,
+  "y": 2
+ },
+ "dopakid_female_d3_f7": {
+  "area": 2291,
+  "h": 100,
+  "scale": 0.999,
+  "w": 38,
+  "x": 1,
+  "y": 2
+ },
+ "dopakid_female_d3_idle": {
+  "area": 2749,
+  "h": 101,
+  "scale": 0.989,
+  "w": 50,
+  "x": 4,
+  "y": 2
+ },
+ "dopakid_female_d4_f0": {
+  "area": 2511,
+  "h": 100,
+  "scale": 0.999,
+  "w": 41,
+  "x": 1,
+  "y": 2
+ },
+ "dopakid_female_d4_f1": {
+  "area": 2546,
+  "h": 100,
+  "scale": 0.999,
+  "w": 42,
+  "x": 0,
+  "y": 2
+ },
+ "dopakid_female_d4_f2": {
+  "area": 2693,
+  "h": 100,
+  "scale": 0.999,
+  "w": 42,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d4_f3": {
+  "area": 2522,
+  "h": 100,
+  "scale": 0.999,
+  "w": 42,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d4_f4": {
+  "area": 2488,
+  "h": 100,
+  "scale": 0.999,
+  "w": 42,
+  "x": 3,
+  "y": 2
+ },
+ "dopakid_female_d4_f5": {
+  "area": 2508,
+  "h": 100,
+  "scale": 0.999,
+  "w": 42,
+  "x": 3,
+  "y": 2
+ },
+ "dopakid_female_d4_f6": {
+  "area": 2633,
+  "h": 100,
+  "scale": 0.999,
+  "w": 42,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d4_f7": {
+  "area": 2521,
+  "h": 100,
+  "scale": 0.999,
+  "w": 42,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d4_idle": {
+  "area": 2810,
+  "h": 100,
+  "scale": 0.999,
+  "w": 49,
+  "x": 3,
+  "y": 2
+ },
+ "dopakid_female_d5_f0": {
+  "area": 2404,
+  "h": 100,
+  "scale": 0.999,
+  "w": 39,
+  "x": 3,
+  "y": 2
+ },
+ "dopakid_female_d5_f1": {
+  "area": 2332,
+  "h": 100,
+  "scale": 0.999,
+  "w": 44,
+  "x": 1,
+  "y": 2
+ },
+ "dopakid_female_d5_f2": {
+  "area": 2589,
+  "h": 100,
+  "scale": 0.999,
+  "w": 50,
+  "x": 0,
+  "y": 2
+ },
+ "dopakid_female_d5_f3": {
+  "area": 2536,
+  "h": 100,
+  "scale": 0.999,
+  "w": 47,
+  "x": -1,
+  "y": 2
+ },
+ "dopakid_female_d5_f4": {
+  "area": 2482,
+  "h": 100,
+  "scale": 0.999,
+  "w": 44,
+  "x": 1,
+  "y": 2
+ },
+ "dopakid_female_d5_f5": {
+  "area": 2340,
+  "h": 100,
+  "scale": 0.999,
+  "w": 41,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d5_f6": {
+  "area": 2347,
+  "h": 100,
+  "scale": 0.999,
+  "w": 46,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d5_f7": {
+  "area": 2332,
+  "h": 100,
+  "scale": 0.999,
+  "w": 38,
+  "x": 5,
+  "y": 2
+ },
+ "dopakid_female_d5_idle": {
+  "area": 2769,
+  "h": 101,
+  "scale": 0.989,
+  "w": 49,
+  "x": 3,
+  "y": 2
+ },
+ "dopakid_female_d6_f0": {
+  "area": 2111,
+  "h": 100,
+  "scale": 0.999,
+  "w": 36,
+  "x": 4,
+  "y": 2
+ },
+ "dopakid_female_d6_f1": {
+  "area": 2244,
+  "h": 100,
+  "scale": 0.999,
+  "w": 44,
+  "x": 1,
+  "y": 2
+ },
+ "dopakid_female_d6_f2": {
+  "area": 2327,
+  "h": 100,
+  "scale": 0.999,
+  "w": 43,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d6_f3": {
+  "area": 2250,
+  "h": 100,
+  "scale": 0.999,
+  "w": 39,
+  "x": 4,
+  "y": 2
+ },
+ "dopakid_female_d6_f4": {
+  "area": 2100,
+  "h": 100,
+  "scale": 0.999,
+  "w": 38,
+  "x": 4,
+  "y": 2
+ },
+ "dopakid_female_d6_f5": {
+  "area": 2455,
+  "h": 100,
+  "scale": 0.999,
+  "w": 45,
+  "x": 0,
+  "y": 2
+ },
+ "dopakid_female_d6_f6": {
+  "area": 2513,
+  "h": 100,
+  "scale": 0.999,
+  "w": 44,
+  "x": 2,
+  "y": 2
+ },
+ "dopakid_female_d6_f7": {
+  "area": 2217,
+  "h": 100,
+  "scale": 0.999,
+  "w": 37,
+  "x": 4,
+  "y": 2
+ },
+ "dopakid_female_d6_idle": {
+  "area": 2234,
+  "h": 101,
+  "scale": 0.989,
+  "w": 37,
+  "x": 4,
+  "y": 2
+ },
+ "dopakid_female_d7_f0": {
+  "area": 2284,
+  "h": 100,
+  "scale": 0.999,
+  "w": 43,
+  "x": 3,
+  "y": 2
+ },
+ "dopakid_female_d7_f1": {
+  "area": 2647,
+  "h": 100,
+  "scale": 0.999,
+  "w": 49,
+  "x": -1,
+  "y": 2
+ },
+ "dopakid_female_d7_f2": {
+  "area": 2635,
+  "h": 100,
+  "scale": 0.999,
+  "w": 48,
+  "x": -1,
+  "y": 2
+ },
+ "dopakid_female_d7_f3": {
+  "area": 2404,
+  "h": 100,
+  "scale": 0.999,
+  "w": 41,
+  "x": 4,
+  "y": 2
+ },
+ "dopakid_female_d7_f4": {
+  "area": 2313,
+  "h": 100,
+  "scale": 0.999,
+  "w": 40,
+  "x": 6,
+  "y": 2
+ },
+ "dopakid_female_d7_f5": {
+  "area": 2377,
+  "h": 100,
+  "scale": 0.999,
+  "w": 51,
+  "x": 1,
+  "y": 2
+ },
+ "dopakid_female_d7_f6": {
+  "area": 2392,
+  "h": 100,
+  "scale": 0.999,
+  "w": 46,
+  "x": 4,
+  "y": 2
+ },
+ "dopakid_female_d7_f7": {
+  "area": 2321,
+  "h": 100,
+  "scale": 0.999,
+  "w": 41,
+  "x": 5,
+  "y": 2
+ },
+ "dopakid_female_d7_idle": {
+  "area": 2747,
+  "h": 101,
+  "scale": 0.989,
+  "w": 47,
+  "x": 0,
+  "y": 2
+ },
  "dopakid_male_d0_f0": {
   "area": 2420,
   "h": 100,

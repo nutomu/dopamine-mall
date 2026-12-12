@@ -474,6 +474,8 @@ public class Sprites {
         switch (kind) {
             case DOPAKID_MALE:
                 return "dopakid_male";
+            case DOPAKID_FEMALE:
+                return "dopakid_female";
             case PART_TIMER:
                 return "part_timer_tanaka";
             case GUARD_YOUNG:
