@@ -72,8 +72,8 @@ public class FloorGenerator {
 
     /**
      * フロアが遊べるかどうかの検証。スタート地点から両方の階段に到達でき、
-     * 歩行可能タイルの95%以上に到達できること。
-     * （棚の配置によってはスタート地点が囲まれて孤立することがあるため）
+     * 歩行可能タイルのすべてに到達できること。
+     * （95%基準では入口を棚に塞がれた部屋がすり抜けていた。Issue #1）
      */
     private static boolean isPlayable(Floor floor) {
         int[][] dist = floor.distancesFrom(floor.startX, floor.startY);
@@ -95,7 +95,7 @@ public class FloorGenerator {
                 }
             }
         }
-        return walkable > 0 && (double) reachable / walkable >= 0.95;
+        return walkable > 0 && reachable == walkable;
     }
 
     private static Floor generateOnce(int floorNumber, long seed) {
@@ -215,24 +215,31 @@ public class FloorGenerator {
             if (f.tiles[sx][sy] != Floor.Tile.FLOOR) {
                 continue;
             }
+            // 棚は2マス組になることがある。組の全マスがドアに隣接しないこと
+            // （2マス目だけがドアの真内側を塞いで部屋が密閉される事故があった。
+            // Issue #1）。
+            int[][] pair;
+            if (random.nextBoolean() && sx + 1 <= x1 - 1 && f.tiles[sx + 1][sy] == Floor.Tile.FLOOR) {
+                pair = new int[][]{{sx, sy}, {sx + 1, sy}};
+            } else if (sy + 1 <= y1 - 1 && f.tiles[sx][sy + 1] == Floor.Tile.FLOOR) {
+                pair = new int[][]{{sx, sy}, {sx, sy + 1}};
+            } else {
+                pair = new int[][]{{sx, sy}};
+            }
             boolean nearDoor = false;
-            for (int[] d : doors) {
-                if (Math.abs(d[0] - sx) + Math.abs(d[1] - sy) <= 1) {
-                    nearDoor = true;
-                    break;
+            for (int[] t : pair) {
+                for (int[] d : doors) {
+                    if (Math.abs(d[0] - t[0]) + Math.abs(d[1] - t[1]) <= 1) {
+                        nearDoor = true;
+                        break;
+                    }
                 }
             }
             if (nearDoor) {
                 continue;
             }
-            if (random.nextBoolean() && sx + 1 <= x1 - 1 && f.tiles[sx + 1][sy] == Floor.Tile.FLOOR) {
-                f.tiles[sx][sy] = Floor.Tile.SHELF;
-                f.tiles[sx + 1][sy] = Floor.Tile.SHELF;
-            } else if (sy + 1 <= y1 - 1 && f.tiles[sx][sy + 1] == Floor.Tile.FLOOR) {
-                f.tiles[sx][sy] = Floor.Tile.SHELF;
-                f.tiles[sx][sy + 1] = Floor.Tile.SHELF;
-            } else {
-                f.tiles[sx][sy] = Floor.Tile.SHELF;
+            for (int[] t : pair) {
+                f.tiles[t[0]][t[1]] = Floor.Tile.SHELF;
             }
         }
     }
@@ -564,7 +571,8 @@ public class FloorGenerator {
             boolean ok = true;
             for (int x = x0; x <= x1 && ok; x++) {
                 for (int y = y0; y <= y1 && ok; y++) {
-                    if (floor.tiles[x][y] != Floor.Tile.FLOOR) {
+                    if (floor.tiles[x][y] != Floor.Tile.FLOOR || floor.doors[x][y]) {
+                        // ドアのタイルに施設を重ねると家具で入口を塞ぎかねない。
                         ok = false;
                     }
                     if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= 3) {
