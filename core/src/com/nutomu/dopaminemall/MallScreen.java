@@ -4728,7 +4728,8 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** テキストを横幅 maxW に収まるよう文字単位で折り返して描く。次の行の y を返す。 */
     private float drawWrapped(float x, float maxW, float y, String text) {
-        float lineH = 24f;
+        float lineH = 30f;
+        BitmapFont hudFont = Fonts.hudSmallFont;
         String rest = text;
         while (!rest.isEmpty()) {
             int n = 0;
@@ -4761,18 +4762,20 @@ public class MallScreen implements Screen, InputProcessor {
         float leftX = camera.position.x - VIEW_W / 2f;
         float rightX = camera.position.x + VIEW_W / 2f;
         float dungeonRight = rightX - SIDE_W;
-        float lineH = 24f;
+        // 20pxフォントを等倍で描く。行間は30px取って詰まって見えないようにする。
+        float lineH = 30f;
         float lx = leftX + 12;
         float lw = SIDE_W - 24;
         float rx = dungeonRight + 12;
         float rw = SIDE_W - 24;
 
         // バーの幾何：ラベル「HP」「DP」（幅を揃える）の右にバー、その右に数値。
-        float barX = lx + 30;
-        float barW = 104f;
-        float barH = 14f;
+        float barX = lx + 34;
+        float barW = 100f;
+        float barH = 16f;
         // 行の y（テキストの上端）。フロア2行 → 区切り → HP → DP の順。
-        float hpRowY = topY - lineH * 2 - 32;
+        // テキスト側の進行（2行＋区切り前後14pxずつ）と一致させる。
+        float hpRowY = topY - lineH * 2 - 28;
         float dpRowY = hpRowY - lineH;
         float hpRatio = playerMaxHp() > 0 ? (float) playerHp / playerMaxHp() : 0f;
         // DPバー全体が最大200%で、中央が100%。
@@ -4790,12 +4793,12 @@ public class MallScreen implements Screen, InputProcessor {
                 DARK_FADE, DARK_EDGE, DARK_EDGE, DARK_FADE);
         // HPバー：背景＋現在HP分。
         shapes.setColor(0f, 0f, 0f, 0.7f);
-        shapes.rect(barX, hpRowY + 1, barW, barH);
+        shapes.rect(barX, hpRowY - 15, barW, barH);
         shapes.setColor(0.2f, 0.9f, 0.35f, 1f);
-        shapes.rect(barX, hpRowY + 1, barW * hpRatio, barH);
+        shapes.rect(barX, hpRowY - 15, barW * hpRatio, barH);
         // DPバー：背景＋現在値分（0%は赤、低下時は橙、100%超えは紫寄り）。
         shapes.setColor(0f, 0f, 0f, 0.7f);
-        shapes.rect(barX, dpRowY + 1, barW, barH);
+        shapes.rect(barX, dpRowY - 15, barW, barH);
         if (dopamine <= 0f) {
             shapes.setColor(0.9f, 0.15f, 0.15f, 1f);
         } else if (dopamine <= DOPAMINE_LOW_THRESHOLD) {
@@ -4805,10 +4808,10 @@ public class MallScreen implements Screen, InputProcessor {
         } else {
             shapes.setColor(0.95f, 0.45f, 0.75f, 1f);
         }
-        shapes.rect(barX, dpRowY + 1, barW * dopamineRatio, barH);
+        shapes.rect(barX, dpRowY - 15, barW * dopamineRatio, barH);
         // 100%の目盛り（バー中央の白い線）。
         shapes.setColor(1f, 1f, 1f, 0.8f);
-        shapes.rect(barX + barW / 2f, dpRowY + 1, 1.5f, barH);
+        shapes.rect(barX + barW / 2f, dpRowY - 15, 1.5f, barH);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
@@ -4817,9 +4820,9 @@ public class MallScreen implements Screen, InputProcessor {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        // HUDフォントは24pxフォントを0.75倍（約18px）で描く（2026-12-13指摘）。
-        float prevFontScale = hudFont.getData().scaleX;
-        hudFont.getData().setScale(0.75f);
+        // 左右HUDは20pxフォントを等倍で描く。24pxフォントの0.75倍縮小は
+        // ビットマップが潰れて文字ががくがくするため使わない（2026-12-13指摘）。
+        BitmapFont hudFont = Fonts.hudSmallFont;
         float y = topY - lineH;
         hudFont.setColor(Color.WHITE);
         // フロア情報：階数・フロア種別／テーマ・ボスマーク
@@ -4832,9 +4835,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         hudFont.setColor(Color.LIGHT_GRAY);
         hudFont.draw(batch, theme, lx, y);
-        y -= 16;
+        y -= 14;
         dividers.add(new float[]{lx, y, lw});
-        y -= 16;
+        y -= 14;
         // HPバー行（バーは shapes で描画済み）
         hudFont.setColor(0.65f, 1f, 0.7f, 1f);
         hudFont.draw(batch, "HP", lx, y);
@@ -4857,25 +4860,25 @@ public class MallScreen implements Screen, InputProcessor {
                         + (equippedWeapon != null ? equippedWeapon.kind.label() : "-")
                         + " " + Localization.t("hud.arm") + ":"
                         + (equippedArmor != null ? equippedArmor.kind.label() : "-"));
-        y -= 10;
+        y -= 8;
         dividers.add(new float[]{lx, y, lw});
-        y -= 10;
+        y -= 16;
         // ターン・所持金（進行情報としてステータスと分ける）
         hudFont.setColor(Color.GOLD);
         hudFont.draw(batch, Localization.t("hud.turn", turn)
                 + "  " + playerGold + " G", lx, y);
-        y -= 34;
+        y -= 38;
         dividers.add(new float[]{lx, y, lw});
-        y -= 10;
+        y -= 16;
         // 放送（青。メッセージログと分ける）
         if (!announcement.isEmpty()) {
             hudFont.setColor(0.45f, 0.8f, 1f, 1f);
             y = drawWrapped(lx, lw, y,
                     Localization.t("hud.pa") + announcement);
         }
-        y -= 10;
+        y -= 8;
         dividers.add(new float[]{lx, y, lw});
-        y -= 10;
+        y -= 16;
         // メッセージログの直近3行（新しいものが一番上、白）。
         // タスク49：ヘルプ表示中はログ行を描かない（ヘルプパネルからはみ出すため）。
         if (!showHelp) {
@@ -4919,9 +4922,9 @@ public class MallScreen implements Screen, InputProcessor {
             hudFont.draw(batch, Localization.t("inv.empty"), rx, ry);
             ry -= lineH;
         }
-        ry -= 10;
+        ry -= 8;
         dividers.add(new float[]{rx, ry, rw});
-        ry -= 10;
+        ry -= 16;
         // 操作ガイド
         hudFont.setColor(Color.WHITE);
         hudFont.draw(batch, Localization.t("hud.controls"), rx, ry);
@@ -4933,7 +4936,6 @@ public class MallScreen implements Screen, InputProcessor {
         ry = drawWrapped(rx, rw, ry, Localization.t("hud.ctrl4"));
         hudFont.draw(batch, "Tab: " + Localization.t("help.title"), rx, ry);
         batch.end();
-        hudFont.getData().setScale(prevFontScale);
 
         // 区切り線（B案）
         Gdx.gl.glEnable(GL20.GL_BLEND);
