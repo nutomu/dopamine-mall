@@ -272,8 +272,11 @@ public class MallScreen implements Screen, InputProcessor {
     static final float DOPAMINE_INITIAL = 100f;
     /** ドーパミンの最大値（%）。100%を超えると攻撃上昇・防御低下。 */
     static final float DOPAMINE_MAX = 200f;
-    /** 1ターンあたりのドーパミン減少（%）。100%から0%まで500ターン。 */
-    static final float DOPAMINE_DECAY_PER_TURN = 0.2f;
+    /** 1ターンあたりのドーパミン減少（%）。100%から0%まで400ターン。
+     * シミュレーション（2026-12-13）：0.2だと通常プレイ（150ターン/フロア・
+     * 4体撃破）で+17.5%/フロアと余り、200%に張り付く。0.25で+10%/フロア、
+     * じっくり探索（250ターン）では-2.5%/フロアと、刺激を求める圧が残る。 */
+    static final float DOPAMINE_DECAY_PER_TURN = 0.25f;
     /** 敵を倒したときのドーパミン回復（%）。 */
     static final float DOPAMINE_PER_KILL = 5f;
     /** ボスを倒したときのドーパミン回復（%）。 */
