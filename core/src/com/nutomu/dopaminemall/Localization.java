@@ -74,8 +74,8 @@ public final class Localization {
                 "Attack: J  (front and diagonals)",
                 "攻撃：J（正面・ななめ）");
         put("help.dash",
-                "Dash: N + direction  (2 tiles)",
-                "ダッシュ：N＋方向キー（2マス進む）");
+                "Dash: N + direction  (until you hit something)",
+                "ダッシュ：N＋方向キー（ぶつかるまで進む）");
         put("help.face",
                 "Face only: H + direction  (no move)",
                 "向きだけ変更：H＋方向キー（移動しない）");

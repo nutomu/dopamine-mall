@@ -215,7 +215,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 静止時と移動時で同じ速度にする（2026-12-11決定、プレビューで0.96秒を選択）。 */
     private static final float WALK_CYCLE = 0.96f;
     /** 1マスの移動にかける時間（秒）。2026-12-11に0.12秒から半分の速度に変更。 */
-    private static final float MOVE_TIME = 0.32f;
+    private static final float MOVE_TIME = 0.40f;
     /** 歩行アニメーションの位相（秒）。静止中も常に進む（常時歩行）。
      * キーリピートが補間より速いと補間進捗ではフレームが張り付くため、時間で駆動する。
      * WALK_CYCLEで折り返す。 */
@@ -345,8 +345,10 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 現在押されているキー（keyDown で追加、keyUp で除去。長押し判定用）。 */
     private java.util.Set<Integer> heldKeys = new java.util.HashSet<Integer>();
-    /** ダッシュ中の経過時間（B＋方向キーで 0.06 秒ごとに 1 マス進む）。 */
-    private float dashTimer = 0f;
+    /** 瞬間移動ダッシュを既に実行した方向（B＋方向を押しっぱなしにしても
+     * 繰り返さない。Bか方向を離す／方向を変えるとリセットする）。 */
+    private int dashDoneDx = 0;
+    private int dashDoneDy = 0;
     /** 方向キー押しっぱなし移動の経過時間と方向（2026-12-13）。
      * 移動アニメーション（MOVE_TIME）と同じ間隔で次の1マスへ進む。 */
     private float holdMoveTimer = 0f;
@@ -373,9 +375,6 @@ public class MallScreen implements Screen, InputProcessor {
      * 表示時に現在の言語で整形する。 */
     private java.util.List<Item.Kind> recentActivityKinds = new java.util.ArrayList<Item.Kind>();
     private List<String> recentActivityActions = new ArrayList<String>();
-    /** ダッシュ中に 1 マス進む間隔（秒）。通常移動 0.12 秒の 2 倍速。 */
-    private static final float DASH_STEP_TIME = 0.06f;
-
     /** ボスとモンスターハウス（M5）。 */
     private boolean isBossFloor = false;
     private boolean monsterHouseAnnounced = false;
@@ -1699,31 +1698,149 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
+    /** 瞬間移動ダッシュ（2026-12-13、にゅーいち指示：トルネコ／シレン式）。
+     * B＋方向で、ぶつかるまで一気に移動する。1マスごとに tryDashStep を
+     * 通すので、ターン経過・敵の行動・ドーパミン減少・自然回復・
+     * アイテム拾い・滑る床・階段判定は移動したマス数分だけ正しく進む。
+     * 停止条件：
+     * - 壁・家具・敵の手前（攻撃はしない）
+     * - 分岐・曲がり角（通路で横方向の開口が新たに現れたマス）
+     * - 部屋への入口（廊下から部屋に入ったマス）／モンスターハウス・
+     *   施設の入口案内が出たとき
+     * - アイテムのあるマス（拾って止まる）
+     * - 敵が隣接したとき（通り過ぎて殴られ続けないため）
+     * - 滑る床で滑った後／階段・エスカレーターでフロアが変わったとき
+     * - ゲームオーバー
+     * 描画位置は到着地点へ即座に合わせる（瞬間移動なので滑らせない）。
+     * 1マス以上進めたら true。 */
+    private boolean dash(int dx, int dy) {
+        if (gameOver) {
+            return false;
+        }
+        boolean moved = false;
+        // 安全上限：フロアの対角より長くは進まないはずだが、念のため。
+        int limit = floor.w + floor.h + 8;
+        for (int step = 0; step < limit && !gameOver; step++) {
+            int nx = playerX + dx;
+            int ny = playerY + dy;
+            if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
+                if (!moved) {
+                    // 1歩も進めないときは壁ぶつかりの反応を出す。
+                    tryDashStep(dx, dy);
+                }
+                break;
+            }
+            boolean itemAhead = itemAt(nx, ny) != null;
+            boolean slipperyAhead = floor.slippery[nx][ny];
+            int roomBefore = floor.roomId[playerX][playerY];
+            boolean mhBefore = monsterHouseAnnounced;
+            boolean infoBefore = infoDeskAnnounced;
+            boolean toiletBefore = toiletAnnounced;
+            int floorBefore = floorNumber;
+            int prevX = playerX;
+            int prevY = playerY;
+            if (!tryDashStep(dx, dy)) {
+                break;
+            }
+            moved = true;
+            if (gameOver || floorNumber != floorBefore) {
+                break;
+            }
+            // 滑って直線から外れた／滑る床の上に止まったらダッシュ終了。
+            if (slipperyAhead || floor.slippery[playerX][playerY]
+                    || playerX != prevX + dx || playerY != prevY + dy) {
+                break;
+            }
+            if (itemAhead) {
+                break;
+            }
+            // 部屋への入口・モンスターハウス・施設案内で止まる。
+            if ((roomBefore < 0 && floor.roomId[playerX][playerY] >= 0)
+                    || monsterHouseAnnounced != mhBefore
+                    || infoDeskAnnounced != infoBefore
+                    || toiletAnnounced != toiletBefore) {
+                break;
+            }
+            if (enemyAdjacent()) {
+                break;
+            }
+            if (isDashBranch(dx, dy, prevX, prevY)) {
+                break;
+            }
+        }
+        // 瞬間移動：描画位置を到着地点へ即座に合わせる。敵もこの間に
+        // 何ターンも動いているので、同じく描画位置を合わせる。
+        playerRx = playerX;
+        playerRy = playerY;
+        playerVx = 0f;
+        playerVy = 0f;
+        for (Enemy e : enemies) {
+            e.rx = e.x;
+            e.ry = e.y;
+            e.vx = 0f;
+            e.vy = 0f;
+        }
+        return moved;
+    }
+
+    /** プレイヤーの周囲8マスに敵がいるか。 */
+    private boolean enemyAdjacent() {
+        for (Enemy e : enemies) {
+            if (chebyshev(e.x, e.y, playerX, playerY) <= 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 今いるマスがダッシュの分岐・曲がり角か（直進ダッシュのみ判定）。
+     * 通路（進行方向と直交する側のどちらかが壁）で、横方向の開口が
+     * 前のマスになかったのに現れたら分岐として止まる。開けた場所
+     * （両側とも開いている）では止まらず、壁・敵まで進む。 */
+    private boolean isDashBranch(int dx, int dy, int prevX, int prevY) {
+        if (dx != 0 && dy != 0) {
+            return false;
+        }
+        // 直交方向（横）の2方向。
+        int px = dy;
+        int py = dx;
+        boolean sideA = floor.isWalkable(playerX + px, playerY + py);
+        boolean sideB = floor.isWalkable(playerX - px, playerY - py);
+        if (sideA && sideB) {
+            return false;
+        }
+        boolean prevA = floor.isWalkable(prevX + px, prevY + py);
+        boolean prevB = floor.isWalkable(prevX - px, prevY - py);
+        return (sideA && !prevA) || (sideB && !prevB);
+    }
+
     /** 長押し移動を毎フレーム処理する（ダンジョン内のみ）。
-     * 方向キー押しっぱなし：移動アニメーション（MOVE_TIME=0.32秒）と同じ
+     * 方向キー押しっぱなし：移動アニメーション（MOVE_TIME=0.40秒）と同じ
      * 間隔で1マスずつ進む。アニメーション完了を待ってから次へ進むので
      * 描画が遅れず、がくつかない。壁・敵の前では止まる（攻撃はしない）。
-     * B＋方向：ダッシュ（0.06秒ごとに1マス）。
+     * B＋方向：瞬間移動ダッシュ（ぶつかるまで一気に進む。押しっぱなし
+     * でも1回だけ。方向を変えるか、Bか方向を離して押し直すと再実行）。
      * 以前は方向キー長押しでは繰り返さなかったが（2026-11-30決定）、
      * 移動速度を落として押しっぱなしでも押しすぎ事故が起きないようにした
      * うえで、にゅーいちが押しっぱなし移動を前提に指摘したため変更
      * （2026-12-13）。 */
     private void updateHeldInput(float delta) {
         if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu || showHelp) {
-            dashTimer = 0f;
             dashBumpShown = false;
+            dashDoneDx = 0;
+            dashDoneDy = 0;
             return;
         }
         if (isYHeld() || isLHeld()) {
-            dashTimer = 0f;
             dashBumpShown = false;
             return;
         }
         if (!isBHeld()) {
-            dashTimer = 0f;
             dashBumpShown = false;
             dashLastDx = 0;
             dashLastDy = 0;
+            dashDoneDx = 0;
+            dashDoneDy = 0;
             updateHoldMove(delta);
             return;
         }
@@ -1733,8 +1850,9 @@ public class MallScreen implements Screen, InputProcessor {
         holdMoveBlocked = false;
         int[] dir = heldDirection();
         if (dir == null) {
-            dashTimer = 0f;
             dashBumpShown = false;
+            dashDoneDx = 0;
+            dashDoneDy = 0;
             return;
         }
         // 方向が変わったら、壁ぶつかりの反応を改めて出す（別の壁にぶつかったため）。
@@ -1743,12 +1861,13 @@ public class MallScreen implements Screen, InputProcessor {
             dashLastDx = dir[0];
             dashLastDy = dir[1];
         }
-        dashTimer += delta;
-        if (dashTimer >= DASH_STEP_TIME) {
-            dashTimer = 0f;
-            recordLastAction("dash:" + dirName(dir[0], dir[1]),
-                    tryDashStep(dir[0], dir[1]));
+        if (dir[0] == dashDoneDx && dir[1] == dashDoneDy) {
+            return;
         }
+        dashDoneDx = dir[0];
+        dashDoneDy = dir[1];
+        recordLastAction("dash:" + dirName(dir[0], dir[1]),
+                dash(dir[0], dir[1]));
     }
 
     /** 方向キー押しっぱなしの通常移動。keyDownの1歩目のあと、描画位置が
@@ -2700,12 +2819,12 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("cycle_recent", cycleRecent());
             return true;
         }
-        // Vキーで向いている方向に1マスダッシュする（N＋方向のエイリアス）。
-        // 同じ tryDashStep を呼ぶので、壁・敵で止まるルールもターン消費も同じ。
+        // Vキーで向いている方向に瞬間移動ダッシュする（N＋方向のエイリアス）。
+        // 同じ dash を呼ぶので、停止条件もターン消費も同じ。
         // （2026-12-08 キーボード配置変更：B＋方向 → N＋方向）
         if (keycode == Input.Keys.V) {
             int[] d = DIR_DXY[playerFacing];
-            recordLastAction("dash:" + dirName(d[0], d[1]), tryDashStep(d[0], d[1]));
+            recordLastAction("dash:" + dirName(d[0], d[1]), dash(d[0], d[1]));
             return true;
         }
         // Fキーで方向転換を予約する（H＋方向のエイリアス）。
@@ -2730,6 +2849,21 @@ public class MallScreen implements Screen, InputProcessor {
                 || keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
                 || keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y
                 || keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U) {
+            return true;
+        }
+        // B（Nキー）＋方向：瞬間移動ダッシュ。方向キーの keyDown で
+        // 通常移動の1歩が先に出ないよう、ここで処理して消費する。
+        // 方向を先に押してからBを押した場合は updateHeldInput が拾う。
+        if (isBHeld() && isDirectionKey(keycode)) {
+            int[] dir = heldDirection();
+            if (dir != null) {
+                dashDoneDx = dir[0];
+                dashDoneDy = dir[1];
+                dashLastDx = dir[0];
+                dashLastDy = dir[1];
+                recordLastAction("dash:" + dirName(dir[0], dir[1]),
+                        dash(dir[0], dir[1]));
+            }
             return true;
         }
         // Xボタン（キーボードは J キー）で向き先の隣接敵を攻撃する（Q11）。
@@ -2983,7 +3117,8 @@ public class MallScreen implements Screen, InputProcessor {
     public boolean keyUp(int keycode) {
         heldKeys.remove(Integer.valueOf(keycode));
         if (isDashKey(keycode)) {
-            dashTimer = 0f;
+            dashDoneDx = 0;
+            dashDoneDy = 0;
         }
         return false;
     }
@@ -4740,7 +4875,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 描画位置 (rx,ry) と速度 (vx,vy) を目標 (tx,ty) へ滑らかに進め、
      * 結果を smoothOut に入れる。最高速度は基本 1/MOVE_TIME マス/秒で、
-     * ダッシュ（0.06秒/マス）などで遅れが大きいときだけ追いつき速度にする。
+     * 滑りなどで遅れが大きいときだけ追いつき速度にする。
      * 目標へ近づくほど許容速度を下げて（制動距離から逆算）、
      * 行き過ぎや揺り戻しなく止まる。加速度にも上限を付け、
      * 速度ベクトル自体が連続的に変化する。 */
@@ -4753,7 +4888,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 以前は遅れ/0.12 を下限なしで使っていたため、1マス移動でも
         // 初速が約8マス/秒から減衰する指数的な動きになり、1マスごとに
         // 速くなっては緩む離散感・揺り戻し感が出ていた。
-        // ダッシュや滑りで遅れが1.8マスを超えたときだけ追いつき速度にする
+        // 滑りなどで遅れが1.8マスを超えたときだけ追いつき速度にする
         // （押しっぱなし先行発行時の遅れは最大でも約1.7マス）。
         float maxSpeed;
         if (dist <= 1.8f) {
