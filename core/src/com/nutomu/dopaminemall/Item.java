@@ -4,7 +4,9 @@ import java.util.Random;
 
 /**
  * M4：アイテム（4系統）＋手順4（2026-12-09決定の組み合わせ案）。
- * - 回復：ドリンク（HP+10）、おにぎり（HP+15）、スイーツ（HP+25）。使うと即座に回復する。
+ * - 回復：ドリンク（HP+10、ドーパミン+30）、おにぎり（HP+15）、
+ *   スイーツ（HP+25、ドーパミン+20）。使うと即座に回復する。
+ *   刺激物（ドリンク・スイーツ）はドーパミンも回復する（2026-12-13決定）。
  * - 武器：傘（攻撃+2）、フライパン（攻撃+4）、バット（攻撃+6）、包丁（攻撃+8）、
  *   ゴルフクラブ（攻撃+10）、ダンベル（攻撃+12）。装備すると攻撃力に加算される。
  *   強い武器は上の階から出る（階層別ドロップ）。
@@ -29,42 +31,42 @@ public class Item {
     /** アイテムの種類。 */
     public enum Kind {
         /** ドリンク：HP+10、緑色、記号 '!'。 */
-        DRINK("ドリンク", "DRINK", '!', Type.CONSUMABLE, 10, 0, 0, 1, 0.3f, 0.9f, 0.4f),
+        DRINK("ドリンク", "DRINK", '!', Type.CONSUMABLE, 10, 30, 0, 0, 1, 0.3f, 0.9f, 0.4f),
         /** おにぎり：HP+15、白っぽい色、記号 '!'。 */
-        ONIGIRI("おにぎり", "ONIGIRI", '!', Type.CONSUMABLE, 15, 0, 0, 1, 0.95f, 0.9f, 0.7f),
+        ONIGIRI("おにぎり", "ONIGIRI", '!', Type.CONSUMABLE, 15, 0, 0, 0, 1, 0.95f, 0.9f, 0.7f),
         /** スイーツ：HP+25、ピンク色、記号 '!'。 */
-        SWEETS("スイーツ", "SWEETS", '!', Type.CONSUMABLE, 25, 0, 0, 1, 1.0f, 0.6f, 0.8f),
+        SWEETS("スイーツ", "SWEETS", '!', Type.CONSUMABLE, 25, 20, 0, 0, 1, 1.0f, 0.6f, 0.8f),
         /** 研磨剤：装備中の武器を+1強化する（最大+3）。水色、記号 '!'。 */
-        POLISHING_AGENT("研磨剤", "POLISH", '!', Type.CONSUMABLE, 0, 0, 0, 1, 0.6f, 0.85f, 1.0f),
+        POLISHING_AGENT("研磨剤", "POLISH", '!', Type.CONSUMABLE, 0, 0, 0, 0, 1, 0.6f, 0.85f, 1.0f),
         /** 傘：攻撃+2、茶色、記号 '/'。 */
-        UMBRELLA("傘", "UMBRELLA", '/', Type.WEAPON, 0, 2, 0, 1, 0.7f, 0.6f, 0.5f),
+        UMBRELLA("傘", "UMBRELLA", '/', Type.WEAPON, 0, 0, 2, 0, 1, 0.7f, 0.6f, 0.5f),
         /** フライパン：攻撃+4、灰色、記号 '/'。 */
-        FRYING_PAN("フライパン", "FRYING PAN", '/', Type.WEAPON, 0, 4, 0, 1, 0.5f, 0.5f, 0.55f),
+        FRYING_PAN("フライパン", "FRYING PAN", '/', Type.WEAPON, 0, 0, 4, 0, 1, 0.5f, 0.5f, 0.55f),
         /** バット：攻撃+6、木の茶色、記号 '/'。15Fから出る。 */
-        BAT("バット", "BAT", '/', Type.WEAPON, 0, 6, 0, 15, 0.6f, 0.45f, 0.25f),
+        BAT("バット", "BAT", '/', Type.WEAPON, 0, 0, 6, 0, 15, 0.6f, 0.45f, 0.25f),
         /** 包丁：攻撃+8、銀色、記号 '/'。30Fから出る。 */
-        KITCHEN_KNIFE("包丁", "KNIFE", '/', Type.WEAPON, 0, 8, 0, 30, 0.8f, 0.8f, 0.85f),
+        KITCHEN_KNIFE("包丁", "KNIFE", '/', Type.WEAPON, 0, 0, 8, 0, 30, 0.8f, 0.8f, 0.85f),
         /** ゴルフクラブ：攻撃+10、緑色、記号 '/'。45Fから出る。 */
-        GOLF_CLUB("ゴルフクラブ", "GOLF CLUB", '/', Type.WEAPON, 0, 10, 0, 45, 0.35f, 0.55f, 0.35f),
+        GOLF_CLUB("ゴルフクラブ", "GOLF CLUB", '/', Type.WEAPON, 0, 0, 10, 0, 45, 0.35f, 0.55f, 0.35f),
         /** ダンベル：攻撃+12、濃い灰色、記号 '/'。65Fから出る。 */
-        DUMBBELL("ダンベル", "DUMBBELL", '/', Type.WEAPON, 0, 12, 0, 65, 0.3f, 0.3f, 0.35f),
+        DUMBBELL("ダンベル", "DUMBBELL", '/', Type.WEAPON, 0, 0, 12, 0, 65, 0.3f, 0.3f, 0.35f),
         /** エプロン：防御+1、白、記号 ']'。 */
-        APRON("エプロン", "APRON", ']', Type.ARMOR, 0, 0, 1, 1, 0.95f, 0.95f, 0.9f),
+        APRON("エプロン", "APRON", ']', Type.ARMOR, 0, 0, 0, 1, 1, 0.95f, 0.95f, 0.9f),
         /** ジャケット：防御+2、青色、記号 ']'。 */
-        JACKET("ジャケット", "JACKET", ']', Type.ARMOR, 0, 0, 2, 1, 0.3f, 0.5f, 0.9f),
+        JACKET("ジャケット", "JACKET", ']', Type.ARMOR, 0, 0, 0, 2, 1, 0.3f, 0.5f, 0.9f),
         /** コート：防御+3、茶色、記号 ']'。30Fから出る。 */
-        COAT("コート", "COAT", ']', Type.ARMOR, 0, 0, 3, 30, 0.5f, 0.4f, 0.3f),
+        COAT("コート", "COAT", ']', Type.ARMOR, 0, 0, 0, 3, 30, 0.5f, 0.4f, 0.3f),
         /** ダウンジャケット：防御+4、白っぽい色、記号 ']'。50Fから出る。 */
-        DOWN_JACKET("ダウンジャケット", "DOWN JKT", ']', Type.ARMOR, 0, 0, 4, 50, 0.85f, 0.85f, 0.9f),
+        DOWN_JACKET("ダウンジャケット", "DOWN JKT", ']', Type.ARMOR, 0, 0, 0, 4, 50, 0.85f, 0.85f, 0.9f),
         /** ライダースジャケット：防御+5、黒、記号 ']'。60Fから出る。 */
-        RIDERS_JACKET("ライダースジャケット", "RIDERS JKT", ']', Type.ARMOR, 0, 0, 5, 60, 0.15f, 0.15f, 0.18f),
+        RIDERS_JACKET("ライダースジャケット", "RIDERS JKT", ']', Type.ARMOR, 0, 0, 0, 5, 60, 0.15f, 0.15f, 0.18f),
         /** レザーコート：防御+6、濃い茶色、記号 ']'。80Fから出る。 */
-        LEATHER_COAT("レザーコート", "LEATHER COAT", ']', Type.ARMOR, 0, 0, 6, 80, 0.35f, 0.22f, 0.15f),
+        LEATHER_COAT("レザーコート", "LEATHER COAT", ']', Type.ARMOR, 0, 0, 0, 6, 80, 0.35f, 0.22f, 0.15f),
         /** プロテクター：防御+7、クリーム色、記号 ']'。89Fから出る。 */
-        PROTECTOR("プロテクター", "PROTECTOR", ']', Type.ARMOR, 0, 0, 7, 89, 0.9f, 0.85f, 0.7f),
+        PROTECTOR("プロテクター", "PROTECTOR", ']', Type.ARMOR, 0, 0, 0, 7, 89, 0.9f, 0.85f, 0.7f),
         /** ダーツ：投げると向いている方向へ直線に10マス飛ぶ。黄色、記号 '-'。
          * 敵に当たるとプレイヤーの攻撃力でダメージ（シレン式）。当たっても外れても消える。 */
-        DARTS("ダーツ", "DARTS", '-', Type.ARROW, 0, 0, 0, 1, 1.0f, 0.85f, 0.2f);
+        DARTS("ダーツ", "DARTS", '-', Type.ARROW, 0, 0, 0, 0, 1, 1.0f, 0.85f, 0.2f);
 
         /** 日本語名（仕様上の名称）。 */
         public final String japaneseName;
@@ -75,6 +77,8 @@ public class Item {
         public final Type type;
         /** 回復量（回復アイテムのみ）。 */
         public final int heal;
+        /** ドーパミン回復量（刺激物の回復アイテムのみ。2026-12-13決定）。 */
+        public final int dopamine;
         /** 攻撃力ボーナス（武器のみ）。 */
         public final int attackBonus;
         /** 防御力ボーナス（防具のみ）。 */
@@ -86,13 +90,14 @@ public class Item {
         public final float b;
 
         Kind(String japaneseName, String displayName, char symbol, Type type,
-             int heal, int attackBonus, int defenseBonus, int minFloor,
+             int heal, int dopamine, int attackBonus, int defenseBonus, int minFloor,
              float r, float g, float b) {
             this.japaneseName = japaneseName;
             this.displayName = displayName;
             this.symbol = symbol;
             this.type = type;
             this.heal = heal;
+            this.dopamine = dopamine;
             this.attackBonus = attackBonus;
             this.defenseBonus = defenseBonus;
             this.minFloor = minFloor;
@@ -127,6 +132,11 @@ public class Item {
     /** 実効の回復量（割引シール付きなら半分）。 */
     public int effectiveHeal() {
         return discounted ? kind.heal / 2 : kind.heal;
+    }
+
+    /** 実効のドーパミン回復量（割引シール付きなら半分）。 */
+    public int effectiveDopamine() {
+        return discounted ? kind.dopamine / 2 : kind.dopamine;
     }
 
     /** 実効の攻撃力ボーナス（研磨剤の強化分を含む。割引シール付きなら合計が1減る。最低0）。 */
