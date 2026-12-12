@@ -161,6 +161,9 @@ public class Enemy {
     /** 描画用の補間位置（タイル単位）。移動アニメーションで目標タイルへ滑らかに寄る。 */
     public float rx;
     public float ry;
+    /** 描画補間の速度（タイル/秒）。速度を連続的に変えて滑らかに動かす。 */
+    public float vx;
+    public float vy;
     /** 向き（0=南、1=南西、2=西、3=北西、4=北、5=北東、6=東、7=南東）。 */
     public int facing = 0;
     /** 攻撃時の突進アニメーション（0 なら攻撃中でない）。 */
