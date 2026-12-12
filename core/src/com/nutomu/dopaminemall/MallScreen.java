@@ -258,6 +258,40 @@ public class MallScreen implements Screen, InputProcessor {
     /** レベルの上限（89FでLv52が目標。余裕を持たせて99）。 */
     static final int MAX_LEVEL = 99;
     int playerHp = PLAYER_BASE_MAX_HP;
+    // ---- ドーパミンシステム（2026-12-13決定） ----
+    // 満腹度の代わり。刺激がないと死ぬ。初期100%・最大200%。
+    // 数値はゆるめの初期値で、テストプレイ／シミュレーションで調整する前提。
+    /** ドーパミンの初期値（%）。 */
+    static final float DOPAMINE_INITIAL = 100f;
+    /** ドーパミンの最大値（%）。100%を超えると攻撃上昇・防御低下。 */
+    static final float DOPAMINE_MAX = 200f;
+    /** 1ターンあたりのドーパミン減少（%）。100%から0%まで500ターン。 */
+    static final float DOPAMINE_DECAY_PER_TURN = 0.2f;
+    /** 敵を倒したときのドーパミン回復（%）。 */
+    static final float DOPAMINE_PER_KILL = 5f;
+    /** ボスを倒したときのドーパミン回復（%）。 */
+    static final float DOPAMINE_PER_BOSS_KILL = 25f;
+    /** フロアを登ったときのドーパミン回復（%）。 */
+    static final float DOPAMINE_PER_FLOOR = 20f;
+    /** ドーパミン低下の警告を出すしきい値（%）。 */
+    static final float DOPAMINE_LOW_THRESHOLD = 20f;
+    /** HP自然回復の速度：歩行・待機1ターンあたり最大HPのこの割合を
+     * 蓄積し、1に達するごとにHP+1（最大HP50で10ターンに1回復）。 */
+    static final float HP_REGEN_FRACTION_PER_TURN = 0.002f;
+    /** ドーパミン0%で歩行したときのHP減少（シレン準拠）。 */
+    static final int DOPAMINE_ZERO_WALK_HP_LOSS = 1;
+    /** 現在のドーパミン（%）。 */
+    float dopamine = DOPAMINE_INITIAL;
+    /** HP自然回復の蓄積（1.0でHP+1）。 */
+    private float hpRegenProgress = 0f;
+    /** ドーパミン低下警告を出したかどうか（回復したらリセット）。 */
+    private boolean dopamineLowWarned = false;
+    /** このターンの行動種別（自然回復と0%ペナルティの判定用）。
+     * 0=その他、1=歩行、2=待機。enemyTurn の最後にリセットする。 */
+    private static final int TURN_ACTION_OTHER = 0;
+    private static final int TURN_ACTION_WALK = 1;
+    private static final int TURN_ACTION_WAIT = 2;
+    private int pendingTurnAction = TURN_ACTION_OTHER;
     /** プレイヤーのレベル（手順4：経験値で上がる）。 */
     int playerLevel = 1;
     /** プレイヤーの累計経験値（手順4：敵1体で 5＋階、ボスは×5）。 */
@@ -717,24 +751,63 @@ public class MallScreen implements Screen, InputProcessor {
         return playerLevel / DEF_LEVEL_INTERVAL;
     }
 
+    /** ドーパミン100%超えの補正率（%）。100%以下は0、100%超〜149%は10、
+     * 150〜199%は20、200%は30。攻撃力に＋、防御力に−で効く。 */
+    private int dopamineBoostPercent() {
+        if (dopamine >= DOPAMINE_MAX) {
+            return 30;
+        }
+        if (dopamine >= 150f) {
+            return 20;
+        }
+        if (dopamine > 100f) {
+            return 10;
+        }
+        return 0;
+    }
+
+    /** ドーパミンを加算する（0〜最大値に収める）。低下警告の状態も更新する。 */
+    private void addDopamine(float amount) {
+        dopamine = Math.max(0f, Math.min(DOPAMINE_MAX, dopamine + amount));
+        if (dopamine > DOPAMINE_LOW_THRESHOLD) {
+            dopamineLowWarned = false;
+        }
+    }
+
     /** プレイヤーの攻撃力（素手の攻撃力＋レベルボーナス＋装備中の武器のボーナス。
-     * デバッグ用の上書きがあればそちら。 上書き中は装備を変えてもこの値のまま）。 */
+     * デバッグ用の上書きがあればそちら。 上書き中は装備を変えてもこの値のまま）。
+     * 表示・デバッグ用に整数へ丸めた値。ダメージ計算は
+     * playerAttackEffective() の小数值を使う。 */
     private int playerAttack() {
+        return (int) Math.round(playerAttackEffective());
+    }
+
+    /** ドーパミン補正込みの攻撃力（小数）。デバッグ上書き中は上書き値を
+     * そのまま使う（補正を掛けない。バランス確認用）。 */
+    private float playerAttackEffective() {
         if (debugAttackOverride != null) {
             return debugAttackOverride.intValue();
         }
-        return PLAYER_ATTACK + levelAttackBonus()
+        int base = PLAYER_ATTACK + levelAttackBonus()
                 + (equippedWeapon != null ? equippedWeapon.effectiveAttackBonus() : 0);
+        return base * (1f + dopamineBoostPercent() / 100f);
     }
 
     /** プレイヤーの防御力（素の防御力＋レベルボーナス＋装備中の防具のボーナス。
-     * デバッグ用の上書きがあればそちら）。 */
+     * デバッグ用の上書きがあればそちら）。表示・デバッグ用の整数値。 */
     private int playerDefense() {
+        return (int) Math.round(playerDefenseEffective());
+    }
+
+    /** ドーパミン補正込みの防御力（小数、最低0）。デバッグ上書き中は
+     * 上書き値をそのまま使う。 */
+    private float playerDefenseEffective() {
         if (debugDefenseOverride != null) {
             return debugDefenseOverride.intValue();
         }
-        return PLAYER_DEFENSE + levelDefenseBonus()
+        int base = PLAYER_DEFENSE + levelDefenseBonus()
                 + (equippedArmor != null ? equippedArmor.effectiveDefenseBonus() : 0);
+        return Math.max(0f, base * (1f - dopamineBoostPercent() / 100f));
     }
 
     /** 指定したタイルにあるアイテムを返す。なければ null。 */
@@ -927,6 +1000,7 @@ public class MallScreen implements Screen, InputProcessor {
         playerX = nx;
         playerY = ny;
         turn++;
+        pendingTurnAction = TURN_ACTION_WALK;
         updateVisibility();
         pickUpItem();
         if (gameOver) {
@@ -950,6 +1024,8 @@ public class MallScreen implements Screen, InputProcessor {
         Floor.Tile t = floor.tiles[playerX][playerY];
         if (t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS) {
             recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
+            // フロアを登るとドーパミン回復（2026-12-13決定）。
+            addDopamine(DOPAMINE_PER_FLOOR);
             floorNumber++;
             loadFloor();
         }
@@ -981,6 +1057,7 @@ public class MallScreen implements Screen, InputProcessor {
             playerFacing = directionOf(dx, dy);
             moveDist = (float) Math.sqrt(dx * dx + dy * dy);
             turn++;
+            pendingTurnAction = TURN_ACTION_WALK;
             updateVisibility();
             enemyTurn();
         }
@@ -998,7 +1075,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 指定マスの敵を攻撃する（ぶつかり攻撃と X ボタンの攻撃で共有）。 */
     private void attackEnemyAt(int nx, int ny, Enemy target) {
-        int damage = target.takeDamage(playerAttack());
+        int damage = target.takeDamage(playerAttackEffective());
         recordEvent("attack");
         flash(1f, 1f, 0.6f);
         attackFlashTimer = 0.2f;
@@ -1024,6 +1101,8 @@ public class MallScreen implements Screen, InputProcessor {
      * attackEnemyAt と throwDartAt から共通で使う。
      */
     private void onEnemyDefeated(Enemy target, int damage) {
+        // 敵を倒すとドーパミン回復（2026-12-13決定。ボスは多め）。
+        addDopamine(target.isBoss ? DOPAMINE_PER_BOSS_KILL : DOPAMINE_PER_KILL);
         spawnDeathParticles(target);
         enemies.remove(target);
         if (target.isBoss) {
@@ -1186,7 +1265,8 @@ public class MallScreen implements Screen, InputProcessor {
 
     /**
      * 施設に入ったかどうかを調べる。初めて入ったときにだけメッセージで知らせる。
-     * 案内所（Q6決定）：階段の方角と距離を教える。トイレ（Q6決定）：安全地帯であることを教える。
+     * 案内所（Q6決定）：階段の方角と距離を教える。トイレは表示のみ
+     * （安全地帯は2026-12-13に廃止）。
      */
     private void checkFacilityEntry() {
         FacilityPlacement fp = facilityAt(playerX, playerY);
@@ -1315,8 +1395,17 @@ public class MallScreen implements Screen, InputProcessor {
             int before = playerHp;
             // 割引シール付きなら回復量は半分（Item.effectiveHeal）。
             playerHp = Math.min(playerMaxHp(), playerHp + it.effectiveHeal());
+            // 刺激物（ドリンク・スイーツ）はドーパミンも回復する（2026-12-13決定）。
+            float dopamineBefore = dopamine;
+            addDopamine(it.effectiveDopamine());
             inventory.remove(index);
-            setMessage(Localization.t("msg.used", it.kind.label(), playerHp - before));
+            if (it.effectiveDopamine() > 0) {
+                setMessage(Localization.t("msg.used_dopamine", it.kind.label(),
+                        playerHp - before,
+                        (int) Math.round(dopamine - dopamineBefore)));
+            } else {
+                setMessage(Localization.t("msg.used", it.kind.label(), playerHp - before));
+            }
             recordEvent("used");
             turn++;
             enemyTurn();
@@ -1367,6 +1456,7 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         turn++;
+        pendingTurnAction = TURN_ACTION_WAIT;
         enemyTurn();
         return true;
     }
@@ -1552,6 +1642,7 @@ public class MallScreen implements Screen, InputProcessor {
         // ダッシュが1マス進めたら、次に壁にぶつかったとき改めて反応を出す。
         dashBumpShown = false;
         turn++;
+        pendingTurnAction = TURN_ACTION_WALK;
         updateVisibility();
         pickUpItem();
         if (gameOver) {
@@ -1575,6 +1666,8 @@ public class MallScreen implements Screen, InputProcessor {
         Floor.Tile t = floor.tiles[playerX][playerY];
         if (t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS) {
             recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
+            // フロアを登るとドーパミン回復（2026-12-13決定）。
+            addDopamine(DOPAMINE_PER_FLOOR);
             floorNumber++;
             loadFloor();
         }
@@ -1811,7 +1904,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             Enemy target = enemyAt(x, y);
             if (target != null) {
-                int damage = target.takeDamage(playerAttack());
+                int damage = target.takeDamage(playerAttackEffective());
                 recordEvent("attack");
                 flash(1f, 1f, 0.6f);
                 attackFlashTimer = 0.2f;
@@ -1902,7 +1995,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (e.kind == Enemy.Kind.DISCOUNT_CLERK && tryApplySticker(e)) {
                     continue;
                 }
-                int damage = Enemy.calcDamage(e.attack, playerDefense());
+                int damage = Enemy.calcDamage(e.attack, playerDefenseEffective());
                 playerHp -= damage;
                 recordEvent("damaged");
                 flash(1f, 0.2f, 0.2f);
@@ -1976,12 +2069,56 @@ public class MallScreen implements Screen, InputProcessor {
                 e.facing = directionOf(dx, dy);
             }
         }
-        // トイレ：安全地帯でHPが少しずつ回復する（Q6決定。1ターンに1回復。調整はプレイテストで）。
-        // 敵の攻撃を受けて倒れた直後は回復しない（gameOver のときは動かない）。
-        if (!gameOver) {
-            FacilityPlacement fp = facilityAt(playerX, playerY);
-            if (fp != null && fp.kind == Facility.TOILET && playerHp < playerMaxHp()) {
-                playerHp = Math.min(playerMaxHp(), playerHp + 1);
+        onPlayerTurnEnd();
+    }
+
+    /**
+     * プレイヤーの1ターン分のドーパミン・自然回復処理（2026-12-13決定）。
+     * enemyTurn の最後に1回だけ呼ばれる（全てのターン消費行動が
+     * enemyTurn を通るため）。
+     * - ドーパミンは毎ターン減る。0%になると警告を出す。
+     * - HP自然回復は歩行・待機のときだけ緩やかに進む（ドーパミン0%では停止）。
+     * - ドーパミン0%で歩行するとHPが減る（シレン準拠。攻撃力ペナルティなし）。
+     */
+    private void onPlayerTurnEnd() {
+        int action = pendingTurnAction;
+        pendingTurnAction = TURN_ACTION_OTHER;
+        if (gameOver) {
+            return;
+        }
+        float before = dopamine;
+        addDopamine(-DOPAMINE_DECAY_PER_TURN);
+        if (dopamine <= 0f) {
+            if (before > 0f) {
+                setMessage(Localization.t("msg.dopamine_zero"));
+                recordEvent("dopamine_zero");
+            }
+            hpRegenProgress = 0f;
+            if (action == TURN_ACTION_WALK) {
+                playerHp -= DOPAMINE_ZERO_WALK_HP_LOSS;
+                if (playerHp <= 0) {
+                    playerHp = 0;
+                    gameOver = true;
+                    setMessage(Localization.t("msg.game_over"));
+                    recordEvent("game_over");
+                }
+            }
+            return;
+        }
+        if (dopamine <= DOPAMINE_LOW_THRESHOLD && !dopamineLowWarned) {
+            dopamineLowWarned = true;
+            setMessage(Localization.t("msg.dopamine_low"));
+            recordEvent("dopamine_low");
+        }
+        if ((action == TURN_ACTION_WALK || action == TURN_ACTION_WAIT)
+                && playerHp < playerMaxHp()) {
+            hpRegenProgress += playerMaxHp() * HP_REGEN_FRACTION_PER_TURN;
+            while (hpRegenProgress >= 1f && playerHp < playerMaxHp()) {
+                hpRegenProgress -= 1f;
+                playerHp++;
+            }
+            if (playerHp >= playerMaxHp()) {
+                hpRegenProgress = 0f;
             }
         }
     }
@@ -1992,7 +2129,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 遠距離から与える。被弾時の画面フラッシュとメッセージは通常攻撃と同じ。
      */
     private void throwMedal(Enemy clerk) {
-        int damage = Enemy.calcDamage(clerk.attack, playerDefense());
+        int damage = Enemy.calcDamage(clerk.attack, playerDefenseEffective());
         playerHp -= damage;
         recordEvent("damaged");
         flash(1f, 0.2f, 0.2f);
@@ -2095,12 +2232,6 @@ public class MallScreen implements Screen, InputProcessor {
         if (!floor.isWalkable(x, y)) {
             return false;
         }
-        // トイレは安全地帯：敵は入ってこない（Q6決定）。
-        // ただし隣接した敵の攻撃は届く（入ってはいないが殴れる）。入室を防ぐだけのゆるい実装。
-        FacilityPlacement fp = facilityAt(x, y);
-        if (fp != null && fp.kind == Facility.TOILET) {
-            return false;
-        }
         if (x == playerX && y == playerY) {
             return false;
         }
@@ -2185,6 +2316,10 @@ public class MallScreen implements Screen, InputProcessor {
         playerExp = 0;
         playerGold = 0;
         playerHp = playerMaxHp();
+        dopamine = DOPAMINE_INITIAL;
+        hpRegenProgress = 0f;
+        dopamineLowWarned = false;
+        pendingTurnAction = TURN_ACTION_OTHER;
         gameOver = false;
         clearMessage();
         inventory = new ArrayList<Item>();
@@ -3083,6 +3218,8 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append(",\"attack\":").append(playerAttack());
         sb.append(",\"defense\":").append(playerDefense());
         sb.append(",\"gold\":").append(playerGold);
+        sb.append(",\"dopamine\":").append(fmt1(dopamine));
+        sb.append(",\"dopamineMax\":").append(fmt1(DOPAMINE_MAX));
         sb.append('}');
         sb.append(",\"enemies\":[");
         for (int i = 0; i < enemies.size(); i++) {
@@ -3326,6 +3463,9 @@ public class MallScreen implements Screen, InputProcessor {
             Localization.t("help.inventory"),
             Localization.t("help.minimap"),
             Localization.t("help.wait"),
+            Localization.t("help.dopamine1"),
+            Localization.t("help.dopamine2"),
+            Localization.t("help.dopamine3"),
             Localization.t("help.music"),
             Localization.t("help.state"),
             Localization.t("help.help"),
@@ -3368,8 +3508,8 @@ public class MallScreen implements Screen, InputProcessor {
         float panelW = 700;
         float lineH = 30;
         java.util.List<String> rows = debugMenuOptions();
-        // 行：見出し＋状態3行＋案内1行＋項目行。
-        int lines = 5 + rows.size();
+        // 行：見出し＋状態4行＋案内1行＋項目行。
+        int lines = 6 + rows.size();
         float panelH = 30 + lines * lineH + 16;
         float x0 = cx - panelW / 2f;
         float y0 = cy + panelH / 2f;
@@ -3380,7 +3520,7 @@ public class MallScreen implements Screen, InputProcessor {
         shapes.setColor(0f, 0f, 0f, 0.85f);
         shapes.rect(x0, y0 - panelH, panelW, panelH);
         // 選んでいる項目のハイライト（項目行の背景を薄い黄色にする）。
-        float selBaseline = y0 - 26 - (5 + debugMenuIndex) * lineH;
+        float selBaseline = y0 - 26 - (6 + debugMenuIndex) * lineH;
         shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
         shapes.rect(x0 + 8, selBaseline - 21, panelW - 16, lineH);
         shapes.end();
@@ -3398,6 +3538,11 @@ public class MallScreen implements Screen, InputProcessor {
         ty -= lineH;
         hudFont.draw(batch, "seed: " + (floor != null ? String.valueOf(floor.seed) : "null"),
                 x0 + 16, ty);
+        ty -= lineH;
+        // ドーパミン（現在値と100%超え補正。調整確認用）。
+        hudFont.draw(batch, "dopamine " + fmt1(dopamine) + "%"
+                + "  boost +" + dopamineBoostPercent() + "% ATK / -"
+                + dopamineBoostPercent() + "% DEF", x0 + 16, ty);
         ty -= lineH;
         // FPS（直近約5秒の平均・最低・最遅フレーム。著しい低下の確認用）。
         hudFont.draw(batch, "fps " + fmt1(fpsAvg) + "  min " + fmt1(fpsMin)
@@ -3434,7 +3579,8 @@ public class MallScreen implements Screen, InputProcessor {
         lines.add("player: (" + playerX + "," + playerY + ") facing " + playerFacing
                 + "  lv " + playerLevel + " exp " + playerExp
                 + "  hp " + playerHp + "/" + playerMaxHp()
-                + "  atk " + playerAttack() + "  def " + playerDefense() + "  gold " + playerGold);
+                + "  atk " + playerAttack() + "  def " + playerDefense() + "  gold " + playerGold
+                + "  dopamine " + fmt1(dopamine) + "%");
         StringBuilder eb = new StringBuilder();
         eb.append("enemies: ").append(enemies.size()).append("  ");
         int shown = Math.min(3, enemies.size());
@@ -4610,6 +4756,10 @@ public class MallScreen implements Screen, InputProcessor {
         float hpBarW = 100f;
         float hpBarH = 14f;
         float hpRatio = playerMaxHp() > 0 ? (float) playerHp / playerMaxHp() : 0f;
+        // ドーパミンバーはHP行の次の行。バー全体が最大200%で、中央が100%。
+        float dopamineBarY = topY - lineH * 5 + 1;
+        float dopamineBarW = 80f;
+        float dopamineRatio = Math.max(0f, Math.min(1f, dopamine / DOPAMINE_MAX));
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -4625,6 +4775,22 @@ public class MallScreen implements Screen, InputProcessor {
         shapes.rect(leftX + 12, hpBarY, hpBarW, hpBarH);
         shapes.setColor(0.2f, 0.9f, 0.35f, 1f);
         shapes.rect(leftX + 12, hpBarY, hpBarW * hpRatio, hpBarH);
+        // ドーパミンバー：背景＋現在値分（0%は赤、低下時は橙、100%超えは紫寄り）。
+        shapes.setColor(0f, 0f, 0f, 0.7f);
+        shapes.rect(leftX + 12, dopamineBarY, dopamineBarW, hpBarH);
+        if (dopamine <= 0f) {
+            shapes.setColor(0.9f, 0.15f, 0.15f, 1f);
+        } else if (dopamine <= DOPAMINE_LOW_THRESHOLD) {
+            shapes.setColor(0.95f, 0.55f, 0.15f, 1f);
+        } else if (dopamine > 100f) {
+            shapes.setColor(0.75f, 0.35f, 0.95f, 1f);
+        } else {
+            shapes.setColor(0.95f, 0.45f, 0.75f, 1f);
+        }
+        shapes.rect(leftX + 12, dopamineBarY, dopamineBarW * dopamineRatio, hpBarH);
+        // 100%の目盛り（バー中央の白い線）。
+        shapes.setColor(1f, 1f, 1f, 0.8f);
+        shapes.rect(leftX + 12 + dopamineBarW / 2f, dopamineBarY, 1.5f, hpBarH);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
@@ -4651,6 +4817,10 @@ public class MallScreen implements Screen, InputProcessor {
         // HP数値（バーは shapes で描画済み。バーの右に数値を置く）
         hudFont.draw(batch, "HP " + playerHp + "/" + playerMaxHp(),
                 lx + hpBarW + 8, y);
+        y -= lineH;
+        // ドーパミン数値（バーは shapes で描画済み。バーの右に数値を置く）
+        hudFont.draw(batch, Localization.t("hud.dopamine",
+                (int) Math.round(dopamine)), lx + dopamineBarW + 8, y);
         y -= lineH;
         // ATK・DEF
         hudFont.draw(batch, Localization.t("hud.atk") + " " + playerAttack()
@@ -4784,6 +4954,9 @@ public class MallScreen implements Screen, InputProcessor {
                     desc = Localization.t("inv.polish");
                 } else {
                     desc = Localization.t("inv.heal", it.effectiveHeal());
+                    if (it.effectiveDopamine() > 0) {
+                        desc += Localization.t("inv.dopamine", it.effectiveDopamine());
+                    }
                 }
             } else if (it.kind.type == Item.Type.WEAPON) {
                 desc = Localization.t("inv.atk", it.effectiveAttackBonus());

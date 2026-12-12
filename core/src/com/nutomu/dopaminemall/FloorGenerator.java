@@ -356,10 +356,6 @@ public class FloorGenerator {
                     && y >= floor.mhY0 && y <= floor.mhY1) {
                 continue;
             }
-            // トイレは安全地帯：敵もアイテムも中に置かない。
-            if (isInToilet(floor, x, y)) {
-                continue;
-            }
             boolean occupied = false;
             for (Enemy e : enemies) {
                 if (e.x == x && e.y == y) {
@@ -375,16 +371,6 @@ public class FloorGenerator {
         return null;
     }
 
-    /** そのタイルがトイレの施設内かどうか（安全地帯）。 */
-    private static boolean isInToilet(Floor floor, int x, int y) {
-        for (FacilityPlacement fp : floor.facilities) {
-            if (fp.kind == Facility.TOILET && x >= fp.x0 && x <= fp.x1
-                    && y >= fp.y0 && y <= fp.y1) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     /** モンスターハウスを作る。ランダムな場所を中心に5x5〜7x7の範囲を決め、敵を詰め込む。 */
     private static void spawnMonsterHouse(Floor floor, int floorNumber,
@@ -462,10 +448,6 @@ public class FloorGenerator {
                 continue;
             }
             if ((x == floor.escX && y == floor.escY) || (x == floor.stairX && y == floor.stairY)) {
-                continue;
-            }
-            // トイレは安全地帯：アイテムも中に置かない。
-            if (isInToilet(floor, x, y)) {
                 continue;
             }
             boolean occupied = false;
@@ -550,7 +532,7 @@ public class FloorGenerator {
      * seed に黄金比定数を掛けて混ぜた Random（+3）を使うので、同じ seed なら
      * 同じ配置が再現される。連番シードをそのまま使うと最初の nextInt(2) が
      * 偏るため、掛け算で拡散する（generate() の試行シードと同じ手法）。
-     * 施設の振る舞い（案内所の階段案内、トイレの安全地帯など）は未実装 — 配置のみ。
+     * 施設の振る舞いは MallScreen 側（案内所の階段案内など）。ここでは配置のみ。
      */
     private static void placeFacilities(Floor floor, long seed) {
         Random random = new Random(seed * ATTEMPT_SEED_MIX + 3);

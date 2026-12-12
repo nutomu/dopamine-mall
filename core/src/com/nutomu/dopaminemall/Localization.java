@@ -106,6 +106,15 @@ public final class Localization {
         put("help.state",
                 "Game state overlay: O",
                 "ゲーム状態：O");
+        put("help.dopamine1",
+                "Dopamine drains over time. Refill it by defeating enemies,",
+                "ドーパミンは時間で減る。敵を倒す・フロアを登る・");
+        put("help.dopamine2",
+                "climbing floors, or using drinks and sweets. Over 100%: ATK up, DEF down.",
+                "ドリンクやスイーツで回復。100%超えで攻撃上昇・防御低下。");
+        put("help.dopamine3",
+                "At 0% HP stops recovering and walking hurts. HP recovers by walking/waiting.",
+                "0%では自然回復が止まり歩行でHPが減る。HPは歩行・待機で少しずつ回復。");
         put("help.help",
                 "Help: Tab  (open / close)",
                 "ヘルプ：Tab（開く／閉じる）");
@@ -152,6 +161,7 @@ public final class Localization {
         put("hud.arm", "ARM", "防具");
         put("hud.turn", "TURN %d", "ターン %d");
         put("hud.gold", "GOLD %d G", "所持金 %d G");
+        put("hud.dopamine", "DOPAMINE %d%%", "ドーパミン %d%%");
         put("hud.keys",
                 "[SPACE] MAP   [I]/[START] ITEMS   [S] WAIT   [QWE/ASD/ZXC] MOVE",
                 "[SPACE]マップ   [I]/[START]持ち物   [S]待機   [QWE/ASD/ZXC]移動");
@@ -200,6 +210,12 @@ public final class Localization {
                 "持ち物がいっぱい！%sは拾えない。");
         put("msg.picked_up", "Picked up %s!", "%sを拾った！");
         put("msg.used", "Used %s! Recovered %d HP!", "%sを使った！HPが %d 回復した！");
+        put("msg.used_dopamine", "Used %s! Recovered %d HP and %d%% dopamine!",
+                "%sを使った！HPが %d、ドーパミンが %d%% 回復した！");
+        put("msg.dopamine_low", "Dopamine is running low... You need stimulation!",
+                "ドーパミンが少なくなってきた…刺激がほしい！");
+        put("msg.dopamine_zero", "No dopamine left! Walking hurts and HP won't recover!",
+                "ドーパミンが切れた！歩くとHPが減り、自然回復もしない！");
         put("msg.equipped", "Equipped %s!", "%sを装備した！");
         // レベルアップ（手順4：2026-12-09決定の組み合わせ案）。
         // シレン・トルネコ式：最大HPの上昇分だけ回復（全回復はしない）。
@@ -226,8 +242,8 @@ public final class Localization {
         put("msg.wall_bump", "It's a wall.", "壁だ。");
         put("msg.info_desk", "Info desk: the stairs are %s, about %d tiles away.",
                 "案内所：階段は%sの方、約%dマス先にあるよ。");
-        put("msg.toilet", "Toilet: a safe place. Enemies won't come in, but watch out for attacks from outside. HP slowly recovers.",
-                "トイレ：敵は入ってこない安全地帯。ただし外からの攻撃には注意してね。HPが少しずつ回復するよ。");
+        put("msg.toilet", "A toilet. Nothing special happens here.",
+                "トイレだ。特に何も起きない。");
         put("dir.n", "north", "北");
         put("dir.ne", "northeast", "北東");
         put("dir.e", "east", "東");
@@ -253,6 +269,7 @@ public final class Localization {
         put("inv.hint2", "", "数字キー1-0：使う／装備");
         put("inv.empty", "(empty)", "（からっぽ）");
         put("inv.heal", "Heal +%d", "回復 +%d");
+        put("inv.dopamine", " Dopamine +%d%%", " ドーパミン +%d%%");
         put("inv.atk", "ATK +%d", "攻撃 +%d");
         put("inv.def", "DEF +%d", "防御 +%d");
         // ダーツ：投げると向いている方向へ直線に10マス飛ぶ（2026-12-09実装）。

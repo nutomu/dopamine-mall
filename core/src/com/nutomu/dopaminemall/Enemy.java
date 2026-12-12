@@ -282,6 +282,12 @@ public class Enemy {
      * 主人公の攻撃・敵の攻撃・メダル投げのすべてで使う。
      */
     public static int calcDamage(int attack, int defense) {
+        return calcDamage((double) attack, (double) defense);
+    }
+
+    /** 小数の攻撃力・防御力でも同じ式で計算する（ドーパミンの
+     * 100%超え補正 ±10/20/30% をそのまま効かせるため。2026-12-13）。 */
+    public static int calcDamage(double attack, double defense) {
         double base = attack * Math.pow(DEFENSE_FACTOR, defense);
         base = base * (0.875 + 0.25 * Math.random());
         return Math.max(1, (int) Math.round(base));
@@ -289,6 +295,11 @@ public class Enemy {
 
     /** ダメージを受ける。ダメージは calcDamage（乗算＋±1/8乱数）で決まる。 */
     public int takeDamage(int rawAttack) {
+        return takeDamage((double) rawAttack);
+    }
+
+    /** 小数の攻撃力でダメージを受ける（ドーパミン補正込みの攻撃力用）。 */
+    public int takeDamage(double rawAttack) {
         int damage = calcDamage(rawAttack, defense);
         hp -= damage;
         return damage;
