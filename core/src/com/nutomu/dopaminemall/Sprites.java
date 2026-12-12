@@ -56,6 +56,10 @@ public class Sprites {
      * ビット：0=北が露出、1=東が露出、2=西が露出。南は上面と前面の
      * 色の境目で既に分かるため使わない。 */
     public final Texture[] wallAuto = new Texture[8];
+    /** 壁装飾タイル（シオリ本番、2026-12-12）。[種類][スライス0〜3]。
+     * 種類0=スーパー、1=ゲームセンター。セット絵（横4タイル）を
+     * 壁帯76px（前面48＋上面約28）にスライスしたもの。 */
+    public final Texture[][] wallDeco = new Texture[2][4];
     public final Texture bookshelf;
     public final Texture shelf;
     public final Texture counter;
@@ -97,6 +101,10 @@ public class Sprites {
         wall = load("wall");
         for (int i = 0; i < wallAuto.length; i++) {
             wallAuto[i] = load("wall_auto/wall_" + i);
+        }
+        for (int i = 0; i < 4; i++) {
+            wallDeco[0][i] = load("wall_deco/supermarket_" + i);
+            wallDeco[1][i] = load("wall_deco/gamecenter_" + i);
         }
         bookshelf = load("bookshelf");
         shelf = load("shelf");
@@ -250,6 +258,11 @@ public class Sprites {
     /** 壁のオートタイル用テクスチャ（マスク0〜7）。 */
     public Texture wallAutoTexture(int mask) {
         return wallAuto[mask & 7];
+    }
+
+    /** 壁装飾タイル（種類0=スーパー、1=ゲームセンター、スライス0〜3）。 */
+    public Texture wallDecoTexture(int kind, int slice) {
+        return wallDeco[kind][slice & 3];
     }
 
     /** フロアタイプとバリアント（0/1）ごとの床タイル。 */
