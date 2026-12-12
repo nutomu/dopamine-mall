@@ -86,6 +86,8 @@ public class Sprites {
     public final TextureRegion[] floorShadow = new TextureRegion[4];
     /** タイトル画面背景（ルナ採用、2026-12-13）。1280x720。 */
     public final Texture titleBackground;
+    /** タイトルロゴ（ルナ、ネオン横1行・透過、2026-12-13採用）。光の広がり込みで切り取り済み。 */
+    public final Texture titleLogo;
 
     /** 装飾用の小物の種類。 */
     public enum Prop {
@@ -126,6 +128,7 @@ public class Sprites {
             floorShadow[i] = new TextureRegion(floorShadowAtlas, i * 64, 0, 64, 64);
         }
         titleBackground = loadPath("splash/title.jpg");
+        titleLogo = loadPath("splash/title_logo.png");
     }
 
     /** norm.json（キャラクタースプライトの実測値）を読み込む。
