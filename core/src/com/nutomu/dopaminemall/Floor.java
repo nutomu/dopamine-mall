@@ -20,8 +20,17 @@ public class Floor {
     public final int w;
     public final int h;
     public final Tile[][] tiles;
-    /** 行ったことのあるタイル（明るく表示する）。 */
+    /** 行ったことのあるタイル（ミニマップ・敵・アイテム表示に使う）。
+     * 画面内の明暗は visited ではなく部屋単位で決める（2026-12-13決定：
+     * 到達済みエリアは画面内すべて明るく、未入室の部屋だけ暗くする）。 */
     public final boolean[][] visited;
+    /** 部屋ID（テナント区画などの壁で囲まれた部屋。-1 は廊下・開けた場所。
+     * ドアのタイルは廊下側として -1 にする）。未入室の部屋を暗く表示し、
+     * 中身（敵・アイテム・家具）が見えないようにするために使う。 */
+    public final int[][] roomId;
+    /** 部屋に入ったことがあるか（roomId の添字で引く）。入室した部屋は
+     * 全体が明るくなり、ミニマップにも表示される。 */
+    public boolean[] roomEntered = new boolean[0];
     /** ドアのタイル（タスク44：部屋の出入口。buildRoom がドアを開ける際に
      * 記録する。描画で目立たせ、ミニマップにも表示するために使う）。 */
     public final boolean[][] doors;
@@ -47,13 +56,45 @@ public class Floor {
         this.h = h;
         tiles = new Tile[w][h];
         visited = new boolean[w][h];
+        roomId = new int[w][h];
         doors = new boolean[w][h];
         slippery = new boolean[w][h];
         for (int x = 0; x < w; x++) {
             for (int y = 0; y < h; y++) {
                 tiles[x][y] = Tile.FLOOR;
+                roomId[x][y] = -1;
             }
         }
+    }
+
+    /**
+     * 矩形範囲を1つの部屋として登録し、部屋IDを返す。壁タイルも含めて
+     * 登録するので、未入室の間は部屋全体（壁ごと）が暗く表示される。
+     * ドアを開けたタイルは、開けた側で roomId を -1 に戻すこと
+     * （入口は廊下側から見えるようにするため）。
+     */
+    public int addRoom(int x0, int y0, int x1, int y1) {
+        int id = roomEntered.length;
+        boolean[] grown = new boolean[id + 1];
+        System.arraycopy(roomEntered, 0, grown, 0, id);
+        roomEntered = grown;
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                if (inBounds(x, y)) {
+                    roomId[x][y] = id;
+                }
+            }
+        }
+        return id;
+    }
+
+    /** そのタイルが、まだ入ったことのない部屋の中（壁含む）かどうか。 */
+    public boolean isInUnenteredRoom(int x, int y) {
+        if (!inBounds(x, y)) {
+            return false;
+        }
+        int id = roomId[x][y];
+        return id >= 0 && !roomEntered[id];
     }
 
     public boolean inBounds(int x, int y) {

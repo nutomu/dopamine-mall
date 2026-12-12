@@ -154,6 +154,9 @@ public class FloorGenerator {
 
     /** テナント区画を1部屋作る。壁で囲み、通路側に1〜2か所の入口を開け、中に棚を置く。 */
     private static void buildRoom(Floor f, int x0, int y0, int x1, int y1, Random random) {
+        // 部屋として登録する（未入室の間は暗く表示し、中身を見せない。
+        // 2026-12-13決定）。ドアのタイルは後で roomId を -1 に戻す。
+        f.addRoom(x0, y0, x1, y1);
         for (int x = x0; x <= x1; x++) {
             f.tiles[x][y0] = Floor.Tile.WALL;
             f.tiles[x][y1] = Floor.Tile.WALL;
@@ -197,6 +200,9 @@ public class FloorGenerator {
                 dy = y0 + 1 + random.nextInt(y1 - y0 - 1);
             }
             f.tiles[dx][dy] = Floor.Tile.FLOOR;
+            // ドアは廊下側のタイルとして扱う（入口は見えるが、部屋の中は
+            // 入るまで暗いまま）。
+            f.roomId[dx][dy] = -1;
             // タスク44：ドアの位置を記録する（描画で目立たせるため）。
             f.doors[dx][dy] = true;
             doors.add(new int[]{dx, dy});
