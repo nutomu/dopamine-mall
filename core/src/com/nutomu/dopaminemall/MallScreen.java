@@ -340,6 +340,13 @@ public class MallScreen implements Screen, InputProcessor {
     private java.util.Set<Integer> heldKeys = new java.util.HashSet<Integer>();
     /** ダッシュ中の経過時間（B＋方向キーで 0.06 秒ごとに 1 マス進む）。 */
     private float dashTimer = 0f;
+    /** 方向キー押しっぱなし移動の経過時間と方向（2026-12-13）。
+     * 移動アニメーション（MOVE_TIME）と同じ間隔で次の1マスへ進む。 */
+    private float holdMoveTimer = 0f;
+    private int holdMoveDx = 0;
+    private int holdMoveDy = 0;
+    /** 押しっぱなしで壁・敵に当たって止まった方向（離すまで再試行しない）。 */
+    private boolean holdMoveBlocked = false;
     /** 最後に押された方向キー（複数方向が押されているときの優先方向）。 */
     private int lastDirectionKey = -1;
     /** 直前のゲームプレイ入力と、それが受理されたかどうか（__gameState 公開用）。
@@ -1683,11 +1690,15 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
-    /** ダッシュ（B＋方向キー）の長押しを毎フレーム処理する（ダンジョン内のみ）。
-     * 基本の移動は keyDown の1回だけ（押しっぱなしでは繰り返さない）。
-     * シレン／トルネコ式：方向キーだけ＝1マスずつ慎重に、B＋方向＝連続ダッシュ。
-     * 基本の長押しが連続移動だと、ダッシュの意味がなく、安全でもない
-     * （2026-11-30、にゅーいちの指摘）。 */
+    /** 長押し移動を毎フレーム処理する（ダンジョン内のみ）。
+     * 方向キー押しっぱなし：移動アニメーション（MOVE_TIME=0.32秒）と同じ
+     * 間隔で1マスずつ進む。アニメーション完了を待ってから次へ進むので
+     * 描画が遅れず、がくつかない。壁・敵の前では止まる（攻撃はしない）。
+     * B＋方向：ダッシュ（0.06秒ごとに1マス）。
+     * 以前は方向キー長押しでは繰り返さなかったが（2026-11-30決定）、
+     * 移動速度を落として押しっぱなしでも押しすぎ事故が起きないようにした
+     * うえで、にゅーいちが押しっぱなし移動を前提に指摘したため変更
+     * （2026-12-13）。 */
     private void updateHeldInput(float delta) {
         if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu || showHelp) {
             dashTimer = 0f;
@@ -1704,8 +1715,13 @@ public class MallScreen implements Screen, InputProcessor {
             dashBumpShown = false;
             dashLastDx = 0;
             dashLastDy = 0;
+            updateHoldMove(delta);
             return;
         }
+        holdMoveTimer = 0f;
+        holdMoveDx = 0;
+        holdMoveDy = 0;
+        holdMoveBlocked = false;
         int[] dir = heldDirection();
         if (dir == null) {
             dashTimer = 0f;
@@ -1723,6 +1739,47 @@ public class MallScreen implements Screen, InputProcessor {
             dashTimer = 0f;
             recordLastAction("dash:" + dirName(dir[0], dir[1]),
                     tryDashStep(dir[0], dir[1]));
+        }
+    }
+
+    /** 方向キー押しっぱなしの通常移動。keyDownの1歩目のあと、
+     * MOVE_TIME経過かつ描画位置が目標タイルに到着してから次の1マスへ進む。
+     * 壁・敵に当たったらその方向では止まり、キーを離すか方向を変えるまで
+     * 再試行しない（壁ぶつかり音の連打と、押しっぱなし攻撃を防ぐ）。 */
+    private void updateHoldMove(float delta) {
+        int[] dir = heldDirection();
+        if (dir == null) {
+            holdMoveTimer = 0f;
+            holdMoveDx = 0;
+            holdMoveDy = 0;
+            holdMoveBlocked = false;
+            return;
+        }
+        if (dir[0] != holdMoveDx || dir[1] != holdMoveDy) {
+            holdMoveDx = dir[0];
+            holdMoveDy = dir[1];
+            holdMoveTimer = 0f;
+            holdMoveBlocked = false;
+            return;
+        }
+        if (holdMoveBlocked) {
+            return;
+        }
+        holdMoveTimer += delta;
+        boolean settled = playerRx == playerX && playerRy == playerY;
+        if (holdMoveTimer < MOVE_TIME || !settled) {
+            return;
+        }
+        holdMoveTimer = 0f;
+        int nx = playerX + dir[0];
+        int ny = playerY + dir[1];
+        if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
+            playerFacing = directionOf(dir[0], dir[1]);
+            holdMoveBlocked = true;
+            return;
+        }
+        if (!tryMove(dir[0], dir[1])) {
+            holdMoveBlocked = true;
         }
     }
 
@@ -4634,13 +4691,16 @@ public class MallScreen implements Screen, InputProcessor {
         if (walkAnimTime >= WALK_CYCLE) {
             walkAnimTime -= WALK_CYCLE;
         }
-        float speed = 1f / MOVE_TIME;
-        float step = speed * delta;
+        // 基本はMOVE_TIMEで1マス。ダッシュ（0.06秒/マス）では論理位置が
+        // 先へ進むため、遅れが大きいほど描画速度を上げて追いつく
+        // （遅れっぱなしで止まった瞬間に滑り続ける／がくつくのを防ぐ）。
+        float step = animStep(playerRx, playerRy, playerX, playerY, delta);
         playerRx = approach(playerRx, playerX, step);
         playerRy = approach(playerRy, playerY, step);
         for (Enemy e : enemies) {
-            e.rx = approach(e.rx, e.x, step);
-            e.ry = approach(e.ry, e.y, step);
+            float eStep = animStep(e.rx, e.ry, e.x, e.y, delta);
+            e.rx = approach(e.rx, e.x, eStep);
+            e.ry = approach(e.ry, e.y, eStep);
             if (e.lungeTimer > 0) {
                 e.lungeTimer -= delta;
             }
@@ -4651,6 +4711,15 @@ public class MallScreen implements Screen, InputProcessor {
         if (slashTimer > 0) {
             slashTimer -= delta;
         }
+    }
+
+    /** 描画位置を目標へ寄せる1フレーム分の移動量（タイル単位）。
+     * 遅れ1マス以内は通常速度（1/MOVE_TIME）、それ以上は遅れに比例して
+     * 速くし、約0.12秒で追いつく。斜め移動でも軸ごとの速度が同じになる。 */
+    private float animStep(float rx, float ry, float tx, float ty, float delta) {
+        float lag = Math.max(Math.abs(tx - rx), Math.abs(ty - ry));
+        float speed = Math.max(1f / MOVE_TIME, lag / 0.12f);
+        return speed * delta;
     }
 
     /** 値を目標値へ step だけ近づける（行き過ぎたら目標値にする）。 */
@@ -4728,7 +4797,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** テキストを横幅 maxW に収まるよう文字単位で折り返して描く。次の行の y を返す。 */
     private float drawWrapped(float x, float maxW, float y, String text) {
-        float lineH = 30f;
+        float lineH = 24f;
         BitmapFont hudFont = Fonts.hudSmallFont;
         String rest = text;
         while (!rest.isEmpty()) {
@@ -4762,17 +4831,18 @@ public class MallScreen implements Screen, InputProcessor {
         float leftX = camera.position.x - VIEW_W / 2f;
         float rightX = camera.position.x + VIEW_W / 2f;
         float dungeonRight = rightX - SIDE_W;
-        // 20pxフォントを等倍で描く。行間は30px取って詰まって見えないようにする。
-        float lineH = 30f;
+        // 16pxフォントを等倍で描く（20pxでも左右の闇232px幅では大きすぎた）。
+        // 行間は24px（フォントの1.5倍）取って詰まって見えないようにする。
+        float lineH = 24f;
         float lx = leftX + 12;
         float lw = SIDE_W - 24;
         float rx = dungeonRight + 12;
         float rw = SIDE_W - 24;
 
         // バーの幾何：ラベル「HP」「DP」（幅を揃える）の右にバー、その右に数値。
-        float barX = lx + 34;
-        float barW = 100f;
-        float barH = 16f;
+        float barX = lx + 28;
+        float barW = 110f;
+        float barH = 12f;
         // 行の y（テキストの上端）。フロア2行 → 区切り → HP → DP の順。
         // テキスト側の進行（2行＋区切り前後14pxずつ）と一致させる。
         float hpRowY = topY - lineH * 2 - 28;
@@ -4793,12 +4863,12 @@ public class MallScreen implements Screen, InputProcessor {
                 DARK_FADE, DARK_EDGE, DARK_EDGE, DARK_FADE);
         // HPバー：背景＋現在HP分。
         shapes.setColor(0f, 0f, 0f, 0.7f);
-        shapes.rect(barX, hpRowY - 15, barW, barH);
+        shapes.rect(barX, hpRowY - 12, barW, barH);
         shapes.setColor(0.2f, 0.9f, 0.35f, 1f);
-        shapes.rect(barX, hpRowY - 15, barW * hpRatio, barH);
+        shapes.rect(barX, hpRowY - 12, barW * hpRatio, barH);
         // DPバー：背景＋現在値分（0%は赤、低下時は橙、100%超えは紫寄り）。
         shapes.setColor(0f, 0f, 0f, 0.7f);
-        shapes.rect(barX, dpRowY - 15, barW, barH);
+        shapes.rect(barX, dpRowY - 12, barW, barH);
         if (dopamine <= 0f) {
             shapes.setColor(0.9f, 0.15f, 0.15f, 1f);
         } else if (dopamine <= DOPAMINE_LOW_THRESHOLD) {
@@ -4808,10 +4878,10 @@ public class MallScreen implements Screen, InputProcessor {
         } else {
             shapes.setColor(0.95f, 0.45f, 0.75f, 1f);
         }
-        shapes.rect(barX, dpRowY - 15, barW * dopamineRatio, barH);
+        shapes.rect(barX, dpRowY - 12, barW * dopamineRatio, barH);
         // 100%の目盛り（バー中央の白い線）。
         shapes.setColor(1f, 1f, 1f, 0.8f);
-        shapes.rect(barX + barW / 2f, dpRowY - 15, 1.5f, barH);
+        shapes.rect(barX + barW / 2f, dpRowY - 12, 1.5f, barH);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
@@ -4820,7 +4890,7 @@ public class MallScreen implements Screen, InputProcessor {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        // 左右HUDは20pxフォントを等倍で描く。24pxフォントの0.75倍縮小は
+        // 左右HUDは16pxフォントを等倍で描く。24pxフォントの0.75倍縮小は
         // ビットマップが潰れて文字ががくがくするため使わない（2026-12-13指摘）。
         BitmapFont hudFont = Fonts.hudSmallFont;
         float y = topY - lineH;
