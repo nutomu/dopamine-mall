@@ -3999,43 +3999,51 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append('"');
     }
 
-    /** タイトル画面。Enterキー／タップでゲーム開始する。Lキーで言語を切り替える。 */
+    /** タイトル画面。Enterキー／タップでゲーム開始する。Lキーで言語を切り替える。
+     * 背景はルナのタイトル画像（2026-12-13採用、50階建てモール）。
+     * ロゴは上部の霞んだ余白、メニューは下部の半透明帯に置く。 */
     private void drawTitle() {
         float cx = camera.position.x;
         float cy = camera.position.y;
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        batch.setColor(Color.WHITE);
+        batch.draw(sprites.titleBackground, cx - VIEW_W / 2f, cy - VIEW_H / 2f,
+                VIEW_W, VIEW_H);
+        batch.end();
+
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.02f, 0.02f, 0.05f, 1f);
-        shapes.rect(cx - VIEW_W / 2f, cy - VIEW_H / 2f, VIEW_W, VIEW_H);
-        // タイトルの飾り：金色の丸い看板
-        shapes.setColor(1f, 0.85f, 0.2f, 1f);
-        shapes.circle(cx, cy + 120, 70);
+        // ロゴとメニューの可読性のための半透明帯（上部・下部）。
+        shapes.setColor(0f, 0f, 0f, 0.28f);
+        shapes.rect(cx - VIEW_W / 2f, cy + VIEW_H / 2f - 150, VIEW_W, 150);
+        shapes.setColor(0f, 0f, 0f, 0.45f);
+        shapes.rect(cx - 300, cy - VIEW_H / 2f, 600, 190);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        // ロゴは影付きで上部余白に。
         font.setColor(Color.BLACK);
-        font.draw(batch, "MALL", cx - 55, cy + 135);
+        drawCentered(font, "DOPAMINE MALL", cx + 3, cy + 277);
         font.setColor(Color.YELLOW);
-        drawCentered(font, "DOPAMINE MALL", cx, cy + 20);
+        drawCentered(font, "DOPAMINE MALL", cx, cy + 280);
         hudFont.setColor(Color.WHITE);
-        drawCentered(hudFont, Localization.t("title.subtitle"), cx, cy - 20);
+        drawCentered(hudFont, Localization.t("title.subtitle"), cx, cy + 232);
         // メニュー：ゲームスタート1項目だけ。選んでいる項目に ">" を付ける。
         hudFont.setColor(titleMenuIndex == 0 ? Color.YELLOW : Color.WHITE);
         drawCentered(hudFont, (titleMenuIndex == 0 ? "> " : "  ")
-                + Localization.t("title.menu_start"), cx, cy - 70);
+                + Localization.t("title.menu_start"), cx, cy - 205);
         hudFont.setColor(Color.LIGHT_GRAY);
-        drawCentered(hudFont, Localization.t("title.menu_hint"), cx, cy - 105);
-        drawCentered(hudFont, Localization.t("title.keys1"), cx, cy - 140);
+        drawCentered(hudFont, Localization.t("title.menu_hint"), cx, cy - 240);
+        drawCentered(hudFont, Localization.t("title.keys1"), cx, cy - 270);
         hudFont.setColor(Color.CYAN);
-        drawCentered(hudFont, Localization.t("title.language"), cx, cy - 180);
+        drawCentered(hudFont, Localization.t("title.language"), cx, cy - 305);
         // ビルドのバージョン（ハッシュ＋日時）。古いビルドかどうかの判別用。
-        // タスク51：ラベルは言語別（英語モードのフォントに日本語字形はない）。
-        hudFont.setColor(Color.GRAY);
-        drawCentered(hudFont, Localization.t("title.build") + buildVersion, cx, cy - 220);
+        hudFont.setColor(Color.LIGHT_GRAY);
+        drawCentered(hudFont, Localization.t("title.build") + buildVersion, cx, cy - 340);
         batch.end();
     }
 
