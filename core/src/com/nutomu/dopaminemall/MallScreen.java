@@ -200,6 +200,13 @@ public class MallScreen implements Screen, InputProcessor {
     /** プレイヤーの描画用補間位置（タイル単位）。移動時に目標タイルへ滑らかに寄る。 */
     private float playerRx;
     private float playerRy;
+    /** プレイヤー描画補間の速度（タイル/秒）。開始・停止・方向転換で
+     * 速度が瞬時に切り替わると離散的／揺り戻すように見えるため、
+     * 速度自体を連続的に変化させる（2026-12-13、にゅーいちの指摘）。 */
+    private float playerVx;
+    private float playerVy;
+    /** smoothMove の結果受け渡し用（毎フレームの確保を避ける）。 */
+    private final float[] smoothOut = new float[4];
     /** プレイヤーの向き（0=南〜7=南東）。 */
     private int playerFacing = 0;
     /** 方向転換の予約（Fキー。タスク43）：次に押した方向キーで向きだけ変える。 */
@@ -626,6 +633,8 @@ public class MallScreen implements Screen, InputProcessor {
         playerY = floor.startY;
         playerRx = playerX;
         playerRy = playerY;
+        playerVx = 0f;
+        playerVy = 0f;
         playerFacing = 0;
         walkAnimTime = 0f;
         moveDist = 0f;
@@ -1742,8 +1751,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 方向キー押しっぱなしの通常移動。keyDownの1歩目のあと、
-     * MOVE_TIME経過かつ描画位置が目標タイルに到着してから次の1マスへ進む。
+    /** 方向キー押しっぱなしの通常移動。keyDownの1歩目のあと、描画位置が
+     * 目標タイルへ近づいた時点で次の1マスを先行して出す。到着してから
+     * 出すと1マスごとに止まって離散的に見えるため、目標を先へ伸ばして
+     * 速度を保ったまま画面が流れるようにする（2026-12-13指摘）。
      * 壁・敵に当たったらその方向では止まり、キーを離すか方向を変えるまで
      * 再試行しない（壁ぶつかり音の連打と、押しっぱなし攻撃を防ぐ）。 */
     private void updateHoldMove(float delta) {
@@ -1766,8 +1777,13 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         holdMoveTimer += delta;
-        boolean settled = playerRx == playerX && playerRy == playerY;
-        if (holdMoveTimer < MOVE_TIME || !settled) {
+        // 目標タイルまで残り0.3マスを切ったら次の一歩を先行発行する。
+        // 発行間隔は描画速度（1/MOVE_TIME マス/秒）で決まるため、
+        // 1マスあたりMOVE_TIMEのペースは保たれる。
+        float remainX = playerX - playerRx;
+        float remainY = playerY - playerRy;
+        float remain = (float) Math.sqrt(remainX * remainX + remainY * remainY);
+        if (remain > 0.3f) {
             return;
         }
         holdMoveTimer = 0f;
@@ -3049,8 +3065,11 @@ public class MallScreen implements Screen, InputProcessor {
             attackFlashTimer -= delta;
         }
         updateParticles(delta);
-        updateAnimation(delta);
+        // 入力を先に処理してから補間を進める。逆順だと、そのフレームで
+        // 出した一歩が次のフレームまで描画に現れず、1マスごとに
+        // 1フレーム止まって見える（2026-12-13指摘）。
         updateHeldInput(delta);
+        updateAnimation(delta);
         updateFog(delta);
         // カメラは描画位置（playerRx/playerRy）の更新後に合わせる。
         // render冒頭のfollowCameraだけだと1フレーム前の位置にカメラが残り、
@@ -4683,24 +4702,30 @@ public class MallScreen implements Screen, InputProcessor {
         return 2f;
     }
 
-    /** 移動アニメーション：描画位置を目標タイルへ滑らかに寄せる（MOVE_TIME秒で1マス）。
+    /** 移動アニメーション：描画位置を目標タイルへ滑らかに寄せる。
      * 歩行の位相（walkAnimTime）は静止中も常に進める（シレン式の常時歩行）。
-     * WALK_CYCLEで折り返す。 */
+     * WALK_CYCLEで折り返す。
+     * 補間は速度プロファイル方式：速度を連続的に増減させるため、
+     * 開始・停止・方向転換で速度が瞬時に切り替わらず、離散的な動きや
+     * 進行方向から後退方向への揺り戻しに見えない（2026-12-13指摘）。
+     * 押しっぱなしでは目標が先行して伸びるため、最高速度のまま
+     * 止まらずに画面が流れ続ける。 */
     private void updateAnimation(float delta) {
         walkAnimTime += delta;
         if (walkAnimTime >= WALK_CYCLE) {
             walkAnimTime -= WALK_CYCLE;
         }
-        // 基本はMOVE_TIMEで1マス。ダッシュ（0.06秒/マス）では論理位置が
-        // 先へ進むため、遅れが大きいほど描画速度を上げて追いつく
-        // （遅れっぱなしで止まった瞬間に滑り続ける／がくつくのを防ぐ）。
-        float step = animStep(playerRx, playerRy, playerX, playerY, delta);
-        playerRx = approach(playerRx, playerX, step);
-        playerRy = approach(playerRy, playerY, step);
+        smoothMove(playerRx, playerRy, playerVx, playerVy, playerX, playerY, delta);
+        playerRx = smoothOut[0];
+        playerRy = smoothOut[1];
+        playerVx = smoothOut[2];
+        playerVy = smoothOut[3];
         for (Enemy e : enemies) {
-            float eStep = animStep(e.rx, e.ry, e.x, e.y, delta);
-            e.rx = approach(e.rx, e.x, eStep);
-            e.ry = approach(e.ry, e.y, eStep);
+            smoothMove(e.rx, e.ry, e.vx, e.vy, e.x, e.y, delta);
+            e.rx = smoothOut[0];
+            e.ry = smoothOut[1];
+            e.vx = smoothOut[2];
+            e.vy = smoothOut[3];
             if (e.lungeTimer > 0) {
                 e.lungeTimer -= delta;
             }
@@ -4713,21 +4738,70 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 描画位置を目標へ寄せる1フレーム分の移動量（タイル単位）。
-     * 遅れ1マス以内は通常速度（1/MOVE_TIME）、それ以上は遅れに比例して
-     * 速くし、約0.12秒で追いつく。斜め移動でも軸ごとの速度が同じになる。 */
-    private float animStep(float rx, float ry, float tx, float ty, float delta) {
-        float lag = Math.max(Math.abs(tx - rx), Math.abs(ty - ry));
-        float speed = Math.max(1f / MOVE_TIME, lag / 0.12f);
-        return speed * delta;
-    }
-
-    /** 値を目標値へ step だけ近づける（行き過ぎたら目標値にする）。 */
-    private float approach(float current, float target, float step) {
-        if (Math.abs(target - current) <= step) {
-            return target;
+    /** 描画位置 (rx,ry) と速度 (vx,vy) を目標 (tx,ty) へ滑らかに進め、
+     * 結果を smoothOut に入れる。最高速度は基本 1/MOVE_TIME マス/秒で、
+     * ダッシュ（0.06秒/マス）などで遅れが大きいときだけ追いつき速度にする。
+     * 目標へ近づくほど許容速度を下げて（制動距離から逆算）、
+     * 行き過ぎや揺り戻しなく止まる。加速度にも上限を付け、
+     * 速度ベクトル自体が連続的に変化する。 */
+    private void smoothMove(float rx, float ry, float vx, float vy,
+            float tx, float ty, float delta) {
+        float dx = tx - rx;
+        float dy = ty - ry;
+        float dist = (float) Math.sqrt(dx * dx + dy * dy);
+        // 最高速度は基本 1/MOVE_TIME マス/秒（斜めは軸成分が揃うよう√2倍まで）。
+        // 以前は遅れ/0.12 を下限なしで使っていたため、1マス移動でも
+        // 初速が約8マス/秒から減衰する指数的な動きになり、1マスごとに
+        // 速くなっては緩む離散感・揺り戻し感が出ていた。
+        // ダッシュや滑りで遅れが1.8マスを超えたときだけ追いつき速度にする
+        // （押しっぱなし先行発行時の遅れは最大でも約1.7マス）。
+        float maxSpeed;
+        if (dist <= 1.8f) {
+            float ratio = dist > 0.0001f
+                    ? dist / Math.max(Math.abs(dx), Math.abs(dy)) : 1f;
+            maxSpeed = 1f / MOVE_TIME * Math.min(1.414f, ratio);
+        } else {
+            maxSpeed = Math.min(16.7f, dist / 0.12f);
         }
-        return current + Math.signum(target - current) * step;
+        // 最高速度まで約0.05秒で加速する加速度。制動も同じ加速度で計算する。
+        float accel = maxSpeed / 0.05f;
+        float desiredVx = 0f;
+        float desiredVy = 0f;
+        if (dist > 0.0001f) {
+            // 制動距離 v^2/(2a) が残り距離に収まる速度まで落とす。
+            float brakeSpeed = (float) Math.sqrt(2f * accel * dist);
+            float speed = Math.min(maxSpeed, brakeSpeed);
+            desiredVx = dx / dist * speed;
+            desiredVy = dy / dist * speed;
+        }
+        // 速度を目標速度へ加速度上限の範囲で近づける。
+        float dvx = desiredVx - vx;
+        float dvy = desiredVy - vy;
+        float dv = (float) Math.sqrt(dvx * dvx + dvy * dvy);
+        float maxDv = accel * delta;
+        if (dv > maxDv && dv > 0.0001f) {
+            dvx = dvx / dv * maxDv;
+            dvy = dvy / dv * maxDv;
+        }
+        vx += dvx;
+        vy += dvy;
+        float stepX = vx * delta;
+        float stepY = vy * delta;
+        float step = (float) Math.sqrt(stepX * stepX + stepY * stepY);
+        if (step >= dist) {
+            // 目標へ到達（行き過ぎ防止）。速度も止める。
+            rx = tx;
+            ry = ty;
+            vx = 0f;
+            vy = 0f;
+        } else {
+            rx += stepX;
+            ry += stepY;
+        }
+        smoothOut[0] = rx;
+        smoothOut[1] = ry;
+        smoothOut[2] = vx;
+        smoothOut[3] = vy;
     }
 
     /** 歩行時の上下動：常時歩行に合わせて小さく跳ねる（1歩＝WALK_CYCLE/2ごとに
@@ -4844,8 +4918,8 @@ public class MallScreen implements Screen, InputProcessor {
         float barW = 110f;
         float barH = 12f;
         // 行の y（テキストの上端）。フロア2行 → 区切り → HP → DP の順。
-        // テキスト側の進行（2行＋区切り前後14pxずつ）と一致させる。
-        float hpRowY = topY - lineH * 2 - 28;
+        // テキスト側の進行（2行＋区切り前22px・後18px）と一致させる。
+        float hpRowY = topY - lineH * 2 - 40;
         float dpRowY = hpRowY - lineH;
         float hpRatio = playerMaxHp() > 0 ? (float) playerHp / playerMaxHp() : 0f;
         // DPバー全体が最大200%で、中央が100%。
@@ -4905,9 +4979,11 @@ public class MallScreen implements Screen, InputProcessor {
         }
         hudFont.setColor(Color.LIGHT_GRAY);
         hudFont.draw(batch, theme, lx, y);
-        y -= 14;
+        // フロア情報と区切り線がくっつかないよう余白を広めに取る
+        // （2026-12-13、にゅーいちの指摘）。
+        y -= 22;
         dividers.add(new float[]{lx, y, lw});
-        y -= 14;
+        y -= 18;
         // HPバー行（バーは shapes で描画済み）
         hudFont.setColor(0.65f, 1f, 0.7f, 1f);
         hudFont.draw(batch, "HP", lx, y);
