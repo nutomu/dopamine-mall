@@ -40,7 +40,7 @@ import java.util.Random;
  * M4：アイテムと装備のテスト実装。
  * - 3系統：回復（ドリンク／おにぎり／スイーツ）、武器（傘／フライパン）、
  *   防具（エプロン／ジャケット）。フロアに数個ランダム配置。
- * - アイテムのあるマスに移動すると自動で拾う。持ち物は最大10個。
+ * - アイテムのあるマスに移動すると自動で拾う。持ち物は最大20個。
  * - Iキーで持ち物一覧（オーバーレイ表示）。数字キー（1〜0）で選んで使う／装備する。
  *   武器・防具は1つずつ装備でき、交換時は古い装備が持ち物に戻る。
  * - 使う・装備する・拾う操作は1ターン消費する。一覧の開閉だけでは消費しない。
@@ -327,7 +327,7 @@ public class MallScreen implements Screen, InputProcessor {
     private List<String> messageLog = new ArrayList<String>();
 
     /** アイテム（M4）。 */
-    static final int MAX_INVENTORY = 10;
+    static final int MAX_INVENTORY = 20;
     private List<Item> items = new ArrayList<Item>();
     List<Item> inventory = new ArrayList<Item>();
     private Item equippedWeapon = null;
@@ -354,6 +354,11 @@ public class MallScreen implements Screen, InputProcessor {
     private java.util.List<Item.Kind> recentItems = new java.util.ArrayList<Item.Kind>();
     /** L+R 切り替えで現在指している recentItems の位置。 */
     private int recentIndex = -1;
+    /** 右HUD「最近」表示用：拾得・使用・装備の履歴（新しい順、最大8件）。
+     * 種類と動作キー（"picked"／"used"／"equipped"）を並行リストで保持し、
+     * 表示時に現在の言語で整形する。 */
+    private java.util.List<Item.Kind> recentActivityKinds = new java.util.ArrayList<Item.Kind>();
+    private List<String> recentActivityActions = new ArrayList<String>();
     /** ダッシュ中に 1 マス進む間隔（秒）。通常移動 0.12 秒の 2 倍速。 */
     private static final float DASH_STEP_TIME = 0.06f;
 
@@ -1344,6 +1349,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         items.remove(it);
         inventory.add(it);
+        recordRecentActivity(it.kind, "picked");
         setMessage(Localization.t("msg.picked_up", it.kind.label()));
         recordEvent("picked_up");
     }
@@ -1381,6 +1387,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             equippedWeapon.enhanceLevel++;
             inventory.remove(index);
+            recordRecentActivity(it.kind, "used");
             setMessage(Localization.t("msg.polished", equippedWeapon.kind.label(),
                     equippedWeapon.enhanceLevel));
             recordEvent("polished");
@@ -1399,6 +1406,7 @@ public class MallScreen implements Screen, InputProcessor {
             float dopamineBefore = dopamine;
             addDopamine(it.effectiveDopamine());
             inventory.remove(index);
+            recordRecentActivity(it.kind, "used");
             if (it.effectiveDopamine() > 0) {
                 setMessage(Localization.t("msg.used_dopamine", it.kind.label(),
                         playerHp - before,
@@ -1442,6 +1450,7 @@ public class MallScreen implements Screen, InputProcessor {
         } else {
             equippedArmor = it;
         }
+        recordRecentActivity(it.kind, "equipped");
         setMessage(Localization.t("msg.equipped", it.kind.label()));
         recordEvent("equipped");
         turn++;
@@ -1726,6 +1735,16 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** 拾得・使用・装備を右HUD「最近」履歴に記録する（新しい順、最大8件）。 */
+    private void recordRecentActivity(Item.Kind kind, String action) {
+        recentActivityKinds.add(0, kind);
+        recentActivityActions.add(0, action);
+        while (recentActivityKinds.size() > 8) {
+            recentActivityKinds.remove(recentActivityKinds.size() - 1);
+            recentActivityActions.remove(recentActivityActions.size() - 1);
+        }
+    }
+
     /** 直前の入力を記録する（__gameState 公開用）。デバッグ操作（DebugActions）
      * からも呼ぶためパッケージ可視。 */
     void recordLastAction(String action, boolean accepted) {
@@ -1891,6 +1910,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         inventory.remove(index);
         recordRecent(Item.Kind.DARTS);
+        recordRecentActivity(Item.Kind.DARTS, "used");
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
         int x = playerX;
@@ -4701,21 +4721,6 @@ public class MallScreen implements Screen, InputProcessor {
         return Math.min(6f, (float) Math.floor(rw / Math.max(1, floor.w)));
     }
 
-    /** 「ラベル：値」を1行で描く。幅に収まらなければラベル行と値行（字下げ）の2行にする。
-     * 次の行の y を返す。 */
-    private float drawLabelValue(float x, float maxW, float y, String label, String value) {
-        float lineH = 28f;
-        String one = label + value;
-        layout.setText(hudFont, one);
-        if (layout.width <= maxW) {
-            hudFont.draw(batch, one, x, y);
-            return y - lineH;
-        }
-        hudFont.draw(batch, label, x, y);
-        hudFont.draw(batch, "  " + value, x, y - lineH);
-        return y - lineH * 2;
-    }
-
     /** テキストを横幅 maxW に収まるよう文字単位で折り返して描く。次の行の y を返す。 */
     private float drawWrapped(float x, float maxW, float y, String text) {
         float lineH = 28f;
@@ -4740,8 +4745,10 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 左右の闇にUIを描く（Q40・決定73：上部204pxのHUD帯は廃止）。
-     * 左の闇：ステータス（階数・フロア種別・Lv・HPバー・HP数値・ATK・DEF・武器・防具・ターン）と
-     * 店内放送・メッセージログ。右の闇：持ち物サマリとメニュー案内（ミニマップは drawMinimap）。
+     * HUD B案（2026-12-13、にゅーいち承認）：区切り線でセクションを分ける。
+     * 左の闇：フロア情報／HP・DPバー／Lv・攻撃・防御／武器・防具／ターン・所持金／
+     * 放送（青）／メッセージログ（白）。
+     * 右の闇：ミニマップ／持ち物個数・最近のアイテム4件／操作ガイド。
      * 左右の闇はダンジョン端から画面端へグラデーションで暗くする。 */
     private void drawHud() {
         float topY = camera.position.y + VIEW_H / 2f;
@@ -4750,19 +4757,25 @@ public class MallScreen implements Screen, InputProcessor {
         float rightX = camera.position.x + VIEW_W / 2f;
         float dungeonRight = rightX - SIDE_W;
         float lineH = 28f;
+        float lx = leftX + 12;
+        float lw = SIDE_W - 24;
+        float rx = dungeonRight + 12;
+        float rw = SIDE_W - 24;
 
-        // HPバーの位置（左側のHP行に合わせる。階数・テーマ・Lvの3行の次がHP行）。
-        float hpBarY = topY - lineH * 4 + 1;
-        float hpBarW = 100f;
-        float hpBarH = 14f;
+        // バーの幾何：ラベル「HP」「DP」（幅を揃える）の右にバー、その右に数値。
+        float barX = lx + 38;
+        float barW = 100f;
+        float barH = 14f;
+        // 行の y（テキストの上端）。フロア2行 → 区切り → HP → DP の順。
+        float hpRowY = topY - lineH * 3 - 12;
+        float dpRowY = hpRowY - lineH;
         float hpRatio = playerMaxHp() > 0 ? (float) playerHp / playerMaxHp() : 0f;
-        // ドーパミンバーはHP行の次の行。バー全体が最大200%で、中央が100%。
-        float dopamineBarY = topY - lineH * 5 + 1;
-        float dopamineBarW = 80f;
+        // DPバー全体が最大200%で、中央が100%。
         float dopamineRatio = Math.max(0f, Math.min(1f, dopamine / DOPAMINE_MAX));
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         // 左の闇：左端はほぼ不透明な黒、ダンジョン端は透明（グラデーション）。
         shapes.rect(leftX, bottomY, SIDE_W, VIEW_H,
@@ -4770,14 +4783,14 @@ public class MallScreen implements Screen, InputProcessor {
         // 右の闇：ダンジョン端は透明、右端はほぼ不透明な黒。
         shapes.rect(dungeonRight, bottomY, SIDE_W, VIEW_H,
                 DARK_FADE, DARK_EDGE, DARK_EDGE, DARK_FADE);
-        // HPバー（左側）：背景＋現在HP分。
+        // HPバー：背景＋現在HP分。
         shapes.setColor(0f, 0f, 0f, 0.7f);
-        shapes.rect(leftX + 12, hpBarY, hpBarW, hpBarH);
+        shapes.rect(barX, hpRowY + 1, barW, barH);
         shapes.setColor(0.2f, 0.9f, 0.35f, 1f);
-        shapes.rect(leftX + 12, hpBarY, hpBarW * hpRatio, hpBarH);
-        // ドーパミンバー：背景＋現在値分（0%は赤、低下時は橙、100%超えは紫寄り）。
+        shapes.rect(barX, hpRowY + 1, barW * hpRatio, barH);
+        // DPバー：背景＋現在値分（0%は赤、低下時は橙、100%超えは紫寄り）。
         shapes.setColor(0f, 0f, 0f, 0.7f);
-        shapes.rect(leftX + 12, dopamineBarY, dopamineBarW, hpBarH);
+        shapes.rect(barX, dpRowY + 1, barW, barH);
         if (dopamine <= 0f) {
             shapes.setColor(0.9f, 0.15f, 0.15f, 1f);
         } else if (dopamine <= DOPAMINE_LOW_THRESHOLD) {
@@ -4787,116 +4800,161 @@ public class MallScreen implements Screen, InputProcessor {
         } else {
             shapes.setColor(0.95f, 0.45f, 0.75f, 1f);
         }
-        shapes.rect(leftX + 12, dopamineBarY, dopamineBarW * dopamineRatio, hpBarH);
+        shapes.rect(barX, dpRowY + 1, barW * dopamineRatio, barH);
         // 100%の目盛り（バー中央の白い線）。
         shapes.setColor(1f, 1f, 1f, 0.8f);
-        shapes.rect(leftX + 12 + dopamineBarW / 2f, dopamineBarY, 1.5f, hpBarH);
+        shapes.rect(barX + barW / 2f, dpRowY + 1, 1.5f, barH);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
+        // 区切り線の位置は折り返しで変わるため、テキスト描画中に集めて最後に描く。
+        java.util.List<float[]> dividers = new java.util.ArrayList<float[]>();
+
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        float lx = leftX + 12;
-        float lw = SIDE_W - 24;
         float y = topY - lineH;
         hudFont.setColor(Color.WHITE);
-        // 階数・フロア種別
+        // フロア情報：階数・フロア種別／テーマ・ボスマーク
         hudFont.draw(batch, Localization.t("hud.floor", floorNumber)
-                        + "  -  " + floor.type.label(), lx, y);
+                        + " " + floor.type.label(), lx, y);
         y -= lineH;
-        // テーマ・ボスマーク
         String theme = "[" + Enemy.themeName(floorNumber) + "]";
         if (isBossFloor) {
             theme += "  " + Localization.t("hud.boss_floor");
         }
+        hudFont.setColor(Color.LIGHT_GRAY);
         hudFont.draw(batch, theme, lx, y);
-        y -= lineH;
-        // Lv
-        hudFont.draw(batch, Localization.t("hud.level", playerLevel), lx, y);
-        y -= lineH;
-        // HP数値（バーは shapes で描画済み。バーの右に数値を置く）
-        hudFont.draw(batch, "HP " + playerHp + "/" + playerMaxHp(),
-                lx + hpBarW + 8, y);
-        y -= lineH;
-        // ドーパミン数値（バーは shapes で描画済み。バーの右に数値を置く）
-        hudFont.draw(batch, Localization.t("hud.dopamine",
-                (int) Math.round(dopamine)), lx + dopamineBarW + 8, y);
-        y -= lineH;
-        // ATK・DEF
-        hudFont.draw(batch, Localization.t("hud.atk") + " " + playerAttack()
-                        + "   " + Localization.t("hud.def") + " " + playerDefense(),
-                lx, y);
-        y -= lineH;
-        // 武器・防具（長い名前は2行に分ける）
-        y = drawLabelValue(lx, lw, y,
-                Localization.t("hud.wpn") + "：",
-                equippedWeapon != null ? equippedWeapon.kind.label() : "-");
-        y = drawLabelValue(lx, lw, y,
-                Localization.t("hud.arm") + "：",
-                equippedArmor != null ? equippedArmor.kind.label() : "-");
-        // ターン
-        hudFont.draw(batch, Localization.t("hud.turn", turn), lx, y);
-        y -= lineH;
-        // 所持金（Q38・Phase 1）
-        hudFont.setColor(Color.GOLD);
-        hudFont.draw(batch, Localization.t("hud.gold", playerGold), lx, y);
+        y -= 20;
+        dividers.add(new float[]{lx, y, lw});
+        y -= 20;
+        // HPバー行（バーは shapes で描画済み）
+        hudFont.setColor(0.65f, 1f, 0.7f, 1f);
+        hudFont.draw(batch, "HP", lx, y);
         hudFont.setColor(Color.WHITE);
+        hudFont.draw(batch, playerHp + "/" + playerMaxHp(), barX + barW + 8, y);
         y -= lineH;
-        // 店内放送（あれば、シアン）
+        // DPバー行（DP＝ドーパミン。ヘルプで補足）
+        hudFont.setColor(0.95f, 0.65f, 0.85f, 1f);
+        hudFont.draw(batch, "DP", lx, y);
+        hudFont.setColor(Color.WHITE);
+        hudFont.draw(batch, (int) Math.round(dopamine) + "%", barX + barW + 8, y);
+        y -= lineH;
+        // Lv・攻撃・防御を1行
+        y = drawWrapped(lx, lw, y, Localization.t("hud.level", playerLevel)
+                + " " + Localization.t("hud.atk") + " " + playerAttack()
+                + " " + Localization.t("hud.def") + " " + playerDefense());
+        // 武器・防具（長い名前は折り返す）
+        y = drawWrapped(lx, lw, y,
+                Localization.t("hud.wpn") + ":"
+                        + (equippedWeapon != null ? equippedWeapon.kind.label() : "-")
+                        + " " + Localization.t("hud.arm") + ":"
+                        + (equippedArmor != null ? equippedArmor.kind.label() : "-"));
+        y -= 12;
+        dividers.add(new float[]{lx, y, lw});
+        y -= 12;
+        // ターン・所持金（進行情報としてステータスと分ける）
+        hudFont.setColor(Color.GOLD);
+        hudFont.draw(batch, Localization.t("hud.turn", turn)
+                + "  " + playerGold + " G", lx, y);
+        y -= 40;
+        dividers.add(new float[]{lx, y, lw});
+        y -= 12;
+        // 放送（青。メッセージログと分ける）
         if (!announcement.isEmpty()) {
-            hudFont.setColor(Color.CYAN);
+            hudFont.setColor(0.45f, 0.8f, 1f, 1f);
             y = drawWrapped(lx, lw, y,
                     Localization.t("hud.pa") + announcement);
         }
-        // メッセージログの直近3行（新しいものが一番上）。
+        y -= 12;
+        dividers.add(new float[]{lx, y, lw});
+        y -= 12;
+        // メッセージログの直近3行（新しいものが一番上、白）。
         // タスク49：ヘルプ表示中はログ行を描かない（ヘルプパネルからはみ出すため）。
         if (!showHelp) {
-            hudFont.setColor(Color.YELLOW);
+            hudFont.setColor(Color.WHITE);
             for (int i = 0; i < messageLog.size(); i++) {
                 String logLine = messageLog.get(messageLog.size() - 1 - i);
                 y = drawWrapped(lx, lw, y, logLine);
             }
         }
-        // 右の闇：持ち物サマリとメニュー案内（ミニマップは drawMinimap）。
-        float rx = dungeonRight + 12;
-        float rw = SIDE_W - 24;
+
+        // 右の闇：ミニマップ（drawMinimap）／持ち物・最近／操作ガイド。
         float ry;
         if (minimapMode == 2) {
-            // コンパクトミニマップが右の闇にあるので、その下に置く。
-            ry = topY - 12 - floor.h * minimapCell() - lineH;
+            hudFont.setColor(Color.WHITE);
+            hudFont.draw(batch, Localization.t("hud.minimap"), rx, topY - lineH);
+            // ラベル1行＋コンパクトミニマップの下に置く。
+            ry = topY - lineH - 12 - floor.h * minimapCell() - lineH;
         } else {
             // ミニマップが右の闇にない（オフ／全体図）ときは右の闇の上端から置く。
             ry = topY - lineH;
         }
+        dividers.add(new float[]{rx, ry + 12, rw});
         hudFont.setColor(Color.WHITE);
         hudFont.draw(batch, Localization.t("inv.title", inventory.size(), MAX_INVENTORY),
                 rx, ry);
         ry -= lineH;
-        int shown = Math.min(3, inventory.size());
+        // 最近のアイテム4件（拾った／使用／装備）
+        hudFont.setColor(Color.LIGHT_GRAY);
+        hudFont.draw(batch, Localization.t("hud.recent"), rx, ry);
+        ry -= lineH;
+        int shown = Math.min(4, recentActivityKinds.size());
+        hudFont.setColor(Color.WHITE);
         for (int i = 0; i < shown; i++) {
-            Item it = inventory.get(i);
-            ry = drawWrapped(rx, rw, ry, (i + 1) + ". " + it.kind.label());
+            String action = recentActivityActions.get(i);
+            String key = "picked".equals(action) ? "hud.recent_picked"
+                    : "equipped".equals(action) ? "hud.recent_equipped"
+                    : "hud.recent_used";
+            ry = drawWrapped(rx, rw, ry, "・" + Localization.t(key,
+                    recentActivityKinds.get(i).label()));
         }
-        if (inventory.isEmpty()) {
+        if (shown == 0) {
             hudFont.setColor(Color.LIGHT_GRAY);
             hudFont.draw(batch, Localization.t("inv.empty"), rx, ry);
             ry -= lineH;
         }
+        ry -= 12;
+        dividers.add(new float[]{rx, ry, rw});
+        ry -= 12;
+        // 操作ガイド
+        hudFont.setColor(Color.WHITE);
+        hudFont.draw(batch, Localization.t("hud.controls"), rx, ry);
+        ry -= lineH;
         hudFont.setColor(Color.LIGHT_GRAY);
+        ry = drawWrapped(rx, rw, ry, Localization.t("hud.ctrl1"));
+        ry = drawWrapped(rx, rw, ry, Localization.t("hud.ctrl2"));
+        ry = drawWrapped(rx, rw, ry, Localization.t("hud.ctrl3"));
+        ry = drawWrapped(rx, rw, ry, Localization.t("hud.ctrl4"));
         hudFont.draw(batch, "Tab: " + Localization.t("help.title"), rx, ry);
         batch.end();
+
+        // 区切り線（B案）
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0.55f, 0.53f, 0.65f, 0.9f);
+        for (float[] d : dividers) {
+            shapes.rect(d[0], d[1], d[2], 2f);
+        }
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
     /** 持ち物一覧：オーバーレイ表示。数字キーで選んで使う／装備する。 */
     private void drawInventory() {
         float cx = camera.position.x;
         float cy = camera.position.y;
-        float panelW = 700;
         float lineH = 30;
+        // 持ち物上限20個（2026-12-13）：11個以上は2列表示にして画面に収める。
+        int columns = inventory.size() > 10 ? 2 : 1;
+        int itemRows = Math.max(1, (inventory.size() + columns - 1) / columns);
+        float panelW = columns == 2 ? 980 : 700;
+        float colW = (panelW - 32) / columns;
         // 日本語ではキー案内が2行になるため、その分だけ行数を増やす。
         String hint1 = Localization.t("inv.hint1");
         String hint2 = Localization.t("inv.hint2");
-        int rows = inventory.size() + 4 + (hint2.isEmpty() ? 0 : 1);
+        int rows = itemRows + 4 + (hint2.isEmpty() ? 0 : 1);
         float panelH = 30 + rows * lineH + 16;
         float x0 = cx - panelW / 2f;
         float y0 = cy + panelH / 2f;
@@ -4908,9 +4966,11 @@ public class MallScreen implements Screen, InputProcessor {
         shapes.rect(x0, y0 - panelH, panelW, panelH);
         // 選んでいる項目のハイライト（項目行の背景を薄い黄色にする）。
         if (!inventory.isEmpty()) {
-            float selBaseline = y0 - 26 - (3 + (hint2.isEmpty() ? 0 : 1) + selectedItem) * lineH;
+            int selCol = columns == 2 && selectedItem >= itemRows ? 1 : 0;
+            int selRow = selCol == 1 ? selectedItem - itemRows : selectedItem;
+            float selBaseline = y0 - 26 - (3 + (hint2.isEmpty() ? 0 : 1) + selRow) * lineH;
             shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
-            shapes.rect(x0 + 8, selBaseline - 21, panelW - 16, lineH);
+            shapes.rect(x0 + 8 + selCol * colW, selBaseline - 21, colW - 8, lineH);
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -4945,8 +5005,12 @@ public class MallScreen implements Screen, InputProcessor {
             ty -= lineH;
             hudFont.draw(batch, hint2, x0 + 16, ty);
         }
+        float itemsTopY = ty;
         for (int i = 0; i < inventory.size(); i++) {
-            ty -= lineH;
+            int col = columns == 2 && i >= itemRows ? 1 : 0;
+            int row = col == 1 ? i - itemRows : i;
+            ty = itemsTopY - (row + 1) * lineH;
+            float itemX = x0 + 16 + col * colW;
             Item it = inventory.get(i);
             String desc;
             if (it.kind.type == Item.Type.CONSUMABLE) {
@@ -4973,18 +5037,18 @@ public class MallScreen implements Screen, InputProcessor {
                     + (it.enhanceLevel > 0 ? "+" + it.enhanceLevel : "");
             if (i == selectedItem) {
                 hudFont.setColor(Color.YELLOW);
-                hudFont.draw(batch, "> " + (i + 1) % 10 + ". " + it.kind.symbol + " "
+                hudFont.draw(batch, "> " + (i + 1) + ". " + it.kind.symbol + " "
                                 + itemLabel + "  -  " + desc,
-                        x0 + 16, ty);
+                        itemX, ty);
             } else {
                 hudFont.setColor(Color.WHITE);
-                hudFont.draw(batch, "  " + (i + 1) % 10 + ". " + it.kind.symbol + " "
+                hudFont.draw(batch, "  " + (i + 1) + ". " + it.kind.symbol + " "
                                 + itemLabel + "  -  " + desc,
-                        x0 + 16, ty);
+                        itemX, ty);
             }
         }
         if (inventory.isEmpty()) {
-            ty -= lineH;
+            ty = itemsTopY - lineH;
             hudFont.setColor(Color.LIGHT_GRAY);
             hudFont.draw(batch, Localization.t("inv.empty"), x0 + 16, ty);
         }
@@ -5036,12 +5100,13 @@ public class MallScreen implements Screen, InputProcessor {
             ox = camera.position.x - mapW / 2f;
             oy = camera.position.y - mapH / 2f;
         } else {
-            // モード2：右の闇のミニマップ（右上にコンパクトに表示）
+            // モード2：右の闇のミニマップ（右上にコンパクトに表示。
+            // 上に「ミニマップ」ラベル1行分の余白を取る）
             cell = minimapCell();
             mapW = floor.w * cell;
             mapH = floor.h * cell;
             ox = camera.position.x + VIEW_W / 2f - mapW - 12;
-            oy = topY - mapH - 12;
+            oy = topY - 28 - mapH - 12;
         }
 
         float bgAlpha = fullOverlay ? 0.25f : 0.38f;
