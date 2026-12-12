@@ -208,7 +208,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 静止時と移動時で同じ速度にする（2026-12-11決定、プレビューで0.96秒を選択）。 */
     private static final float WALK_CYCLE = 0.96f;
     /** 1マスの移動にかける時間（秒）。2026-12-11に0.12秒から半分の速度に変更。 */
-    private static final float MOVE_TIME = 0.24f;
+    private static final float MOVE_TIME = 0.32f;
     /** 歩行アニメーションの位相（秒）。静止中も常に進む（常時歩行）。
      * キーリピートが補間より速いと補間進捗ではフレームが張り付くため、時間で駆動する。
      * WALK_CYCLEで折り返す。 */
