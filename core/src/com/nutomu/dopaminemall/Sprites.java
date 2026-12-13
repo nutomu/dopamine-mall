@@ -635,7 +635,10 @@ public class Sprites {
         }
     }
 
-    /** アイテムの種類に対応するスプライト。 */
+    /** アイテムの種類に対応するスプライト。
+     * 状態異常・割合／固定ダメージ・特殊武器の13種はシオリ生成の
+     * アイコン（2026-12-14差し替え）。それ以外は従来画像、
+     * 未対応の種類はドリンク絵にフォールバックする。 */
     public Texture itemTexture(Item.Kind kind) {
         switch (kind) {
             case DRINK:
@@ -652,6 +655,32 @@ public class Sprites {
                 return cached("apron");
             case JACKET:
                 return cached("jacket");
+            case BUZZER:
+                return cached("buzzer");
+            case TEAR_SPRAY:
+                return cached("tear_spray");
+            case BEAR_SPRAY:
+                return cached("bear_spray");
+            case AROMA:
+                return cached("aroma");
+            case TAPE:
+                return cached("tape");
+            case CAFFEINE:
+                return cached("caffeine");
+            case SPARKLER:
+                return cached("sparkler");
+            case FIREWORK:
+                return cached("firework");
+            case BIG_FIREWORK:
+                return cached("big_firework");
+            case CRACKER:
+                return cached("cracker");
+            case FIRECRACKER:
+                return cached("firecracker");
+            case FIRECRACKER_BUNDLE:
+                return cached("firecracker_bundle");
+            case STUN_GUN:
+                return cached("stun_gun");
             default:
                 return cached("drink");
         }
