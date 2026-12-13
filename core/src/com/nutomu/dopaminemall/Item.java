@@ -18,6 +18,22 @@ import java.util.Random;
  *   攻撃力でダメージを与える。射程10マス。当たっても外れても消える。
  * - 研磨剤：消耗品。装備中の武器を+1強化する（1つの武器につき最大+3）。
  * 武器・防具は1つずつ装備できる。
+ *
+ * レアリティ値システム（2026-12-13決定、仮計算式）：
+ * - アイテム種ごとにレアリティ値 R（0〜100）を持つ。区分ラベル
+ *   （コモン／レア／エピック／レジェンダリー）は表示用のみ。
+ * - 効果は R からの一次式で算出する（下の *FromRarity メソッド群）。
+ *   既存アイテムには現行効果と同等になる R を割り当てた。
+ * - 割合ダメージ（花火系）：最大HPの (10 + R×0.4)% ダメージ、防御無視。
+ * - 固定ダメージ（爆竹系）：10 + R×0.4 の固定ダメージ、防御無視
+ *   （低HP・高防御の敵に効く）。
+ * - 特殊武器（スタンガン）：通常攻撃に確率で追加固定ダメージ。
+ *   発動率 = 10 + R×0.3%、追加固定 = 5 + R×0.15。
+ * - フロア出現上限：R上限 = min(100, 15 + 階数×1.2)。
+ *   フロアアイテム生成と敵ドロップの両方に適用し、序盤で高Rが出ない。
+ * - 敵ドロップは敵種ごとに関連アイテムを持ち、ドロップ率 =
+ *   max(2%, 15% × (1 - R/100))。
+ * 数値・式はテストプレイ／シミュレーションでリファイン前提の出発点。
  */
 public class Item {
     /** 武器の強化の上限（研磨剤で1つの武器につき最大+3）。 */
@@ -31,62 +47,88 @@ public class Item {
     /** アイテムの種類。 */
     public enum Kind {
         /** ドリンク：HP+10、緑色、記号 '!'。 */
-        DRINK("ドリンク", "DRINK", '!', Type.CONSUMABLE, 10, 30, 0, 0, 1, 0.3f, 0.9f, 0.4f),
+        DRINK("ドリンク", "DRINK", '!', Type.CONSUMABLE, 10, 30, 0, 0, 1, 5, 0.3f, 0.9f, 0.4f),
         /** おにぎり：HP+15、白っぽい色、記号 '!'。 */
-        ONIGIRI("おにぎり", "ONIGIRI", '!', Type.CONSUMABLE, 15, 0, 0, 0, 1, 0.95f, 0.9f, 0.7f),
+        ONIGIRI("おにぎり", "ONIGIRI", '!', Type.CONSUMABLE, 15, 0, 0, 0, 1, 10, 0.95f, 0.9f, 0.7f),
         /** スイーツ：HP+25、ピンク色、記号 '!'。 */
-        SWEETS("スイーツ", "SWEETS", '!', Type.CONSUMABLE, 25, 20, 0, 0, 1, 1.0f, 0.6f, 0.8f),
+        SWEETS("スイーツ", "SWEETS", '!', Type.CONSUMABLE, 25, 20, 0, 0, 1, 20, 1.0f, 0.6f, 0.8f),
         /** 研磨剤：装備中の武器を+1強化する（最大+3）。水色、記号 '!'。 */
-        POLISHING_AGENT("研磨剤", "POLISH", '!', Type.CONSUMABLE, 0, 0, 0, 0, 1, 0.6f, 0.85f, 1.0f),
+        POLISHING_AGENT("研磨剤", "POLISH", '!', Type.CONSUMABLE, 0, 0, 0, 0, 1, 25, 0.6f, 0.85f, 1.0f),
         /** 傘：攻撃+2、茶色、記号 '/'。 */
-        UMBRELLA("傘", "UMBRELLA", '/', Type.WEAPON, 0, 0, 2, 0, 1, 0.7f, 0.6f, 0.5f),
+        UMBRELLA("傘", "UMBRELLA", '/', Type.WEAPON, 0, 0, 2, 0, 1, 0, 0.7f, 0.6f, 0.5f),
         /** フライパン：攻撃+4、灰色、記号 '/'。 */
-        FRYING_PAN("フライパン", "FRYING PAN", '/', Type.WEAPON, 0, 0, 4, 0, 1, 0.5f, 0.5f, 0.55f),
+        FRYING_PAN("フライパン", "FRYING PAN", '/', Type.WEAPON, 0, 0, 4, 0, 1, 16, 0.5f, 0.5f, 0.55f),
         /** バット：攻撃+6、木の茶色、記号 '/'。15Fから出る。 */
-        BAT("バット", "BAT", '/', Type.WEAPON, 0, 0, 6, 0, 15, 0.6f, 0.45f, 0.25f),
+        BAT("バット", "BAT", '/', Type.WEAPON, 0, 0, 6, 0, 15, 32, 0.6f, 0.45f, 0.25f),
         /** 包丁：攻撃+8、銀色、記号 '/'。30Fから出る。 */
-        KITCHEN_KNIFE("包丁", "KNIFE", '/', Type.WEAPON, 0, 0, 8, 0, 30, 0.8f, 0.8f, 0.85f),
+        KITCHEN_KNIFE("包丁", "KNIFE", '/', Type.WEAPON, 0, 0, 8, 0, 30, 48, 0.8f, 0.8f, 0.85f),
         /** ゴルフクラブ：攻撃+10、緑色、記号 '/'。45Fから出る。 */
-        GOLF_CLUB("ゴルフクラブ", "GOLF CLUB", '/', Type.WEAPON, 0, 0, 10, 0, 45, 0.35f, 0.55f, 0.35f),
+        GOLF_CLUB("ゴルフクラブ", "GOLF CLUB", '/', Type.WEAPON, 0, 0, 10, 0, 45, 64, 0.35f, 0.55f, 0.35f),
         /** ダンベル：攻撃+12、濃い灰色、記号 '/'。65Fから出る。 */
-        DUMBBELL("ダンベル", "DUMBBELL", '/', Type.WEAPON, 0, 0, 12, 0, 65, 0.3f, 0.3f, 0.35f),
+        DUMBBELL("ダンベル", "DUMBBELL", '/', Type.WEAPON, 0, 0, 12, 0, 65, 80, 0.3f, 0.3f, 0.35f),
         /** エプロン：防御+1、白、記号 ']'。 */
-        APRON("エプロン", "APRON", ']', Type.ARMOR, 0, 0, 0, 1, 1, 0.95f, 0.95f, 0.9f),
+        APRON("エプロン", "APRON", ']', Type.ARMOR, 0, 0, 0, 1, 1, 0, 0.95f, 0.95f, 0.9f),
         /** ジャケット：防御+2、青色、記号 ']'。 */
-        JACKET("ジャケット", "JACKET", ']', Type.ARMOR, 0, 0, 0, 2, 1, 0.3f, 0.5f, 0.9f),
+        JACKET("ジャケット", "JACKET", ']', Type.ARMOR, 0, 0, 0, 2, 1, 12, 0.3f, 0.5f, 0.9f),
         /** コート：防御+3、茶色、記号 ']'。30Fから出る。 */
-        COAT("コート", "COAT", ']', Type.ARMOR, 0, 0, 0, 3, 30, 0.5f, 0.4f, 0.3f),
+        COAT("コート", "COAT", ']', Type.ARMOR, 0, 0, 0, 3, 30, 24, 0.5f, 0.4f, 0.3f),
         /** ダウンジャケット：防御+4、白っぽい色、記号 ']'。50Fから出る。 */
-        DOWN_JACKET("ダウンジャケット", "DOWN JKT", ']', Type.ARMOR, 0, 0, 0, 4, 50, 0.85f, 0.85f, 0.9f),
+        DOWN_JACKET("ダウンジャケット", "DOWN JKT", ']', Type.ARMOR, 0, 0, 0, 4, 50, 36, 0.85f, 0.85f, 0.9f),
         /** ライダースジャケット：防御+5、黒、記号 ']'。60Fから出る。 */
-        RIDERS_JACKET("ライダースジャケット", "RIDERS JKT", ']', Type.ARMOR, 0, 0, 0, 5, 60, 0.15f, 0.15f, 0.18f),
+        RIDERS_JACKET("ライダースジャケット", "RIDERS JKT", ']', Type.ARMOR, 0, 0, 0, 5, 60, 48, 0.15f, 0.15f, 0.18f),
         /** レザーコート：防御+6、濃い茶色、記号 ']'。80Fから出る。 */
-        LEATHER_COAT("レザーコート", "LEATHER COAT", ']', Type.ARMOR, 0, 0, 0, 6, 80, 0.35f, 0.22f, 0.15f),
+        LEATHER_COAT("レザーコート", "LEATHER COAT", ']', Type.ARMOR, 0, 0, 0, 6, 80, 60, 0.35f, 0.22f, 0.15f),
         /** プロテクター：防御+7、クリーム色、記号 ']'。89Fから出る。 */
-        PROTECTOR("プロテクター", "PROTECTOR", ']', Type.ARMOR, 0, 0, 0, 7, 89, 0.9f, 0.85f, 0.7f),
+        PROTECTOR("プロテクター", "PROTECTOR", ']', Type.ARMOR, 0, 0, 0, 7, 89, 72, 0.9f, 0.85f, 0.7f),
         /** ダーツ：投げると向いている方向へ直線に10マス飛ぶ。黄色、記号 '-'。
          * 敵に当たるとプレイヤーの攻撃力でダメージ（シレン式）。当たっても外れても消える。 */
-        DARTS("ダーツ", "DARTS", '-', Type.ARROW, 0, 0, 0, 0, 1, 1.0f, 0.85f, 0.2f),
+        DARTS("ダーツ", "DARTS", '-', Type.ARROW, 0, 0, 0, 0, 1, 10, 1.0f, 0.85f, 0.2f),
         // 状態異常アイテム（2026-12-13決定）。投げて当てると状態異常を付ける。
         // 既存のモールらしい消耗品名を割り当てた。持続は出発点で調整前提。
         /** 痴漢ブザー：投げて当てると麻痺3ターン（大音量で固まる）。 */
-        BUZZER("痴漢ブザー", "BUZZER", '-', Type.ARROW, 0, 0, 0, 0, 1, 1.0f, 0.9f, 0.3f,
+        BUZZER("痴漢ブザー", "BUZZER", '-', Type.ARROW, 0, 0, 0, 0, 1, 10, 1.0f, 0.9f, 0.3f,
                 StatusEffect.Kind.PARALYSIS, 3, false),
         /** 催涙スプレー：投げて当てると混乱5ターン。 */
-        TEAR_SPRAY("催涙スプレー", "TEAR SPRAY", '-', Type.ARROW, 0, 0, 0, 0, 1, 0.7f, 0.9f, 1.0f,
+        TEAR_SPRAY("催涙スプレー", "TEAR SPRAY", '-', Type.ARROW, 0, 0, 0, 0, 1, 30, 0.7f, 0.9f, 1.0f,
                 StatusEffect.Kind.CONFUSION, 5, false),
         /** クマよけスプレー：投げて当てると毒5ターン（唐辛子成分）。 */
-        BEAR_SPRAY("クマよけスプレー", "BEAR SPRAY", '-', Type.ARROW, 0, 0, 0, 0, 1, 1.0f, 0.4f, 0.2f,
+        BEAR_SPRAY("クマよけスプレー", "BEAR SPRAY", '-', Type.ARROW, 0, 0, 0, 0, 1, 30, 1.0f, 0.4f, 0.2f,
                 StatusEffect.Kind.POISON, 5, false),
         /** 安眠アロマ：投げて当てると睡眠5ターン。 */
-        AROMA("安眠アロマ", "AROMA", '-', Type.ARROW, 0, 0, 0, 0, 1, 0.8f, 0.7f, 1.0f,
+        AROMA("安眠アロマ", "AROMA", '-', Type.ARROW, 0, 0, 0, 0, 1, 30, 0.8f, 0.7f, 1.0f,
                 StatusEffect.Kind.SLEEP, 5, false),
         /** 粘着テープ：投げて当てると鈍足5ターン。 */
-        TAPE("粘着テープ", "TAPE", '-', Type.ARROW, 0, 0, 0, 0, 1, 0.9f, 0.9f, 0.6f,
+        TAPE("粘着テープ", "TAPE", '-', Type.ARROW, 0, 0, 0, 0, 1, 30, 0.9f, 0.9f, 0.6f,
                 StatusEffect.Kind.SLOW, 5, false),
         /** カフェイン錠：使うと自分が倍速5ターン。 */
-        CAFFEINE("カフェイン錠", "CAFFEINE", '!', Type.CONSUMABLE, 0, 0, 0, 0, 1, 0.6f, 0.4f, 0.2f,
-                StatusEffect.Kind.HASTE, 5, true);
+        CAFFEINE("カフェイン錠", "CAFFEINE", '!', Type.CONSUMABLE, 0, 0, 0, 0, 1, 30, 0.6f, 0.4f, 0.2f,
+                StatusEffect.Kind.HASTE, 5, true),
+        // 割合ダメージアイテム（2026-12-13決定）：投げて当てると最大HPの
+        // (10 + R×0.4)% ダメージ（防御無視）。高Rほどレアで使い捨て。
+        /** 手持ち花火：最大HPの10%ダメージ。 */
+        SPARKLER("手持ち花火", "SPARKLER", '-', Type.ARROW, 0, 0, 0, 0, 1, 0, 1.0f, 0.8f, 0.3f,
+                true, false, false),
+        /** 打ち上げ花火：最大HPの30%ダメージ。 */
+        FIREWORK("打ち上げ花火", "FIREWORK", '-', Type.ARROW, 0, 0, 0, 0, 1, 50, 1.0f, 0.5f, 0.2f,
+                true, false, false),
+        /** 大玉花火：最大HPの50%ダメージ。 */
+        BIG_FIREWORK("大玉花火", "BIG FIREWORK", '-', Type.ARROW, 0, 0, 0, 0, 1, 100, 1.0f, 0.3f, 0.5f,
+                true, false, false),
+        // 固定ダメージアイテム（2026-12-13決定）：投げて当てると
+        // 10 + R×0.4 の固定ダメージ（防御無視）。低HP・高防御の敵に効く。
+        /** クラッカー：固定10ダメージ。 */
+        CRACKER("クラッカー", "CRACKER", '-', Type.ARROW, 0, 0, 0, 0, 1, 0, 0.9f, 0.7f, 0.9f,
+                false, true, false),
+        /** 爆竹：固定30ダメージ。 */
+        FIRECRACKER("爆竹", "FIRECRACKER", '-', Type.ARROW, 0, 0, 0, 0, 1, 50, 0.9f, 0.2f, 0.2f,
+                false, true, false),
+        /** 爆竹束：固定50ダメージ。 */
+        FIRECRACKER_BUNDLE("爆竹束", "CRACKER BUNDLE", '-', Type.ARROW, 0, 0, 0, 0, 1, 100, 0.7f, 0.1f, 0.1f,
+                false, true, false),
+        // 特殊武器（2026-12-13決定）：通常攻撃に確率で追加固定ダメージ。
+        /** スタンガン：攻撃+8、発動率24%で追加固定12ダメージ。40Fから出る。 */
+        STUN_GUN("スタンガン", "STUN GUN", '/', Type.WEAPON, 0, 0, 8, 0, 40, 48, 0.4f, 0.8f, 1.0f,
+                false, false, true);
 
         /** 日本語名（仕様上の名称）。 */
         public final String japaneseName;
@@ -105,6 +147,16 @@ public class Item {
         public final int defenseBonus;
         /** 出始める階（階層別ドロップ用。1なら1Fから出る）。 */
         public final int minFloor;
+        /** レアリティ値 R（0〜100。2026-12-13決定）。
+         * 効果・ドロップ率・フロア出現上限はすべて R から算出する。
+         * 区分ラベル（コモン等）は表示用のみ。 */
+        public final int rarity;
+        /** 割合ダメージアイテムかどうか（花火系）。 */
+        public final boolean percentDamageItem;
+        /** 固定ダメージアイテムかどうか（爆竹系）。 */
+        public final boolean fixedDamageItem;
+        /** 特殊武器かどうか（通常攻撃に追加固定ダメージが発動する）。 */
+        public final boolean specialWeapon;
         public final float r;
         public final float g;
         public final float b;
@@ -117,28 +169,35 @@ public class Item {
 
         Kind(String japaneseName, String displayName, char symbol, Type type,
              int heal, int dopamine, int attackBonus, int defenseBonus, int minFloor,
-             float r, float g, float b) {
-            this.japaneseName = japaneseName;
-            this.displayName = displayName;
-            this.symbol = symbol;
-            this.type = type;
-            this.heal = heal;
-            this.dopamine = dopamine;
-            this.attackBonus = attackBonus;
-            this.defenseBonus = defenseBonus;
-            this.minFloor = minFloor;
-            this.r = r;
-            this.g = g;
-            this.b = b;
-            this.statusKind = null;
-            this.statusDuration = 0;
-            this.statusSelf = false;
+             int rarity, float r, float g, float b) {
+            this(japaneseName, displayName, symbol, type, heal, dopamine,
+                    attackBonus, defenseBonus, minFloor, rarity, r, g, b,
+                    null, 0, false, false, false, false);
         }
 
         Kind(String japaneseName, String displayName, char symbol, Type type,
              int heal, int dopamine, int attackBonus, int defenseBonus, int minFloor,
-             float r, float g, float b,
+             int rarity, float r, float g, float b,
              StatusEffect.Kind statusKind, int statusDuration, boolean statusSelf) {
+            this(japaneseName, displayName, symbol, type, heal, dopamine,
+                    attackBonus, defenseBonus, minFloor, rarity, r, g, b,
+                    statusKind, statusDuration, statusSelf, false, false, false);
+        }
+
+        Kind(String japaneseName, String displayName, char symbol, Type type,
+             int heal, int dopamine, int attackBonus, int defenseBonus, int minFloor,
+             int rarity, float r, float g, float b,
+             boolean percentDamageItem, boolean fixedDamageItem, boolean specialWeapon) {
+            this(japaneseName, displayName, symbol, type, heal, dopamine,
+                    attackBonus, defenseBonus, minFloor, rarity, r, g, b,
+                    null, 0, false, percentDamageItem, fixedDamageItem, specialWeapon);
+        }
+
+        private Kind(String japaneseName, String displayName, char symbol, Type type,
+             int heal, int dopamine, int attackBonus, int defenseBonus, int minFloor,
+             int rarity, float r, float g, float b,
+             StatusEffect.Kind statusKind, int statusDuration, boolean statusSelf,
+             boolean percentDamageItem, boolean fixedDamageItem, boolean specialWeapon) {
             this.japaneseName = japaneseName;
             this.displayName = displayName;
             this.symbol = symbol;
@@ -148,12 +207,50 @@ public class Item {
             this.attackBonus = attackBonus;
             this.defenseBonus = defenseBonus;
             this.minFloor = minFloor;
+            this.rarity = Math.max(0, Math.min(100, rarity));
             this.r = r;
             this.g = g;
             this.b = b;
             this.statusKind = statusKind;
             this.statusDuration = statusDuration;
             this.statusSelf = statusSelf;
+            this.percentDamageItem = percentDamageItem;
+            this.fixedDamageItem = fixedDamageItem;
+            this.specialWeapon = specialWeapon;
+        }
+
+        /** レアリティ区分ラベル（表示用のみ。2026-12-13決定）。 */
+        public String rarityLabel() {
+            if (rarity >= 80) {
+                return Localization.t("rarity.legendary");
+            }
+            if (rarity >= 50) {
+                return Localization.t("rarity.epic");
+            }
+            if (rarity >= 25) {
+                return Localization.t("rarity.rare");
+            }
+            return Localization.t("rarity.common");
+        }
+
+        /** 割合ダメージ（最大HPに対する%。花火系のみ）。割合 = 10 + R×0.4。 */
+        public double percentDamage() {
+            return percentDamageFromRarity(rarity);
+        }
+
+        /** 固定ダメージ（爆竹系のみ）。固定 = 10 + R×0.4。 */
+        public int fixedDamage() {
+            return fixedDamageFromRarity(rarity);
+        }
+
+        /** 特殊武器の追加固定ダメージ発動率（0〜1）。発動率 = 10 + R×0.3%。 */
+        public double procChance() {
+            return procChanceFromRarity(rarity);
+        }
+
+        /** 特殊武器の追加固定ダメージ。追加固定 = 5 + R×0.15。 */
+        public int procFixedDamage() {
+            return procFixedDamageFromRarity(rarity);
         }
 
         /** 現在の言語での表示名。 */
@@ -179,9 +276,10 @@ public class Item {
         this.y = y;
     }
 
-    /** 実効の回復量（割引シール付きなら半分）。 */
+    /** 実効の回復量（Rから算出。割引シール付きなら半分）。 */
     public int effectiveHeal() {
-        return discounted ? kind.heal / 2 : kind.heal;
+        int heal = kind.heal > 0 ? healFromRarity(kind.rarity) : 0;
+        return discounted ? heal / 2 : heal;
     }
 
     /** 実効のドーパミン回復量（割引シール付きなら半分）。 */
@@ -189,15 +287,76 @@ public class Item {
         return discounted ? kind.dopamine / 2 : kind.dopamine;
     }
 
-    /** 実効の攻撃力ボーナス（研磨剤の強化分を含む。割引シール付きなら合計が1減る。最低0）。 */
+    /** 実効の攻撃力ボーナス（Rから算出＋研磨剤の強化分。
+     * 割引シール付きなら合計が1減る。最低0）。 */
     public int effectiveAttackBonus() {
-        int total = kind.attackBonus + enhanceLevel;
+        int total = (kind.type == Type.WEAPON
+                ? weaponAttackFromRarity(kind.rarity) : kind.attackBonus) + enhanceLevel;
         return discounted ? Math.max(0, total - 1) : total;
     }
 
-    /** 実効の防御力ボーナス（割引シール付きなら1減る。最低0）。 */
+    /** 実効の防御力ボーナス（Rから算出。割引シール付きなら1減る。最低0）。 */
     public int effectiveDefenseBonus() {
-        return discounted ? Math.max(0, kind.defenseBonus - 1) : kind.defenseBonus;
+        int bonus = kind.type == Type.ARMOR
+                ? armorDefenseFromRarity(kind.rarity) : kind.defenseBonus;
+        return discounted ? Math.max(0, bonus - 1) : bonus;
+    }
+
+    // ---- レアリティ値からの効果算出（仮計算式、2026-12-13決定） ----
+    // 既存アイテムの R は現行効果と同等になるよう割り当てた：
+    // 武器 傘R0=+2 … ダンベルR80=+12、防具 エプロンR0=+1 … プロテクターR72=+7、
+    // 回復 ドリンクR5=10 … スイーツR20=25。
+
+    /** 武器の攻撃力ボーナス = 2 + R/8。 */
+    public static int weaponAttackFromRarity(int rarity) {
+        return 2 + rarity / 8;
+    }
+
+    /** 防具の防御力ボーナス = 1 + R/12。 */
+    public static int armorDefenseFromRarity(int rarity) {
+        return 1 + rarity / 12;
+    }
+
+    /** 回復量 = 5 + R。 */
+    public static int healFromRarity(int rarity) {
+        return 5 + rarity;
+    }
+
+    /** 割合ダメージ（最大HPに対する%）= 10 + R×0.4（R0で10%、R100で50%）。 */
+    public static double percentDamageFromRarity(int rarity) {
+        return 10.0 + rarity * 0.4;
+    }
+
+    /** 固定ダメージ = 10 + R×0.4（R0で10、R100で50）。 */
+    public static int fixedDamageFromRarity(int rarity) {
+        return (int) Math.round(10.0 + rarity * 0.4);
+    }
+
+    /** 特殊武器の発動率（0〜1）= (10 + R×0.3)%。 */
+    public static double procChanceFromRarity(int rarity) {
+        return (10.0 + rarity * 0.3) / 100.0;
+    }
+
+    /** 特殊武器の追加固定ダメージ = 5 + R×0.15。 */
+    public static int procFixedDamageFromRarity(int rarity) {
+        return (int) Math.round(5.0 + rarity * 0.15);
+    }
+
+    /** フロア出現の R 上限 = min(100, 15 + 階数×1.2)。
+     * 1Fで16、10Fで27、30Fで51、50Fで75、71Fで100。
+     * フロアアイテム生成と敵ドロップの両方に適用する。 */
+    public static double rarityCapForFloor(int floor) {
+        return Math.min(100.0, 15.0 + floor * 1.2);
+    }
+
+    /** その階で出現できるか（出始める階と R 上限の両方）。 */
+    public static boolean canAppearOnFloor(Kind kind, int floor) {
+        return floor >= kind.minFloor && kind.rarity <= rarityCapForFloor(floor);
+    }
+
+    /** 敵ドロップ率 = max(2%, 15% × (1 - R/100))。Rが高いほど落ちにくい。 */
+    public static double dropChanceForRarity(int rarity) {
+        return Math.max(0.02, 0.15 * (1.0 - rarity / 100.0));
     }
 
     /** ランダムな種類を1つ選ぶ（1F用。pickKind(random, 1) と同じ）。 */
@@ -205,58 +364,166 @@ public class Item {
         return pickKind(random, 1);
     }
 
-    /** ランダムな種類を1つ選ぶ。階層別ドロップ：強い武器・防具は上の階から出る。
-     * 全体の割合は回復40%・研磨剤5%・ダーツ10%・状態異常15%・武器15%・防具15%
-     * （2026-12-13、状態異常アイテム追加で配分を変更）。
-     * 武器・防具の枠の中では、その階で出る種類から均等に選ぶ。 */
+    /** ランダムな種類を1つ選ぶ（フロアアイテム生成用）。
+     * 全体の割合は回復35%・研磨剤5%・ダーツ10%・状態異常15%・
+     * 割合ダメージ5%・固定ダメージ5%・武器12.5%・防具12.5%
+     * （2026-12-13、レアリティ値システムで配分を変更）。
+     * 各枠の中では、その階で出現できる（minFloor と R 上限）種類から
+     * R が高いほど出にくい重み（101-R）で選ぶ。枠に候補がなければ
+     * ドリンクにフォールバックする。 */
     public static Kind pickKind(Random random, int floor) {
         double r = random.nextDouble();
-        if (r < 0.18) return Kind.DRINK;
-        if (r < 0.32) return Kind.ONIGIRI;
-        if (r < 0.40) return Kind.SWEETS;
-        if (r < 0.45) return Kind.POLISHING_AGENT;
-        if (r < 0.55) return Kind.DARTS;
-        if (r < 0.70) return pickStatusKind(random);
-        if (r < 0.85) return pickFromTier(random, floor, Type.WEAPON);
+        if (r < 0.16) return pickWithinCap(random, floor, Kind.DRINK);
+        if (r < 0.28) return pickWithinCap(random, floor, Kind.ONIGIRI);
+        if (r < 0.35) return pickWithinCap(random, floor, Kind.SWEETS);
+        if (r < 0.40) return pickWithinCap(random, floor, Kind.POLISHING_AGENT);
+        if (r < 0.50) return pickWithinCap(random, floor, Kind.DARTS);
+        if (r < 0.65) return pickStatusKind(random, floor);
+        if (r < 0.70) return pickPercentKind(random, floor);
+        if (r < 0.75) return pickFixedKind(random, floor);
+        if (r < 0.875) return pickFromTier(random, floor, Type.WEAPON);
         return pickFromTier(random, floor, Type.ARMOR);
     }
 
-    /** 指定した系統のうち、その階で出る種類から1つ均等に選ぶ。 */
-    private static Kind pickFromTier(Random random, int floor, Type type) {
-        int count = 0;
-        for (Kind k : Kind.values()) {
-            if (k.type == type && floor >= k.minFloor) {
-                count++;
-            }
+    /** 単独枠のアイテム。その階の R 上限を超える場合はドリンクに差し替える
+     * （序盤で高Rの消耗品が出ないようにするため）。 */
+    private static Kind pickWithinCap(Random random, int floor, Kind kind) {
+        if (canAppearOnFloor(kind, floor)) {
+            return kind;
         }
-        int pick = random.nextInt(count);
-        for (Kind k : Kind.values()) {
-            if (k.type == type && floor >= k.minFloor) {
-                if (pick == 0) {
-                    return k;
-                }
-                pick--;
-            }
-        }
-        // 到達しないはず（傘・エプロンは1Fから出る）。念のためのフォールバック。
-        return type == Type.WEAPON ? Kind.UMBRELLA : Kind.APRON;
+        // フォールバックはドリンク／おにぎりに分散させる。
+        return random.nextBoolean() ? Kind.DRINK : Kind.ONIGIRI;
     }
 
-    /** 状態異常アイテムからランダムに1つ選ぶ（均等）。 */
-    public static Kind pickStatusKind(Random random) {
+    /** 指定した系統のうち、その階で出現できる種類から R 重み付きで1つ選ぶ。 */
+    private static Kind pickFromTier(Random random, int floor, Type type) {
+        java.util.List<Kind> candidates = new java.util.ArrayList<Kind>();
+        for (Kind k : Kind.values()) {
+            if (k.type == type && canAppearOnFloor(k, floor)) {
+                candidates.add(k);
+            }
+        }
+        if (candidates.isEmpty()) {
+            return type == Type.WEAPON ? Kind.UMBRELLA : Kind.APRON;
+        }
+        return pickWeightedByRarity(random, candidates);
+    }
+
+    /** R が高いほど出にくい重み（101-R）で1つ選ぶ。 */
+    private static Kind pickWeightedByRarity(Random random,
+                                              java.util.List<Kind> candidates) {
+        double total = 0;
+        for (Kind k : candidates) {
+            total += 101 - k.rarity;
+        }
+        double pick = random.nextDouble() * total;
+        for (Kind k : candidates) {
+            pick -= 101 - k.rarity;
+            if (pick < 0) {
+                return k;
+            }
+        }
+        return candidates.get(candidates.size() - 1);
+    }
+
+    /** 状態異常アイテムから、その階で出現できるものを R 重み付きで選ぶ。
+     * 状態異常は並列の種類なので、候補が少ない序盤は枠自体を候補数に
+     * 比例して絞る（痴漢ブザーだけが15%出るのを防ぐ）。 */
+    public static Kind pickStatusKind(Random random, int floor) {
         Kind[] kinds = {Kind.BUZZER, Kind.TEAR_SPRAY, Kind.BEAR_SPRAY,
                 Kind.AROMA, Kind.TAPE, Kind.CAFFEINE};
-        return kinds[random.nextInt(kinds.length)];
+        int candidates = 0;
+        for (Kind k : kinds) {
+            if (canAppearOnFloor(k, floor)) {
+                candidates++;
+            }
+        }
+        if (candidates == 0 || random.nextDouble() >= (double) candidates / kinds.length) {
+            return random.nextBoolean() ? Kind.DRINK : Kind.ONIGIRI;
+        }
+        return pickFromList(random, floor, kinds);
     }
 
-    /** ランダムな消耗品を1つ選ぶ（敵のドロップ用。ドリンク30%・おにぎり25%・
-     * スイーツ20%・研磨剤10%・状態異常15%）。 */
-    public static Kind pickConsumableKind(Random random) {
+    /** 割合ダメージアイテム（花火系）から R 重み付きで選ぶ。 */
+    public static Kind pickPercentKind(Random random, int floor) {
+        Kind[] kinds = {Kind.SPARKLER, Kind.FIREWORK, Kind.BIG_FIREWORK};
+        return pickFromList(random, floor, kinds);
+    }
+
+    /** 固定ダメージアイテム（爆竹系）から R 重み付きで選ぶ。 */
+    public static Kind pickFixedKind(Random random, int floor) {
+        Kind[] kinds = {Kind.CRACKER, Kind.FIRECRACKER, Kind.FIRECRACKER_BUNDLE};
+        return pickFromList(random, floor, kinds);
+    }
+
+    private static Kind pickFromList(Random random, int floor, Kind[] kinds) {
+        java.util.List<Kind> candidates = new java.util.ArrayList<Kind>();
+        for (Kind k : kinds) {
+            if (canAppearOnFloor(k, floor)) {
+                candidates.add(k);
+            }
+        }
+        if (candidates.isEmpty()) {
+            return Kind.DRINK;
+        }
+        return pickWeightedByRarity(random, candidates);
+    }
+
+    /** ランダムな消耗品を1つ選ぶ（汎用。R 上限を適用する）。 */
+    public static Kind pickConsumableKind(Random random, int floor) {
         double r = random.nextDouble();
         if (r < 0.30) return Kind.DRINK;
-        if (r < 0.55) return Kind.ONIGIRI;
-        if (r < 0.75) return Kind.SWEETS;
-        if (r < 0.85) return Kind.POLISHING_AGENT;
-        return pickStatusKind(random);
+        if (r < 0.55) return pickWithinCap(random, floor, Kind.ONIGIRI);
+        if (r < 0.75) return pickWithinCap(random, floor, Kind.SWEETS);
+        if (r < 0.85) return pickWithinCap(random, floor, Kind.POLISHING_AGENT);
+        return pickStatusKind(random, floor);
+    }
+
+    /**
+     * 敵種ごとの関連ドロップアイテム（2026-12-13決定）。
+     * 「あの敵を狙って倒す」動機を作るため、敵の素性に合うアイテムを割り当てる。
+     * ドロップ率は dropChanceForRarity（R で決まる）、出現は R 上限も適用する。
+     * ボスは確定ドロップが別にあるため、ここは通常モブ中心（ボス種も念のため定義）。
+     */
+    public static Kind relatedDropKind(Enemy.Kind enemyKind) {
+        switch (enemyKind) {
+            case DOPAKID_MALE: return Kind.DRINK;
+            case DOPAKID_FEMALE: return Kind.SWEETS;
+            case GUARD_YOUNG: return Kind.BUZZER;
+            case GUARD_OLD: return Kind.ONIGIRI;
+            case VOYEUR: return Kind.TEAR_SPRAY;
+            case GROPER: return Kind.BUZZER;
+            case PICKPOCKET: return Kind.SWEETS;
+            case COMPLAINER: return Kind.DRINK;
+            case NUISANCE_STREAMER: return Kind.CAFFEINE;
+            case SHOPLIFTER: return Kind.POLISHING_AGENT;
+            case CHARISMATIC_CLERK: return Kind.SWEETS;
+            case DISCOUNT_CLERK: return Kind.POLISHING_AGENT;
+            case ARCADE_CLERK: return Kind.DARTS;
+            case SLACKING_CLERK: return Kind.AROMA;
+            case MEDDLESOME_CLERK: return Kind.TAPE;
+            case CLEANER: return Kind.TAPE;
+            case BEAR_MASCOT: return Kind.BEAR_SPRAY;
+            case RABBIT_MASCOT: return Kind.ONIGIRI;
+            case ESCAPED_DOG: return Kind.DRINK;
+            case ESCAPED_MONKEY: return Kind.SWEETS;
+            case TSUCHINOKO: return Kind.AROMA;
+            case YETI: return Kind.CRACKER;
+            case ANGEL: return Kind.SPARKLER;
+            case LION_GOD: return Kind.FIREWORK;
+            case PART_TIMER: return Kind.DRINK;
+            case EMPLOYEE: return Kind.POLISHING_AGENT;
+            case SHIFT_LEADER: return Kind.CAFFEINE;
+            case ASSISTANT_MANAGER: return Kind.POLISHING_AGENT;
+            case MANAGER: return Kind.SWEETS;
+            case GIANT_MASCOT: return Kind.BEAR_SPRAY;
+            case ARCHANGEL: return Kind.BIG_FIREWORK;
+            case MAD_PART_TIMER: return Kind.TAPE;
+            case MAD_SHIFT_LEADER: return Kind.BUZZER;
+            case MAD_EMPLOYEE: return Kind.CAFFEINE;
+            case MAD_ASSISTANT_MANAGER: return Kind.FIRECRACKER;
+            case MAD_MANAGER: return Kind.FIREWORK;
+            default: return Kind.DRINK;
+        }
     }
 }

@@ -336,8 +336,9 @@ public class MallScreen implements Screen, InputProcessor {
     int playerGold = 0;
     /** 敵がプレイヤーを追い始める距離（マンハッタン距離）。 */
     private static final int CHASE_RANGE = 5;
-    /** 通常モブを倒したときに消耗品をドロップする確率（2026-12-07決定。低確率のドキドキ感が狙い）。 */
-    private static final double DROP_CHANCE = 0.12;
+    // 敵ドロップ率（2026-12-13決定）：敵種ごとの関連アイテムを、
+    // レアリティ値 R で決まる率 max(2%, 15%×(1-R/100)) で落とす
+    // （Item.dropChanceForRarity）。旧・一律12%ランダム消耗品は廃止。
     /** 盗む敵（万引き犯・スリ）が攻撃時にアイテムを盗む確率。 */
     private static final double STEAL_CHANCE = 0.5;
     /** 盗む敵が持ち歩ける盗品の上限（持ち物をごっそり奪われないための歯止め）。 */
@@ -1192,6 +1193,16 @@ public class MallScreen implements Screen, InputProcessor {
      * （turn++ と enemyTurn）を呼び出し側で行う（体当たりの吹き飛ばし用）。 */
     private void attackEnemyAt(int nx, int ny, Enemy target, boolean endTurn) {
         int damage = target.takeDamage(playerAttackEffective());
+        // 特殊武器（2026-12-13決定）：確率で追加固定ダメージ（防御無視）。
+        // 発動率・追加量はレアリティ値 R から算出する。
+        if (target.isAlive() && equippedWeapon != null
+                && equippedWeapon.kind.specialWeapon
+                && Math.random() < equippedWeapon.kind.procChance()) {
+            int extra = target.takeFixedDamage(equippedWeapon.kind.procFixedDamage());
+            damage += extra;
+            setMessage(Localization.t("msg.special_proc", extra));
+            recordEvent("special_proc");
+        }
         // ボス戦DP獲得（2026-12-13決定）：攻撃が当たるたびに昂る。
         if (target.isBoss) {
             addDopamine(DOPAMINE_PER_BOSS_HIT);
@@ -1383,9 +1394,11 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * 敵を倒したときのアイテムドロップ（2026-12-07決定）。
-     * 盗品を持っている敵は盗んだものを必ず全て落として返す。
-     * それ以外の通常モブは DROP_CHANCE の確率でランダムな消耗品を1つ落とす。
+     * 敵を倒したときのアイテムドロップ。
+     * 盗品を持っている敵は盗んだものを必ず全て落として返す（2026-12-07決定）。
+     * それ以外の通常モブは、敵種ごとの関連アイテムをレアリティ値 R で
+     * 決まる率（Item.dropChanceForRarity）で落とす（2026-12-13決定）。
+     * 関連アイテムの R がその階の出現上限を超える場合は落とさない。
      */
     private void handleEnemyDrop(Enemy target) {
         if (!target.stolenItems.isEmpty()) {
@@ -1402,8 +1415,9 @@ public class MallScreen implements Screen, InputProcessor {
             recordEvent("stolen_returned");
             return;
         }
-        if (Math.random() < DROP_CHANCE) {
-            Item.Kind drop = Item.pickConsumableKind(new java.util.Random());
+        Item.Kind drop = Item.relatedDropKind(target.kind);
+        if (Item.canAppearOnFloor(drop, floorNumber)
+                && Math.random() < Item.dropChanceForRarity(drop.rarity)) {
             dropItemAtOrNear(drop, target.x, target.y);
             setMessage(Localization.t("msg.drop", target.label(), drop.label()));
             recordEvent("drop");
@@ -2331,6 +2345,32 @@ public class MallScreen implements Screen, InputProcessor {
             }
             Enemy target = enemyAt(x, y);
             if (target != null) {
+                // 割合・固定ダメージアイテム（2026-12-13決定）：防御無視。
+                // 割合は最大HP基準、固定は R から算出した値。
+                if (it.kind.percentDamageItem || it.kind.fixedDamageItem) {
+                    int fixed = it.kind.percentDamageItem
+                            ? (int) Math.round(target.maxHp * it.kind.percentDamage() / 100.0)
+                            : it.kind.fixedDamage();
+                    int damage = target.takeFixedDamage(fixed);
+                    if (target.isBoss) {
+                        addDopamine(DOPAMINE_PER_BOSS_HIT);
+                    }
+                    recordEvent("attack");
+                    flash(1f, 0.7f, 0.4f);
+                    attackFlashTimer = 0.2f;
+                    attackFlashX = x;
+                    attackFlashY = y;
+                    if (target.isAlive()) {
+                        setMessage(Localization.t("msg.attacked", target.label(), damage));
+                        if (target.status.has(StatusEffect.Kind.SLEEP)) {
+                            target.status.clear(StatusEffect.Kind.SLEEP);
+                            setMessage(Localization.t("msg.status_woke", target.label()));
+                        }
+                    } else {
+                        onEnemyDefeated(target, damage);
+                    }
+                    return true;
+                }
                 // 状態異常アイテム（2026-12-13決定）：ダメージではなく状態異常を付ける。
                 if (it.kind.statusKind != null) {
                     flash(0.8f, 0.8f, 1f);
@@ -5813,7 +5853,12 @@ public class MallScreen implements Screen, InputProcessor {
             float itemX = x0 + 16 + col * colW;
             Item it = inventory.get(i);
             String desc;
-            if (it.kind.statusKind != null) {
+            if (it.kind.percentDamageItem) {
+                desc = Localization.t("inv.percent",
+                        (int) Math.round(it.kind.percentDamage()));
+            } else if (it.kind.fixedDamageItem) {
+                desc = Localization.t("inv.fixed", it.kind.fixedDamage());
+            } else if (it.kind.statusKind != null) {
                 desc = Localization.t(it.kind.statusSelf
                                 ? "inv.status_self" : "inv.status_throw",
                         it.kind.statusKind.label(), it.kind.statusDuration);
@@ -5828,11 +5873,18 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             } else if (it.kind.type == Item.Type.WEAPON) {
                 desc = Localization.t("inv.atk", it.effectiveAttackBonus());
+                if (it.kind.specialWeapon) {
+                    desc += Localization.t("inv.special",
+                            (int) Math.round(it.kind.procChance() * 100),
+                            it.kind.procFixedDamage());
+                }
             } else if (it.kind.type == Item.Type.ARROW) {
                 desc = Localization.t("inv.arrow");
             } else {
                 desc = Localization.t("inv.def", it.effectiveDefenseBonus());
             }
+            // レアリティ区分ラベルと R 値を表示する（2026-12-13決定）。
+            desc += Localization.t("inv.rarity", it.kind.rarityLabel(), it.kind.rarity);
             // 割引シール付きは実効値で表示し、目印を付ける。
             if (it.discounted) {
                 desc += Localization.t("inv.sticker");

@@ -315,6 +315,16 @@ public final class Localization {
         // 状態異常アイテム（2026-12-13決定）の持ち物説明。
         put("inv.status_throw", "Throw: %s %d turns", "投げる：%s %dターン");
         put("inv.status_self", "Use: %s %d turns", "使う：%s %dターン");
+        // レアリティ値システム（2026-12-13決定）。区分ラベルは表示用のみ。
+        put("rarity.common", "Common", "コモン");
+        put("rarity.rare", "Rare", "レア");
+        put("rarity.epic", "Epic", "エピック");
+        put("rarity.legendary", "Legendary", "レジェンダリー");
+        put("inv.rarity", " [%s R%d]", "［%s R%d］");
+        put("inv.percent", "Throw: %d%% of max HP", "投げる：最大HPの%d%%ダメージ");
+        put("inv.fixed", "Throw: fixed %d dmg", "投げる：固定%dダメージ");
+        put("inv.special", " +%d%% proc +%d", " 発動%d%% 追加固定%d");
+        put("msg.special_proc", "Extra %d dmg!", "追加で %d ダメージ！");
         // 状態異常（2026-12-13決定）のメッセージ。
         put("msg.status_applied", "%s is now %s!", "%sは%sになった！");
         put("msg.status_applied_player", "You are now %s!", "%sになった！");
