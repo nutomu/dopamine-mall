@@ -222,7 +222,7 @@ public class FloorGenerator {
             int[][] roomIdBak = copyInts(floor.roomId);
             boolean[][] doorsBak = copyBooleans(floor.doors);
             boolean[][] slipperyBak = copyBooleans(floor.slippery);
-            boolean[] roomEnteredBak = floor.roomEntered.clone();
+            boolean[] roomEnteredBak = copyBooleans1d(floor.roomEntered);
             int roomId = floor.addRoom(x0, y0, x1, y1);
             for (int x = x0; x <= x1; x++) {
                 for (int y = y0; y <= y1; y++) {
@@ -285,10 +285,12 @@ public class FloorGenerator {
         return false;
     }
 
+    // 配列コピーは手動ループで書く（GWT は配列の clone() に対応していない）。
     private static Floor.Tile[][] copyTiles(Floor.Tile[][] src) {
         Floor.Tile[][] copy = new Floor.Tile[src.length][];
         for (int i = 0; i < src.length; i++) {
-            copy[i] = src[i].clone();
+            copy[i] = new Floor.Tile[src[i].length];
+            System.arraycopy(src[i], 0, copy[i], 0, src[i].length);
         }
         return copy;
     }
@@ -296,7 +298,8 @@ public class FloorGenerator {
     private static int[][] copyInts(int[][] src) {
         int[][] copy = new int[src.length][];
         for (int i = 0; i < src.length; i++) {
-            copy[i] = src[i].clone();
+            copy[i] = new int[src[i].length];
+            System.arraycopy(src[i], 0, copy[i], 0, src[i].length);
         }
         return copy;
     }
@@ -304,8 +307,14 @@ public class FloorGenerator {
     private static boolean[][] copyBooleans(boolean[][] src) {
         boolean[][] copy = new boolean[src.length][];
         for (int i = 0; i < src.length; i++) {
-            copy[i] = src[i].clone();
+            copy[i] = copyBooleans1d(src[i]);
         }
+        return copy;
+    }
+
+    private static boolean[] copyBooleans1d(boolean[] src) {
+        boolean[] copy = new boolean[src.length];
+        System.arraycopy(src, 0, copy, 0, src.length);
         return copy;
     }
 
