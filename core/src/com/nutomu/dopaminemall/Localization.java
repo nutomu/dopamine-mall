@@ -230,6 +230,10 @@ public final class Localization {
                 "%sを使った！HPが %d、ドーパミンが %d%% 回復した！");
         put("msg.dopamine_low", "Dopamine is running low... You need stimulation!",
                 "ドーパミンが少なくなってきた…刺激がほしい！");
+        put("msg.dopamine_low10", "Dopamine is very low...!",
+                "ドーパミンがかなり少ない…！");
+        put("msg.dopamine_low5", "Dopamine is about to run out...!",
+                "ドーパミンがもうすぐ切れる…！");
         put("msg.dopamine_zero", "No dopamine left! Walking hurts and HP won't recover!",
                 "ドーパミンが切れた！歩くとHPが減り、自然回復もしない！");
         put("msg.equipped", "Equipped %s!", "%sを装備した！");

@@ -294,8 +294,9 @@ public class MallScreen implements Screen, InputProcessor {
     float dopamine = DOPAMINE_INITIAL;
     /** HP自然回復の蓄積（1.0でHP+1）。 */
     private float hpRegenProgress = 0f;
-    /** ドーパミン低下警告を出したかどうか（回復したらリセット）。 */
-    private boolean dopamineLowWarned = false;
+    /** ドーパミン低下警告の段階（0=なし、1=20%以下、2=10%以下、3=5%以下）。
+     * 回復して段階が下がったら、その分だけリセットされる。 */
+    private int dopamineLowWarnedStage = 0;
     /** このターンの行動種別（自然回復と0%ペナルティの判定用）。
      * 0=その他、1=歩行、2=待機。enemyTurn の最後にリセットする。 */
     private static final int TURN_ACTION_OTHER = 0;
@@ -792,9 +793,23 @@ public class MallScreen implements Screen, InputProcessor {
     /** ドーパミンを加算する（0〜最大値に収める）。低下警告の状態も更新する。 */
     private void addDopamine(float amount) {
         dopamine = Math.max(0f, Math.min(DOPAMINE_MAX, dopamine + amount));
-        if (dopamine > DOPAMINE_LOW_THRESHOLD) {
-            dopamineLowWarned = false;
+        // 回復したら、現在の段階より上の警告はリセットして再び出せるようにする。
+        dopamineLowWarnedStage = Math.min(dopamineLowWarnedStage,
+                dopamineWarningStage());
+    }
+
+    /** 現在のドーパミン量に対応する低下警告の段階（0〜3）。 */
+    private int dopamineWarningStage() {
+        if (dopamine <= 5f) {
+            return 3;
         }
+        if (dopamine <= 10f) {
+            return 2;
+        }
+        if (dopamine <= DOPAMINE_LOW_THRESHOLD) {
+            return 1;
+        }
+        return 0;
     }
 
     /** プレイヤーの攻撃力（素手の攻撃力＋レベルボーナス＋装備中の武器のボーナス。
@@ -2320,9 +2335,12 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return;
         }
-        if (dopamine <= DOPAMINE_LOW_THRESHOLD && !dopamineLowWarned) {
-            dopamineLowWarned = true;
-            setMessage(Localization.t("msg.dopamine_low"));
+        int warnStage = dopamineWarningStage();
+        if (warnStage > dopamineLowWarnedStage) {
+            dopamineLowWarnedStage = warnStage;
+            String key = warnStage >= 3 ? "msg.dopamine_low5"
+                    : warnStage == 2 ? "msg.dopamine_low10" : "msg.dopamine_low";
+            setMessage(Localization.t(key));
             recordEvent("dopamine_low");
         }
         if ((action == TURN_ACTION_WALK || action == TURN_ACTION_WAIT)
@@ -2533,7 +2551,7 @@ public class MallScreen implements Screen, InputProcessor {
         playerHp = playerMaxHp();
         dopamine = DOPAMINE_INITIAL;
         hpRegenProgress = 0f;
-        dopamineLowWarned = false;
+        dopamineLowWarnedStage = 0;
         pendingTurnAction = TURN_ACTION_OTHER;
         gameOver = false;
         clearMessage();
@@ -4694,35 +4712,43 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
-    /** 装飾小物を描く。 */
+    /** 装飾小物を描く。表示高さは物理スケール（主人公105px=200cm、
+     * 1m=52.5px、TILE=102基準）で決める。シオリ新作小物（2026-12-13）は
+     * 画像自体もこの高さで用意されている。 */
     private void drawProp(Prop prop, float px, float py) {
-        // 高さは TILE=64 時代の値を TILE/64 で拡大したもの。
-        float height;
+        float heightPx;
         switch (prop.kind) {
-            case VENDING:
-            case LAMP:
-                height = 72 * TILE / 64f;
+            case PLANT:
+                heightPx = 63f; // 植木鉢 約120cm
                 break;
             case SIGN:
-                height = TILE;
+                heightPx = 47f; // バリケード 約90cm
                 break;
-            case COINS:
-                height = 40 * TILE / 64f;
+            case VENDING:
+                heightPx = 96f; // 自販機 約183cm
                 break;
-            case BENCH:
-                // カナタ描き直し（2026-12-12）で横長になったため、
-                // 従来の表示幅（約2タイル）を保つ高さに調整。
-                height = 42 * TILE / 102f; // ベンチ背もたれ80cm
+            case TRASH:
+                heightPx = 37f; // ゴミ箱 約70cm
+                break;
+            case CART:
+                heightPx = 53f; // カート 約100cm
                 break;
             case LANTERN:
-            case PLANT:
-            case TRASH:
-            case CART:
+                heightPx = 42f; // 提灯 約80cm
+                break;
+            case LAMP:
+                heightPx = 120f; // ランプ 約229cm
+                break;
+            case COINS:
+                heightPx = 24f; // コインの山 約46cm
+                break;
+            case BENCH:
             default:
-                height = 56 * TILE / 64f;
+                heightPx = 42f; // ベンチ背もたれ80cm
                 break;
         }
-        drawAnchored(sprites.propTexture(prop.kind), px, py, height);
+        drawAnchored(sprites.propTexture(prop.kind), px, py,
+                heightPx * TILE / 102f);
     }
 
     /** アイテムをタイルの中心に描く。 */
@@ -5023,8 +5049,8 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 左右の闇のグラデーション：画面端側の色（ほぼ不透明な黒）。 */
-    private static final Color DARK_EDGE = new Color(0f, 0f, 0f, 0.92f);
+    /** 左右の闇のグラデーション：画面端側はほぼ不透明（alpha 0.92）。
+     * 色はドーパミン低下時の赤みを入れるため drawHud で毎フレーム決める。 */
     /** 左右の闇のグラデーション：ダンジョン端側の色（透明）。 */
     private static final Color DARK_FADE = new Color(0f, 0f, 0f, 0f);
 
@@ -5094,12 +5120,18 @@ public class MallScreen implements Screen, InputProcessor {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        // 左の闇：左端はほぼ不透明な黒、ダンジョン端は透明（グラデーション）。
+        // ドーパミン枯渇警告（2026-12-13、にゅーいち決定）：DP20%以下で、
+        // やばさ（(20-DP)/20）に比例して左右の闇の画面端側に赤みを入れる。
+        // 0%で最大（R=0.55）。上下には入れない。
+        float dopamineDanger = Math.max(0f, Math.min(1f,
+                (DOPAMINE_LOW_THRESHOLD - dopamine) / DOPAMINE_LOW_THRESHOLD));
+        Color darkEdge = new Color(0.55f * dopamineDanger, 0f, 0f, 0.92f);
+        // 左の闇：左端はほぼ不透明な黒（低下時は赤み）、ダンジョン端は透明。
         shapes.rect(leftX, bottomY, SIDE_W, VIEW_H,
-                DARK_EDGE, DARK_FADE, DARK_FADE, DARK_EDGE);
-        // 右の闇：ダンジョン端は透明、右端はほぼ不透明な黒。
+                darkEdge, DARK_FADE, DARK_FADE, darkEdge);
+        // 右の闇：ダンジョン端は透明、右端はほぼ不透明な黒（低下時は赤み）。
         shapes.rect(dungeonRight, bottomY, SIDE_W, VIEW_H,
-                DARK_FADE, DARK_EDGE, DARK_EDGE, DARK_FADE);
+                DARK_FADE, darkEdge, darkEdge, DARK_FADE);
         // HPバー：背景＋現在HP分。
         shapes.setColor(0f, 0f, 0f, 0.7f);
         shapes.rect(barX, hpRowY - 12, barW, barH);
@@ -5155,10 +5187,19 @@ public class MallScreen implements Screen, InputProcessor {
         hudFont.setColor(Color.WHITE);
         hudFont.draw(batch, playerHp + "/" + playerMaxHp(), barX + barW + 8, y);
         y -= lineH;
-        // DPバー行（DP＝ドーパミン。ヘルプで補足）
-        hudFont.setColor(0.95f, 0.65f, 0.85f, 1f);
+        // DPバー行（DP＝ドーパミン。ヘルプで補足）。
+        // 低下時はラベルと数値を橙に、0%では赤にして見落としを防ぐ。
+        if (dopamine <= 0f) {
+            hudFont.setColor(0.95f, 0.2f, 0.2f, 1f);
+        } else if (dopamine <= DOPAMINE_LOW_THRESHOLD) {
+            hudFont.setColor(1f, 0.6f, 0.15f, 1f);
+        } else {
+            hudFont.setColor(0.95f, 0.65f, 0.85f, 1f);
+        }
         hudFont.draw(batch, "DP", lx, y);
-        hudFont.setColor(Color.WHITE);
+        if (dopamine > DOPAMINE_LOW_THRESHOLD) {
+            hudFont.setColor(Color.WHITE);
+        }
         hudFont.draw(batch, (int) Math.round(dopamine) + "%", barX + barW + 8, y);
         y -= lineH;
         // Lv・攻撃・防御を1行
