@@ -151,6 +151,12 @@ public class MallScreen implements Screen, InputProcessor {
     /** 壁装飾の種類（Sprites.wallDeco の添字）。 */
     static final int DECO_SUPERMARKET = 0;
     static final int DECO_GAME_CENTER = 1;
+    /** 壁デカールの種類（Sprites.wallDecal の添字）。 */
+    static final int DECAL_POSTER = 0;
+    static final int DECAL_DOOR = 1;
+    static final int DECAL_SHUTTER = 2;
+    static final int DECAL_SIGN = 3;
+    static final int DECAL_WINDOW = 4;
     static final int VIEW_W = 1280;
     /** 画面の高さ（Q40・決定73で 800 → 720 に変更。16:9）。 */
     static final int VIEW_H = 720;
@@ -5741,7 +5747,8 @@ public class MallScreen implements Screen, InputProcessor {
                 // 幅がタイルをはみ出すと壁にめり込んだ不自然な表示になる
                 // （2026-11-30、にゅーいちの指摘：描画を原理に沿って見直し）。
                 if (floor.type == FloorType.TENANT) {
-                    drawAnchored(sprites.bookshelf, px, py, 55 * TILE / 64f);
+                    // シオリ新作（2026-12-14）、幅1タイル上限（高さ68px）
+                    drawAnchored(sprites.bookshelf, px, py, 68 * TILE / 102f);
                 } else {
                     drawAnchored(sprites.shelf, px, py, 63 * TILE / 102f); // シオリ新作、幅1タイル上限
                 }
@@ -6172,6 +6179,13 @@ public class MallScreen implements Screen, InputProcessor {
             batch.draw(sprites.wallDecoTexture(kind, wallDecoSlice[x][y]),
                     px - TILE / 2f, py - TILE / 2f, TILE, WALL_DECO_H);
         }
+        // 壁デカール（ポスター等）。下層は現代版、中層以上は旧版。
+        // 壁は未入室の部屋でも明るいため、デカールも暗闇に追従して明るい。
+        int decal = wallDecalKind[x][y];
+        if (decal >= 0) {
+            batch.draw(sprites.wallDecalTexture(floorNumber <= 50, decal),
+                    px - TILE / 2f, py - TILE / 2f, TILE, WALL_DECO_H);
+        }
     }
 
     /** 壁装飾の配置（フロアごとに1回計算してキャッシュ）。
@@ -6179,6 +6193,8 @@ public class MallScreen implements Screen, InputProcessor {
      * wallDecoSlice: セット絵のスライス番号0〜3（長さ調整は循環）。 */
     private int[][] wallDecoKind;
     private int[][] wallDecoSlice;
+    /** 壁デカールの配置。-1=なし、0〜4=DECAL_*。 */
+    private int[][] wallDecalKind;
     private Floor wallDecoFloor;
 
     private void ensureWallDeco() {
@@ -6188,9 +6204,11 @@ public class MallScreen implements Screen, InputProcessor {
         wallDecoFloor = floor;
         wallDecoKind = new int[floor.w][floor.h];
         wallDecoSlice = new int[floor.w][floor.h];
+        wallDecalKind = new int[floor.w][floor.h];
         for (int x = 0; x < floor.w; x++) {
             for (int y = 0; y < floor.h; y++) {
                 wallDecoKind[x][y] = -1;
+                wallDecalKind[x][y] = -1;
             }
         }
         // スーパーフロア：入口のない外周の北壁・南壁にセット絵を繰り返す。
@@ -6219,6 +6237,45 @@ public class MallScreen implements Screen, InputProcessor {
                     wallDecoSlice[x][p.y0] = (offset + x - p.x0) % 4;
                 }
             }
+        }
+        placeWallDecals();
+    }
+
+    /** 壁デカール（ポスター・ドア・シャッター・看板・窓）を配置する。
+     * 南側が床で前面が見える壁のうち、セット絵装飾のない場所に、
+     * フロアシードで決定的に数枚貼る（同じ階に入り直しても同じ配置）。
+     * 隣り合う壁には貼らず、ボス部屋に面する壁も避ける。 */
+    private void placeWallDecals() {
+        List<int[]> candidates = new ArrayList<int[]>();
+        for (int x = 0; x < floor.w; x++) {
+            for (int y = 0; y < floor.h - 1; y++) {
+                if (floor.tiles[x][y] != Floor.Tile.WALL
+                        || wallDecoKind[x][y] >= 0) {
+                    continue;
+                }
+                Floor.Tile south = floor.tiles[x][y + 1];
+                if (south == Floor.Tile.WALL || floor.isInBossRoom(x, y + 1)) {
+                    continue;
+                }
+                candidates.add(new int[]{x, y});
+            }
+        }
+        Random random = new Random(floor.seed + 7);
+        // ポスター・看板・窓を多めに、ドア・シャッターは少なめに。
+        int[] weighted = {DECAL_POSTER, DECAL_POSTER, DECAL_SIGN, DECAL_SIGN,
+                DECAL_WINDOW, DECAL_WINDOW, DECAL_DOOR, DECAL_SHUTTER};
+        int target = 6 + random.nextInt(5);
+        int placed = 0;
+        while (placed < target && !candidates.isEmpty()) {
+            int[] c = candidates.remove(random.nextInt(candidates.size()));
+            int x = c[0];
+            int y = c[1];
+            if ((x > 0 && wallDecalKind[x - 1][y] >= 0)
+                    || (x < floor.w - 1 && wallDecalKind[x + 1][y] >= 0)) {
+                continue;
+            }
+            wallDecalKind[x][y] = weighted[random.nextInt(weighted.length)];
+            placed++;
         }
     }
 

@@ -60,6 +60,10 @@ public class Sprites {
      * 種類0=スーパー、1=ゲームセンター。セット絵（横4タイル）を
      * 壁帯76px（前面48＋上面約28）にスライスしたもの。 */
     public final Texture[][] wallDeco = new Texture[2][4];
+    /** 壁デカール（シオリ、2026-12-14）。[0=現代版（下層）/1=旧版（中層以上）]
+     * [種類0=ポスター、1=ドア、2=シャッター、3=看板、4=窓]。
+     * 壁帯102x76px（前面48＋上面28）に位置込みで配置した204x152画像。 */
+    public final Texture[][] wallDecal = new Texture[2][5];
     public final Texture bookshelf;
     public final Texture shelf;
     public final Texture counter;
@@ -109,6 +113,11 @@ public class Sprites {
         for (int i = 0; i < 4; i++) {
             wallDeco[0][i] = load("wall_deco/supermarket_" + i);
             wallDeco[1][i] = load("wall_deco/gamecenter_" + i);
+        }
+        String[] decalKinds = {"poster", "door", "shutter", "sign", "window"};
+        for (int i = 0; i < decalKinds.length; i++) {
+            wallDecal[0][i] = load("wall_decal/" + decalKinds[i] + "_modern");
+            wallDecal[1][i] = load("wall_decal/" + decalKinds[i] + "_old");
         }
         bookshelf = load("bookshelf");
         shelf = load("shelf");
@@ -273,6 +282,12 @@ public class Sprites {
     /** 壁装飾タイル（種類0=スーパー、1=ゲームセンター、スライス0〜3）。 */
     public Texture wallDecoTexture(int kind, int slice) {
         return wallDeco[kind][slice & 3];
+    }
+
+    /** 壁デカール（modern=下層の現代版、kind 0=ポスター、1=ドア、
+     * 2=シャッター、3=看板、4=窓）。 */
+    public Texture wallDecalTexture(boolean modern, int kind) {
+        return wallDecal[modern ? 0 : 1][kind];
     }
 
     /** フロアタイプとバリアント（0/1）ごとの床タイル。 */
