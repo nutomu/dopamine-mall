@@ -127,6 +127,12 @@ public final class Localization {
         put("help.dpaction2",
                 "  U+M (R1+A) tackle, DP-15%. Knocks the enemy back. Keys 6 / 7 also work.",
                 "　U＋M（R1＋A）体当たり、DP-15%。敵を飛ばす。数字キー6／7でも可。");
+        put("help.status1",
+                "Status effects: sleep/paralysis/confusion/poison/haste/slow.",
+                "状態異常：睡眠・麻痺・混乱・毒・倍速・鈍足。投げて当てるアイテムで付く。");
+        put("help.status2",
+                "  Bosses shake them off in half the time. ATK/DEF change only via DP.",
+                "　ボスには持続半分で効く。攻撃・防御の変化はDPのみ。");
         put("help.help",
                 "Help: Tab  (open / close)",
                 "ヘルプ：Tab（開く／閉じる）");
@@ -306,6 +312,21 @@ public final class Localization {
         put("inv.polish", "Enhance weapon +1", "武器を強化 +1");
         // 割引シール付きの目印（持ち物画面の項目行・装備行に付ける）。
         put("inv.sticker", " [SALE]", "（割引）");
+        // 状態異常アイテム（2026-12-13決定）の持ち物説明。
+        put("inv.status_throw", "Throw: %s %d turns", "投げる：%s %dターン");
+        put("inv.status_self", "Use: %s %d turns", "使う：%s %dターン");
+        // 状態異常（2026-12-13決定）のメッセージ。
+        put("msg.status_applied", "%s is now %s!", "%sは%sになった！");
+        put("msg.status_applied_player", "You are now %s!", "%sになった！");
+        put("msg.status_expired", "%s wore off.", "%sが切れた。");
+        put("msg.status_expired_enemy", "%s is no longer %s.", "%sの%sが切れた。");
+        put("msg.status_woke", "%s woke up!", "%sは目を覚ました！");
+        put("msg.status_poison", "%s takes %d poison dmg!", "%sは毒で %d ダメージ！");
+        put("msg.status_poison_player", "Poison! %d dmg!", "毒で %d ダメージ！");
+        put("msg.status_cannot_act", "You can't move!", "動けない！");
+        put("msg.status_confused", "You're confused!", "混乱している！");
+        put("msg.throw_miss", "The %s flew off.", "%sは届かなかった。");
+        put("msg.throw_wall", "The %s hit the wall.", "%sは壁に当たった。");
 
         put("over.title", "GAME OVER", "ゲームオーバー");
         put("over.reached", "You reached %dF  /  TURN %d", "%d階まで到達  /  ターン %d");

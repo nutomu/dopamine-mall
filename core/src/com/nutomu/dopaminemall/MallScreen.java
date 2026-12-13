@@ -265,6 +265,10 @@ public class MallScreen implements Screen, InputProcessor {
     /** レベルの上限（89FでLv52が目標。余裕を持たせて99）。 */
     static final int MAX_LEVEL = 99;
     int playerHp = PLAYER_BASE_MAX_HP;
+    /** 主人公の状態異常（バフ・デバフ共通定義。2026-12-13決定）。敵と共通の仕組み。 */
+    final StatusEffect.Holder playerStatus = new StatusEffect.Holder();
+    /** 倍速時の敵ターン省略トグル（隔回で敵が行動しない＝2回行動）。 */
+    private boolean playerHasteToggle = false;
     // ---- ドーパミンシステム（2026-12-13決定） ----
     // 満腹度の代わり。刺激がないと死ぬ。初期100%・最大200%。
     // 数値はゆるめの初期値で、テストプレイ／シミュレーションで調整する前提。
@@ -1034,6 +1038,42 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
+     * 主人公の行動可否（状態異常。2026-12-13決定）。
+     * 睡眠・麻痺では行動できず、鈍足では隔ターン行動になる。
+     * 行動できない場合は1ターン消費して false を返す。
+     */
+    private boolean beginPlayerAction() {
+        if (playerStatus.incapacitated()) {
+            setMessage(Localization.t("msg.status_cannot_act"));
+            turn++;
+            pendingTurnAction = TURN_ACTION_WAIT;
+            enemyTurn();
+            return false;
+        }
+        if (!playerStatus.consumeSpeedTurn()) {
+            turn++;
+            pendingTurnAction = TURN_ACTION_WAIT;
+            enemyTurn();
+            return false;
+        }
+        return true;
+    }
+
+    /** 状態異常を敵に付ける（ボスには持続半分）。メッセージも出す。 */
+    private void applyStatusToEnemy(Enemy target, StatusEffect.Kind kind, int duration) {
+        target.status.apply(kind, duration, target.isBoss);
+        setMessage(Localization.t("msg.status_applied", target.label(), kind.label()));
+        recordEvent("status_applied");
+    }
+
+    /** 状態異常を主人公に付ける。メッセージも出す。 */
+    private void applyStatusToPlayer(StatusEffect.Kind kind, int duration) {
+        playerStatus.apply(kind, duration, false);
+        setMessage(Localization.t("msg.status_applied_player", kind.label()));
+        recordEvent("status_applied_player");
+    }
+
+    /**
      * 移動を試みる。移動先に敵がいたらぶつかり攻撃をする。
      * プレイヤーの行動のあと、敵が1回ずつ行動する（ターン制）。
      * 移動または攻撃できたら true、壁にぶつかるなどで動けなければ false を返す。
@@ -1041,6 +1081,16 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean tryMove(int dx, int dy) {
         if (gameOver) {
             return false;
+        }
+        if (!beginPlayerAction()) {
+            return true;
+        }
+        // 混乱：ランダムな方向に動く（2026-12-13決定）。
+        if (playerStatus.has(StatusEffect.Kind.CONFUSION)) {
+            int[] d = DIR_DXY[(int) (Math.random() * DIR_DXY.length)];
+            dx = d[0];
+            dy = d[1];
+            setMessage(Localization.t("msg.status_confused"));
         }
         int nx = playerX + dx;
         int ny = playerY + dy;
@@ -1159,6 +1209,11 @@ public class MallScreen implements Screen, InputProcessor {
         slashY = ny;
         if (target.isAlive()) {
             setMessage(Localization.t("msg.attacked", target.label(), damage));
+            // 睡眠は攻撃を受けると解ける（2026-12-13決定）。
+            if (target.status.has(StatusEffect.Kind.SLEEP)) {
+                target.status.clear(StatusEffect.Kind.SLEEP);
+                setMessage(Localization.t("msg.status_woke", target.label()));
+            }
         } else {
             onEnemyDefeated(target, damage);
         }
@@ -1175,6 +1230,9 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean hitAndAway() {
         if (gameOver) {
             return false;
+        }
+        if (!beginPlayerAction()) {
+            return true;
         }
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
@@ -1203,6 +1261,9 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean tackle() {
         if (gameOver) {
             return false;
+        }
+        if (!beginPlayerAction()) {
+            return true;
         }
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
@@ -1511,6 +1572,10 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver || index < 0 || index >= inventory.size()) {
             return false;
         }
+        if (!beginPlayerAction()) {
+            showInventory = false;
+            return true;
+        }
         Item it = inventory.get(index);
         if (record) {
             recordRecent(it.kind);
@@ -1536,6 +1601,16 @@ public class MallScreen implements Screen, InputProcessor {
             enemyTurn();
             // タスク48：使った後は持ち物画面を自動で閉じる（開いたままだと
             // 空の持ち物が表示されて分かりにくいため）。失敗時は開いたまま。
+            showInventory = false;
+            return true;
+        }
+        // 自分に付ける状態異常アイテム（カフェイン錠：倍速。2026-12-13決定）。
+        if (it.kind.statusKind != null && it.kind.statusSelf) {
+            inventory.remove(index);
+            recordRecentActivity(it.kind, "used");
+            applyStatusToPlayer(it.kind.statusKind, it.kind.statusDuration);
+            turn++;
+            enemyTurn();
             showInventory = false;
             return true;
         }
@@ -1748,6 +1823,9 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return false;
         }
+        if (!beginPlayerAction()) {
+            return true;
+        }
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
         int nx = playerX + dx;
@@ -1771,6 +1849,12 @@ public class MallScreen implements Screen, InputProcessor {
     /** ダッシュで 1 マス進む（障害物・敵があれば進まず false を返す。攻撃はしない）。 */
     private boolean tryDashStep(int dx, int dy) {
         if (gameOver) {
+            return false;
+        }
+        // 睡眠・麻痺・鈍足ではダッシュできない（1ターン消費して止まる）。
+        if (playerStatus.incapacitated()
+                || playerStatus.has(StatusEffect.Kind.SLOW)) {
+            beginPlayerAction();
             return false;
         }
         int nx = playerX + dx;
@@ -2188,6 +2272,9 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** Q12：L+A＝ダーツを投げる。持ち物の中の最初のダーツを使う。 */
     private boolean switchArrow() {
+        if (!beginPlayerAction()) {
+            return true;
+        }
         int idx = -1;
         for (int i = 0; i < inventory.size(); i++) {
             if (inventory.get(i).kind == Item.Kind.DARTS) {
@@ -2223,12 +2310,12 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         Item it = inventory.get(index);
-        if (it.kind != Item.Kind.DARTS) {
+        if (it.kind.type != Item.Type.ARROW) {
             return false;
         }
         inventory.remove(index);
-        recordRecent(Item.Kind.DARTS);
-        recordRecentActivity(Item.Kind.DARTS, "used");
+        recordRecent(it.kind);
+        recordRecentActivity(it.kind, "used");
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
         int x = playerX;
@@ -2237,11 +2324,23 @@ public class MallScreen implements Screen, InputProcessor {
             x += dx;
             y += dy;
             if (!floor.isWalkable(x, y)) {
-                setMessage(Localization.t("msg.dart_wall"));
+                setMessage(it.kind == Item.Kind.DARTS
+                        ? Localization.t("msg.dart_wall")
+                        : Localization.t("msg.throw_wall", it.kind.label()));
                 return true;
             }
             Enemy target = enemyAt(x, y);
             if (target != null) {
+                // 状態異常アイテム（2026-12-13決定）：ダメージではなく状態異常を付ける。
+                if (it.kind.statusKind != null) {
+                    flash(0.8f, 0.8f, 1f);
+                    attackFlashTimer = 0.2f;
+                    attackFlashX = x;
+                    attackFlashY = y;
+                    applyStatusToEnemy(target, it.kind.statusKind,
+                            it.kind.statusDuration);
+                    return true;
+                }
                 int damage = target.takeDamage(playerAttackEffective());
                 recordEvent("attack");
                 flash(1f, 1f, 0.6f);
@@ -2250,13 +2349,19 @@ public class MallScreen implements Screen, InputProcessor {
                 attackFlashY = y;
                 if (target.isAlive()) {
                     setMessage(Localization.t("msg.attacked", target.label(), damage));
+                    if (target.status.has(StatusEffect.Kind.SLEEP)) {
+                        target.status.clear(StatusEffect.Kind.SLEEP);
+                        setMessage(Localization.t("msg.status_woke", target.label()));
+                    }
                 } else {
                     onEnemyDefeated(target, damage);
                 }
                 return true;
             }
         }
-        setMessage(Localization.t("msg.dart_miss"));
+        setMessage(it.kind == Item.Kind.DARTS
+                ? Localization.t("msg.dart_miss")
+                : Localization.t("msg.throw_miss", it.kind.label()));
         return true;
     }
 
@@ -2311,103 +2416,220 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         updateAnnouncement();
+        // 倍速（2026-12-13決定）：主人公が2回行動できるよう、
+        // 敵ターンを隔回で省略する（ターン終了処理は毎回行う）。
+        if (playerStatus.has(StatusEffect.Kind.HASTE)) {
+            playerHasteToggle = !playerHasteToggle;
+            if (!playerHasteToggle) {
+                onPlayerTurnEnd();
+                return;
+            }
+        }
         List<Enemy> acting = new ArrayList<Enemy>(enemies);
         for (Enemy e : acting) {
+            if (gameOver) {
+                break;
+            }
             if (!enemies.contains(e)) {
                 continue;
             }
-            int dist = chebyshev(e.x, e.y, playerX, playerY);
-            // サボる店員：高確率でターンをスキップする（2026-12-08実装）。
-            if (e.kind == Enemy.Kind.SLACKING_CLERK && Math.random() < SLACK_SKIP_CHANCE) {
-                setMessage(Localization.t("msg.slacking_skip", e.label()));
+            // 状態異常（2026-12-13決定）：睡眠・麻痺では行動できない。
+            // 鈍足は隔ターン、倍速は2回行動、混乱はランダム行動。
+            if (e.status.incapacitated()) {
                 continue;
             }
-            // ゲームセンター店員：射程内・射線が通ればメダルを投げる（2026-12-08実装）。
-            if (e.kind == Enemy.Kind.ARCADE_CLERK && dist >= 2 && dist <= ARCADE_RANGE
-                    && hasLineOfSight(e.x, e.y, playerX, playerY)) {
-                throwMedal(e);
-                continue;
-            }
-            if (dist == 1) {
-                // 割引シールを貼る店員：確率で攻撃の代わりにシールを貼る（2026-12-08実装）。
-                if (e.kind == Enemy.Kind.DISCOUNT_CLERK && tryApplySticker(e)) {
-                    continue;
+            int actions = e.status.actionsPerTurn();
+            for (int a = 0; a < actions; a++) {
+                if (gameOver || !enemies.contains(e)) {
+                    break;
                 }
-                int damage = Enemy.calcDamage(e.attack, playerDefenseEffective());
-                playerHp -= damage;
-                recordEvent("damaged");
-                flash(1f, 0.2f, 0.2f);
-                e.facing = directionOf(playerX - e.x, playerY - e.y);
-                e.lungeTimer = ATTACK_LUNGE_TIME;
-                e.lungeDir = e.facing;
-                slashTimer = SLASH_TIME;
-                slashX = playerX;
-                slashY = playerY;
-                setMessage(Localization.t("msg.hit_by", e.label(), damage));
-                if (playerHp <= 0) {
-                    playerHp = 0;
-                    gameOver = true;
-                    setMessage(Localization.t("msg.game_over"));
-                    recordEvent("game_over");
-                } else if (e.isThief()) {
-                    // 盗む敵（万引き犯・スリ）：攻撃時に確率で持ち物を1つ盗む。
-                    // 盗んだものはその敵が持ち歩き、倒すと必ず落として返す。
-                    trySteal(e);
+                if (!e.status.consumeSpeedTurn()) {
+                    break;
                 }
-                continue;
-            }
-            int dx = 0;
-            int dy = 0;
-            // おせっかい店員は通常より遠くから追う。サボる店員は追わずにうろつく
-            // （2026-12-08実装）。
-            int chaseRange = e.kind == Enemy.Kind.MEDDLESOME_CLERK
-                    ? MEDDLESOME_CHASE_RANGE : CHASE_RANGE;
-            if (dist <= chaseRange && e.kind != Enemy.Kind.SLACKING_CLERK) {
-                // おせっかい店員：通常の追跡範囲の外から追うときは分かるようにする。
-                if (e.kind == Enemy.Kind.MEDDLESOME_CLERK && dist > CHASE_RANGE) {
-                    setMessage(Localization.t("msg.meddlesome_chase", e.label()));
+                if (e.status.has(StatusEffect.Kind.CONFUSION)) {
+                    confusedEnemyAct(e);
+                } else {
+                    enemyAct(e);
                 }
-                // プレイヤーに近づく：8方向のうちチェビシェフ距離が最も縮む方向を選ぶ
-                int bestDist = dist;
-                for (int d = 0; d < 8; d++) {
-                    int ndx = DIR_DXY[d][0];
-                    int ndy = DIR_DXY[d][1];
-                    if (!canEnemyMoveTo(e, e.x + ndx, e.y + ndy)) {
-                        continue;
-                    }
-                    int nd = chebyshev(e.x + ndx, e.y + ndy, playerX, playerY);
-                    if (nd < bestDist) {
-                        bestDist = nd;
-                        dx = ndx;
-                        dy = ndy;
-                    }
-                }
-            } else {
-                // うろつく：ランダムな8方向のうち進める方向を1つ選ぶ
-                int start = (int) (Math.random() * DIR_DXY.length);
-                for (int i = 0; i < DIR_DXY.length; i++) {
-                    int[] d = DIR_DXY[(start + i) % DIR_DXY.length];
-                    if (canEnemyMoveTo(e, e.x + d[0], e.y + d[1])) {
-                        dx = d[0];
-                        dy = d[1];
-                        break;
-                    }
-                }
-            }
-            if ((dx != 0 || dy != 0) && canEnemyMoveTo(e, e.x + dx, e.y + dy)) {
-                // 清掃員：移動元のタイルを滑る床にする（2026-12-08実装）。
-                // 床タイルだけが対象（階段・エスカレーターは滑る床にしない）。
-                // 清掃員自身は滑らない（滑るのは主人公だけ）。
-                if (e.kind == Enemy.Kind.CLEANER
-                        && floor.tiles[e.x][e.y] == Floor.Tile.FLOOR) {
-                    floor.slippery[e.x][e.y] = true;
-                }
-                e.x += dx;
-                e.y += dy;
-                e.facing = directionOf(dx, dy);
             }
         }
         onPlayerTurnEnd();
+    }
+
+    /** 混乱した敵の行動（2026-12-13決定）：ランダムな方向に移動し、
+     * 主人公のいるマスなら攻撃する。 */
+    private void confusedEnemyAct(Enemy e) {
+        int[] d = DIR_DXY[(int) (Math.random() * DIR_DXY.length)];
+        int nx = e.x + d[0];
+        int ny = e.y + d[1];
+        e.facing = directionOf(d[0], d[1]);
+        if (nx == playerX && ny == playerY) {
+            int damage = Enemy.calcDamage(e.attack, playerDefenseEffective());
+            playerHp -= damage;
+            if (playerStatus.has(StatusEffect.Kind.SLEEP)) {
+                playerStatus.clear(StatusEffect.Kind.SLEEP);
+            }
+            recordEvent("damaged");
+            flash(1f, 0.2f, 0.2f);
+            e.lungeTimer = ATTACK_LUNGE_TIME;
+            e.lungeDir = e.facing;
+            slashTimer = SLASH_TIME;
+            slashX = playerX;
+            slashY = playerY;
+            setMessage(Localization.t("msg.hit_by", e.label(), damage));
+            if (playerHp <= 0) {
+                playerHp = 0;
+                gameOver = true;
+                setMessage(Localization.t("msg.game_over"));
+                recordEvent("game_over");
+            }
+            return;
+        }
+        if (canEnemyMoveTo(e, nx, ny)) {
+            e.x = nx;
+            e.y = ny;
+        }
+    }
+
+    /** 敵1体の通常行動（enemyTurn から状態異常の判定後に呼ばれる）。 */
+    private void enemyAct(Enemy e) {
+        int dist = chebyshev(e.x, e.y, playerX, playerY);
+        // サボる店員：高確率でターンをスキップする（2026-12-08実装）。
+        if (e.kind == Enemy.Kind.SLACKING_CLERK && Math.random() < SLACK_SKIP_CHANCE) {
+            setMessage(Localization.t("msg.slacking_skip", e.label()));
+            return;
+        }
+        // ゲームセンター店員：射程内・射線が通ればメダルを投げる（2026-12-08実装）。
+        if (e.kind == Enemy.Kind.ARCADE_CLERK && dist >= 2 && dist <= ARCADE_RANGE
+                && hasLineOfSight(e.x, e.y, playerX, playerY)) {
+            throwMedal(e);
+            return;
+        }
+        if (dist == 1) {
+            // 割引シールを貼る店員：確率で攻撃の代わりにシールを貼る（2026-12-08実装）。
+            if (e.kind == Enemy.Kind.DISCOUNT_CLERK && tryApplySticker(e)) {
+                return;
+            }
+            int damage = Enemy.calcDamage(e.attack, playerDefenseEffective());
+            playerHp -= damage;
+            // 睡眠は攻撃を受けると解ける（2026-12-13決定）。
+            if (playerStatus.has(StatusEffect.Kind.SLEEP)) {
+                playerStatus.clear(StatusEffect.Kind.SLEEP);
+            }
+            recordEvent("damaged");
+            flash(1f, 0.2f, 0.2f);
+            e.facing = directionOf(playerX - e.x, playerY - e.y);
+            e.lungeTimer = ATTACK_LUNGE_TIME;
+            e.lungeDir = e.facing;
+            slashTimer = SLASH_TIME;
+            slashX = playerX;
+            slashY = playerY;
+            setMessage(Localization.t("msg.hit_by", e.label(), damage));
+            if (playerHp <= 0) {
+                playerHp = 0;
+                gameOver = true;
+                setMessage(Localization.t("msg.game_over"));
+                recordEvent("game_over");
+            } else if (e.isThief()) {
+                // 盗む敵（万引き犯・スリ）：攻撃時に確率で持ち物を1つ盗む。
+                // 盗んだものはその敵が持ち歩き、倒すと必ず落として返す。
+                trySteal(e);
+            }
+            return;
+        }
+        int dx = 0;
+        int dy = 0;
+        // おせっかい店員は通常より遠くから追う。サボる店員は追わずにうろつく
+        // （2026-12-08実装）。
+        int chaseRange = e.kind == Enemy.Kind.MEDDLESOME_CLERK
+                ? MEDDLESOME_CHASE_RANGE : CHASE_RANGE;
+        if (dist <= chaseRange && e.kind != Enemy.Kind.SLACKING_CLERK) {
+            // おせっかい店員：通常の追跡範囲の外から追うときは分かるようにする。
+            if (e.kind == Enemy.Kind.MEDDLESOME_CLERK && dist > CHASE_RANGE) {
+                setMessage(Localization.t("msg.meddlesome_chase", e.label()));
+            }
+            // プレイヤーに近づく：8方向のうちチェビシェフ距離が最も縮む方向を選ぶ
+            int bestDist = dist;
+            for (int d = 0; d < 8; d++) {
+                int ndx = DIR_DXY[d][0];
+                int ndy = DIR_DXY[d][1];
+                if (!canEnemyMoveTo(e, e.x + ndx, e.y + ndy)) {
+                    return;
+                }
+                int nd = chebyshev(e.x + ndx, e.y + ndy, playerX, playerY);
+                if (nd < bestDist) {
+                    bestDist = nd;
+                    dx = ndx;
+                    dy = ndy;
+                }
+            }
+        } else {
+            // うろつく：ランダムな8方向のうち進める方向を1つ選ぶ
+            int start = (int) (Math.random() * DIR_DXY.length);
+            for (int i = 0; i < DIR_DXY.length; i++) {
+                int[] d = DIR_DXY[(start + i) % DIR_DXY.length];
+                if (canEnemyMoveTo(e, e.x + d[0], e.y + d[1])) {
+                    dx = d[0];
+                    dy = d[1];
+                    break;
+                }
+            }
+        }
+        if ((dx != 0 || dy != 0) && canEnemyMoveTo(e, e.x + dx, e.y + dy)) {
+            // 清掃員：移動元のタイルを滑る床にする（2026-12-08実装）。
+            // 床タイルだけが対象（階段・エスカレーターは滑る床にしない）。
+            // 清掃員自身は滑らない（滑るのは主人公だけ）。
+            if (e.kind == Enemy.Kind.CLEANER
+                    && floor.tiles[e.x][e.y] == Floor.Tile.FLOOR) {
+                floor.slippery[e.x][e.y] = true;
+            }
+            e.x += dx;
+            e.y += dy;
+            e.facing = directionOf(dx, dy);
+        }
+    }
+
+    /**
+     * 状態異常のターン経過（2026-12-13決定）。
+     * 毒はターンごとに最大HPの2%（最低1）ダメージ。持続が切れたら
+     * メッセージを出す。主人公・敵共通の仕組み（StatusEffect.Holder）。
+     */
+    private void tickStatusEffects() {
+        // 敵の毒と持続経過。
+        for (Enemy e : new ArrayList<Enemy>(enemies)) {
+            if (!enemies.contains(e)) {
+                continue;
+            }
+            if (e.status.has(StatusEffect.Kind.POISON)) {
+                int damage = StatusEffect.poisonDamage(e.maxHp);
+                e.hp -= damage;
+                setMessage(Localization.t("msg.status_poison", e.label(), damage));
+                if (!e.isAlive()) {
+                    onEnemyDefeated(e, damage);
+                    continue;
+                }
+            }
+            for (StatusEffect.Kind expired : e.status.tick()) {
+                setMessage(Localization.t("msg.status_expired_enemy",
+                        e.label(), expired.label()));
+            }
+        }
+        // 主人公の毒と持続経過。
+        if (playerStatus.has(StatusEffect.Kind.POISON)) {
+            int damage = StatusEffect.poisonDamage(playerMaxHp());
+            playerHp -= damage;
+            setMessage(Localization.t("msg.status_poison_player", damage));
+            if (playerHp <= 0) {
+                playerHp = 0;
+                gameOver = true;
+                setMessage(Localization.t("msg.game_over"));
+                recordEvent("game_over");
+                return;
+            }
+        }
+        for (StatusEffect.Kind expired : playerStatus.tick()) {
+            setMessage(Localization.t("msg.status_expired", expired.label()));
+        }
     }
 
     /**
@@ -2426,6 +2648,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
         turnsOnFloor++;
         maybeRespawnEnemy();
+        tickStatusEffects();
+        if (gameOver) {
+            return;
+        }
         float before = dopamine;
         addDopamine(-DOPAMINE_DECAY_PER_TURN);
         if (dopamine <= 0f) {
@@ -2704,6 +2930,8 @@ public class MallScreen implements Screen, InputProcessor {
         playerGold = 0;
         playerHp = playerMaxHp();
         dopamine = DOPAMINE_INITIAL;
+        playerStatus.clearAll();
+        playerHasteToggle = false;
         hpRegenProgress = 0f;
         dopamineLowWarnedStage = 0;
         pendingTurnAction = TURN_ACTION_OTHER;
@@ -3525,6 +3753,7 @@ public class MallScreen implements Screen, InputProcessor {
         batch.setColor(1f, 1f, 1f, 1f);
         batch.end();
 
+        drawEnemyStatusLabels();
         drawHud();
         if (minimapMode != 0) {
             drawMinimap();
@@ -3658,6 +3887,8 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append(",\"gold\":").append(playerGold);
         sb.append(",\"dopamine\":").append(fmt1(dopamine));
         sb.append(",\"dopamineMax\":").append(fmt1(DOPAMINE_MAX));
+        sb.append(",\"status\":");
+        appendJsonString(sb, playerStatus.summary());
         sb.append('}');
         sb.append(",\"enemies\":[");
         for (int i = 0; i < enemies.size(); i++) {
@@ -3906,6 +4137,8 @@ public class MallScreen implements Screen, InputProcessor {
             Localization.t("help.dopamine3"),
             Localization.t("help.dpaction1"),
             Localization.t("help.dpaction2"),
+            Localization.t("help.status1"),
+            Localization.t("help.status2"),
             Localization.t("help.music"),
             Localization.t("help.state"),
             Localization.t("help.help"),
@@ -4965,6 +5198,32 @@ public class MallScreen implements Screen, InputProcessor {
                 px, py, height);
     }
 
+    /** 敵の状態異常ラベル（2026-12-13決定）：スプライトの上に
+     * 「睡眠3」等の残りターン付き表示を描く。未踏タイルの敵は描かない。 */
+    private void drawEnemyStatusLabels() {
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        BitmapFont hudFont = Fonts.hudSmallFont;
+        for (Enemy e : enemies) {
+            if (!e.status.any() || !floor.visited[e.x][e.y]) {
+                continue;
+            }
+            float px = tileX(e.rx);
+            float py = tileY(e.ry);
+            if (Math.abs(px - camera.position.x) > VIEW_W / 2f + 40
+                    || Math.abs(py - camera.position.y) > VIEW_H / 2f + 100) {
+                continue;
+            }
+            float height = e.isBoss ? TILE * 1.4f : TILE;
+            String text = e.status.summary();
+            layout.setText(hudFont, text);
+            hudFont.setColor(1f, 0.85f, 0.4f, 1f);
+            hudFont.draw(batch, text, px - layout.width / 2f,
+                    py + height + 22f);
+        }
+        batch.end();
+    }
+
     /** 敵のHPバー（Q28(a)）：ダメージを受けた敵（hp < maxHp）のスプライトの
      * すぐ上に小さなバーを描く。視線の移動が少なくなるよう HUD ではなく
      * 敵のそばに表示する（にゅーいちの要望、2026-12-03）。未踏タイルの敵は
@@ -5377,6 +5636,11 @@ public class MallScreen implements Screen, InputProcessor {
         }
         hudFont.draw(batch, (int) Math.round(dopamine) + "%", barX + barW + 8, y);
         y -= lineH;
+        // 状態異常（2026-12-13決定）：付いているときだけDPの下に表示する。
+        if (playerStatus.any()) {
+            hudFont.setColor(1f, 0.85f, 0.4f, 1f);
+            y = drawWrapped(lx, lw, y, playerStatus.summary());
+        }
         // Lv・攻撃・防御を1行
         y = drawWrapped(lx, lw, y, Localization.t("hud.level", playerLevel)
                 + " " + Localization.t("hud.atk") + " " + playerAttack()
@@ -5549,7 +5813,11 @@ public class MallScreen implements Screen, InputProcessor {
             float itemX = x0 + 16 + col * colW;
             Item it = inventory.get(i);
             String desc;
-            if (it.kind.type == Item.Type.CONSUMABLE) {
+            if (it.kind.statusKind != null) {
+                desc = Localization.t(it.kind.statusSelf
+                                ? "inv.status_self" : "inv.status_throw",
+                        it.kind.statusKind.label(), it.kind.statusDuration);
+            } else if (it.kind.type == Item.Type.CONSUMABLE) {
                 if (it.kind == Item.Kind.POLISHING_AGENT) {
                     desc = Localization.t("inv.polish");
                 } else {
