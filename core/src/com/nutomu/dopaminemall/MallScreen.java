@@ -234,6 +234,15 @@ public class MallScreen implements Screen, InputProcessor {
     private float slashTimer = 0f;
     private int slashX, slashY;
     private static final float SLASH_TIME = 0.22f;
+    /** 主人公の正面アクション（2026-12-13承認）：飲む／食べる／罠リアクション。
+     * 8方向作るのは現実的でないため、正面のみで済むアクションに限定し、
+     * 向きによらず正面スプライトを一定時間再生して通常に戻る。
+     * ターン進行は止めない（表示だけの演出）。 */
+    private String heroAction = null;
+    private float heroActionTimer = 0f;
+    /** アクション再生時間（秒）。8フレームで1フレーム0.08秒。 */
+    private static final float HERO_ACTION_TIME = 0.64f;
+    private static final int HERO_ACTION_FRAMES = 8;
     // floorNumber／gameOver／message／inventory／MAX_INVENTORY は
     // DebugActions（デバッグメニューと window.__gameDebug の共通コア）から
     // 使うためパッケージ可視にする。
@@ -691,6 +700,8 @@ public class MallScreen implements Screen, InputProcessor {
         moveDist = 0f;
         attackLungeTimer = 0f;
         slashTimer = 0f;
+        heroAction = null;
+        heroActionTimer = 0f;
         enemies = FloorGenerator.spawnEnemies(floor, floorNumber);
         turnsOnFloor = 0;
         items = FloorGenerator.spawnItems(floor, floorNumber, enemies);
@@ -1322,6 +1333,13 @@ public class MallScreen implements Screen, InputProcessor {
         updateMusic();
     }
 
+    /** 主人公の正面アクション再生を開始する（表示だけの演出。
+     * playerFacing は変えないのでゲームプレイに影響しない）。 */
+    private void startHeroAction(String action) {
+        heroAction = action;
+        heroActionTimer = HERO_ACTION_TIME;
+    }
+
     /** 吸着床から抜ける判定（主人公）。抜けたら true。
      * 確率は回数で上がる（1回目10%・2回目30%・3回目50%・4回目必ず。
      * 割合は暫定、2026-12-13決定）。 */
@@ -1335,6 +1353,8 @@ public class MallScreen implements Screen, InputProcessor {
         playerStuckStage = Math.min(4, playerStuckStage + 1);
         setMessage(Localization.t("msg.gimmick_stuck"));
         recordEvent("gimmick_stuck");
+        // 抜けられずにもがく罠リアクション（正面アクション）。
+        startHeroAction("trap");
         return false;
     }
 
@@ -1375,6 +1395,8 @@ public class MallScreen implements Screen, InputProcessor {
                 playerStuckStage = 1;
                 setMessage(Localization.t("msg.gimmick_adhesive"));
                 recordEvent("gimmick_adhesive");
+                // ハマった瞬間の罠リアクション（正面アクション）。
+                startHeroAction("trap");
                 return true;
             case MINE:
                 explodeMine(g);
@@ -2199,6 +2221,15 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(Localization.t("msg.used", it.kind.label(), playerHp - before));
             }
             recordEvent("used");
+            // 正面アクション（2026-12-13承認）：ドリンクは飲む、
+            // おにぎり・スイーツは食べる。固定アイテム作り込みのため
+            // 使用アイテムと絵が一致するものだけに付ける。
+            if (it.kind == Item.Kind.DRINK) {
+                startHeroAction("drink");
+            } else if (it.kind == Item.Kind.ONIGIRI
+                    || it.kind == Item.Kind.SWEETS) {
+                startHeroAction("eat");
+            }
             turn++;
             enemyTurn();
             // タスク48：使った後は持ち物画面を自動で閉じる（開いたままだと
@@ -4637,6 +4668,9 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append(",\"status\":");
         appendJsonString(sb, playerStatus.summary());
         sb.append(",\"stuckStage\":").append(playerStuckStage);
+        sb.append(",\"heroAction\":");
+        appendJsonString(sb, heroActionTimer > 0 && heroAction != null
+                ? heroAction : "");
         sb.append('}');
         sb.append(",\"enemies\":[");
         for (int i = 0; i < enemies.size(); i++) {
@@ -6189,7 +6223,10 @@ public class MallScreen implements Screen, InputProcessor {
         float py = tileY(playerRy);
         // 影は地面（上下動・突進していない位置）に描く
         sprites.drawShadow(batch, px, py, TILE * 0.625f);
-        py += bob;
+        // 正面アクション再生中は歩行の上下動を止める（足が浮いて見えるため）。
+        if (heroActionTimer <= 0) {
+            py += bob;
+        }
         // 攻撃時の突進：攻撃方向へ素早く出て戻る
         if (attackLungeTimer > 0) {
             float progress = 1f - attackLungeTimer / ATTACK_LUNGE_TIME;
@@ -6198,7 +6235,17 @@ public class MallScreen implements Screen, InputProcessor {
             px += d[0] * mag * TILE;
             py += -d[1] * mag * TILE;
         }
-        String name = sprites.heroSpriteName(playerFacing, walkFrame());
+        String name;
+        if (heroAction != null && heroActionTimer > 0) {
+            // 正面アクション（飲む／食べる／罠リアクション）：向きに
+            // よらず正面スプライトを8フレーム再生する。
+            float elapsed = HERO_ACTION_TIME - heroActionTimer;
+            int frame = Math.min(HERO_ACTION_FRAMES - 1,
+                    (int) (elapsed / (HERO_ACTION_TIME / HERO_ACTION_FRAMES)));
+            name = sprites.heroActionSpriteName(heroAction, frame);
+        } else {
+            name = sprites.heroSpriteName(playerFacing, walkFrame());
+        }
         sprites.drawCharacter(batch, name, px, py, TILE);
     }
 
@@ -6287,6 +6334,12 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (slashTimer > 0) {
             slashTimer -= delta;
+        }
+        if (heroActionTimer > 0) {
+            heroActionTimer -= delta;
+            if (heroActionTimer <= 0) {
+                heroAction = null;
+            }
         }
     }
 

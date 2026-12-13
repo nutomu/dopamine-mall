@@ -348,6 +348,14 @@ public class Sprites {
         return "hero_d" + dir + "_idle";
     }
 
+    /** 主人公の正面アクションスプライト名（2026-12-13承認）。
+     * action は "drink"（飲む）／"eat"（食べる）／"trap"（罠リアクション）、
+     * frame は 0〜7。正面のみ作るアクションに限定する方針のため、
+     * 向きによらずこの正面スプライトを表示する。 */
+    public String heroActionSpriteName(String action, int frame) {
+        return "hero_action_" + action + "_f" + frame;
+    }
+
     /** 主人公の歩行フレーム数（方向ごと）。全方向ちび動画歩行法の
      * 8フレーム版。 */
     public int heroFrameCount(int dir) {
