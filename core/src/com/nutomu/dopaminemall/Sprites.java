@@ -657,6 +657,34 @@ public class Sprites {
         }
     }
 
+    /** 床ギミックのタイル画像（シオリ生成、2026-12-14差し替え）。
+     * ワープ3種は同じ画像を使い、描画側の色で区別する。 */
+    public Texture gimmickTexture(Floor.GimmickKind kind) {
+        switch (kind) {
+            case SLIPPERY:
+                return cached("gimmick_slippery");
+            case ADHESIVE:
+                return cached("gimmick_adhesive");
+            case MINE:
+                return cached("gimmick_mine");
+            case SPIN:
+                return cached("gimmick_spin");
+            case HEAL:
+                return cached("gimmick_heal");
+            case DP:
+                return cached("gimmick_dp");
+            case PITFALL:
+                return cached("gimmick_pitfall");
+            case LAUNCH:
+                return cached("gimmick_launch");
+            case WARP:
+            case WARP_ONEWAY:
+            case WARP_RANDOM:
+            default:
+                return cached("gimmick_warp");
+        }
+    }
+
     /** 装飾用の小物のスプライト。 */
     public Texture propTexture(Prop kind) {
         switch (kind) {
