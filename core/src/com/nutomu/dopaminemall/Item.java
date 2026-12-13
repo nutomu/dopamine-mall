@@ -66,7 +66,27 @@ public class Item {
         PROTECTOR("プロテクター", "PROTECTOR", ']', Type.ARMOR, 0, 0, 0, 7, 89, 0.9f, 0.85f, 0.7f),
         /** ダーツ：投げると向いている方向へ直線に10マス飛ぶ。黄色、記号 '-'。
          * 敵に当たるとプレイヤーの攻撃力でダメージ（シレン式）。当たっても外れても消える。 */
-        DARTS("ダーツ", "DARTS", '-', Type.ARROW, 0, 0, 0, 0, 1, 1.0f, 0.85f, 0.2f);
+        DARTS("ダーツ", "DARTS", '-', Type.ARROW, 0, 0, 0, 0, 1, 1.0f, 0.85f, 0.2f),
+        // 状態異常アイテム（2026-12-13決定）。投げて当てると状態異常を付ける。
+        // 既存のモールらしい消耗品名を割り当てた。持続は出発点で調整前提。
+        /** 痴漢ブザー：投げて当てると麻痺3ターン（大音量で固まる）。 */
+        BUZZER("痴漢ブザー", "BUZZER", '-', Type.ARROW, 0, 0, 0, 0, 1, 1.0f, 0.9f, 0.3f,
+                StatusEffect.Kind.PARALYSIS, 3, false),
+        /** 催涙スプレー：投げて当てると混乱5ターン。 */
+        TEAR_SPRAY("催涙スプレー", "TEAR SPRAY", '-', Type.ARROW, 0, 0, 0, 0, 1, 0.7f, 0.9f, 1.0f,
+                StatusEffect.Kind.CONFUSION, 5, false),
+        /** クマよけスプレー：投げて当てると毒5ターン（唐辛子成分）。 */
+        BEAR_SPRAY("クマよけスプレー", "BEAR SPRAY", '-', Type.ARROW, 0, 0, 0, 0, 1, 1.0f, 0.4f, 0.2f,
+                StatusEffect.Kind.POISON, 5, false),
+        /** 安眠アロマ：投げて当てると睡眠5ターン。 */
+        AROMA("安眠アロマ", "AROMA", '-', Type.ARROW, 0, 0, 0, 0, 1, 0.8f, 0.7f, 1.0f,
+                StatusEffect.Kind.SLEEP, 5, false),
+        /** 粘着テープ：投げて当てると鈍足5ターン。 */
+        TAPE("粘着テープ", "TAPE", '-', Type.ARROW, 0, 0, 0, 0, 1, 0.9f, 0.9f, 0.6f,
+                StatusEffect.Kind.SLOW, 5, false),
+        /** カフェイン錠：使うと自分が倍速5ターン。 */
+        CAFFEINE("カフェイン錠", "CAFFEINE", '!', Type.CONSUMABLE, 0, 0, 0, 0, 1, 0.6f, 0.4f, 0.2f,
+                StatusEffect.Kind.HASTE, 5, true);
 
         /** 日本語名（仕様上の名称）。 */
         public final String japaneseName;
@@ -88,6 +108,12 @@ public class Item {
         public final float r;
         public final float g;
         public final float b;
+        /** 状態異常効果（状態異常アイテムのみ。それ以外は null）。 */
+        public final StatusEffect.Kind statusKind;
+        /** 状態異常の持続ターン（ボスには半分で効く）。 */
+        public final int statusDuration;
+        /** 自分に付ける状態異常かどうか（カフェイン錠）。false なら投げて敵に付ける。 */
+        public final boolean statusSelf;
 
         Kind(String japaneseName, String displayName, char symbol, Type type,
              int heal, int dopamine, int attackBonus, int defenseBonus, int minFloor,
@@ -104,6 +130,30 @@ public class Item {
             this.r = r;
             this.g = g;
             this.b = b;
+            this.statusKind = null;
+            this.statusDuration = 0;
+            this.statusSelf = false;
+        }
+
+        Kind(String japaneseName, String displayName, char symbol, Type type,
+             int heal, int dopamine, int attackBonus, int defenseBonus, int minFloor,
+             float r, float g, float b,
+             StatusEffect.Kind statusKind, int statusDuration, boolean statusSelf) {
+            this.japaneseName = japaneseName;
+            this.displayName = displayName;
+            this.symbol = symbol;
+            this.type = type;
+            this.heal = heal;
+            this.dopamine = dopamine;
+            this.attackBonus = attackBonus;
+            this.defenseBonus = defenseBonus;
+            this.minFloor = minFloor;
+            this.r = r;
+            this.g = g;
+            this.b = b;
+            this.statusKind = statusKind;
+            this.statusDuration = statusDuration;
+            this.statusSelf = statusSelf;
         }
 
         /** 現在の言語での表示名。 */
@@ -156,16 +206,18 @@ public class Item {
     }
 
     /** ランダムな種類を1つ選ぶ。階層別ドロップ：強い武器・防具は上の階から出る。
-     * 全体の割合は従来どおり（回復45%・研磨剤5%・ダーツ10%・武器20%・防具20%）。
+     * 全体の割合は回復40%・研磨剤5%・ダーツ10%・状態異常15%・武器15%・防具15%
+     * （2026-12-13、状態異常アイテム追加で配分を変更）。
      * 武器・防具の枠の中では、その階で出る種類から均等に選ぶ。 */
     public static Kind pickKind(Random random, int floor) {
         double r = random.nextDouble();
-        if (r < 0.20) return Kind.DRINK;
-        if (r < 0.36) return Kind.ONIGIRI;
-        if (r < 0.45) return Kind.SWEETS;
-        if (r < 0.50) return Kind.POLISHING_AGENT;
-        if (r < 0.60) return Kind.DARTS;
-        if (r < 0.80) return pickFromTier(random, floor, Type.WEAPON);
+        if (r < 0.18) return Kind.DRINK;
+        if (r < 0.32) return Kind.ONIGIRI;
+        if (r < 0.40) return Kind.SWEETS;
+        if (r < 0.45) return Kind.POLISHING_AGENT;
+        if (r < 0.55) return Kind.DARTS;
+        if (r < 0.70) return pickStatusKind(random);
+        if (r < 0.85) return pickFromTier(random, floor, Type.WEAPON);
         return pickFromTier(random, floor, Type.ARMOR);
     }
 
@@ -190,13 +242,21 @@ public class Item {
         return type == Type.WEAPON ? Kind.UMBRELLA : Kind.APRON;
     }
 
-    /** ランダムな消耗品を1つ選ぶ（敵のドロップ用。ドリンク35%・おにぎり30%・
-     * スイーツ25%・研磨剤10%）。 */
+    /** 状態異常アイテムからランダムに1つ選ぶ（均等）。 */
+    public static Kind pickStatusKind(Random random) {
+        Kind[] kinds = {Kind.BUZZER, Kind.TEAR_SPRAY, Kind.BEAR_SPRAY,
+                Kind.AROMA, Kind.TAPE, Kind.CAFFEINE};
+        return kinds[random.nextInt(kinds.length)];
+    }
+
+    /** ランダムな消耗品を1つ選ぶ（敵のドロップ用。ドリンク30%・おにぎり25%・
+     * スイーツ20%・研磨剤10%・状態異常15%）。 */
     public static Kind pickConsumableKind(Random random) {
         double r = random.nextDouble();
-        if (r < 0.35) return Kind.DRINK;
-        if (r < 0.65) return Kind.ONIGIRI;
-        if (r < 0.90) return Kind.SWEETS;
-        return Kind.POLISHING_AGENT;
+        if (r < 0.30) return Kind.DRINK;
+        if (r < 0.55) return Kind.ONIGIRI;
+        if (r < 0.75) return Kind.SWEETS;
+        if (r < 0.85) return Kind.POLISHING_AGENT;
+        return pickStatusKind(random);
     }
 }

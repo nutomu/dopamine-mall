@@ -233,6 +233,8 @@ public class Enemy {
     public final boolean strong;
     /** 盗んだアイテム（盗む敵のみ。倒されると全てその場に落として返す）。 */
     public final List<Item> stolenItems = new ArrayList<Item>();
+    /** 状態異常（バフ・デバフ共通定義。2026-12-13決定）。主人公と共通の仕組み。 */
+    public final StatusEffect.Holder status = new StatusEffect.Holder();
 
     public Enemy(Kind kind, int x, int y, int floorNumber) {
         this(kind, x, y, floorNumber, BossRank.NONE, false);
