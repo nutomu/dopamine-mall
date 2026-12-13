@@ -6058,14 +6058,16 @@ public class MallScreen implements Screen, InputProcessor {
                 heightPx * TILE / 102f);
     }
 
-    /** アイテムをタイルの中心に描く。 */
+    /** アイテムをタイル中心に描く。下端をタイル中心（主人公の足元）に
+     * 合わせ、体の中心と重なって拾える位置に見せる（2026-12-14指摘：
+     * 中心合わせだと半分が足元より下に出て、ぶつかって拾う感じがしない）。 */
     private void drawItem(Item it) {
         float px = tileX(it.x);
         float py = tileY(it.y);
         Texture tex = sprites.itemTexture(it.kind);
         float h = 28 * TILE / 64f;
         float w = h * tex.getWidth() / (float) tex.getHeight();
-        batch.draw(tex, px - w / 2f, py - h / 2f, w, h);
+        batch.draw(tex, px - w / 2f, py, w, h);
     }
 
     /** 敵を補間位置に描く（ボスは大きく表示する）。向きに合ったスプライトを使う。
