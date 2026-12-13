@@ -30,6 +30,11 @@ import java.util.Random;
  * 数値はシミュレーション調整前提の出発点。
  * 下層モブ（2026-12-07決定）：モブの店員（CLERK）は廃止し、モブのアルバイト・
  * 社員に分割（社員の方が少し強い）。客系・店員系のモブを大幅に追加した。
+ * 巨大ボス（2026-12-13決定）：全ボスではなく大型ボスだけが複数マスを占める。
+ * 試作として巨大着ぐるみと大天使（89F）を長方形2×2=4マスにする。
+ * 部位は武器部位（主人公に隣接すると攻撃できるマス）・弱点部位
+ * （ダメージ倍率）・無敵部位（ダメージ0）で、向きに連動して回転する。
+ * 部位破壊は改善案として保留（未実装）。
  */
 public class Enemy {
     /** 強モブとして出現する確率（通常モブのみ。2026-12-07決定）。 */
@@ -43,6 +48,28 @@ public class Enemy {
         /** 大ボス。 */
         MAJOR
     }
+
+    /** 巨大ボスの部位（2026-12-13決定）。通常敵は NORMAL のみ。 */
+    public enum Part {
+        /** 通常部位（通常敵、ダメージ通常）。 */
+        NORMAL,
+        /** 武器部位：このマスが主人公に隣接していると敵が攻撃できる。
+         * 主人公が攻撃したときのダメージは通常。 */
+        WEAPON,
+        /** 弱点部位：ダメージ倍率が高い。 */
+        WEAK,
+        /** 無敵部位：ダメージ0。 */
+        INVINCIBLE
+    }
+
+    /** 弱点部位のダメージ倍率（2026-12-13決定の範囲1.5〜2倍の中間。
+     * 数値はテストプレイ／シミュレーション調整前提）。 */
+    public static final double WEAK_PART_MULTIPLIER = 1.75;
+
+    /** 向き0〜7の移動量（MallScreen.DIR_DXY と同じ並び。
+     * 0=南、1=南西、2=西、3=北西、4=北、5=北東、6=東、7=南東）。 */
+    private static final int[][] FACING_DXY = {{0, 1}, {-1, 1}, {-1, 0}, {-1, -1},
+            {0, -1}, {1, -1}, {1, 0}, {1, 1}};
 
     /** 敵の種類。 */
     public enum Kind {
@@ -202,9 +229,27 @@ public class Enemy {
         public String label() {
             return Localization.isJapanese() ? japaneseName : englishName;
         }
+
+        /** 巨大ボスか（2026-12-13決定）。試作対象は巨大着ぐるみと
+         * 大天使（89F）。うまくいったら他の大型ボスや2マスモブへ展開する。 */
+        public boolean isGiant() {
+            return this == GIANT_MASCOT || this == ARCHANGEL;
+        }
+
+        /** 占有する横マス数（巨大ボスは2、通常は1）。 */
+        public int tileWidth() {
+            return isGiant() ? 2 : 1;
+        }
+
+        /** 占有する縦マス数（巨大ボスは2、通常は1）。 */
+        public int tileHeight() {
+            return isGiant() ? 2 : 1;
+        }
     }
 
     public final Kind kind;
+    /** 占有矩形の北西（最小x・最小y）のマス。巨大ボスはここから
+     * tileWidth×tileHeight マスを占める。通常敵はこの1マスだけ。 */
     public int x;
     public int y;
     /** 描画用の補間位置（タイル単位）。移動アニメーションで目標タイルへ滑らかに寄る。 */
@@ -348,6 +393,144 @@ public class Enemy {
         return hp > 0;
     }
 
+    /** 巨大ボスか（複数マスを占めるか）。 */
+    public boolean isGiant() {
+        return kind.isGiant();
+    }
+
+    /** 占有する横マス数。 */
+    public int tileWidth() {
+        return kind.tileWidth();
+    }
+
+    /** 占有する縦マス数。 */
+    public int tileHeight() {
+        return kind.tileHeight();
+    }
+
+    /** そのマスを体で占めているか。 */
+    public boolean occupies(int tx, int ty) {
+        return tx >= x && tx < x + tileWidth()
+                && ty >= y && ty < y + tileHeight();
+    }
+
+    /** アンカーを (ax, ay) に置いたとき、そのマスを占めるか
+     * （移動先の当たり判定用）。 */
+    public boolean occupiesAt(int ax, int ay, int tx, int ty) {
+        return tx >= ax && tx < ax + tileWidth()
+                && ty >= ay && ty < ay + tileHeight();
+    }
+
+    /** 体の中心（描画・距離計算用、タイル単位）。 */
+    public float centerX() {
+        return x + (tileWidth() - 1) / 2f;
+    }
+
+    public float centerY() {
+        return y + (tileHeight() - 1) / 2f;
+    }
+
+    /** そのマスまでのチェビシェフ距離（体に接していれば1、
+     * 体の中なら0）。巨大ボスは一番近い部位マスで測る。 */
+    public int distanceTo(int tx, int ty) {
+        return distanceToAt(x, y, tx, ty);
+    }
+
+    /** アンカーを (ax, ay) に置いたときの、そのマスまでの距離
+     * （移動先の評価用）。 */
+    public int distanceToAt(int ax, int ay, int tx, int ty) {
+        int dx = tx < ax ? ax - tx : Math.max(0, tx - (ax + tileWidth() - 1));
+        int dy = ty < ay ? ay - ty : Math.max(0, ty - (ay + tileHeight() - 1));
+        return Math.max(dx, dy);
+    }
+
+    /** アンカーと向きを指定したとき、武器部位がそのマスに隣接するか
+     * （巨大ボスの移動先評価用。向きで部位配置が回転する）。 */
+    public boolean weaponAdjacentAt(int ax, int ay, int dir, int tx, int ty) {
+        int savedX = x;
+        int savedY = y;
+        int savedFacing = facing;
+        x = ax;
+        y = ay;
+        facing = dir;
+        boolean result = weaponAdjacentTo(tx, ty);
+        x = savedX;
+        y = savedY;
+        facing = savedFacing;
+        return result;
+    }
+
+    /**
+     * そのマスの部位（2026-12-13決定）。巨大ボスの2×2では、
+     * 向いている側の2マスが武器部位、後ろ側の2マスのうち
+     * 右寄りが弱点部位、左寄りが無敵部位になる。
+     * 向きが変われば部位配置も一緒に回転する（回転床でも同じ）。
+     * 斜め向きでは前方度（向きベクトルへの射影）の高い順に
+     * 武器・武器・弱点・無敵と割り当てる。
+     * 体の外のマスと通常敵は NORMAL。
+     */
+    public Part partAt(int tx, int ty) {
+        if (!isGiant() || !occupies(tx, ty)) {
+            return Part.NORMAL;
+        }
+        int fx = FACING_DXY[facing][0];
+        int fy = FACING_DXY[facing][1];
+        int[] mine = partScore(tx - x, ty - y, fx, fy);
+        int rank = 0;
+        for (int dy = 0; dy < tileHeight(); dy++) {
+            for (int dx = 0; dx < tileWidth(); dx++) {
+                int[] other = partScore(dx, dy, fx, fy);
+                if (other[0] > mine[0]
+                        || (other[0] == mine[0] && other[1] > mine[1])) {
+                    rank++;
+                }
+            }
+        }
+        if (rank <= 1) {
+            return Part.WEAPON;
+        }
+        return rank == 2 ? Part.WEAK : Part.INVINCIBLE;
+    }
+
+    /** 部位の順位付け用スコア {前方度, 右寄り度}（大きいほど前／右）。
+     * 中心からのずれを2倍した整数で計算する。右は向きの右手側。 */
+    private static int[] partScore(int dx, int dy, int fx, int fy) {
+        int ox = dx * 2 - 1;
+        int oy = dy * 2 - 1;
+        int front = ox * fx + oy * fy;
+        int right = ox * (-fy) + oy * fx;
+        return new int[]{front, right};
+    }
+
+    /** 部位のダメージ倍率（弱点は WEAK_PART_MULTIPLIER、無敵は0）。 */
+    public static double partDamageMultiplier(Part part) {
+        if (part == Part.WEAK) {
+            return WEAK_PART_MULTIPLIER;
+        }
+        if (part == Part.INVINCIBLE) {
+            return 0.0;
+        }
+        return 1.0;
+    }
+
+    /** 武器部位のどれかがそのマスに隣接しているか
+     * （巨大ボスが攻撃できる条件。通常敵は体への隣接と同じ）。 */
+    public boolean weaponAdjacentTo(int tx, int ty) {
+        if (!isGiant()) {
+            return distanceTo(tx, ty) == 1;
+        }
+        for (int dy = 0; dy < tileHeight(); dy++) {
+            for (int dx = 0; dx < tileWidth(); dx++) {
+                if (partAt(x + dx, y + dy) == Part.WEAPON
+                        && Math.max(Math.abs(x + dx - tx),
+                                Math.abs(y + dy - ty)) == 1) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** 体当たりで飛ぶマス数（2026-12-13決定）。ボスは重くて1マス、
      * 通常敵は体重で2〜3マス（重い個体は1マス）。数値は調整前提。 */
     public int knockbackTiles() {
@@ -391,7 +574,17 @@ public class Enemy {
 
     /** 小数の攻撃力でダメージを受ける（ドーパミン補正込みの攻撃力用）。 */
     public int takeDamage(double rawAttack) {
-        int damage = calcDamage(rawAttack, defense);
+        return takeDamage(rawAttack, 1.0);
+    }
+
+    /** 部位倍率込みでダメージを受ける（巨大ボスの弱点／無敵部位用。
+     * 無敵部位は倍率0でダメージ0、HPも減らない）。 */
+    public int takeDamage(double rawAttack, double partMultiplier) {
+        if (partMultiplier <= 0) {
+            return 0;
+        }
+        int damage = Math.max(1, (int) Math.round(
+                calcDamage(rawAttack, defense) * partMultiplier));
         hp -= damage;
         return damage;
     }
@@ -399,7 +592,16 @@ public class Enemy {
     /** 固定ダメージを受ける（防御力無視。爆竹系・割合ダメージ・
      * 特殊武器の追加ダメージ用。2026-12-13決定）。最低1ダメージ。 */
     public int takeFixedDamage(int fixedDamage) {
-        int damage = Math.max(1, fixedDamage);
+        return takeFixedDamage(fixedDamage, 1.0);
+    }
+
+    /** 部位倍率込みの固定ダメージ（無敵部位は0、弱点部位は倍率分）。 */
+    public int takeFixedDamage(int fixedDamage, double partMultiplier) {
+        if (partMultiplier <= 0) {
+            return 0;
+        }
+        int damage = Math.max(1,
+                (int) Math.round(fixedDamage * partMultiplier));
         hp -= damage;
         return damage;
     }
