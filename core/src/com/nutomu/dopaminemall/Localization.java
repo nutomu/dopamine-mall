@@ -133,6 +133,12 @@ public final class Localization {
         put("help.status2",
                 "  Bosses shake them off in half the time. ATK/DEF change only via DP.",
                 "　ボスには持続半分で効く。攻撃・防御の変化はDPのみ。");
+        put("help.fast1",
+                "Fast enemies (escaped dog/monkey) move 2 tiles per turn but are fragile.",
+                "速い敵（逃げ出した犬・サル）は1ターンに2歩動くが紙装甲。");
+        put("help.fast2",
+                "  They attack only if already next to you when their turn starts.",
+                "　攻撃はターン開始時に隣接していたときだけ。先に殴れる。");
         put("help.gimmick1",
                 "Floor gimmicks: slippery/adhesive/mine/spin/heal/DP floors.",
                 "床ギミック：滑る床・吸着床・地雷・回転床・回復床・DP床。");

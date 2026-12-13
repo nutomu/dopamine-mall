@@ -36,10 +36,26 @@ import java.util.Random;
  * 部位は武器部位（主人公に隣接すると攻撃できるマス）・弱点部位
  * （ダメージ倍率）・無敵部位（ダメージ0）で、向きに連動して回転する。
  * 部位破壊は改善案として保留（未実装）。
+ * 速い敵（2026-12-13決定、Issue #9）：逃げ出した犬・逃げ出したサルは
+ * 1ターンに2歩動ける代わりに紙装甲になる。速さコストは予算
+ * （HP＋4×攻撃＋4×防御）の25%（下限8pt）で、HPに6割・攻撃に4割を
+ * 寄せて差し引くため、全階で同種の通常敵より明確に脆い。
+ * 攻撃は1ターン1回までで、ターン開始時に隣接していたときだけ攻撃し、
+ * 移動して隣接してもそのターンは攻撃しない（MallScreen.fastEnemyTurn）。
+ * ボスには付けない。
  */
 public class Enemy {
     /** 強モブとして出現する確率（通常モブのみ。2026-12-07決定）。 */
     public static final double STRONG_CHANCE = 0.05;
+    /** 速さコストの下限（pt。2026-12-13決定、Issue #9）。 */
+    public static final int SPEED_COST_MIN = 8;
+    /** 速さコストの予算比（2026-12-13決定、Issue #9）。
+     * 固定値だと高層で相対的に安くなり「速くて強い敵」になるため、
+     * 全階で紙装甲の役割を保てる割合方式にした。 */
+    public static final double SPEED_COST_FRACTION = 0.25;
+    /** 速さコストのうち HP から引く割合（残りは攻撃から引く）。
+     * 防御は元々小さいので引かない。数値は調整前提。 */
+    public static final double SPEED_COST_HP_SHARE = 0.6;
     /** ボスの格。中ボスは大ボスの5階下に出る。 */
     public enum BossRank {
         /** 通常の敵（ボスではない）。 */
@@ -119,9 +135,11 @@ public class Enemy {
         BEAR_MASCOT("クマの着ぐるみ", "Bear Mascot", 'b', 20.0, 2.0, 6.5, 0.5, 1.0, 0.02, 51, 80, 30.0, 0.6f, 0.4f, 0.2f, 120),
         /** ウサギの着ぐるみ：HP16／攻撃6、白っぽいピンク、記号 'r'（5〜9階）。 */
         RABBIT_MASCOT("ウサギの着ぐるみ", "Rabbit Mascot", 'r', 14.0, 2.0, 5.5, 0.5, 0.0, 0.02, 51, 80, 25.0, 0.95f, 0.85f, 0.9f, 40),
-        /** 逃げ出した犬：HP18／攻撃8、黄土色、記号 'd'（5〜9階）。 */
+        /** 逃げ出した犬：黄土色、記号 'd'（51〜80階）。速い敵
+         * （1ターン2歩、速さコスト分だけ紙装甲。Issue #9）。 */
         ESCAPED_DOG("逃げ出した犬", "Escaped Dog", 'd', 16.1, 1.9, 7.48, 0.52, 0.0, 0.0, 51, 80, 25.0, 0.8f, 0.65f, 0.35f, 25),
-        /** 逃げ出したサル：HP14／攻撃7、赤茶色、記号 'm'（5〜9階）。 */
+        /** 逃げ出したサル：赤茶色、記号 'm'（51〜80階）。速い敵
+         * （1ターン2歩、速さコスト分だけ紙装甲。Issue #9）。 */
         ESCAPED_MONKEY("逃げ出したサル", "Escaped Monkey", 'm', 12.1, 1.9, 6.48, 0.52, 0.0, 0.01, 51, 80, 20.0, 0.75f, 0.55f, 0.3f, 30),
         /** ツチノコ：HP30／攻撃11、緑色、記号 't'（10〜14階）。 */
         TSUCHINOKO("ツチノコ", "Tsuchinoko", 't', 28.1, 1.9, 10.5, 0.5, 1.0, 0.01, 81, 89, 55.0, 0.3f, 0.8f, 0.3f, 40),
@@ -224,6 +242,45 @@ public class Enemy {
         /** 階数 d での防御力（一次関数、切り捨て、最低0）。 */
         public int defenseAt(int d) {
             return Math.max(0, (int) Math.floor(defIntercept + defSlope * d));
+        }
+
+        /** 速い敵か（2026-12-13決定、Issue #9）。逃げ出した動物だけ。
+         * 着ぐるみは中身が人なので速くない。ボスには付けない
+         * （個体側の Enemy.isFast がボスを除外する）。 */
+        public boolean isFast() {
+            return this == ESCAPED_DOG || this == ESCAPED_MONKEY;
+        }
+
+        /** 階数 d での予算換算（HP1pt=1、攻撃4pt=1、防御4pt=1）。
+         * 速さコストの計算専用で、ステータス自体は一次関数のまま。 */
+        public int budgetAt(int d) {
+            return hpAt(d) + 4 * attackAt(d) + 4 * defenseAt(d);
+        }
+
+        /** 階数 d での速さコスト（pt）。max(8, 予算の25%)。
+         * 速くない敵種は0。 */
+        public int speedCostAt(int d) {
+            if (!isFast()) {
+                return 0;
+            }
+            return Math.max(SPEED_COST_MIN,
+                    (int) Math.round(budgetAt(d) * SPEED_COST_FRACTION));
+        }
+
+        /** 速さコストを差し引いた後の HP（階数 d）。コストの6割を
+         * HP から引く（1pt=1HP）。最低1。 */
+        public int fastHpAt(int d) {
+            int hpCut = (int) Math.round(
+                    speedCostAt(d) * SPEED_COST_HP_SHARE);
+            return Math.max(1, hpAt(d) - hpCut);
+        }
+
+        /** 速さコストを差し引いた後の攻撃力（階数 d）。コストの4割を
+         * 攻撃から引く（4pt=1攻撃）。最低1。 */
+        public int fastAttackAt(int d) {
+            int atkCut = (int) Math.round(
+                    speedCostAt(d) * (1.0 - SPEED_COST_HP_SHARE) / 4.0);
+            return Math.max(1, attackAt(d) - atkCut);
         }
 
         /** 現在の言語での表示名。 */
@@ -352,6 +409,13 @@ public class Enemy {
             double atkMult = Math.max(1.0, 1.12 - 0.0012 * floorNumber);
             this.maxHp = Math.max(1, (int) Math.round(scaledHp * hpMult * this.bossFluctuation));
             this.attack = Math.max(1, (int) Math.round(scaledAttack * atkMult * this.bossFluctuation));
+        } else if (kind.isFast()) {
+            // 速い敵（Issue #9）：速さコスト max(8, 予算25%) を
+            // HP・攻撃から差し引いた紙装甲ステータスにする。
+            // 強モブの階数+1 も含めた d で計算するので、
+            // 強モブでも通常の同種より脆いままになる。
+            this.maxHp = kind.fastHpAt(d);
+            this.attack = kind.fastAttackAt(d);
         } else {
             this.maxHp = scaledHp;
             this.attack = scaledAttack;
@@ -363,7 +427,8 @@ public class Enemy {
     /**
      * デバッグ用：ステータスを任意に指定して敵を作る（フロア補正なし）。
      * 戦闘システムの検討（手順1）で、任意のステータスの敵と戦えるようにする。
-     * ボスではなく、強モブでもない。
+     * ボスではなく、強モブでもない。指定ステータスがそのまま使われるため
+     * 速さコストの差し引きは行わない（速い敵種なら2歩移動だけが付く）。
      */
     public Enemy(Kind kind, int x, int y, int hp, int attack, int defense) {
         this.kind = kind;
@@ -400,6 +465,11 @@ public class Enemy {
 
     public boolean isAlive() {
         return hp > 0;
+    }
+
+    /** 速い敵か（1ターン2歩。Issue #9）。ボスには付けない。 */
+    public boolean isFast() {
+        return kind.isFast() && !isBoss;
     }
 
     /** 巨大ボスか（複数マスを占めるか）。 */
