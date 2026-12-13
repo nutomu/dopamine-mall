@@ -412,6 +412,21 @@ public class MallScreen implements Screen, InputProcessor {
     private int holdMoveDy = 0;
     /** 押しっぱなしで壁・敵に当たって止まった方向（離すまで再試行しない）。 */
     private boolean holdMoveBlocked = false;
+    /** 連打移動の入力バッファ（Issue #15、2026-12-14）。
+     * 方向キーの連打が描画補間（0.40秒/タイル）より速いと、論理位置だけが
+     * 先行して描画の遅れが蓄積し、追いつき速度で急に飛んで見えた。
+     * 描画が大きく遅れている間の方向入力はここに溜め、描画が追いつく
+     * ペースで1マスずつ実行する。方向を変える／方向以外のキーを押す／
+     * 階が変わる／敵が隣接したら破棄する（意図しない先行を防ぐ）。 */
+    private final List<int[]> bufferedMoves = new ArrayList<int[]>();
+    /** 入力バッファに溜められる上限（これを超えた連打は捨てる）。 */
+    private static final int BUFFERED_MOVE_MAX = 6;
+    /** 論理位置が描画位置より先行してよい上限（タイル）。
+     * 長押し移動の先行発行（残り0.3マスで次の一歩）と同じ約1.3マス。 */
+    private static final float MOVE_LEAD_LIMIT = 1.3f;
+    /** バッファ移動を実行した直後の待ち時間。攻撃などで論理位置が
+     * 動かなかった場合に、バッファが1フレームごとに流れ出るのを防ぐ。 */
+    private float bufferedMoveCooldown = 0f;
     /** 最後に押された方向キー（複数方向が押されているときの優先方向）。 */
     private int lastDirectionKey = -1;
     /** 直前のゲームプレイ入力と、それが受理されたかどうか（__gameState 公開用）。
@@ -700,6 +715,9 @@ public class MallScreen implements Screen, InputProcessor {
         playerFacing = 0;
         walkAnimTime = 0f;
         moveDist = 0f;
+        // 階が変わったら連打の溜めは持ち越さない（Issue #15）。
+        bufferedMoves.clear();
+        bufferedMoveCooldown = 0f;
         attackLungeTimer = 0f;
         slashTimer = 0f;
         heroAction = null;
@@ -2409,11 +2427,11 @@ public class MallScreen implements Screen, InputProcessor {
      * 合わせて斜めにしか動かない。1 方向だけでは動かない。 */
     private boolean moveWithR1(int dx, int dy) {
         if (!isR1Held()) {
-            return tryMove(dx, dy);
+            return requestMove(dx, dy);
         }
         int[] dir = heldDirection();
         if (dir != null && dir[0] != 0 && dir[1] != 0) {
-            return tryMove(dir[0], dir[1]);
+            return requestMove(dir[0], dir[1]);
         }
         return false;
     }
@@ -2746,6 +2764,70 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (!tryMove(dir[0], dir[1])) {
             holdMoveBlocked = true;
+        }
+    }
+
+    /** 論理位置と描画位置の距離（タイル）。連打で論理位置だけが
+     * 先行していないかの判定に使う（Issue #15）。 */
+    private float playerRenderLag() {
+        float dx = playerX - playerRx;
+        float dy = playerY - playerRy;
+        return (float) Math.sqrt(dx * dx + dy * dy);
+    }
+
+    /** 方向入力による1マス移動の入口（Issue #15）。
+     * 描画が追いついている間は即座に実行し、描画が大きく遅れている間の
+     * 連打は入力バッファに溜めて updateBufferedMove がペース配分して
+     * 実行する。バッファに溜めた入力も受理として true を返す。 */
+    private boolean requestMove(int dx, int dy) {
+        if (bufferedMoves.isEmpty() && playerRenderLag() <= MOVE_LEAD_LIMIT) {
+            return tryMove(dx, dy);
+        }
+        // 方向が変わったら、前の方向の溜めは破棄して新しい意図を優先する。
+        if (!bufferedMoves.isEmpty()) {
+            int[] last = bufferedMoves.get(bufferedMoves.size() - 1);
+            if (last[0] != dx || last[1] != dy) {
+                bufferedMoves.clear();
+            }
+        }
+        if (bufferedMoves.size() < BUFFERED_MOVE_MAX) {
+            bufferedMoves.add(new int[]{dx, dy});
+        }
+        return true;
+    }
+
+    /** 入力バッファの移動を、描画が追いつくペースで1マスずつ実行する
+     * （Issue #15）。長押し移動と同じく、目標タイルまで残り0.3マスを
+     * 切ったら次の一歩を出す。壁・敵の手前ではバッファを破棄して止まる
+     * （連打の勢いで攻撃し続けない。攻撃は改めて押して行う）。
+     * 敵が隣接したら残りを破棄する（ダッシュの停止条件と同じ安全側）。 */
+    private void updateBufferedMove(float delta) {
+        if (bufferedMoveCooldown > 0f) {
+            bufferedMoveCooldown -= delta;
+        }
+        if (bufferedMoves.isEmpty()) {
+            return;
+        }
+        if (gameOver || titleScreen || spriteDebug || showInventory
+                || debugMenu || showHelp || isBHeld() || isYHeld() || isLHeld()) {
+            bufferedMoves.clear();
+            return;
+        }
+        if (bufferedMoveCooldown > 0f || playerRenderLag() > 0.3f) {
+            return;
+        }
+        int[] dir = bufferedMoves.get(0);
+        int nx = playerX + dir[0];
+        int ny = playerY + dir[1];
+        if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
+            playerFacing = directionOf(dir[0], dir[1]);
+            bufferedMoves.clear();
+            return;
+        }
+        bufferedMoves.remove(0);
+        bufferedMoveCooldown = MOVE_TIME * 0.8f;
+        if (!tryMove(dir[0], dir[1]) || enemyAdjacent()) {
+            bufferedMoves.clear();
         }
     }
 
@@ -3743,6 +3825,10 @@ public class MallScreen implements Screen, InputProcessor {
         heldKeys.add(Integer.valueOf(keycode));
         if (isDirectionKey(keycode)) {
             lastDirectionKey = keycode;
+        } else {
+            // 方向以外のキーを押したら、連打の溜めは破棄する（Issue #15。
+            // 待機・攻撃・持ち物・ダッシュ修飾などで止まれるようにする）。
+            bufferedMoves.clear();
         }
         // 方向転換の予約（Fキー。タスク43）：予約中に方向キーを押すと向きだけ変える。
         // 予約は次のキーで必ず消費される。方向キー以外なら予約をキャンセルして
@@ -4099,16 +4185,16 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             // 残りの4方向は Q／E／Z／C キー（Q＝北西、E＝北東、Z＝南西、C＝南東）。
             case Input.Keys.Q:
-                recordLastAction("move:northwest", tryMove(-1, -1));
+                recordLastAction("move:northwest", requestMove(-1, -1));
                 return true;
             case Input.Keys.E:
-                recordLastAction("move:northeast", tryMove(1, -1));
+                recordLastAction("move:northeast", requestMove(1, -1));
                 return true;
             case Input.Keys.Z:
-                recordLastAction("move:southwest", tryMove(-1, 1));
+                recordLastAction("move:southwest", requestMove(-1, 1));
                 return true;
             case Input.Keys.C:
-                recordLastAction("move:southeast", tryMove(1, 1));
+                recordLastAction("move:southeast", requestMove(1, 1));
                 return true;
             case Input.Keys.S:
             case Input.Keys.PERIOD:
@@ -4316,7 +4402,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (dx == 0 && dy == 0) {
             return true;
         }
-        recordLastAction("move:" + dirName(dx, dy), tryMove(dx, dy));
+        recordLastAction("move:" + dirName(dx, dy), requestMove(dx, dy));
         return true;
     }
 
@@ -4410,6 +4496,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 入力を先に処理してから補間を進める。逆順だと、そのフレームで
         // 出した一歩が次のフレームまで描画に現れず、1マスごとに
         // 1フレーム止まって見える（2026-12-13指摘）。
+        updateBufferedMove(delta);
         updateHeldInput(delta);
         updateAnimation(delta);
         updateFog(delta);
@@ -6288,6 +6375,10 @@ public class MallScreen implements Screen, InputProcessor {
      * 押しっぱなしでは目標が先行して伸びるため、最高速度のまま
      * 止まらずに画面が流れ続ける。 */
     private void updateAnimation(float delta) {
+        // フレームの滞留で delta が跳ねても描画位置が跳ばないよう、
+        // 補間に使う時間に上限を付ける（Issue #15。ターン制なので
+        // ゲーム進行には影響しない）。
+        delta = Math.min(delta, 0.05f);
         walkAnimTime += delta;
         if (walkAnimTime >= WALK_CYCLE) {
             walkAnimTime -= WALK_CYCLE;
@@ -6336,16 +6427,16 @@ public class MallScreen implements Screen, InputProcessor {
         // 以前は遅れ/0.12 を下限なしで使っていたため、1マス移動でも
         // 初速が約8マス/秒から減衰する指数的な動きになり、1マスごとに
         // 速くなっては緩む離散感・揺り戻し感が出ていた。
-        // 滑りなどで遅れが1.8マスを超えたときだけ追いつき速度にする
-        // （押しっぱなし先行発行時の遅れは最大でも約1.7マス）。
-        float maxSpeed;
-        if (dist <= 1.8f) {
-            float ratio = dist > 0.0001f
-                    ? dist / Math.max(Math.abs(dx), Math.abs(dy)) : 1f;
-            maxSpeed = 1f / MOVE_TIME * Math.min(1.414f, ratio);
-        } else {
-            maxSpeed = Math.min(16.7f, dist / 0.12f);
-        }
+        // 追いつき速度は遅れに応じて連続的に上げる（Issue #15）。
+        // 以前は遅れ1.8マスを境に 2.5マス/秒 → 遅れ/0.12（上限16.7）へ
+        // 跳ね上がり、連打で遅れが蓄積すると瞬間移動のように飛んで見えた。
+        // 遅れ1.3マス（長押し先行発行の上限）までは基本速度のまま、
+        // それを超えた分だけ最大3倍まで滑らかに速くする（滑る床などで
+        // 遅れが大きい場合も、急に飛ばずに追いつく）。
+        float ratio = dist > 0.0001f
+                ? dist / Math.max(Math.abs(dx), Math.abs(dy)) : 1f;
+        float catchUp = 1f + Math.min(2f, Math.max(0f, dist - 1.3f) * 0.8f);
+        float maxSpeed = 1f / MOVE_TIME * Math.min(1.414f, ratio) * catchUp;
         // 最高速度まで約0.05秒で加速する加速度。制動も同じ加速度で計算する。
         float accel = maxSpeed / 0.05f;
         float desiredVx = 0f;
