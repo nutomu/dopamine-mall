@@ -376,6 +376,14 @@ public class Enemy {
         return damage;
     }
 
+    /** 固定ダメージを受ける（防御力無視。爆竹系・割合ダメージ・
+     * 特殊武器の追加ダメージ用。2026-12-13決定）。最低1ダメージ。 */
+    public int takeFixedDamage(int fixedDamage) {
+        int damage = Math.max(1, fixedDamage);
+        hp -= damage;
+        return damage;
+    }
+
     /** アイテムを盗む敵かどうか（万引き犯・スリ）。 */
     public boolean isThief() {
         return kind == Kind.SHOPLIFTER || kind == Kind.PICKPOCKET;
