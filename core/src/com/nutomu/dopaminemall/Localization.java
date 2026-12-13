@@ -125,8 +125,8 @@ public final class Localization {
                 "DP actions: U+J (R1+X) hit-and-away, DP-10%. Attacks 2 tiles ahead.",
                 "DPアクション：U＋J（R1＋X）ヒットアンドアウェイ、DP-10%。2マス先を攻撃。");
         put("help.dpaction2",
-                "  U+M (R1+A) tackle, DP-15%. Knocks the enemy back. Keys 6 / 7 also work.",
-                "　U＋M（R1＋A）体当たり、DP-15%。敵を飛ばす。数字キー6／7でも可。");
+                "  U+M (R1+A) tackle, DP-12%. Knocks the enemy back. Keys 6 / 7 also work.",
+                "　U＋M（R1＋A）体当たり、DP-12%。敵を飛ばす。数字キー6／7でも可。");
         put("help.status1",
                 "Status effects: sleep/paralysis/confusion/poison/haste/slow.",
                 "状態異常：睡眠・麻痺・混乱・毒・倍速・鈍足。投げて当てるアイテムで付く。");

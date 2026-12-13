@@ -23,7 +23,8 @@ import java.util.Random;
  * HP・攻撃力・防御力それぞれ切片と傾きを持ち、
  * ステータス(階数) = 切片 + 傾き × 階数（切り捨て）。
  * 階数部分のずらし：強モブは階数+1、中ボスは階数+3、大ボスは階数+5。
- * ボス倍率（中 HP×3・攻撃×1.3／大 HP×5・攻撃×1.5）は現行維持。
+ * ボス倍率は階数で逓減する（2026-12-14シミュレーション調整。
+ * 敵種の一次関数自体が階数で伸びるため、均一倍率だと終盤が突出する）。
  * 強モブ（2026-12-07決定）：通常モブの少し強い個体。出現率は5%程度。
  * 名前や見た目には出さない。
  * 出現は敵種ごとのフロア範囲と重みで決まる（pickKind）。
@@ -137,7 +138,7 @@ public class Enemy {
         /** 大天使：15F以上のボス。基準は天使相当、記号 'B'、明るい金色。 */
         ARCHANGEL("大天使", "Archangel", 'B', 46.0, 2.0, 15.5, 0.5, 2.0, 0.01, 89, 89, 0.0, 1.0f, 0.95f, 0.3f, 90),
         /** アルバイト 田中：下層の中ボス（9F）。長く勤めるベテランで社員よりホールを知る、記号 'B'、水色。 */
-        PART_TIMER("アルバイト 田中", "Part-Timer Tanaka", 'B', 8.0, 2.0, 3.5, 0.5, 0.0, 0.0, 1, 50, 12.0, 0.6f, 0.8f, 1.0f, 60),
+        PART_TIMER("アルバイト 田中", "Part-Timer Tanaka", 'B', 14.0, 2.0, 5.5, 0.5, 0.0, 0.0, 1, 50, 12.0, 0.6f, 0.8f, 1.0f, 60),
         /** バイトリーダー：下層の中ボス（19F）。店員と警備員の間、記号 'B'、青緑色。 */
         SHIFT_LEADER("バイトリーダー", "Shift Leader", 'B', 14.0, 2.0, 5.5, 0.5, 0.0, 0.02, 19, 19, 0.0, 0.3f, 0.8f, 0.8f, 70),
         /** 幹部候補社員：下層の中ボス（29F）。店の評判と自分の出世を気にする、記号 'B'、灰青色。 */
@@ -322,8 +323,12 @@ public class Enemy {
         // 敵ステータス（2026-12-13決定）：敵種ごとの一次関数
         // ステータス(階数) = 切片 + 傾き × 階数（切り捨て）。
         // 階数部分のずらし：強モブは階数+1、中ボスは階数+3、大ボスは階数+5。
-        // ボス倍率（中 HP×3・攻撃×1.3／大 HP×5・攻撃×1.5）は現行維持。
-        // 防御力にはボス倍率を掛けない。
+        // ボス倍率（2026-12-14シミュレーション調整）：階数で逓減する。
+        // 中ボス HP×(2.6-0.013×階数)・攻撃×(1.15-0.0015×階数)、
+        // 大ボス HP×(2.6-0.014×階数)・攻撃×(1.12-0.0012×階数)。
+        // 敵種の一次関数自体が階数で伸びるため、均一倍率（旧 中HP×3・
+        // 攻撃×1.3／大HP×5・攻撃×1.5）だと終盤ボスが突出して
+        // シナリオを使っても勝てなかった。防御力にはボス倍率を掛けない。
         int d = floorNumber;
         if (bossRank == BossRank.MID) {
             d = floorNumber + 3;
@@ -338,11 +343,15 @@ public class Enemy {
         // 範囲はシミュレーション調整前提の出発点（2026-12-13決定）。
         this.bossFluctuation = bossRank == BossRank.NONE ? 1.0 : bossFluctuation;
         if (bossRank == BossRank.MID) {
-            this.maxHp = Math.max(1, (int) Math.round(scaledHp * 3 * this.bossFluctuation));
-            this.attack = Math.max(1, (int) Math.round(scaledAttack * 1.3 * this.bossFluctuation));
+            double hpMult = Math.max(1.0, 2.6 - 0.013 * floorNumber);
+            double atkMult = Math.max(1.0, 1.15 - 0.0015 * floorNumber);
+            this.maxHp = Math.max(1, (int) Math.round(scaledHp * hpMult * this.bossFluctuation));
+            this.attack = Math.max(1, (int) Math.round(scaledAttack * atkMult * this.bossFluctuation));
         } else if (bossRank == BossRank.MAJOR) {
-            this.maxHp = Math.max(1, (int) Math.round(scaledHp * 5 * this.bossFluctuation));
-            this.attack = Math.max(1, (int) Math.round(scaledAttack * 1.5 * this.bossFluctuation));
+            double hpMult = Math.max(1.0, 2.6 - 0.014 * floorNumber);
+            double atkMult = Math.max(1.0, 1.12 - 0.0012 * floorNumber);
+            this.maxHp = Math.max(1, (int) Math.round(scaledHp * hpMult * this.bossFluctuation));
+            this.attack = Math.max(1, (int) Math.round(scaledAttack * atkMult * this.bossFluctuation));
         } else {
             this.maxHp = scaledHp;
             this.attack = scaledAttack;

@@ -28,8 +28,8 @@ import java.util.Random;
  * - 固定ダメージ（爆竹系）：10 + R×0.4 の固定ダメージ、防御無視
  *   （低HP・高防御の敵に効く）。
  * - 特殊武器（スタンガン）：通常攻撃に確率で追加固定ダメージ。
- *   発動率 = 10 + R×0.3%、追加固定 = 5 + R×0.15。
- * - フロア出現上限：R上限 = min(100, 15 + 階数×1.2)。
+ *   発動率 = 10 + R×0.3%、追加固定 = 5 + R×0.25。
+ * - フロア出現上限：R上限 = min(100, 16 + 階数×1.2)。
  *   フロアアイテム生成と敵ドロップの両方に適用し、序盤で高Rが出ない。
  * - 敵ドロップは敵種ごとに関連アイテムを持ち、ドロップ率 =
  *   max(2%, 15% × (1 - R/100))。
@@ -105,8 +105,9 @@ public class Item {
                 StatusEffect.Kind.HASTE, 5, true),
         // 割合ダメージアイテム（2026-12-13決定）：投げて当てると最大HPの
         // (10 + R×0.4)% ダメージ（防御無視）。高Rほどレアで使い捨て。
-        /** 手持ち花火：最大HPの10%ダメージ。 */
-        SPARKLER("手持ち花火", "SPARKLER", '-', Type.ARROW, 0, 0, 0, 0, 1, 0, 1.0f, 0.8f, 0.3f,
+        /** 手持ち花火：最大HPの18%ダメージ（R20。2026-12-14調整で
+         * 序盤ボス戦の切り札として効くようR0→20）。 */
+        SPARKLER("手持ち花火", "SPARKLER", '-', Type.ARROW, 0, 0, 0, 0, 1, 20, 1.0f, 0.8f, 0.3f,
                 true, false, false),
         /** 打ち上げ花火：最大HPの30%ダメージ。 */
         FIREWORK("打ち上げ花火", "FIREWORK", '-', Type.ARROW, 0, 0, 0, 0, 1, 50, 1.0f, 0.5f, 0.2f,
@@ -116,8 +117,8 @@ public class Item {
                 true, false, false),
         // 固定ダメージアイテム（2026-12-13決定）：投げて当てると
         // 10 + R×0.4 の固定ダメージ（防御無視）。低HP・高防御の敵に効く。
-        /** クラッカー：固定10ダメージ。 */
-        CRACKER("クラッカー", "CRACKER", '-', Type.ARROW, 0, 0, 0, 0, 1, 0, 0.9f, 0.7f, 0.9f,
+        /** クラッカー：固定18ダメージ（R20。2026-12-14調整）。 */
+        CRACKER("クラッカー", "CRACKER", '-', Type.ARROW, 0, 0, 0, 0, 1, 20, 0.9f, 0.7f, 0.9f,
                 false, true, false),
         /** 爆竹：固定30ダメージ。 */
         FIRECRACKER("爆竹", "FIRECRACKER", '-', Type.ARROW, 0, 0, 0, 0, 1, 50, 0.9f, 0.2f, 0.2f,
@@ -126,7 +127,7 @@ public class Item {
         FIRECRACKER_BUNDLE("爆竹束", "CRACKER BUNDLE", '-', Type.ARROW, 0, 0, 0, 0, 1, 100, 0.7f, 0.1f, 0.1f,
                 false, true, false),
         // 特殊武器（2026-12-13決定）：通常攻撃に確率で追加固定ダメージ。
-        /** スタンガン：攻撃+8、発動率24%で追加固定12ダメージ。40Fから出る。 */
+        /** スタンガン：攻撃+8、発動率24%で追加固定17ダメージ。40Fから出る。 */
         STUN_GUN("スタンガン", "STUN GUN", '/', Type.WEAPON, 0, 0, 8, 0, 40, 48, 0.4f, 0.8f, 1.0f,
                 false, false, true);
 
@@ -248,7 +249,7 @@ public class Item {
             return procChanceFromRarity(rarity);
         }
 
-        /** 特殊武器の追加固定ダメージ。追加固定 = 5 + R×0.15。 */
+        /** 特殊武器の追加固定ダメージ。追加固定 = 5 + R×0.25。 */
         public int procFixedDamage() {
             return procFixedDamageFromRarity(rarity);
         }
@@ -337,16 +338,19 @@ public class Item {
         return (10.0 + rarity * 0.3) / 100.0;
     }
 
-    /** 特殊武器の追加固定ダメージ = 5 + R×0.15。 */
+    /** 特殊武器の追加固定ダメージ = 5 + R×0.25
+     * （2026-12-14調整。スタンガンR48で17、期待値+4.1/手となり
+     * ダンベル+12と並ぶ。高防御の相手には防御無視分が効く）。 */
     public static int procFixedDamageFromRarity(int rarity) {
-        return (int) Math.round(5.0 + rarity * 0.15);
+        return (int) Math.round(5.0 + rarity * 0.25);
     }
 
-    /** フロア出現の R 上限 = min(100, 15 + 階数×1.2)。
-     * 1Fで16、10Fで27、30Fで51、50Fで75、71Fで100。
+    /** フロア出現の R 上限 = min(100, 16 + 階数×1.2)。
+     * 1Fで17、10Fで28、29Fで50（打ち上げ花火が29Fボス前に出る）、
+     * 50Fで76、70Fで100。
      * フロアアイテム生成と敵ドロップの両方に適用する。 */
     public static double rarityCapForFloor(int floor) {
-        return Math.min(100.0, 15.0 + floor * 1.2);
+        return Math.min(100.0, 16.0 + floor * 1.2);
     }
 
     /** その階で出現できるか（出始める階と R 上限の両方）。 */

@@ -264,7 +264,8 @@ public class MallScreen implements Screen, InputProcessor {
     private int minimapMode = 2;
 
     /** プレイヤーのステータス（M3＋手順4：レベル・経験値）。
-     * レベル1で最大HP50・攻撃6・防御0。レベルアップでHP+3、4レベルごとに
+     * レベル1で最大HP50・攻撃6・防御0。レベルアップでHP+5（2026-12-14調整。敵の一次関数の伸びに
+     * 主人公の成長が追いついていなかったため）、4レベルごとに
      * 攻撃+1、10レベルごとに防御+1（装備とは別に加算）。 */
     static final int PLAYER_BASE_MAX_HP = 50;
     private static final int PLAYER_ATTACK = 6;
@@ -272,7 +273,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** レベルアップに必要な累計経験値の係数：累計 8×レベル²（手順4）。 */
     static final int EXP_FACTOR = 8;
     /** 1レベルあたりの最大HP上昇。 */
-    static final int HP_PER_LEVEL = 3;
+    static final int HP_PER_LEVEL = 5;
     /** 攻撃力が1上がるレベル間隔。 */
     static final int ATK_LEVEL_INTERVAL = 4;
     /** 防御力が1上がるレベル間隔。 */
@@ -307,8 +308,9 @@ public class MallScreen implements Screen, InputProcessor {
     /** DPアクション（2026-12-13決定）：ヒットアンドアウェイの消費（%）。
      * 数値は出発点で、テストプレイ／シミュレーションで調整する。 */
     static final float DOPAMINE_COST_HIT_AND_AWAY = 10f;
-    /** DPアクション：体当たりの消費（%）。 */
-    static final float DOPAMINE_COST_TACKLE = 15f;
+    /** DPアクション：体当たりの消費（%）。2026-12-14調整で15→12
+     * （ボス戦で体当たり連携がDP切れで止まらないように）。 */
+    static final float DOPAMINE_COST_TACKLE = 12f;
     /** ボス戦DP獲得（2026-12-13決定）：ボスへの攻撃が当たるたびの回復（%）。
      * 戦いが長引くほど昂って200%に近づく。通常敵には付かない。 */
     static final float DOPAMINE_PER_BOSS_HIT = 2f;
@@ -1823,7 +1825,7 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
-    /** DPアクション：体当たり（2026-12-13決定、DP15%消費）。
+    /** DPアクション：体当たり（2026-12-13決定、DP12%消費）。
      * 向いている方向の隣の敵を近接攻撃し、生き残ったら後ろへ飛ばす。
      * 飛距離は敵の体重で決まる（Enemy.knockbackTiles：通常2〜3マス、
      * ボスは重くて1マス）。壁・家具・他の敵に当たったらそこで止まる。
