@@ -5642,19 +5642,21 @@ public class MallScreen implements Screen, InputProcessor {
                 batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
                         px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             }
-            // 床ギミックの仮描画（2026-12-13決定）：色＋記号。
-            // デザイナー発注は別途。探索済みのタイルのみ表示する。
+            // 床ギミックのタイル画像（シオリ生成、2026-12-14差し替え）。
+            // 探索済みのタイルのみ表示する。ワープ3種は同じ画像を
+            // 色違いで区別する（2点=そのまま、一方通行=緑寄り、
+            // ランダム=橙寄り）。
             Floor.Gimmick gimmick = floor.gimmickAt(x, y);
             if (gimmick != null && floor.visited[x][y]) {
-                float[] gc = gimmickColor(gimmick.kind);
-                batch.setColor(gc[0], gc[1], gc[2], 0.45f);
-                batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
+                if (gimmick.kind == Floor.GimmickKind.WARP_ONEWAY) {
+                    batch.setColor(0.55f, 1f, 0.75f, 1f);
+                } else if (gimmick.kind == Floor.GimmickKind.WARP_RANDOM) {
+                    batch.setColor(1f, 0.7f, 0.45f, 1f);
+                } else {
+                    batch.setColor(1f, 1f, 1f, 1f);
+                }
+                batch.draw(sprites.gimmickTexture(gimmick.kind),
                         px - TILE / 2f, py - TILE / 2f, TILE, TILE);
-                String symbol = gimmickSymbol(gimmick.kind);
-                layout.setText(font, symbol);
-                font.setColor(gc[0], gc[1], gc[2], 1f);
-                font.draw(batch, symbol, px - layout.width / 2f,
-                        py + layout.height / 2f);
             }
             batch.setColor(1f, 1f, 1f, 1f);
         } else {
@@ -5663,7 +5665,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 床ギミックの仮描画の色（デザイナー発注までの仮）。 */
+    /** 床ギミックのミニマップ表示色（タイル画像とは別に維持）。 */
     private static float[] gimmickColor(Floor.GimmickKind kind) {
         switch (kind) {
             case SLIPPERY:
@@ -5690,34 +5692,6 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 床ギミックの仮描画の記号（ASCIIのみ、フォント制約のため）。 */
-    private static String gimmickSymbol(Floor.GimmickKind kind) {
-        switch (kind) {
-            case SLIPPERY:
-                return "~";
-            case ADHESIVE:
-                return "#";
-            case MINE:
-                return "*";
-            case SPIN:
-                return "@";
-            case HEAL:
-                return "+";
-            case DP:
-                return "D";
-            case PITFALL:
-                return "v";
-            case LAUNCH:
-                return "^";
-            case WARP:
-                return "O";
-            case WARP_ONEWAY:
-                return ">";
-            case WARP_RANDOM:
-            default:
-                return "?";
-        }
-    }
 
     /** 壁に面する床タイルの辺に壁の影を描く（第2段階：床のオートタイル）。
      * 隣が壁（または範囲外）の辺だけに影を落とす。隣が床・家具・階段など
@@ -6941,7 +6915,7 @@ public class MallScreen implements Screen, InputProcessor {
                     // ドアのタイルは金色で目立たせる
                     shapes.setColor(1f, 0.8f, 0.2f, 0.85f);
                 } else if (floor.gimmickAt(x, y) != null) {
-                    // 床ギミックは種類の色で表示する（仮描画と同色）。
+                    // 床ギミックは種類の色で表示する。
                     float[] gc = gimmickColor(floor.gimmickAt(x, y).kind);
                     shapes.setColor(gc[0], gc[1], gc[2], markerAlpha);
                 } else if (floor.slippery[x][y]) {
