@@ -427,6 +427,17 @@ public class MallScreen implements Screen, InputProcessor {
     /** バッファ移動を実行した直後の待ち時間。攻撃などで論理位置が
      * 動かなかった場合に、バッファが1フレームごとに流れ出るのを防ぐ。 */
     private float bufferedMoveCooldown = 0f;
+    /** 敵を倒した直後の誤移動防止（2026-12-14、にゅーいち承認）。
+     * 方向キーで攻撃して隣の敵を倒したとき、連打の勢いで同じ方向へ
+     * 移動してしまう（罠や敵群への突入事故になる）ため、倒した直後の
+     * 短い間だけ、同じ方向への移動入力を無効にする。攻撃入力自体
+     * （倒したマスに別の敵が入ってきた場合）や別方向は通常通り。
+     * 長押しの場合は無効期間が過ぎればそのまま移動が始まる
+     * （押し直しは不要）。 */
+    private static final float DEFEAT_MOVE_GUARD_TIME = 0.25f;
+    private float defeatMoveGuardTimer = 0f;
+    private int defeatMoveGuardDx = 0;
+    private int defeatMoveGuardDy = 0;
     /** 最後に押された方向キー（複数方向が押されているときの優先方向）。 */
     private int lastDirectionKey = -1;
     /** 直前のゲームプレイ入力と、それが受理されたかどうか（__gameState 公開用）。
@@ -718,6 +729,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 階が変わったら連打の溜めは持ち越さない（Issue #15）。
         bufferedMoves.clear();
         bufferedMoveCooldown = 0f;
+        defeatMoveGuardTimer = 0f;
         attackLungeTimer = 0f;
         slashTimer = 0f;
         heroAction = null;
@@ -1805,6 +1817,28 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(Localization.t("msg.status_woke", target.label()));
             }
         } else {
+            // 隣の敵を倒したら、連打の勢いで同じ方向へ移動しないよう
+            // 短時間だけその方向の移動入力を無効にする（2026-12-14）。
+            // ヒットアンドアウェイ（2マス先）は対象外（隣のマスは
+            // もともと空いており、方向連打で倒したわけではないため）。
+            int adx = Integer.compare(nx, playerX);
+            int ady = Integer.compare(ny, playerY);
+            if (Math.max(Math.abs(nx - playerX),
+                    Math.abs(ny - playerY)) == 1) {
+                defeatMoveGuardTimer = DEFEAT_MOVE_GUARD_TIME;
+                defeatMoveGuardDx = adx;
+                defeatMoveGuardDy = ady;
+                // 溜まっていた同じ方向の連打も勢いなので破棄する。
+                for (int i = bufferedMoves.size() - 1; i >= 0; i--) {
+                    int[] m = bufferedMoves.get(i);
+                    if (m[0] == adx && m[1] == ady) {
+                        bufferedMoves.remove(i);
+                    }
+                }
+                // 長押し中なら無効期間のあとそのまま移動が始まるよう、
+                // 敵に当たって止まっていた状態は解除しておく。
+                holdMoveBlocked = false;
+            }
             onEnemyDefeated(target, damage);
         }
         if (endTurn) {
@@ -2741,6 +2775,12 @@ public class MallScreen implements Screen, InputProcessor {
             holdMoveBlocked = false;
             return;
         }
+        // 倒した直後の誤移動防止：無効期間中は進まないが、止まった
+        // 状態（holdMoveBlocked）にはしない。押し続けていれば期間が
+        // 過ぎた時点でそのまま長押し移動が始まる（2026-12-14）。
+        if (isDefeatMoveGuarded(dir[0], dir[1])) {
+            return;
+        }
         if (holdMoveBlocked) {
             return;
         }
@@ -2775,11 +2815,25 @@ public class MallScreen implements Screen, InputProcessor {
         return (float) Math.sqrt(dx * dx + dy * dy);
     }
 
+    /** 敵を倒した直後の誤移動防止が効いているか（2026-12-14）。
+     * 倒した方向と同じ方向への移動だけを無効にする。倒したマスに
+     * 別の敵が入ってきていたら攻撃入力として通常通り通す。 */
+    private boolean isDefeatMoveGuarded(int dx, int dy) {
+        return defeatMoveGuardTimer > 0f
+                && dx == defeatMoveGuardDx && dy == defeatMoveGuardDy
+                && enemyAt(playerX + dx, playerY + dy) == null;
+    }
+
     /** 方向入力による1マス移動の入口（Issue #15）。
      * 描画が追いついている間は即座に実行し、描画が大きく遅れている間の
      * 連打は入力バッファに溜めて updateBufferedMove がペース配分して
      * 実行する。バッファに溜めた入力も受理として true を返す。 */
     private boolean requestMove(int dx, int dy) {
+        // 倒した直後の同じ方向への連打は、バッファにも溜めずに捨てる
+        // （溜めると無効期間が過ぎた直後に勢いで移動してしまうため）。
+        if (isDefeatMoveGuarded(dx, dy)) {
+            return false;
+        }
         if (bufferedMoves.isEmpty() && playerRenderLag() <= MOVE_LEAD_LIMIT) {
             return tryMove(dx, dy);
         }
@@ -2817,6 +2871,12 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         int[] dir = bufferedMoves.get(0);
+        // 倒した直後の同じ方向の溜めは勢いなので破棄する（2026-12-14。
+        // 通常は撃破時と requestMove で捨てているため、念のための安全側）。
+        if (isDefeatMoveGuarded(dir[0], dir[1])) {
+            bufferedMoves.clear();
+            return;
+        }
         int nx = playerX + dir[0];
         int ny = playerY + dir[1];
         if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
@@ -4491,6 +4551,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (attackFlashTimer > 0) {
             attackFlashTimer -= delta;
+        }
+        if (defeatMoveGuardTimer > 0) {
+            defeatMoveGuardTimer -= delta;
         }
         updateParticles(delta);
         // 入力を先に処理してから補間を進める。逆順だと、そのフレームで
