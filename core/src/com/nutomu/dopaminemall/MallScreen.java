@@ -290,6 +290,19 @@ public class MallScreen implements Screen, InputProcessor {
     static final float HP_REGEN_FRACTION_PER_TURN = 0.002f;
     /** ドーパミン0%で歩行したときのHP減少（シレン準拠）。 */
     static final int DOPAMINE_ZERO_WALK_HP_LOSS = 1;
+    // ---- 敵の追加出現（2026-12-13決定） ----
+    // 一定ターンごとに視界外へ敵1体。ボスフロアでは追加出現なし
+    // （ボス戦に集中させるため。レベリング救済はボス前のフロアで行う）。
+    // 間隔の根拠（シミュレーション 2026-12-13）：
+    // 撃破DP+5%に対し減少0.25%/ターンなので、間隔20ターンで収支ゼロ。
+    // 30ターンだと1体あたりDP-2.5%で、9F付近Lv10→11（12体撃破）で
+    // DP約-30%。粘るほどDP切れに近づくスリルが残り、力業の救済は成立する。
+    /** 追加出現の間隔（ターン）。 */
+    static final int RESPAWN_INTERVAL_TURNS = 30;
+    /** 追加出現を止める敵の上限数。 */
+    static final int RESPAWN_ENEMY_CAP = 10;
+    /** このフロアでの経過ターン（追加出現の判定用）。 */
+    private int turnsOnFloor = 0;
     /** 現在のドーパミン（%）。 */
     float dopamine = DOPAMINE_INITIAL;
     /** HP自然回復の蓄積（1.0でHP+1）。 */
@@ -644,6 +657,7 @@ public class MallScreen implements Screen, InputProcessor {
         attackLungeTimer = 0f;
         slashTimer = 0f;
         enemies = FloorGenerator.spawnEnemies(floor, floorNumber);
+        turnsOnFloor = 0;
         items = FloorGenerator.spawnItems(floor, floorNumber, enemies);
         spawnProps();
         isBossFloor = Enemy.isBossFloor(floorNumber);
@@ -2316,6 +2330,8 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return;
         }
+        turnsOnFloor++;
+        maybeRespawnEnemy();
         float before = dopamine;
         addDopamine(-DOPAMINE_DECAY_PER_TURN);
         if (dopamine <= 0f) {
@@ -2353,6 +2369,50 @@ public class MallScreen implements Screen, InputProcessor {
             if (playerHp >= playerMaxHp()) {
                 hpRegenProgress = 0f;
             }
+        }
+    }
+
+    /**
+     * 敵の追加出現（2026-12-13決定）。RESPAWN_INTERVAL_TURNS ごとに、
+     * 主人公の視界外（マンハッタン距離 SIGHT 超）の歩行可能マスへ
+     * そのフロアの通常出現テーブルから1体追加する。
+     * ボスフロアでは追加しない。敵が上限数以上なら追加しない。
+     */
+    private void maybeRespawnEnemy() {
+        if (isBossFloor || turnsOnFloor % RESPAWN_INTERVAL_TURNS != 0) {
+            return;
+        }
+        if (enemies.size() >= RESPAWN_ENEMY_CAP) {
+            return;
+        }
+        java.util.Random random = new java.util.Random();
+        for (int tries = 0; tries < 100; tries++) {
+            int x = 1 + random.nextInt(floor.w - 2);
+            int y = 1 + random.nextInt(floor.h - 2);
+            if (!floor.isWalkable(x, y)) {
+                continue;
+            }
+            if (Math.abs(x - playerX) + Math.abs(y - playerY) <= SIGHT) {
+                continue;
+            }
+            if ((x == floor.escX && y == floor.escY)
+                    || (x == floor.stairX && y == floor.stairY)) {
+                continue;
+            }
+            boolean occupied = false;
+            for (Enemy e : enemies) {
+                if (e.x == x && e.y == y) {
+                    occupied = true;
+                    break;
+                }
+            }
+            if (occupied) {
+                continue;
+            }
+            enemies.add(Enemy.spawnMob(Enemy.pickKind(floorNumber, random),
+                    x, y, floorNumber, random));
+            recordEvent("respawn");
+            return;
         }
     }
 
