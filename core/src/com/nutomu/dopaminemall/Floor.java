@@ -126,8 +126,10 @@ public class Floor {
     public int bossRoomX0, bossRoomY0, bossRoomX1, bossRoomY1;
     /** ボス部屋の入口ドアのタイル。 */
     public int bossDoorX = -1, bossDoorY = -1;
-    /** ボスの初期位置（部屋の奥寄り）。 */
+    /** ボスの初期位置（部屋の奥寄り。巨大ボスは2×2のアンカー＝北西マス）。 */
     public int bossSpawnX = -1, bossSpawnY = -1;
+    /** ボスの体の大きさ（巨大ボスは2×2、通常は1×1。2026-12-13決定）。 */
+    public int bossSpawnW = 1, bossSpawnH = 1;
     /** ボス部屋のギミック種類（マスターシード派生で決定的に選ぶ）。 */
     public GimmickKind bossGimmick = null;
 

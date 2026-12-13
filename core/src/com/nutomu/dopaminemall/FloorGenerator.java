@@ -133,7 +133,7 @@ public class FloorGenerator {
         // 階段・施設・ギミック配置より先に彫り、それらが部屋の中に
         // 入らないようにする。入口は安全な準備空間で、ボスは出られない。
         if (Enemy.isBossFloor(floorNumber)) {
-            carveBossRoom(floor, seed);
+            carveBossRoom(floor, floorNumber, seed);
         }
         placeStairs(floor, random);
         placeFacilities(floor, seed);
@@ -159,7 +159,7 @@ public class FloorGenerator {
      * 候補が全てダメなら部屋なし（従来通りボスが通常配置になる）。
      * 位置・入口はフロアシード（マスターシード派生）から決定的に決まる。
      */
-    private static void carveBossRoom(Floor floor, long seed) {
+    private static void carveBossRoom(Floor floor, int floorNumber, long seed) {
         Random random = new Random(seed ^ 0xB0550001L);
         List<int[]> candidates = new ArrayList<int[]>();
         for (int x0 = 1; x0 + BOSS_ROOM_W <= floor.w - 1; x0++) {
@@ -179,7 +179,7 @@ public class FloorGenerator {
                 if (cand[2] < minDist) {
                     continue;
                 }
-                if (tryCarveBossRoom(floor, cand[0], cand[1], random)) {
+                if (tryCarveBossRoom(floor, floorNumber, cand[0], cand[1], random)) {
                     return;
                 }
             }
@@ -187,7 +187,8 @@ public class FloorGenerator {
     }
 
     /** 指定位置にボス部屋を彫れるか試す。彫れたら true（floor を変更する）。 */
-    private static boolean tryCarveBossRoom(Floor floor, int x0, int y0, Random random) {
+    private static boolean tryCarveBossRoom(Floor floor, int floorNumber,
+            int x0, int y0, Random random) {
         int x1 = x0 + BOSS_ROOM_W - 1;
         int y1 = y0 + BOSS_ROOM_H - 1;
         // スタート地点を部屋（壁込み）で潰さない。
@@ -268,11 +269,20 @@ public class FloorGenerator {
             floor.bossRoomY1 = y1 - 1;
             floor.bossDoorX = dx;
             floor.bossDoorY = dy;
+            Enemy.Kind spawnKind = Enemy.bossKind(floorNumber);
+            floor.bossSpawnW = spawnKind == null ? 1 : spawnKind.tileWidth();
+            floor.bossSpawnH = spawnKind == null ? 1 : spawnKind.tileHeight();
             // ボスの初期位置は入口から最も遠い内側タイル（奥で待ち構える）。
+            // 巨大ボス（2026-12-13決定）は2×2全体が部屋の内側に収まる
+            // アンカー（北西マス）の中で、体の中心が入口から最も遠いものを選ぶ。
+            Enemy.Kind bossKind = Enemy.bossKind(floorNumber);
+            int bw = bossKind == null ? 1 : bossKind.tileWidth();
+            int bh = bossKind == null ? 1 : bossKind.tileHeight();
             int bestDist = -1;
-            for (int x = floor.bossRoomX0; x <= floor.bossRoomX1; x++) {
-                for (int y = floor.bossRoomY0; y <= floor.bossRoomY1; y++) {
-                    int d = Math.abs(x - dx) + Math.abs(y - dy);
+            for (int x = floor.bossRoomX0; x + bw - 1 <= floor.bossRoomX1; x++) {
+                for (int y = floor.bossRoomY0; y + bh - 1 <= floor.bossRoomY1; y++) {
+                    int d = Math.abs(x + bw - 1 - dx) + Math.abs(y + bh - 1 - dy)
+                            + Math.abs(x - dx) + Math.abs(y - dy);
                     if (d > bestDist) {
                         bestDist = d;
                         floor.bossSpawnX = x;
@@ -391,7 +401,11 @@ public class FloorGenerator {
         List<int[]> tiles = new ArrayList<int[]>();
         for (int x = floor.bossRoomX0; x <= floor.bossRoomX1; x++) {
             for (int y = floor.bossRoomY0; y <= floor.bossRoomY1; y++) {
-                if (x == floor.bossSpawnX && y == floor.bossSpawnY) {
+                // ボスの体全体（巨大ボスは2×2）の上には置かない。
+                if (x >= floor.bossSpawnX
+                        && x < floor.bossSpawnX + floor.bossSpawnW
+                        && y >= floor.bossSpawnY
+                        && y < floor.bossSpawnY + floor.bossSpawnH) {
                     continue;
                 }
                 if (Math.max(Math.abs(x - floor.bossDoorX),
@@ -711,9 +725,11 @@ public class FloorGenerator {
         // ボスフロア：その階のボスを1体配置する（Q14・Q19決定のボス階）。
         // ボス部屋（2026-12-13決定）がある階では部屋の奥に配置する。
         if (Enemy.isBossFloor(floorNumber)) {
+            Enemy.Kind bossKind = Enemy.bossKind(floorNumber);
             int[] pos = floor.hasBossRoom
                     ? new int[]{floor.bossSpawnX, floor.bossSpawnY}
-                    : randomFreeTile(floor, enemies, random);
+                    : randomFreeArea(floor, enemies, random,
+                            bossKind.tileWidth(), bossKind.tileHeight());
             if (pos != null) {
                 enemies.add(new Enemy(Enemy.bossKind(floorNumber), pos[0], pos[1],
                         floorNumber, Enemy.bossRank(floorNumber), false,
@@ -751,7 +767,7 @@ public class FloorGenerator {
             }
             boolean occupied = false;
             for (Enemy e : enemies) {
-                if (e.x == x && e.y == y) {
+                if (e.occupies(x, y)) {
                     occupied = true;
                     break;
                 }
@@ -760,6 +776,53 @@ public class FloorGenerator {
                 continue;
             }
             return new int[]{x, y};
+        }
+        return null;
+    }
+
+    /** w×h の体が収まるランダムなアンカーを選ぶ（巨大ボスがボス部屋なしで
+     * 配置される場合の保険。全体が歩行可能で、スタート・階段・ギミック・
+     * 他の敵・モンスターハウスに重ならないこと）。見つからなければ null。 */
+    private static int[] randomFreeArea(Floor floor, List<Enemy> enemies,
+            Random random, int w, int h) {
+        if (w == 1 && h == 1) {
+            return randomFreeTile(floor, enemies, random);
+        }
+        for (int tries = 0; tries < 300; tries++) {
+            int x = 1 + random.nextInt(Math.max(1, floor.w - 1 - w));
+            int y = 1 + random.nextInt(Math.max(1, floor.h - 1 - h));
+            boolean ok = true;
+            for (int dx = 0; dx < w && ok; dx++) {
+                for (int dy = 0; dy < h && ok; dy++) {
+                    int tx = x + dx;
+                    int ty = y + dy;
+                    if (!floor.isWalkable(tx, ty)
+                            || floor.isInBossRoom(tx, ty)
+                            || floor.gimmickAt(tx, ty) != null
+                            || Math.abs(tx - floor.startX)
+                                    + Math.abs(ty - floor.startY) <= 3
+                            || (tx == floor.escX && ty == floor.escY)
+                            || (tx == floor.stairX && ty == floor.stairY)) {
+                        ok = false;
+                        break;
+                    }
+                    if (floor.hasMonsterHouse && tx >= floor.mhX0
+                            && tx <= floor.mhX1 && ty >= floor.mhY0
+                            && ty <= floor.mhY1) {
+                        ok = false;
+                        break;
+                    }
+                    for (Enemy e : enemies) {
+                        if (e.occupies(tx, ty)) {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (ok) {
+                return new int[]{x, y};
+            }
         }
         return null;
     }
@@ -793,7 +856,7 @@ public class FloorGenerator {
                 }
                 boolean occupied = false;
                 for (Enemy e : enemies) {
-                    if (e.x == x && e.y == y) {
+                    if (e.occupies(x, y)) {
                         occupied = true;
                         break;
                     }
@@ -852,7 +915,7 @@ public class FloorGenerator {
             }
             boolean occupied = false;
             for (Enemy e : enemies) {
-                if (e.x == x && e.y == y) {
+                if (e.occupies(x, y)) {
                     occupied = true;
                     break;
                 }

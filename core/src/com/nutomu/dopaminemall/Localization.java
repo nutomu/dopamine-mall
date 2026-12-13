@@ -136,6 +136,12 @@ public final class Localization {
         put("help.gimmick1",
                 "Floor gimmicks: slippery/adhesive/mine/spin/heal/DP floors.",
                 "床ギミック：滑る床・吸着床・地雷・回転床・回復床・DP床。");
+        put("help.giant1",
+                "Giant bosses occupy 2x2 tiles: red=weapon, gold=weak point, blue-gray=invincible.",
+                "巨大ボスは2×2マス：赤＝武器部位、金＝弱点部位、青灰＝無敵部位。");
+        put("help.giant2",
+                "  It attacks only when a weapon tile is next to you. Circle behind it!",
+                "　武器部位が隣接したときだけ攻撃してくる。背後に回り込もう。");
         put("help.gimmick2",
                 "  From 51F: pitfalls, launch pads, warp floors (paired/one-way/random).",
                 "　51階から落とし穴・跳ね上げ床・ワープ床（2点／一方通行／ランダム）。");
@@ -276,6 +282,12 @@ public final class Localization {
         put("msg.dp_not_enough", "Not enough dopamine!", "ドーパミンが足りない！");
         put("msg.knocked_back", "%s was knocked back %d tiles!", "%sは %d マス飛んだ！");
         put("msg.no_enemy_ahead", "No enemy ahead!", "目の前に敵はいない。");
+        // 巨大ボスの部位（2026-12-13決定）：弱点部位はダメージ倍率、
+        // 無敵部位はダメージ0。
+        put("msg.part_weak", "Weak point! %s took %d dmg!",
+                "弱点部位！%sに %d ダメージ！");
+        put("msg.part_invincible", "It hit %s's invincible part. No damage!",
+                "%sの無敵部位に当たった。ダメージなし！");
         put("msg.face_reserve",
                 "Press a direction to change facing.",
                 "向きを変更する方向を押してね");

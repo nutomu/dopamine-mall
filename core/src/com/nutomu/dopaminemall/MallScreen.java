@@ -802,8 +802,9 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         for (Enemy e : enemies) {
-            if (e.x >= floor.mhX0 && e.x <= floor.mhX1
-                    && e.y >= floor.mhY0 && e.y <= floor.mhY1) {
+            if (e.x + e.tileWidth() - 1 >= floor.mhX0 && e.x <= floor.mhX1
+                    && e.y + e.tileHeight() - 1 >= floor.mhY0
+                    && e.y <= floor.mhY1) {
                 return true;
             }
         }
@@ -913,14 +914,55 @@ public class MallScreen implements Screen, InputProcessor {
         return null;
     }
 
-    /** 指定したタイルにいる敵を返す。いなければ null。 */
+    /** 指定したタイルにいる敵を返す。いなければ null。
+     * 巨大ボス（2026-12-13決定）は2×2のどのマスでもその敵を返す。 */
     private Enemy enemyAt(int x, int y) {
         for (Enemy e : enemies) {
-            if (e.x == x && e.y == y) {
+            if (e.occupies(x, y)) {
                 return e;
             }
         }
         return null;
+    }
+
+    /** 敵の体のどれかのマスが探索済みか（表示判定用）。 */
+    private boolean enemyVisible(Enemy e) {
+        for (int dy = 0; dy < e.tileHeight(); dy++) {
+            for (int dx = 0; dx < e.tileWidth(); dx++) {
+                if (floor.inBounds(e.x + dx, e.y + dy)
+                        && floor.visited[e.x + dx][e.y + dy]) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 敵の体の下にあるギミック一覧（巨大ボスは複数マス分）。 */
+    private List<Floor.Gimmick> gimmicksUnder(Enemy e) {
+        List<Floor.Gimmick> result = new ArrayList<Floor.Gimmick>();
+        for (int dy = 0; dy < e.tileHeight(); dy++) {
+            for (int dx = 0; dx < e.tileWidth(); dx++) {
+                Floor.Gimmick g = floor.gimmickAt(e.x + dx, e.y + dy);
+                if (g != null && !result.contains(g)) {
+                    result.add(g);
+                }
+            }
+        }
+        return result;
+    }
+
+    /** 敵の体のどれかのマスが滑る床か。 */
+    private boolean enemyOnSlippery(Enemy e) {
+        for (int dy = 0; dy < e.tileHeight(); dy++) {
+            for (int dx = 0; dx < e.tileWidth(); dx++) {
+                if (floor.inBounds(e.x + dx, e.y + dy)
+                        && floor.slippery[e.x + dx][e.y + dy]) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -930,21 +972,26 @@ public class MallScreen implements Screen, InputProcessor {
      * 空きがなければ false を返す。
      */
     boolean spawnDebugEnemy(Enemy.Kind kind, int hp, int attack, int defense) {
-        for (int dy = -1; dy <= 1; dy++) {
-            for (int dx = -1; dx <= 1; dx++) {
-                if (dx == 0 && dy == 0) {
+        // 巨大ボス（2×2）は体全体が収まるアンカーを探す。
+        for (int ay = playerY - kind.tileHeight(); ay <= playerY + 1; ay++) {
+            for (int ax = playerX - kind.tileWidth(); ax <= playerX + 1; ax++) {
+                Enemy probe = new Enemy(kind, ax, ay, hp, attack, defense);
+                if (probe.distanceTo(playerX, playerY) != 1) {
                     continue;
                 }
-                int nx = playerX + dx;
-                int ny = playerY + dy;
-                if (!floor.isWalkable(nx, ny)) {
-                    continue;
+                boolean ok = true;
+                for (int dy = 0; dy < kind.tileHeight() && ok; dy++) {
+                    for (int dx = 0; dx < kind.tileWidth() && ok; dx++) {
+                        if (!floor.isWalkable(ax + dx, ay + dy)
+                                || enemyAt(ax + dx, ay + dy) != null) {
+                            ok = false;
+                        }
+                    }
                 }
-                if (enemyAt(nx, ny) != null) {
-                    continue;
+                if (ok) {
+                    enemies.add(probe);
+                    return true;
                 }
-                enemies.add(new Enemy(kind, nx, ny, hp, attack, defense));
-                return true;
             }
         }
         return false;
@@ -1295,14 +1342,14 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean tryEscapeAdhesiveEnemy(Enemy e) {
         if (Math.random() < Floor.adhesiveEscapeChance(e.stuckStage)) {
             e.stuckStage = 0;
-            if (floor.visited[e.x][e.y]) {
+            if (enemyVisible(e)) {
                 setMessage(Localization.t("msg.gimmick_escaped_enemy", e.label()));
             }
             recordEvent("gimmick_escaped_enemy");
             return true;
         }
         e.stuckStage = Math.min(4, e.stuckStage + 1);
-        if (floor.visited[e.x][e.y]) {
+        if (enemyVisible(e)) {
             setMessage(Localization.t("msg.gimmick_stuck_enemy", e.label()));
         }
         recordEvent("gimmick_stuck_enemy");
@@ -1399,41 +1446,41 @@ public class MallScreen implements Screen, InputProcessor {
         if (!enemies.contains(e)) {
             return true;
         }
-        Floor.Gimmick g = floor.gimmickAt(e.x, e.y);
-        if (g == null || g.kind != Floor.GimmickKind.ADHESIVE) {
+        // 巨大ボス（2026-12-13決定）は体の下のギミックすべてが対象。
+        // 優先順位：地雷＞吸着床＞落とし穴／跳ね上げ床＞ワープ＞回転床。
+        List<Floor.Gimmick> under = gimmicksUnder(e);
+        boolean onAdhesive = false;
+        for (Floor.Gimmick g : under) {
+            if (g.kind == Floor.GimmickKind.ADHESIVE) {
+                onAdhesive = true;
+            }
+        }
+        if (!onAdhesive) {
             // 吸着床でないタイルに移ったらハマりは解ける
             // （体当たりで吸着床から吹き飛ばされた場合など）。
             e.stuckStage = 0;
         }
-        if (g == null) {
+        if (under.isEmpty()) {
             return false;
         }
-        boolean visible = floor.visited[e.x][e.y];
-        switch (g.kind) {
-            case SLIPPERY:
-                // 滑りは呼び出し側の slideEnemy に任せる。
-                return false;
-            case ADHESIVE:
-                e.stuckStage = 1;
-                if (visible) {
-                    setMessage(Localization.t("msg.gimmick_adhesive_enemy", e.label()));
-                }
-                recordEvent("gimmick_adhesive_enemy");
-                return true;
-            case MINE:
+        boolean visible = enemyVisible(e);
+        for (Floor.Gimmick g : under) {
+            if (g.kind == Floor.GimmickKind.MINE) {
                 explodeMine(g);
                 return true;
-            case SPIN:
-                e.facing = (e.facing + 1 + (int) (Math.random() * 7)) % 8;
-                recordEvent("gimmick_spin_enemy");
-                return false;
-            case HEAL:
-            case DP:
-                // 回復床はターン終了時に効く（tickFloorGimmicks）。
-                // DP床は敵には効果がない。
-                return false;
-            case PITFALL:
-            case LAUNCH:
+            }
+        }
+        if (onAdhesive) {
+            e.stuckStage = 1;
+            if (visible) {
+                setMessage(Localization.t("msg.gimmick_adhesive_enemy", e.label()));
+            }
+            recordEvent("gimmick_adhesive_enemy");
+            return true;
+        }
+        for (Floor.Gimmick g : under) {
+            if (g.kind == Floor.GimmickKind.PITFALL
+                    || g.kind == Floor.GimmickKind.LAUNCH) {
                 if (e.isBoss) {
                     // ボス部屋に落とし穴・跳ね上げ床はないため通常起きない。
                     // 万一の保険としてボスは落下・跳ね上げで消えない。
@@ -1448,34 +1495,71 @@ public class MallScreen implements Screen, InputProcessor {
                 recordEvent(g.kind == Floor.GimmickKind.PITFALL
                         ? "gimmick_pitfall_enemy" : "gimmick_launch_enemy");
                 return true;
-            case WARP:
-            case WARP_ONEWAY:
-            case WARP_RANDOM:
-            default:
-                int[] warpDest = g.kind == Floor.GimmickKind.WARP_RANDOM
-                        ? randomWarpDestination()
-                        : new int[]{g.linkX, g.linkY};
-                if (warpDest == null
-                        || enemyAt(warpDest[0], warpDest[1]) != null
-                        || (warpDest[0] == playerX && warpDest[1] == playerY)) {
-                    if (visible) {
-                        setMessage(Localization.t("msg.gimmick_warp_blocked"));
+            }
+        }
+        for (Floor.Gimmick g : under) {
+            if (g.kind == Floor.GimmickKind.WARP
+                    || g.kind == Floor.GimmickKind.WARP_ONEWAY
+                    || g.kind == Floor.GimmickKind.WARP_RANDOM) {
+                return warpEnemy(e, g, visible);
+            }
+        }
+        for (Floor.Gimmick g : under) {
+            if (g.kind == Floor.GimmickKind.SPIN) {
+                // 回転床：向きが変わり、巨大ボスの部位配置も回転する。
+                e.facing = (e.facing + 1 + (int) (Math.random() * 7)) % 8;
+                recordEvent("gimmick_spin_enemy");
+                return false;
+            }
+        }
+        // 滑る床は呼び出し側の slideEnemy、回復床は tickFloorGimmicks、
+        // DP床は敵には効果がない。
+        return false;
+    }
+
+    /** 敵のワープ（巨大ボスは体全体が収まるアンカーへ飛ぶ）。
+     * 収まる場所がなければワープしない。連鎖を止めるため常に true。 */
+    private boolean warpEnemy(Enemy e, Floor.Gimmick g, boolean visible) {
+        for (int tries = 0; tries < 20; tries++) {
+            int[] warpDest = g.kind == Floor.GimmickKind.WARP_RANDOM
+                    ? randomWarpDestination()
+                    : new int[]{g.linkX, g.linkY};
+            if (warpDest == null) {
+                break;
+            }
+            // 出口マスが体の中に入るアンカー候補を順に試す。
+            for (int oy = 0; oy < e.tileHeight(); oy++) {
+                for (int ox = 0; ox < e.tileWidth(); ox++) {
+                    int ax = warpDest[0] - ox;
+                    int ay = warpDest[1] - oy;
+                    if (ax == e.x && ay == e.y) {
+                        continue;
                     }
-                    recordEvent("gimmick_warp_blocked");
+                    if (!canEnemyMoveTo(e, ax, ay)) {
+                        continue;
+                    }
+                    e.x = ax;
+                    e.y = ay;
+                    e.rx = e.x;
+                    e.ry = e.y;
+                    e.vx = 0f;
+                    e.vy = 0f;
+                    if (visible) {
+                        setMessage(Localization.t("msg.gimmick_warp_enemy", e.label()));
+                    }
+                    recordEvent("gimmick_warp_enemy");
                     return true;
                 }
-                e.x = warpDest[0];
-                e.y = warpDest[1];
-                e.rx = e.x;
-                e.ry = e.y;
-                e.vx = 0f;
-                e.vy = 0f;
-                if (visible) {
-                    setMessage(Localization.t("msg.gimmick_warp_enemy", e.label()));
-                }
-                recordEvent("gimmick_warp_enemy");
-                return true;
+            }
+            if (g.kind != Floor.GimmickKind.WARP_RANDOM) {
+                break;
+            }
         }
+        if (visible) {
+            setMessage(Localization.t("msg.gimmick_warp_blocked"));
+        }
+        recordEvent("gimmick_warp_blocked");
+        return true;
     }
 
     /** 敵が滑る床に乗ったとき、進行方向に滑り続ける（2026-12-13決定）。
@@ -1483,7 +1567,7 @@ public class MallScreen implements Screen, InputProcessor {
      * ボス部屋の境界の手前で止まる。滑った先のギミックも処理する。 */
     private void slideEnemy(Enemy e, int dx, int dy) {
         while (e.isAlive() && enemies.contains(e) && e.stuckStage == 0
-                && floor.inBounds(e.x, e.y) && floor.slippery[e.x][e.y]) {
+                && enemyOnSlippery(e)) {
             int nx = e.x + dx;
             int ny = e.y + dy;
             if (!canEnemyMoveTo(e, nx, ny)) {
@@ -1517,14 +1601,27 @@ public class MallScreen implements Screen, InputProcessor {
             if (!enemies.contains(e)) {
                 continue;
             }
-            if (chebyshev(e.x, e.y, mine.x, mine.y) > 1) {
+            if (e.distanceTo(mine.x, mine.y) > 1) {
                 continue;
             }
-            int dealt = e.takeFixedDamage(damage);
-            if (floor.visited[e.x][e.y]) {
-                setMessage(Localization.t("msg.gimmick_mine_enemy", e.label(), dealt));
+            // 巨大ボスは爆発範囲に入った部位の中で一番効く倍率を使う
+            // （無敵部位だけならダメージ0）。
+            double partMult = 0;
+            for (int dy = 0; dy < e.tileHeight(); dy++) {
+                for (int dx = 0; dx < e.tileWidth(); dx++) {
+                    if (chebyshev(e.x + dx, e.y + dy, mine.x, mine.y) <= 1) {
+                        partMult = Math.max(partMult, Enemy.partDamageMultiplier(
+                                e.partAt(e.x + dx, e.y + dy)));
+                    }
+                }
             }
-            if (e.status.has(StatusEffect.Kind.SLEEP)) {
+            int dealt = e.takeFixedDamage(damage, partMult);
+            if (enemyVisible(e)) {
+                setMessage(dealt > 0
+                        ? Localization.t("msg.gimmick_mine_enemy", e.label(), dealt)
+                        : Localization.t("msg.part_invincible", e.label()));
+            }
+            if (dealt > 0 && e.status.has(StatusEffect.Kind.SLEEP)) {
                 e.status.clear(StatusEffect.Kind.SLEEP);
             }
             if (!e.isAlive()) {
@@ -1596,9 +1693,13 @@ public class MallScreen implements Screen, InputProcessor {
             addDopamine(DP_FLOOR_PER_TURN);
         }
         for (Enemy e : enemies) {
-            Floor.Gimmick eg = floor.gimmickAt(e.x, e.y);
-            if (eg != null && eg.kind == Floor.GimmickKind.HEAL
-                    && e.hp < e.maxHp) {
+            boolean onHeal = false;
+            for (Floor.Gimmick eg : gimmicksUnder(e)) {
+                if (eg.kind == Floor.GimmickKind.HEAL) {
+                    onHeal = true;
+                }
+            }
+            if (onHeal && e.hp < e.maxHp) {
                 int heal = Math.max(1,
                         (int) Math.round(e.maxHp * HEAL_FLOOR_FRACTION_PER_TURN));
                 e.hp = Math.min(e.maxHp, e.hp + heal);
@@ -1614,19 +1715,24 @@ public class MallScreen implements Screen, InputProcessor {
     /** 指定マスの敵を攻撃する。endTurn=false のときはターン終了処理
      * （turn++ と enemyTurn）を呼び出し側で行う（体当たりの吹き飛ばし用）。 */
     private void attackEnemyAt(int nx, int ny, Enemy target, boolean endTurn) {
-        int damage = target.takeDamage(playerAttackEffective());
+        // 巨大ボスの部位（2026-12-13決定）：当たったマスの部位で
+        // ダメージ倍率が変わる（弱点1.75倍、無敵0）。
+        Enemy.Part part = target.partAt(nx, ny);
+        double partMult = Enemy.partDamageMultiplier(part);
+        int damage = target.takeDamage(playerAttackEffective(), partMult);
         // 特殊武器（2026-12-13決定）：確率で追加固定ダメージ（防御無視）。
         // 発動率・追加量はレアリティ値 R から算出する。
-        if (target.isAlive() && equippedWeapon != null
+        if (damage > 0 && target.isAlive() && equippedWeapon != null
                 && equippedWeapon.kind.specialWeapon
                 && Math.random() < equippedWeapon.kind.procChance()) {
-            int extra = target.takeFixedDamage(equippedWeapon.kind.procFixedDamage());
+            int extra = target.takeFixedDamage(
+                    equippedWeapon.kind.procFixedDamage(), partMult);
             damage += extra;
             setMessage(Localization.t("msg.special_proc", extra));
             recordEvent("special_proc");
         }
         // ボス戦DP獲得（2026-12-13決定）：攻撃が当たるたびに昂る。
-        if (target.isBoss) {
+        if (target.isBoss && damage > 0) {
             addDopamine(DOPAMINE_PER_BOSS_HIT);
         }
         recordEvent("attack");
@@ -1641,9 +1747,18 @@ public class MallScreen implements Screen, InputProcessor {
         slashX = nx;
         slashY = ny;
         if (target.isAlive()) {
-            setMessage(Localization.t("msg.attacked", target.label(), damage));
+            if (part == Enemy.Part.INVINCIBLE) {
+                setMessage(Localization.t("msg.part_invincible", target.label()));
+                recordEvent("part_invincible");
+            } else if (part == Enemy.Part.WEAK) {
+                setMessage(Localization.t("msg.part_weak",
+                        target.label(), damage));
+                recordEvent("part_weak");
+            } else {
+                setMessage(Localization.t("msg.attacked", target.label(), damage));
+            }
             // 睡眠は攻撃を受けると解ける（2026-12-13決定）。
-            if (target.status.has(StatusEffect.Kind.SLEEP)) {
+            if (damage > 0 && target.status.has(StatusEffect.Kind.SLEEP)) {
                 target.status.clear(StatusEffect.Kind.SLEEP);
                 setMessage(Localization.t("msg.status_woke", target.label()));
             }
@@ -1716,6 +1831,7 @@ public class MallScreen implements Screen, InputProcessor {
         attackEnemyAt(nx, ny, target, false);
         if (target.isAlive() && enemies.contains(target)) {
             int moved = 0;
+            // 巨大ボスも全体が1マス移動する（knockbackTiles はボス1マス）。
             int tiles = target.knockbackTiles();
             boolean gimmickTriggered = false;
             while (moved < tiles) {
@@ -1736,7 +1852,7 @@ public class MallScreen implements Screen, InputProcessor {
                     break;
                 }
                 if (target.isAlive() && enemies.contains(target)
-                        && floor.slippery[target.x][target.y]) {
+                        && enemyOnSlippery(target)) {
                     slideEnemy(target, dx, dy);
                     gimmickTriggered = true;
                     break;
@@ -2468,7 +2584,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** プレイヤーの周囲8マスに敵がいるか。 */
     private boolean enemyAdjacent() {
         for (Enemy e : enemies) {
-            if (chebyshev(e.x, e.y, playerX, playerY) <= 1) {
+            if (e.distanceTo(playerX, playerY) <= 1) {
                 return true;
             }
         }
@@ -2805,12 +2921,14 @@ public class MallScreen implements Screen, InputProcessor {
             if (target != null) {
                 // 割合・固定ダメージアイテム（2026-12-13決定）：防御無視。
                 // 割合は最大HP基準、固定は R から算出した値。
+                Enemy.Part part = target.partAt(x, y);
+                double partMult = Enemy.partDamageMultiplier(part);
                 if (it.kind.percentDamageItem || it.kind.fixedDamageItem) {
                     int fixed = it.kind.percentDamageItem
                             ? (int) Math.round(target.maxHp * it.kind.percentDamage() / 100.0)
                             : it.kind.fixedDamage();
-                    int damage = target.takeFixedDamage(fixed);
-                    if (target.isBoss) {
+                    int damage = target.takeFixedDamage(fixed, partMult);
+                    if (target.isBoss && damage > 0) {
                         addDopamine(DOPAMINE_PER_BOSS_HIT);
                     }
                     recordEvent("attack");
@@ -2819,8 +2937,13 @@ public class MallScreen implements Screen, InputProcessor {
                     attackFlashX = x;
                     attackFlashY = y;
                     if (target.isAlive()) {
-                        setMessage(Localization.t("msg.attacked", target.label(), damage));
-                        if (target.status.has(StatusEffect.Kind.SLEEP)) {
+                        setMessage(part == Enemy.Part.INVINCIBLE
+                                ? Localization.t("msg.part_invincible", target.label())
+                                : part == Enemy.Part.WEAK
+                                ? Localization.t("msg.part_weak", target.label(), damage)
+                                : Localization.t("msg.attacked", target.label(), damage));
+                        if (damage > 0
+                                && target.status.has(StatusEffect.Kind.SLEEP)) {
                             target.status.clear(StatusEffect.Kind.SLEEP);
                             setMessage(Localization.t("msg.status_woke", target.label()));
                         }
@@ -2831,6 +2954,16 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 // 状態異常アイテム（2026-12-13決定）：ダメージではなく状態異常を付ける。
                 if (it.kind.statusKind != null) {
+                    if (part == Enemy.Part.INVINCIBLE) {
+                        flash(0.8f, 0.8f, 1f);
+                        attackFlashTimer = 0.2f;
+                        attackFlashX = x;
+                        attackFlashY = y;
+                        setMessage(Localization.t("msg.part_invincible",
+                                target.label()));
+                        recordEvent("part_invincible");
+                        return true;
+                    }
                     flash(0.8f, 0.8f, 1f);
                     attackFlashTimer = 0.2f;
                     attackFlashX = x;
@@ -2839,15 +2972,19 @@ public class MallScreen implements Screen, InputProcessor {
                             it.kind.statusDuration);
                     return true;
                 }
-                int damage = target.takeDamage(playerAttackEffective());
+                int damage = target.takeDamage(playerAttackEffective(), partMult);
                 recordEvent("attack");
                 flash(1f, 1f, 0.6f);
                 attackFlashTimer = 0.2f;
                 attackFlashX = x;
                 attackFlashY = y;
                 if (target.isAlive()) {
-                    setMessage(Localization.t("msg.attacked", target.label(), damage));
-                    if (target.status.has(StatusEffect.Kind.SLEEP)) {
+                    setMessage(part == Enemy.Part.INVINCIBLE
+                            ? Localization.t("msg.part_invincible", target.label())
+                            : part == Enemy.Part.WEAK
+                            ? Localization.t("msg.part_weak", target.label(), damage)
+                            : Localization.t("msg.attacked", target.label(), damage));
+                    if (damage > 0 && target.status.has(StatusEffect.Kind.SLEEP)) {
                         target.status.clear(StatusEffect.Kind.SLEEP);
                         setMessage(Localization.t("msg.status_woke", target.label()));
                     }
@@ -2947,7 +3084,7 @@ public class MallScreen implements Screen, InputProcessor {
             // 隣接していない場合は抜ける判定をして、抜けられなければ
             // このターンは行動できない。
             if (e.stuckStage > 0
-                    && chebyshev(e.x, e.y, playerX, playerY) > 1
+                    && e.distanceTo(playerX, playerY) > 1
                     && !tryEscapeAdhesiveEnemy(e)) {
                 continue;
             }
@@ -2969,14 +3106,27 @@ public class MallScreen implements Screen, InputProcessor {
         onPlayerTurnEnd();
     }
 
+    /** 符号（-1／0／1）。巨大ボスの突進方向などに使う。 */
+    private static int sign(float v) {
+        return v > 0 ? 1 : v < 0 ? -1 : 0;
+    }
+
     /** 混乱した敵の行動（2026-12-13決定）：ランダムな方向に移動し、
      * 主人公のいるマスなら攻撃する。 */
     private void confusedEnemyAct(Enemy e) {
         int[] d = DIR_DXY[(int) (Math.random() * DIR_DXY.length)];
         int nx = e.x + d[0];
         int ny = e.y + d[1];
-        e.facing = directionOf(d[0], d[1]);
-        if (nx == playerX && ny == playerY) {
+        // 巨大ボスは武器部位が隣接しているときだけ攻撃できる。
+        // 向きを先に変えると部位が回ってしまうため、判定後に変える。
+        boolean attacks = e.isGiant()
+                ? e.occupiesAt(nx, ny, playerX, playerY)
+                        && e.weaponAdjacentTo(playerX, playerY)
+                : nx == playerX && ny == playerY;
+        if (!e.isGiant()) {
+            e.facing = directionOf(d[0], d[1]);
+        }
+        if (attacks) {
             int damage = Enemy.calcDamage(e.attack, playerDefenseEffective());
             playerHp -= damage;
             if (playerStatus.has(StatusEffect.Kind.SLEEP)) {
@@ -2985,7 +3135,10 @@ public class MallScreen implements Screen, InputProcessor {
             recordEvent("damaged");
             flash(1f, 0.2f, 0.2f);
             e.lungeTimer = ATTACK_LUNGE_TIME;
-            e.lungeDir = e.facing;
+            e.lungeDir = e.isGiant()
+                    ? directionOf(sign(playerX - e.centerX()),
+                            sign(playerY - e.centerY()))
+                    : e.facing;
             slashTimer = SLASH_TIME;
             slashX = playerX;
             slashY = playerY;
@@ -3002,9 +3155,10 @@ public class MallScreen implements Screen, InputProcessor {
         if (e.stuckStage == 0 && canEnemyMoveTo(e, nx, ny)) {
             e.x = nx;
             e.y = ny;
+            e.facing = directionOf(d[0], d[1]);
             if (!processEnemyGimmickOnEnter(e, d[0], d[1])
                     && e.isAlive() && enemies.contains(e)
-                    && floor.slippery[e.x][e.y]) {
+                    && enemyOnSlippery(e)) {
                 slideEnemy(e, d[0], d[1]);
             }
         }
@@ -3012,7 +3166,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 敵1体の通常行動（enemyTurn から状態異常の判定後に呼ばれる）。 */
     private void enemyAct(Enemy e) {
-        int dist = chebyshev(e.x, e.y, playerX, playerY);
+        int dist = e.distanceTo(playerX, playerY);
         // サボる店員：高確率でターンをスキップする（2026-12-08実装）。
         if (e.kind == Enemy.Kind.SLACKING_CLERK && Math.random() < SLACK_SKIP_CHANCE) {
             setMessage(Localization.t("msg.slacking_skip", e.label()));
@@ -3024,7 +3178,9 @@ public class MallScreen implements Screen, InputProcessor {
             throwMedal(e);
             return;
         }
-        if (dist == 1) {
+        // 巨大ボス（2026-12-13決定）は武器部位が主人公に隣接しているとき
+        // だけ攻撃できる。通常敵は隣接＝武器部位隣接と同じ。
+        if (e.weaponAdjacentTo(playerX, playerY)) {
             // 割引シールを貼る店員：確率で攻撃の代わりにシールを貼る（2026-12-08実装）。
             if (e.kind == Enemy.Kind.DISCOUNT_CLERK && tryApplySticker(e)) {
                 return;
@@ -3037,9 +3193,14 @@ public class MallScreen implements Screen, InputProcessor {
             }
             recordEvent("damaged");
             flash(1f, 0.2f, 0.2f);
-            e.facing = directionOf(playerX - e.x, playerY - e.y);
+            if (!e.isGiant()) {
+                e.facing = directionOf(playerX - e.x, playerY - e.y);
+            }
             e.lungeTimer = ATTACK_LUNGE_TIME;
-            e.lungeDir = e.facing;
+            e.lungeDir = e.isGiant()
+                    ? directionOf(sign(playerX - e.centerX()),
+                            sign(playerY - e.centerY()))
+                    : e.facing;
             slashTimer = SLASH_TIME;
             slashX = playerX;
             slashY = playerY;
@@ -3054,6 +3215,34 @@ public class MallScreen implements Screen, InputProcessor {
                 // 盗んだものはその敵が持ち歩き、倒すと必ず落として返す。
                 trySteal(e);
             }
+            return;
+        }
+        if (e.isGiant() && dist == 1) {
+            // 武器部位が隣接していない巨大ボス：武器部位が隣接する
+            // 位置へ回り込む。できなければ主人公の方へ向き直る
+            // （そのターンは攻撃できない。背後を取る戦い方の核）。
+            if (e.stuckStage == 0) {
+                for (int d = 0; d < 8; d++) {
+                    int ndx = DIR_DXY[d][0];
+                    int ndy = DIR_DXY[d][1];
+                    if (canEnemyMoveTo(e, e.x + ndx, e.y + ndy)
+                            && e.weaponAdjacentAt(e.x + ndx, e.y + ndy, d,
+                                    playerX, playerY)) {
+                        e.x += ndx;
+                        e.y += ndy;
+                        e.facing = d;
+                        if (!processEnemyGimmickOnEnter(e, ndx, ndy)
+                                && e.isAlive() && enemies.contains(e)
+                                && enemyOnSlippery(e)) {
+                            slideEnemy(e, ndx, ndy);
+                        }
+                        return;
+                    }
+                }
+            }
+            e.facing = directionOf(sign(playerX - e.centerX()),
+                    sign(playerY - e.centerY()));
+            recordEvent("giant_turn");
             return;
         }
         int dx = 0;
@@ -3075,7 +3264,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (!canEnemyMoveTo(e, e.x + ndx, e.y + ndy)) {
                     continue;
                 }
-                int nd = chebyshev(e.x + ndx, e.y + ndy, playerX, playerY);
+                int nd = e.distanceToAt(e.x + ndx, e.y + ndy, playerX, playerY);
                 if (nd < bestDist) {
                     bestDist = nd;
                     dx = ndx;
@@ -3108,7 +3297,7 @@ public class MallScreen implements Screen, InputProcessor {
             // 移動先のギミック（2026-12-13決定）。滑る床では滑り続ける。
             if (!processEnemyGimmickOnEnter(e, dx, dy)
                     && e.isAlive() && enemies.contains(e)
-                    && floor.slippery[e.x][e.y]) {
+                    && enemyOnSlippery(e)) {
                 slideEnemy(e, dx, dy);
             }
         }
@@ -3250,13 +3439,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null) {
                 continue;
             }
-            boolean occupied = false;
-            for (Enemy e : enemies) {
-                if (e.x == x && e.y == y) {
-                    occupied = true;
-                    break;
-                }
-            }
+            boolean occupied = enemyAt(x, y) != null;
             if (occupied) {
                 continue;
             }
@@ -3375,22 +3558,34 @@ public class MallScreen implements Screen, InputProcessor {
      * ボス部屋の境界（2026-12-13決定）：ボスは部屋から出られず、
      * 通常敵は部屋に入れない。体当たりの吹き飛ばし・滑りも同じ判定を使う。 */
     private boolean canEnemyMoveTo(Enemy self, int x, int y) {
-        if (!floor.isWalkable(x, y)) {
-            return false;
-        }
-        if (x == playerX && y == playerY) {
-            return false;
-        }
-        if (floor.hasBossRoom) {
-            boolean targetInBossRoom = floor.isInBossRoom(x, y);
-            if (self.isBoss && !targetInBossRoom) {
-                return false;
+        // 巨大ボス（2026-12-13決定）は体全体（2×2）が収まること。
+        // 体当たりの吹き飛ばし・滑り・ワープも同じ判定で全体が動く。
+        for (int dy = 0; dy < self.tileHeight(); dy++) {
+            for (int dx = 0; dx < self.tileWidth(); dx++) {
+                int tx = x + dx;
+                int ty = y + dy;
+                if (!floor.isWalkable(tx, ty)) {
+                    return false;
+                }
+                if (tx == playerX && ty == playerY) {
+                    return false;
+                }
+                if (floor.hasBossRoom) {
+                    boolean targetInBossRoom = floor.isInBossRoom(tx, ty);
+                    if (self.isBoss && !targetInBossRoom) {
+                        return false;
+                    }
+                    if (!self.isBoss && targetInBossRoom) {
+                        return false;
+                    }
+                }
+                Enemy other = enemyAt(tx, ty);
+                if (other != null && other != self) {
+                    return false;
+                }
             }
-            if (!self.isBoss && targetInBossRoom) {
-                return false;
-            }
         }
-        return enemyAt(x, y) == null;
+        return true;
     }
 
     /** 店内放送：20ターンごとにフロアタイプの文言を切り替える。 */
@@ -3432,8 +3627,8 @@ public class MallScreen implements Screen, InputProcessor {
     private void spawnDeathParticles(Enemy e) {
         for (int i = 0; i < 8; i++) {
             Particle p = new Particle();
-            p.x = e.x + 0.5f;
-            p.y = e.y + 0.5f;
+            p.x = e.centerX() + 0.5f;
+            p.y = e.centerY() + 0.5f;
             double angle = Math.random() * Math.PI * 2;
             double speed = 0.8 + Math.random() * 1.9;
             p.vx = (float) (Math.cos(angle) * speed);
@@ -4273,6 +4468,7 @@ public class MallScreen implements Screen, InputProcessor {
         shapes.setColor(1f, 0.85f, 0.45f, 0.025f * ls);
         shapes.circle(pcx, pcy, TILE * 4.0f);
         // Q28(a)：敵のHPバー（ダメージを受けた敵のみ、スプライトのすぐ上に描く）
+        drawGiantPartMarkers();
         drawEnemyHpBars();
         // パーティクル（きらめき・撃破時の破片。霧はテクスチャ付きなので後で描く）
         for (Particle p : particles) {
@@ -4459,6 +4655,25 @@ public class MallScreen implements Screen, InputProcessor {
             sb.append(",\"bossFluctuationPercent\":").append(fmt1((float) (e.bossFluctuation * 100)));
             sb.append(",\"strong\":").append(e.strong);
             sb.append(",\"stuckStage\":").append(e.stuckStage);
+            sb.append(",\"facing\":").append(e.facing);
+            sb.append(",\"tileWidth\":").append(e.tileWidth());
+            sb.append(",\"tileHeight\":").append(e.tileHeight());
+            sb.append(",\"parts\":[");
+            boolean firstPart = true;
+            for (int dy = 0; dy < e.tileHeight(); dy++) {
+                for (int dx = 0; dx < e.tileWidth(); dx++) {
+                    if (!firstPart) {
+                        sb.append(',');
+                    }
+                    firstPart = false;
+                    sb.append("{\"x\":").append(e.x + dx);
+                    sb.append(",\"y\":").append(e.y + dy);
+                    sb.append(",\"part\":\"")
+                            .append(e.partAt(e.x + dx, e.y + dy).name())
+                            .append("\"}");
+                }
+            }
+            sb.append(']');
             sb.append('}');
         }
         sb.append("],\"inventory\":[");
@@ -4732,6 +4947,8 @@ public class MallScreen implements Screen, InputProcessor {
             Localization.t("help.dpaction2"),
             Localization.t("help.status1"),
             Localization.t("help.status2"),
+            Localization.t("help.giant1"),
+            Localization.t("help.giant2"),
             Localization.t("help.gimmick1"),
             Localization.t("help.gimmick2"),
             Localization.t("help.music"),
@@ -5592,15 +5809,15 @@ public class MallScreen implements Screen, InputProcessor {
         }
         for (int i = 0; i < enemies.size(); i++) {
             Enemy e = enemies.get(i);
-            if (!floor.visited[e.x][e.y]) {
+            if (!enemyVisible(e)) {
                 continue;
             }
             Renderable r = obtainRenderable();
             r.kind = Renderable.KIND_ENEMY;
-            r.footX = tileX(e.rx);
-            r.footY = tileY(e.ry);
+            r.footX = tileX(e.rx + (e.tileWidth() - 1) / 2f);
+            r.footY = tileY(e.ry + e.tileHeight() - 1);
             r.x = e.x;
-            r.y = e.y;
+            r.y = e.y + e.tileHeight() - 1;
             r.id = i;
             r.enemy = e;
             renderables.add(r);
@@ -5844,12 +6061,16 @@ public class MallScreen implements Screen, InputProcessor {
     /** 敵を補間位置に描く（ボスは大きく表示する）。向きに合ったスプライトを使う。
      * 方向ごとの表示サイズを正規化し、足元に柔らかい影を描く。 */
     private void drawCharacter(Enemy e) {
-        float px = tileX(e.rx);
-        float py = tileY(e.ry);
-        // 通常は1タイル分、ボスは1.4タイル分（TILE=64時代は90px・通常64px）。
-        float height = e.isBoss ? TILE * 1.4f : TILE;
+        // 巨大ボス（2026-12-13決定）は2×2の中心に、既存スプライトを
+        // 大きく表示する仮描画。足元は南側の行に合わせる。
+        float px = tileX(e.rx + (e.tileWidth() - 1) / 2f);
+        float py = tileY(e.ry + e.tileHeight() - 1);
+        // 通常は1タイル分、ボスは1.4タイル分、巨大ボスは2.2タイル分。
+        float height = e.isGiant() ? TILE * 2.2f
+                : e.isBoss ? TILE * 1.4f : TILE;
         // 影は地面（突進していない位置）に描く
-        sprites.drawShadow(batch, px, py, e.isBoss ? TILE * 0.875f : TILE * 0.625f);
+        sprites.drawShadow(batch, px, py, e.isGiant() ? TILE * 1.6f
+                : e.isBoss ? TILE * 0.875f : TILE * 0.625f);
         // 攻撃時の突進：攻撃方向へ素早く出て戻る
         if (e.lungeTimer > 0) {
             float progress = 1f - e.lungeTimer / ATTACK_LUNGE_TIME;
@@ -5877,16 +6098,17 @@ public class MallScreen implements Screen, InputProcessor {
         batch.begin();
         BitmapFont hudFont = Fonts.hudSmallFont;
         for (Enemy e : enemies) {
-            if (!e.status.any() || !floor.visited[e.x][e.y]) {
+            if (!e.status.any() || !enemyVisible(e)) {
                 continue;
             }
-            float px = tileX(e.rx);
-            float py = tileY(e.ry);
+            float px = tileX(e.rx + (e.tileWidth() - 1) / 2f);
+            float py = tileY(e.ry + e.tileHeight() - 1);
             if (Math.abs(px - camera.position.x) > VIEW_W / 2f + 40
                     || Math.abs(py - camera.position.y) > VIEW_H / 2f + 100) {
                 continue;
             }
-            float height = e.isBoss ? TILE * 1.4f : TILE;
+            float height = e.isGiant() ? TILE * 2.2f
+                    : e.isBoss ? TILE * 1.4f : TILE;
             String text = e.status.summary();
             layout.setText(hudFont, text);
             hudFont.setColor(1f, 0.85f, 0.4f, 1f);
@@ -5894,6 +6116,38 @@ public class MallScreen implements Screen, InputProcessor {
                     py + height + 22f);
         }
         batch.end();
+    }
+
+    /** 巨大ボスの部位マーカー（2026-12-13決定、仮描画）：足元の各マスを
+     * 部位の色で薄く塗る。武器部位＝赤、弱点部位＝金、無敵部位＝青灰。
+     * 向きが変わると色の配置も回転するので、背後取りの判断材料になる。
+     * shapes.begin() の中で呼ぶこと。 */
+    private void drawGiantPartMarkers() {
+        for (Enemy e : enemies) {
+            if (!e.isGiant() || !enemyVisible(e)) {
+                continue;
+            }
+            for (int dy = 0; dy < e.tileHeight(); dy++) {
+                for (int dx = 0; dx < e.tileWidth(); dx++) {
+                    int cx = e.x + dx;
+                    int cy = e.y + dy;
+                    Enemy.Part part = e.partAt(cx, cy);
+                    if (part == Enemy.Part.WEAPON) {
+                        shapes.setColor(1f, 0.25f, 0.2f, 0.35f);
+                    } else if (part == Enemy.Part.WEAK) {
+                        shapes.setColor(1f, 0.85f, 0.2f, 0.45f);
+                    } else if (part == Enemy.Part.INVINCIBLE) {
+                        shapes.setColor(0.45f, 0.55f, 0.75f, 0.45f);
+                    } else {
+                        continue;
+                    }
+                    float px = tileX(e.rx + dx);
+                    float py = tileY(e.ry + dy);
+                    shapes.rect(px - TILE / 2f + 3, py - TILE / 2f + 3,
+                            TILE - 6, TILE - 6);
+                }
+            }
+        }
     }
 
     /** 敵のHPバー（Q28(a)）：ダメージを受けた敵（hp < maxHp）のスプライトの
@@ -5904,18 +6158,19 @@ public class MallScreen implements Screen, InputProcessor {
      * shapes.begin() の中で呼ぶこと（batch 使用中は呼べない）。 */
     private void drawEnemyHpBars() {
         for (Enemy e : enemies) {
-            if (e.hp >= e.maxHp || !floor.visited[e.x][e.y]) {
+            if (e.hp >= e.maxHp || !enemyVisible(e)) {
                 continue;
             }
-            float px = tileX(e.rx);
-            float py = tileY(e.ry);
+            float px = tileX(e.rx + (e.tileWidth() - 1) / 2f);
+            float py = tileY(e.ry + e.tileHeight() - 1);
             // 画面外の敵は描かない。
             if (Math.abs(px - camera.position.x) > VIEW_W / 2f + 40
                     || Math.abs(py - camera.position.y) > VIEW_H / 2f + 100) {
                 continue;
             }
-            float height = e.isBoss ? TILE * 1.4f : TILE;
-            float barW = TILE * 0.625f;
+            float height = e.isGiant() ? TILE * 2.2f
+                    : e.isBoss ? TILE * 1.4f : TILE;
+            float barW = e.isGiant() ? TILE * 1.5f : TILE * 0.625f;
             float barH = 5 * TILE / 64f;
             float bx = px - barW / 2f;
             float by = py + height + 4 * TILE / 64f;
@@ -6693,7 +6948,7 @@ public class MallScreen implements Screen, InputProcessor {
         shapes.rect(px - 1f, py - 1f, cell + 2f, cell + 2f);
 
         for (Enemy e : enemies) {
-            if (!floor.visited[e.x][e.y]) {
+            if (!enemyVisible(e)) {
                 continue;
             }
             if (e.isBoss) {
@@ -6701,7 +6956,10 @@ public class MallScreen implements Screen, InputProcessor {
             } else {
                 shapes.setColor(1f, 0.25f, 0.25f, markerAlpha);
             }
-            shapes.rect(ox + e.x * cell - 1, oy + (floor.h - 1 - e.y) * cell - 1, cell + 1, cell + 1);
+            // 巨大ボスは2×2分を塗る。
+            shapes.rect(ox + e.x * cell - 1,
+                    oy + (floor.h - e.y - e.tileHeight()) * cell - 1,
+                    cell * e.tileWidth() + 1, cell * e.tileHeight() + 1);
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
