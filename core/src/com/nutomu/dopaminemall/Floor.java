@@ -37,6 +37,115 @@ public class Floor {
     /** 滑る床のタイル（2026-12-08実装：清掃員が通った跡が滑る床になる。
      * フロアごとに持つので、階が変わればリセットされる）。 */
     public final boolean[][] slippery;
+
+    /** 床ギミックの種類（2026-12-13決定）。
+     * 前方限定攻撃なし・向き変更ターン消費なしが前提で、体当たりで
+     * ボスをギミックに押し込む連携が中心。スイッチ（扉開閉）は
+     * 実装が重いため後回し（未実装）。 */
+    public enum GimmickKind {
+        /** 滑る床：乗ると進行方向に滑り続ける（清掃員の跡と共通）。 */
+        SLIPPERY,
+        /** 吸着床：ハマると移動のたびに抜ける判定（1回目10%・2回目30%・
+         * 3回目50%・4回目必ず。割合は暫定）。主人公・敵共通。 */
+        ADHESIVE,
+        /** 地雷：踏むと爆発し、周囲にもダメージ。1回で消える。 */
+        MINE,
+        /** 回転床：向きがランダムに変わる罠（主人公に不利。2マス敵導入時に活きる）。 */
+        SPIN,
+        /** 回復床：乗っている間、ターンごとにHP回復。 */
+        HEAL,
+        /** DP床：乗っている間、ターンごとにドーパミン回復。 */
+        DP,
+        /** 落とし穴（中層51F以上）：下の階へ落ちる。ボス部屋には置かない。 */
+        PITFALL,
+        /** 跳ね上げ床（中層51F以上）：上の階へ強制的に上がる。ボス部屋には置かない。 */
+        LAUNCH,
+        /** 2点ワープ床（トンネル、中層51F以上）：決まった2点を行き来する。
+         * ボス部屋のワープはこの2点ワープ（部屋内限定）のみ。 */
+        WARP,
+        /** 一方通行トンネルワープ床（中層51F以上、通常フロアのみ）：
+         * 入口から出口へ一方通行。出口のタイル自体は発動しない。 */
+        WARP_ONEWAY,
+        /** ランダムワープ床（中層51F以上、通常フロアのみ）：
+         * 同じフロアのランダムな場所へ飛ぶ。飛び先からボス部屋は除外
+         * （モンスターハウスへは飛んでよい）。 */
+        WARP_RANDOM;
+
+        /** 中層（51F）以上でだけ出るギミックか（天界の秩序が混じる表現）。 */
+        public boolean middleTierOnly() {
+            return this == PITFALL || this == LAUNCH
+                    || this == WARP || this == WARP_ONEWAY
+                    || this == WARP_RANDOM;
+        }
+    }
+
+    /** 床ギミック1つ分の配置。ワープは linkX/linkY が対のタイル。 */
+    public static class Gimmick {
+        public final GimmickKind kind;
+        public final int x;
+        public final int y;
+        /** ワープの対／出口のタイル（2点・一方通行ワープ以外は -1）。 */
+        public int linkX = -1;
+        public int linkY = -1;
+        /** まだ有効か（地雷は爆発すると無効になる）。 */
+        public boolean active = true;
+
+        public Gimmick(GimmickKind kind, int x, int y) {
+            this.kind = kind;
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    /** 吸着床から抜ける確率（2026-12-13決定、割合は暫定）。
+     * stage は抜けようとした回数（1回目から数える）。 */
+    public static double adhesiveEscapeChance(int stage) {
+        switch (stage) {
+            case 1:
+                return 0.10;
+            case 2:
+                return 0.30;
+            case 3:
+                return 0.50;
+            default:
+                return 1.0;
+        }
+    }
+
+    /** このフロアの床ギミック一覧（配置は FloorGenerator）。 */
+    public final List<Gimmick> gimmicks = new ArrayList<Gimmick>();
+
+    /** ボス部屋（2026-12-13決定）：ボスフロアの専用部屋。
+     * ボスは部屋から出られず、入口は安全な準備空間になる。
+     * ギミックは1つだけ配置する（落とし穴・跳ね上げ床はなし、
+     * ワープは中層以上で部屋内限定）。 */
+    public boolean hasBossRoom = false;
+    /** ボス部屋の部屋ID（roomId の値。入口ドアは -1）。 */
+    public int bossRoomId = -1;
+    /** ボス部屋の内側（歩ける範囲）の矩形。 */
+    public int bossRoomX0, bossRoomY0, bossRoomX1, bossRoomY1;
+    /** ボス部屋の入口ドアのタイル。 */
+    public int bossDoorX = -1, bossDoorY = -1;
+    /** ボスの初期位置（部屋の奥寄り）。 */
+    public int bossSpawnX = -1, bossSpawnY = -1;
+    /** ボス部屋のギミック種類（マスターシード派生で決定的に選ぶ）。 */
+    public GimmickKind bossGimmick = null;
+
+    /** そのタイルのギミックを返す（無効化された地雷は除く）。なければ null。 */
+    public Gimmick gimmickAt(int x, int y) {
+        for (Gimmick g : gimmicks) {
+            if (g.active && g.x == x && g.y == y) {
+                return g;
+            }
+        }
+        return null;
+    }
+
+    /** そのタイルがボス部屋の内側かどうか（入口ドアは含まない）。 */
+    public boolean isInBossRoom(int x, int y) {
+        return hasBossRoom && x >= bossRoomX0 && x <= bossRoomX1
+                && y >= bossRoomY0 && y <= bossRoomY1;
+    }
     public int startX;
     public int startY;
     public int escX, escY;
