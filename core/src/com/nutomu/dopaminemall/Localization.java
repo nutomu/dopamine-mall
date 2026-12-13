@@ -121,6 +121,12 @@ public final class Localization {
         put("help.dopamine3",
                 "At 0% HP stops recovering and walking hurts. HP recovers by walking/waiting.",
                 "0%では自然回復が止まり歩行でHPが減る。HPは歩行・待機で少しずつ回復。");
+        put("help.dpaction1",
+                "DP actions: U+J (R1+X) hit-and-away, DP-10%. Attacks 2 tiles ahead.",
+                "DPアクション：U＋J（R1＋X）ヒットアンドアウェイ、DP-10%。2マス先を攻撃。");
+        put("help.dpaction2",
+                "  U+M (R1+A) tackle, DP-15%. Knocks the enemy back. Keys 6 / 7 also work.",
+                "　U＋M（R1＋A）体当たり、DP-15%。敵を飛ばす。数字キー6／7でも可。");
         put("help.help",
                 "Help: Tab  (open / close)",
                 "ヘルプ：Tab（開く／閉じる）");
@@ -255,6 +261,8 @@ public final class Localization {
                 "持ち物がいっぱい！装備を交換できない。");
         put("msg.hit_by", "%s hit you for %d dmg!", "%sの攻撃！%d ダメージ！");
         put("msg.game_over", "GAME OVER...", "ゲームオーバー…");
+        put("msg.dp_not_enough", "Not enough dopamine!", "ドーパミンが足りない！");
+        put("msg.knocked_back", "%s was knocked back %d tiles!", "%sは %d マス飛んだ！");
         put("msg.no_enemy_ahead", "No enemy ahead!", "目の前に敵はいない。");
         put("msg.face_reserve",
                 "Press a direction to change facing.",

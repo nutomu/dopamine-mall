@@ -285,6 +285,14 @@ public class MallScreen implements Screen, InputProcessor {
     static final float DOPAMINE_PER_FLOOR = 20f;
     /** ドーパミン低下の警告を出すしきい値（%）。 */
     static final float DOPAMINE_LOW_THRESHOLD = 20f;
+    /** DPアクション（2026-12-13決定）：ヒットアンドアウェイの消費（%）。
+     * 数値は出発点で、テストプレイ／シミュレーションで調整する。 */
+    static final float DOPAMINE_COST_HIT_AND_AWAY = 10f;
+    /** DPアクション：体当たりの消費（%）。 */
+    static final float DOPAMINE_COST_TACKLE = 15f;
+    /** ボス戦DP獲得（2026-12-13決定）：ボスへの攻撃が当たるたびの回復（%）。
+     * 戦いが長引くほど昂って200%に近づく。通常敵には付かない。 */
+    static final float DOPAMINE_PER_BOSS_HIT = 2f;
     /** HP自然回復の速度：歩行・待機1ターンあたり最大HPのこの割合を
      * 蓄積し、1に達するごとにHP+1（最大HP50で10ターンに1回復）。 */
     static final float HP_REGEN_FRACTION_PER_TURN = 0.002f;
@@ -1127,7 +1135,17 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 指定マスの敵を攻撃する（ぶつかり攻撃と X ボタンの攻撃で共有）。 */
     private void attackEnemyAt(int nx, int ny, Enemy target) {
+        attackEnemyAt(nx, ny, target, true);
+    }
+
+    /** 指定マスの敵を攻撃する。endTurn=false のときはターン終了処理
+     * （turn++ と enemyTurn）を呼び出し側で行う（体当たりの吹き飛ばし用）。 */
+    private void attackEnemyAt(int nx, int ny, Enemy target, boolean endTurn) {
         int damage = target.takeDamage(playerAttackEffective());
+        // ボス戦DP獲得（2026-12-13決定）：攻撃が当たるたびに昂る。
+        if (target.isBoss) {
+            addDopamine(DOPAMINE_PER_BOSS_HIT);
+        }
         recordEvent("attack");
         flash(1f, 1f, 0.6f);
         attackFlashTimer = 0.2f;
@@ -1144,8 +1162,84 @@ public class MallScreen implements Screen, InputProcessor {
         } else {
             onEnemyDefeated(target, damage);
         }
+        if (endTurn) {
+            turn++;
+            enemyTurn();
+        }
+    }
+
+    /** DPアクション：ヒットアンドアウェイ（2026-12-13決定、DP10%消費）。
+     * 向いている方向に1マス開けた先（2マス先）の敵を近接攻撃する。
+     * 主人公はその場から動かないので、敵の反撃を受けにくい。
+     * 操作は R1＋X（キーボード U＋J）、単押しエイリアスは数字キー6。 */
+    private boolean hitAndAway() {
+        if (gameOver) {
+            return false;
+        }
+        int dx = DIR_DXY[playerFacing][0];
+        int dy = DIR_DXY[playerFacing][1];
+        int nx = playerX + dx * 2;
+        int ny = playerY + dy * 2;
+        Enemy target = enemyAt(nx, ny);
+        if (target == null || enemyAt(playerX + dx, playerY + dy) != null) {
+            setMessage(Localization.t("msg.no_enemy_ahead"));
+            return false;
+        }
+        if (dopamine < DOPAMINE_COST_HIT_AND_AWAY) {
+            setMessage(Localization.t("msg.dp_not_enough"));
+            return false;
+        }
+        addDopamine(-DOPAMINE_COST_HIT_AND_AWAY);
+        recordEvent("hit_and_away");
+        attackEnemyAt(nx, ny, target);
+        return true;
+    }
+
+    /** DPアクション：体当たり（2026-12-13決定、DP15%消費）。
+     * 向いている方向の隣の敵を近接攻撃し、生き残ったら後ろへ飛ばす。
+     * 飛距離は敵の体重で決まる（Enemy.knockbackTiles：通常2〜3マス、
+     * ボスは重くて1マス）。壁・家具・他の敵に当たったらそこで止まる。
+     * 操作は R1＋A（キーボード U＋M）、単押しエイリアスは数字キー7。 */
+    private boolean tackle() {
+        if (gameOver) {
+            return false;
+        }
+        int dx = DIR_DXY[playerFacing][0];
+        int dy = DIR_DXY[playerFacing][1];
+        int nx = playerX + dx;
+        int ny = playerY + dy;
+        Enemy target = enemyAt(nx, ny);
+        if (target == null) {
+            setMessage(Localization.t("msg.no_enemy_ahead"));
+            return false;
+        }
+        if (dopamine < DOPAMINE_COST_TACKLE) {
+            setMessage(Localization.t("msg.dp_not_enough"));
+            return false;
+        }
+        addDopamine(-DOPAMINE_COST_TACKLE);
+        recordEvent("tackle");
+        attackEnemyAt(nx, ny, target, false);
+        if (target.isAlive()) {
+            int moved = 0;
+            int tiles = target.knockbackTiles();
+            while (moved < tiles) {
+                int tx = target.x + dx;
+                int ty = target.y + dy;
+                if (!floor.isWalkable(tx, ty) || enemyAt(tx, ty) != null) {
+                    break;
+                }
+                target.x = tx;
+                target.y = ty;
+                moved++;
+            }
+            if (moved > 0) {
+                setMessage(Localization.t("msg.knocked_back", target.label(), moved));
+            }
+        }
         turn++;
         enemyTurn();
+        return true;
     }
 
     /**
@@ -2908,6 +3002,25 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("cycle_recent", cycleRecent());
             return true;
         }
+        // 数字キー 6・7 はDPアクション（R1＋X／R1＋A）の単押しエイリアス。
+        if (keycode == Input.Keys.NUM_6) {
+            recordLastAction("hit_and_away", hitAndAway());
+            return true;
+        }
+        if (keycode == Input.Keys.NUM_7) {
+            recordLastAction("tackle", tackle());
+            return true;
+        }
+        // DPアクション（2026-12-13決定）：R1＋X＝ヒットアンドアウェイ、
+        // R1＋A＝体当たり。R1＋方向の斜め移動とは競合しない。
+        if (isR1Held() && (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.J)) {
+            recordLastAction("hit_and_away", hitAndAway());
+            return true;
+        }
+        if (isR1Held() && (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M)) {
+            recordLastAction("tackle", tackle());
+            return true;
+        }
         // Vキーで向いている方向に瞬間移動ダッシュする（N＋方向のエイリアス）。
         // 同じ dash を呼ぶので、停止条件もターン消費も同じ。
         // （2026-12-08 キーボード配置変更：B＋方向 → N＋方向）
@@ -3791,6 +3904,8 @@ public class MallScreen implements Screen, InputProcessor {
             Localization.t("help.dopamine1"),
             Localization.t("help.dopamine2"),
             Localization.t("help.dopamine3"),
+            Localization.t("help.dpaction1"),
+            Localization.t("help.dpaction2"),
             Localization.t("help.music"),
             Localization.t("help.state"),
             Localization.t("help.help"),
