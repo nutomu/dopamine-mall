@@ -19,10 +19,15 @@ import java.util.Random;
  * 下層：アルバイト 田中／バイトリーダー／幹部候補社員／副店長（中ボス）、店長（大ボス）。
  * 中層：下層ボスの狂った版（天界の混入による変容）。
  * 上層：天使（中ボス）、大天使（大ボス）。
- * ステータスはフロア難易度（Q21決定）で決まる。
- * 中ボスは D+3 で計算して HP×3・攻撃×1.3、大ボスは D+5 で計算して HP×5・攻撃×1.5。
- * 強モブ（2026-12-07決定）：通常モブの少し強い個体。+1フロア分の加点
- * （HP+2・攻撃+0.5ほど）で、出現率は5%程度。名前や見た目には出さない。
+ * ステータスは敵種ごとの一次関数で決まる（2026-12-13決定）：
+ * HP・攻撃力・防御力それぞれ切片と傾きを持ち、
+ * ステータス(階数) = 切片 + 傾き × 階数（切り捨て）。
+ * 階数部分のずらし：強モブは階数+1、中ボスは階数+3、大ボスは階数+5。
+ * ボス倍率（中 HP×3・攻撃×1.3／大 HP×5・攻撃×1.5）は現行維持。
+ * 強モブ（2026-12-07決定）：通常モブの少し強い個体。出現率は5%程度。
+ * 名前や見た目には出さない。
+ * 出現は敵種ごとのフロア範囲と重みで決まる（pickKind）。
+ * 数値はシミュレーション調整前提の出発点。
  * 下層モブ（2026-12-07決定）：モブの店員（CLERK）は廃止し、モブのアルバイト・
  * 社員に分割（社員の方が少し強い）。客系・店員系のモブを大幅に追加した。
  */
@@ -44,84 +49,84 @@ public class Enemy {
         /** ドパガキ男性客：HP8／攻撃3、青色、記号 'M'。
          * 2026-12-06決定で CUSTOMER を男女に分割したうちの男性側。
          * 基礎値は分割前の CUSTOMER と同じ。 */
-        DOPAKID_MALE("ドパガキ男性客", "Dopakid Male Customer", 'M', 8, 3, 0.3f, 0.6f, 1.0f, 55),
+        DOPAKID_MALE("ドパガキ男性客", "Dopakid Male Customer", 'M', 6.0, 2.0, 2.5, 0.5, 0.0, 0.0, 1, 50, 12.5, 0.3f, 0.6f, 1.0f, 55),
         /** ドパガキ女性客：HP8／攻撃3、ピンク色、記号 'F'。
          * 2026-12-06決定で CUSTOMER を男女に分割したうちの女性側。
          * 基礎値・色は分割前の CUSTOMER と同じ。 */
-        DOPAKID_FEMALE("ドパガキ女性客", "Dopakid Female Customer", 'F', 8, 3, 1.0f, 0.55f, 0.75f, 50),
+        DOPAKID_FEMALE("ドパガキ女性客", "Dopakid Female Customer", 'F', 6.0, 2.0, 2.5, 0.5, 0.0, 0.0, 1, 50, 12.5, 1.0f, 0.55f, 0.75f, 50),
         /** 若警備員：HP26／攻撃8、赤色、記号 'G'。
          * 2026-12-12決定で GUARD を若・老に分割したうちの若い側。
          * 老警備員より少し強い。 */
-        GUARD_YOUNG("若警備員", "Young Guard", 'G', 26, 8, 0.9f, 0.15f, 0.15f, 80),
+        GUARD_YOUNG("若警備員", "Young Guard", 'G', 24.0, 2.0, 7.5, 0.5, 0.0, 0.02, 2, 50, 0.0, 0.9f, 0.15f, 0.15f, 80),
         /** 老警備員：HP22／攻撃7、赤色、記号 'g'。
          * 2026-12-12決定で GUARD を若・老に分割したうちの年配側。 */
-        GUARD_OLD("老警備員", "Old Guard", 'g', 22, 7, 0.75f, 0.2f, 0.2f, 65),
+        GUARD_OLD("老警備員", "Old Guard", 'g', 20.0, 2.0, 6.5, 0.5, 1.0, 0.01, 2, 50, 0.0, 0.75f, 0.2f, 0.2f, 65),
         /** 盗撮犯：HP8／攻撃3、暗い紫色、記号 'v'。プチパニックに乗じて盗撮する客。 */
-        VOYEUR("盗撮犯", "Voyeur", 'v', 8, 3, 0.5f, 0.3f, 0.7f, 60),
+        VOYEUR("盗撮犯", "Voyeur", 'v', 6.0, 2.0, 2.5, 0.5, 0.0, 0.0, 3, 50, 5.0, 0.5f, 0.3f, 0.7f, 60),
         /** 痴漢：HP10／攻撃3、茶色、記号 'g'。プチパニックの混雑に乗じて痴漢する客。 */
-        GROPER("痴漢", "Groper", 'g', 10, 3, 0.6f, 0.4f, 0.2f, 75),
+        GROPER("痴漢", "Groper", 'g', 8.0, 2.0, 2.5, 0.5, 0.0, 0.0, 3, 50, 5.0, 0.6f, 0.4f, 0.2f, 75),
         /** スリ：HP8／攻撃4、暗い灰色、記号 'p'。主人公のアイテムをすり取る。 */
-        PICKPOCKET("スリ", "Pickpocket", 'p', 8, 4, 0.4f, 0.4f, 0.45f, 55),
+        PICKPOCKET("スリ", "Pickpocket", 'p', 6.0, 2.0, 3.5, 0.5, 0.0, 0.0, 3, 50, 5.0, 0.4f, 0.4f, 0.45f, 55),
         /** クレーマー：HP12／攻撃4、赤橙色、記号 'C'。主人公を店員と間違えて文句を言う客。 */
-        COMPLAINER("クレーマー", "Complainer", 'C', 12, 4, 1.0f, 0.3f, 0.2f, 85),
+        COMPLAINER("クレーマー", "Complainer", 'C', 10.0, 2.0, 3.5, 0.5, 0.0, 0.01, 3, 50, 7.0, 1.0f, 0.3f, 0.2f, 85),
         /** 迷惑系配信者：HP10／攻撃3、明るい水色、記号 'n'。配信しながら騒ぐ客。 */
-        NUISANCE_STREAMER("迷惑系配信者", "Nuisance Streamer", 'n', 10, 3, 0.2f, 0.8f, 0.9f, 60),
+        NUISANCE_STREAMER("迷惑系配信者", "Nuisance Streamer", 'n', 8.0, 2.0, 2.5, 0.5, 0.0, 0.0, 3, 50, 5.0, 0.2f, 0.8f, 0.9f, 60),
         /** 万引き犯：HP12／攻撃4、くすんだ緑色、記号 'S'。主人公のアイテムを盗む。 */
-        SHOPLIFTER("万引き犯", "Shoplifter", 'S', 12, 4, 0.4f, 0.6f, 0.3f, 65),
+        SHOPLIFTER("万引き犯", "Shoplifter", 'S', 10.0, 2.0, 3.5, 0.5, 0.0, 0.0, 3, 50, 2.0, 0.4f, 0.6f, 0.3f, 65),
         /** カリスマ店員：HP18／攻撃6、金色、記号 'K'。ブランドショップの有名店員。店員の中で強め。 */
-        CHARISMATIC_CLERK("カリスマ店員", "Charismatic Clerk", 'K', 18, 6, 1.0f, 0.8f, 0.2f, 60),
+        CHARISMATIC_CLERK("カリスマ店員", "Charismatic Clerk", 'K', 16.0, 2.0, 5.5, 0.5, 1.0, 0.01, 3, 50, 4.0, 1.0f, 0.8f, 0.2f, 60),
         /** 割引シールを貼る店員：HP12／攻撃4、緑色、記号 'D'。アイテムに割引シールを貼る店員。 */
-        DISCOUNT_CLERK("割引シールを貼る店員", "Discount Clerk", 'D', 12, 4, 0.3f, 0.8f, 0.3f, 55),
+        DISCOUNT_CLERK("割引シールを貼る店員", "Discount Clerk", 'D', 10.0, 2.0, 3.5, 0.5, 0.0, 0.0, 3, 50, 4.0, 0.3f, 0.8f, 0.3f, 55),
         /** ゲームセンター店員：HP14／攻撃5、紫色、記号 'a'。メダルを投げてくる店員。 */
-        ARCADE_CLERK("ゲームセンター店員", "Arcade Clerk", 'a', 14, 5, 0.6f, 0.4f, 0.9f, 60),
+        ARCADE_CLERK("ゲームセンター店員", "Arcade Clerk", 'a', 12.0, 2.0, 4.5, 0.5, 0.0, 0.0, 3, 50, 5.0, 0.6f, 0.4f, 0.9f, 60),
         /** サボる店員：HP10／攻撃3、灰色、記号 'z'。やる気がなくあまり動かない店員。 */
-        SLACKING_CLERK("サボる店員", "Slacking Clerk", 'z', 10, 3, 0.6f, 0.6f, 0.6f, 70),
+        SLACKING_CLERK("サボる店員", "Slacking Clerk", 'z', 8.0, 2.0, 2.5, 0.5, 0.0, 0.0, 3, 50, 4.0, 0.6f, 0.6f, 0.6f, 70),
         /** おせっかい店員：HP12／攻撃5、ピンク色、記号 'o'。服のアドバイスをしながら付きまとう店員。 */
-        MEDDLESOME_CLERK("おせっかい店員", "Meddlesome Clerk", 'o', 12, 5, 1.0f, 0.6f, 0.7f, 55),
+        MEDDLESOME_CLERK("おせっかい店員", "Meddlesome Clerk", 'o', 10.0, 2.0, 4.5, 0.5, 0.0, 0.0, 3, 50, 4.0, 1.0f, 0.6f, 0.7f, 55),
         /** 清掃員：HP10／攻撃3、明るい水色、記号 'J'。
          * 2026-12-06決定の範囲効果（モップ掛けで通った跡の床が滑る床になる）を
          * 2026-12-08に実装。基礎値は弱い店員モブ相当の仮値（HP10／攻撃3）。 */
-        CLEANER("清掃員", "Cleaner", 'J', 10, 3, 0.55f, 0.85f, 0.95f, 60),
+        CLEANER("清掃員", "Cleaner", 'J', 8.0, 2.0, 2.5, 0.5, 0.0, 0.0, 3, 50, 5.0, 0.55f, 0.85f, 0.95f, 60),
         /** クマの着ぐるみ：HP22／攻撃7、茶色、記号 'b'（5〜9階）。 */
-        BEAR_MASCOT("クマの着ぐるみ", "Bear Mascot", 'b', 22, 7, 0.6f, 0.4f, 0.2f, 120),
+        BEAR_MASCOT("クマの着ぐるみ", "Bear Mascot", 'b', 20.0, 2.0, 6.5, 0.5, 1.0, 0.02, 51, 80, 30.0, 0.6f, 0.4f, 0.2f, 120),
         /** ウサギの着ぐるみ：HP16／攻撃6、白っぽいピンク、記号 'r'（5〜9階）。 */
-        RABBIT_MASCOT("ウサギの着ぐるみ", "Rabbit Mascot", 'r', 16, 6, 0.95f, 0.85f, 0.9f, 40),
+        RABBIT_MASCOT("ウサギの着ぐるみ", "Rabbit Mascot", 'r', 14.0, 2.0, 5.5, 0.5, 0.0, 0.02, 51, 80, 25.0, 0.95f, 0.85f, 0.9f, 40),
         /** 逃げ出した犬：HP18／攻撃8、黄土色、記号 'd'（5〜9階）。 */
-        ESCAPED_DOG("逃げ出した犬", "Escaped Dog", 'd', 18, 8, 0.8f, 0.65f, 0.35f, 25),
+        ESCAPED_DOG("逃げ出した犬", "Escaped Dog", 'd', 16.1, 1.9, 7.48, 0.52, 0.0, 0.0, 51, 80, 25.0, 0.8f, 0.65f, 0.35f, 25),
         /** 逃げ出したサル：HP14／攻撃7、赤茶色、記号 'm'（5〜9階）。 */
-        ESCAPED_MONKEY("逃げ出したサル", "Escaped Monkey", 'm', 14, 7, 0.75f, 0.55f, 0.3f, 30),
+        ESCAPED_MONKEY("逃げ出したサル", "Escaped Monkey", 'm', 12.1, 1.9, 6.48, 0.52, 0.0, 0.01, 51, 80, 20.0, 0.75f, 0.55f, 0.3f, 30),
         /** ツチノコ：HP30／攻撃11、緑色、記号 't'（10〜14階）。 */
-        TSUCHINOKO("ツチノコ", "Tsuchinoko", 't', 30, 11, 0.3f, 0.8f, 0.3f, 40),
+        TSUCHINOKO("ツチノコ", "Tsuchinoko", 't', 28.1, 1.9, 10.5, 0.5, 1.0, 0.01, 81, 89, 55.0, 0.3f, 0.8f, 0.3f, 40),
         /** 雪男：HP38／攻撃13、白っぽい水色、記号 'Y'（10〜14階）。 */
-        YETI("雪男", "Yeti", 'Y', 38, 13, 0.85f, 0.9f, 0.95f, 150),
+        YETI("雪男", "Yeti", 'Y', 36.1, 1.9, 12.5, 0.5, 2.0, 0.01, 81, 89, 45.0, 0.85f, 0.9f, 0.95f, 150),
         /** 天使：HP48／攻撃16、金色、記号 'A'（15階以上）。 */
-        ANGEL("天使", "Angel", 'A', 48, 16, 1.0f, 0.9f, 0.5f, 70),
+        ANGEL("天使", "Angel", 'A', 46.1, 1.9, 15.5, 0.5, 2.0, 0.01, 90, 9999, 55.0, 1.0f, 0.9f, 0.5f, 70),
         /** 獅子の神：HP60／攻撃20、濃い金色、記号 'L'（15階以上）。 */
-        LION_GOD("獅子の神", "Lion God", 'L', 60, 20, 0.9f, 0.7f, 0.2f, 200),
+        LION_GOD("獅子の神", "Lion God", 'L', 58.1, 1.9, 19.5, 0.5, 3.0, 0.01, 90, 9999, 45.0, 0.9f, 0.7f, 0.2f, 200),
         /** 店長：5Fのボス。基準は店員相当、記号 'B'、紫色。 */
-        MANAGER("店長", "Manager", 'B', 14, 5, 0.7f, 0.3f, 0.8f, 85),
+        MANAGER("店長", "Manager", 'B', 12.0, 2.0, 4.5, 0.5, 1.0, 0.02, 49, 49, 0.0, 0.7f, 0.3f, 0.8f, 85),
         /** 巨大着ぐるみ：10Fのボス。基準はクマの着ぐるみ相当、記号 'B'、橙色。 */
-        GIANT_MASCOT("巨大着ぐるみ", "Giant Mascot", 'B', 22, 7, 0.9f, 0.5f, 0.1f, 150),
+        GIANT_MASCOT("巨大着ぐるみ", "Giant Mascot", 'B', 20.0, 2.0, 6.5, 0.5, 1.0, 0.02, 51, 80, 0.0, 0.9f, 0.5f, 0.1f, 150),
         /** 大天使：15F以上のボス。基準は天使相当、記号 'B'、明るい金色。 */
-        ARCHANGEL("大天使", "Archangel", 'B', 48, 16, 1.0f, 0.95f, 0.3f, 90),
+        ARCHANGEL("大天使", "Archangel", 'B', 46.0, 2.0, 15.5, 0.5, 2.0, 0.01, 89, 89, 0.0, 1.0f, 0.95f, 0.3f, 90),
         /** アルバイト 田中：下層の中ボス（9F）。長く勤めるベテランで社員よりホールを知る、記号 'B'、水色。 */
-        PART_TIMER("アルバイト 田中", "Part-Timer Tanaka", 'B', 10, 4, 0.6f, 0.8f, 1.0f, 60),
+        PART_TIMER("アルバイト 田中", "Part-Timer Tanaka", 'B', 8.0, 2.0, 3.5, 0.5, 0.0, 0.0, 1, 50, 12.0, 0.6f, 0.8f, 1.0f, 60),
         /** バイトリーダー：下層の中ボス（19F）。店員と警備員の間、記号 'B'、青緑色。 */
-        SHIFT_LEADER("バイトリーダー", "Shift Leader", 'B', 16, 6, 0.3f, 0.8f, 0.8f, 70),
+        SHIFT_LEADER("バイトリーダー", "Shift Leader", 'B', 14.0, 2.0, 5.5, 0.5, 0.0, 0.02, 19, 19, 0.0, 0.3f, 0.8f, 0.8f, 70),
         /** 幹部候補社員：下層の中ボス（29F）。店の評判と自分の出世を気にする、記号 'B'、灰青色。 */
-        EMPLOYEE("幹部候補社員", "Executive Candidate", 'B', 18, 6, 0.6f, 0.6f, 0.8f, 75),
+        EMPLOYEE("幹部候補社員", "Executive Candidate", 'B', 16.0, 2.0, 5.5, 0.5, 0.0, 0.01, 3, 50, 8.0, 0.6f, 0.6f, 0.8f, 75),
         /** 副店長：下層の中ボス（44F）。店長の右腕、記号 'B'、濃い紫色。 */
-        ASSISTANT_MANAGER("副店長", "Assistant Manager", 'B', 20, 7, 0.5f, 0.3f, 0.7f, 85),
+        ASSISTANT_MANAGER("副店長", "Assistant Manager", 'B', 18.0, 2.0, 6.5, 0.5, 1.0, 0.02, 44, 44, 0.0, 0.5f, 0.3f, 0.7f, 85),
         /** 狂ったアルバイト 田中：中層の中ボス（59F）。清掃に取り憑かれた、記号 'B'、病的な緑色。 */
-        MAD_PART_TIMER("狂ったアルバイト 田中", "Mad Part-Timer Tanaka", 'B', 14, 6, 0.5f, 0.9f, 0.3f, 60),
+        MAD_PART_TIMER("狂ったアルバイト 田中", "Mad Part-Timer Tanaka", 'B', 12.0, 2.0, 5.5, 0.5, 0.0, 0.02, 59, 59, 0.0, 0.5f, 0.9f, 0.3f, 60),
         /** 狂ったバイトリーダー：中層の中ボス（64F）。独裁的なシフトリーダー、記号 'B'、暗い赤色。 */
-        MAD_SHIFT_LEADER("狂ったバイトリーダー", "Mad Shift Leader", 'B', 20, 8, 0.8f, 0.2f, 0.2f, 70),
+        MAD_SHIFT_LEADER("狂ったバイトリーダー", "Mad Shift Leader", 'B', 18.0, 2.0, 7.5, 0.5, 1.0, 0.02, 64, 64, 0.0, 0.8f, 0.2f, 0.2f, 70),
         /** 狂った幹部候補社員：中層の中ボス（69F）。売上ノルマに取り憑かれた、記号 'B'、濁った金色。 */
-        MAD_EMPLOYEE("狂った幹部候補社員", "Mad Executive Candidate", 'B', 22, 8, 0.8f, 0.7f, 0.2f, 75),
+        MAD_EMPLOYEE("狂った幹部候補社員", "Mad Executive Candidate", 'B', 20.0, 2.0, 7.5, 0.5, 1.0, 0.02, 69, 69, 0.0, 0.8f, 0.7f, 0.2f, 75),
         /** 狂った副店長：中層の中ボス（74F）。店の金は自分のものと思い込むいかれた守銭奴、記号 'B'、暗いマゼンタ。 */
-        MAD_ASSISTANT_MANAGER("狂った副店長", "Mad Assistant Manager", 'B', 26, 9, 0.7f, 0.2f, 0.6f, 85),
+        MAD_ASSISTANT_MANAGER("狂った副店長", "Mad Assistant Manager", 'B', 24.0, 2.0, 8.5, 0.5, 1.0, 0.02, 74, 74, 0.0, 0.7f, 0.2f, 0.6f, 85),
         /** 狂った店長：中層の大ボス（79F）。完全に変容した店長、記号 'B'、黒ずんだ金色。 */
-        MAD_MANAGER("狂った店長", "Mad Manager", 'B', 30, 10, 0.6f, 0.5f, 0.1f, 85);
+        MAD_MANAGER("狂った店長", "Mad Manager", 'B', 28.0, 2.0, 9.5, 0.5, 2.0, 0.01, 79, 79, 0.0, 0.6f, 0.5f, 0.1f, 85);
 
         /** 日本語名（仕様上の名称）。 */
         public final String japaneseName;
@@ -129,27 +134,68 @@ public class Enemy {
         public final String englishName;
         /** 表示記号（デフォルトフォントは ASCII のみのため英字）。 */
         public final char symbol;
-        /** 基準 HP。 */
-        public final int baseHp;
-        /** 基準攻撃力。 */
-        public final int baseAttack;
+        /** HP の切片。HP(階数) = floor(hpIntercept + hpSlope × 階数)。 */
+        public final double hpIntercept;
+        /** HP の傾き（1階あたりの増加量）。 */
+        public final double hpSlope;
+        /** 攻撃力の切片。攻撃力(階数) = floor(atkIntercept + atkSlope × 階数)。 */
+        public final double atkIntercept;
+        /** 攻撃力の傾き。 */
+        public final double atkSlope;
+        /** 防御力の切片。防御力(階数) = floor(defIntercept + defSlope × 階数)。 */
+        public final double defIntercept;
+        /** 防御力の傾き。 */
+        public final double defSlope;
+        /** 出現する最小階（通常モブとして）。 */
+        public final int minFloor;
+        /** 出現する最大階（通常モブとして）。 */
+        public final int maxFloor;
+        /** 通常モブ抽選の重み。0 は通常モブとして出現しない
+         * （ボス専用種。警備員は階数で増える特別抽選のため 0）。 */
+        public final double spawnWeight;
         public final float r;
         public final float g;
         public final float b;
         /** 体重（kg）。体当たりの飛距離を決める仕組み専用の数値（2026-12-13決定）。 */
         public final int weightKg;
 
-        Kind(String japaneseName, String englishName, char symbol, int baseHp, int baseAttack,
+        Kind(String japaneseName, String englishName, char symbol,
+             double hpIntercept, double hpSlope,
+             double atkIntercept, double atkSlope,
+             double defIntercept, double defSlope,
+             int minFloor, int maxFloor, double spawnWeight,
              float r, float g, float b, int weightKg) {
             this.japaneseName = japaneseName;
             this.englishName = englishName;
             this.symbol = symbol;
-            this.baseHp = baseHp;
-            this.baseAttack = baseAttack;
+            this.hpIntercept = hpIntercept;
+            this.hpSlope = hpSlope;
+            this.atkIntercept = atkIntercept;
+            this.atkSlope = atkSlope;
+            this.defIntercept = defIntercept;
+            this.defSlope = defSlope;
+            this.minFloor = minFloor;
+            this.maxFloor = maxFloor;
+            this.spawnWeight = spawnWeight;
             this.r = r;
             this.g = g;
             this.b = b;
             this.weightKg = weightKg;
+        }
+
+        /** 階数 d での HP（一次関数、切り捨て、最低1）。 */
+        public int hpAt(int d) {
+            return Math.max(1, (int) Math.floor(hpIntercept + hpSlope * d));
+        }
+
+        /** 階数 d での攻撃力（一次関数、切り捨て、最低0）。 */
+        public int attackAt(int d) {
+            return Math.max(0, (int) Math.floor(atkIntercept + atkSlope * d));
+        }
+
+        /** 階数 d での防御力（一次関数、切り捨て、最低0）。 */
+        public int defenseAt(int d) {
+            return Math.max(0, (int) Math.floor(defIntercept + defSlope * d));
         }
 
         /** 現在の言語での表示名。 */
@@ -176,8 +222,8 @@ public class Enemy {
     public int hp;
     public final int maxHp;
     public final int attack;
-    /** 防御力。デバッグ用の任意ステータス指定にも対応するため blank final とし、
-     * 各コンストラクタで設定する（通常は 0）。 */
+    /** 防御力。敵種ごとの一次関数で決まる（2026-12-13決定）。
+     * デバッグ用の任意ステータス指定にも対応するため blank final。 */
     public final int defense;
     /** ボスかどうか。ボスは HP が大幅に高く、攻撃も強い。 */
     public final boolean isBoss;
@@ -210,9 +256,11 @@ public class Enemy {
         this.strong = strong && bossRank == BossRank.NONE;
         this.rx = x;
         this.ry = y;
-        // Q21決定：フロア難易度 D = 階数。HP +2／階、攻撃 +1／2階。
-        // 中ボスは D+3 で計算して HP×3・攻撃×1.3、大ボスは D+5 で計算して HP×5・攻撃×1.5。
-        // 強モブは D+1 で計算する（HP+2・攻撃+0.5ほど）。
+        // 敵ステータス（2026-12-13決定）：敵種ごとの一次関数
+        // ステータス(階数) = 切片 + 傾き × 階数（切り捨て）。
+        // 階数部分のずらし：強モブは階数+1、中ボスは階数+3、大ボスは階数+5。
+        // ボス倍率（中 HP×3・攻撃×1.3／大 HP×5・攻撃×1.5）は現行維持。
+        // 防御力にはボス倍率を掛けない。
         int d = floorNumber;
         if (bossRank == BossRank.MID) {
             d = floorNumber + 3;
@@ -221,8 +269,8 @@ public class Enemy {
         } else if (this.strong) {
             d = floorNumber + 1;
         }
-        int scaledHp = kind.baseHp + (d - 1) * 2;
-        int scaledAttack = kind.baseAttack + (d - 1) / 2;
+        int scaledHp = kind.hpAt(d);
+        int scaledAttack = kind.attackAt(d);
         if (bossRank == BossRank.MID) {
             this.maxHp = scaledHp * 3;
             this.attack = Math.round(scaledAttack * 1.3f);
@@ -234,7 +282,7 @@ public class Enemy {
             this.attack = scaledAttack;
         }
         this.hp = maxHp;
-        this.defense = 0;
+        this.defense = kind.defenseAt(d);
     }
 
     /**
@@ -366,63 +414,43 @@ public class Enemy {
         return "CELESTIAL";
     }
 
-    /** 階数に応じた出現種別を決める。 */
+    /**
+     * 階数に応じた出現種別を決める（2026-12-13決定）。
+     * 敵種ごとの出現フロア範囲（minFloor〜maxFloor）内の種から
+     * spawnWeight で重み付き抽選する。
+     * 警備員だけは特別扱い：下層（2〜50F）で階が上がるほど出やすくなり
+     * （5%＋2%／階、上限30%）、若・老は半分ずつ。1Fには出ない
+     * （Q24(a)：開始直後の瀕死をなくすため）。
+     * 1〜2Fは範囲の都合でドパガキ客とアルバイトだけになる。
+     */
     public static Kind pickKind(int floorNumber, Random random) {
-        double r = random.nextDouble();
-        if (floorNumber <= 50) {
-            // 下層：客・店員系・悪さをする奴ら・警備員。
-            // 警備員は階が上がるほど出やすくなる。
-            // 1階には警備員は出ない（Q24(a)：開始直後の瀕死をなくすため）。
-            double guardChance = floorNumber == 1 ? 0.0
-                    : 0.05 + (floorNumber - 1) * 0.02;
-            if (guardChance > 0.30) {
-                guardChance = 0.30;
-            }
-            if (r < guardChance) {
-                // 警備員は若・老で半分ずつ（2026-12-12分割）。
+        if (floorNumber >= 2 && floorNumber <= 50) {
+            double guardChance = Math.min(0.30, 0.05 + (floorNumber - 1) * 0.02);
+            if (random.nextDouble() < guardChance) {
                 return random.nextBoolean() ? Kind.GUARD_YOUNG : Kind.GUARD_OLD;
             }
-            double r2 = random.nextDouble();
-            if (floorNumber <= 2) {
-                // 序盤は客とアルバイトだけ（やさしめ）。
-                // ドパガキ客は男女で半分ずつ（2026-12-08実装）。
-                if (r2 < 0.35) return Kind.DOPAKID_MALE;   // 35%
-                if (r2 < 0.70) return Kind.DOPAKID_FEMALE; // 35%
-                return Kind.PART_TIMER;                     // 30%
+        }
+        double total = 0;
+        for (Kind kind : Kind.values()) {
+            if (kind.spawnWeight > 0
+                    && floorNumber >= kind.minFloor && floorNumber <= kind.maxFloor) {
+                total += kind.spawnWeight;
             }
-            // 3階以降：下層モブの重み付き抽選（合計100%。ドパガキ客が最も多く、
-            // 万引き犯はレア。店員系・悪さ系がバラエティを担う）。
-            // 清掃員は2026-12-08に追加（5%。ドパガキ客の枠を少し削って調整）。
-            if (r2 < 0.125) return Kind.DOPAKID_MALE;      // 12.5%
-            if (r2 < 0.25) return Kind.DOPAKID_FEMALE;     // 12.5%
-            if (r2 < 0.37) return Kind.PART_TIMER;          // 12%
-            if (r2 < 0.45) return Kind.EMPLOYEE;            // 8%
-            if (r2 < 0.50) return Kind.VOYEUR;              // 5%
-            if (r2 < 0.55) return Kind.GROPER;              // 5%
-            if (r2 < 0.60) return Kind.PICKPOCKET;          // 5%
-            if (r2 < 0.67) return Kind.COMPLAINER;          // 7%
-            if (r2 < 0.72) return Kind.NUISANCE_STREAMER;   // 5%
-            if (r2 < 0.76) return Kind.CHARISMATIC_CLERK;   // 4%
-            if (r2 < 0.80) return Kind.DISCOUNT_CLERK;      // 4%
-            if (r2 < 0.85) return Kind.ARCADE_CLERK;        // 5%
-            if (r2 < 0.89) return Kind.SLACKING_CLERK;      // 4%
-            if (r2 < 0.93) return Kind.MEDDLESOME_CLERK;    // 4%
-            if (r2 < 0.98) return Kind.CLEANER;             // 5%
-            return Kind.SHOPLIFTER;                         // 2%
         }
-        if (floorNumber <= 80) {
-            // 着ぐるみ・動物フロア：クマ／ウサギの着ぐるみ、逃げ出した犬／サル。
-            if (r < 0.30) return Kind.BEAR_MASCOT;
-            if (r < 0.55) return Kind.RABBIT_MASCOT;
-            if (r < 0.80) return Kind.ESCAPED_DOG;
-            return Kind.ESCAPED_MONKEY;
+        if (total <= 0) {
+            return Kind.DOPAKID_MALE;
         }
-        if (floorNumber <= 89) {
-            // UMAフロア：ツチノコ／雪男。
-            return r < 0.55 ? Kind.TSUCHINOKO : Kind.YETI;
+        double roll = random.nextDouble() * total;
+        for (Kind kind : Kind.values()) {
+            if (kind.spawnWeight > 0
+                    && floorNumber >= kind.minFloor && floorNumber <= kind.maxFloor) {
+                roll -= kind.spawnWeight;
+                if (roll < 0) {
+                    return kind;
+                }
+            }
         }
-        // 天界フロア：天使／獅子の神。
-        return r < 0.55 ? Kind.ANGEL : Kind.LION_GOD;
+        return Kind.DOPAKID_MALE;
     }
 
     /** ボスが出る階かどうか。 */
