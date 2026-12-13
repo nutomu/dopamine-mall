@@ -129,9 +129,366 @@ public class FloorGenerator {
         int[] start = floor.nearestWalkable(2, 2);
         floor.startX = start[0];
         floor.startY = start[1];
+        // ボス部屋（2026-12-13決定）：ボスフロアには専用部屋を彫る。
+        // 階段・施設・ギミック配置より先に彫り、それらが部屋の中に
+        // 入らないようにする。入口は安全な準備空間で、ボスは出られない。
+        if (Enemy.isBossFloor(floorNumber)) {
+            carveBossRoom(floor, seed);
+        }
         placeStairs(floor, random);
         placeFacilities(floor, seed);
+        placeGimmicks(floor, floorNumber, seed);
         return floor;
+    }
+
+    // ---- ボス部屋（2026-12-13決定） ----
+    // ボスフロアに専用部屋を彫る。ボスは部屋から出られず、入口の外は
+    // 安全な準備空間になる（ボスは主人公が入室するまで動かない。
+    // MallScreen 側）。部屋の中にはギミックを1つだけ置く
+    // （placeGimmicks。下層は滑る床／吸着床／地雷／回復床／DP床、
+    // 中層以上は2点ワープ（部屋内限定）が加わる。落とし穴・
+    // 跳ね上げ床はボス部屋には置かない）。
+
+    /** ボス部屋の外形（壁込み）の幅・高さ。内側は9x7。 */
+    private static final int BOSS_ROOM_W = 11;
+    private static final int BOSS_ROOM_H = 9;
+
+    /**
+     * ボス部屋を彫る。スタートから遠い候補を順に試し、入口ドアの外側が
+     * 歩行可能で、彫った後も全ての歩行可能タイルに到達できる候補を採用する。
+     * 候補が全てダメなら部屋なし（従来通りボスが通常配置になる）。
+     * 位置・入口はフロアシード（マスターシード派生）から決定的に決まる。
+     */
+    private static void carveBossRoom(Floor floor, long seed) {
+        Random random = new Random(seed ^ 0xB0550001L);
+        List<int[]> candidates = new ArrayList<int[]>();
+        for (int x0 = 1; x0 + BOSS_ROOM_W <= floor.w - 1; x0++) {
+            for (int y0 = 1; y0 + BOSS_ROOM_H <= floor.h - 1; y0++) {
+                int cx = x0 + BOSS_ROOM_W / 2;
+                int cy = y0 + BOSS_ROOM_H / 2;
+                int dist = Math.abs(cx - floor.startX) + Math.abs(cy - floor.startY);
+                candidates.add(new int[]{x0, y0, dist});
+            }
+        }
+        Collections.shuffle(candidates, random);
+        // スタートから遠い順に試す（ボス部屋は目的地らしく奥に置く）。
+        // 距離のしきい値を段階的に下げて、置ける場所を探す。
+        int[] minDists = {20, 15, 10, 0};
+        for (int minDist : minDists) {
+            for (int[] cand : candidates) {
+                if (cand[2] < minDist) {
+                    continue;
+                }
+                if (tryCarveBossRoom(floor, cand[0], cand[1], random)) {
+                    return;
+                }
+            }
+        }
+    }
+
+    /** 指定位置にボス部屋を彫れるか試す。彫れたら true（floor を変更する）。 */
+    private static boolean tryCarveBossRoom(Floor floor, int x0, int y0, Random random) {
+        int x1 = x0 + BOSS_ROOM_W - 1;
+        int y1 = y0 + BOSS_ROOM_H - 1;
+        // スタート地点を部屋（壁込み）で潰さない。
+        if (floor.startX >= x0 && floor.startX <= x1
+                && floor.startY >= y0 && floor.startY <= y1) {
+            return false;
+        }
+        // 入口ドアの候補：4辺の角でない位置。外側が歩行可能なものだけ。
+        List<int[]> doorCandidates = new ArrayList<int[]>();
+        for (int x = x0 + 1; x <= x1 - 1; x++) {
+            doorCandidates.add(new int[]{x, y0, x, y0 - 1}); // 北辺
+            doorCandidates.add(new int[]{x, y1, x, y1 + 1}); // 南辺
+        }
+        for (int y = y0 + 1; y <= y1 - 1; y++) {
+            doorCandidates.add(new int[]{x0, y, x0 - 1, y}); // 西辺
+            doorCandidates.add(new int[]{x1, y, x1 + 1, y}); // 東辺
+        }
+        Collections.shuffle(doorCandidates, random);
+        for (int[] door : doorCandidates) {
+            int dx = door[0];
+            int dy = door[1];
+            int ox = door[2];
+            int oy = door[3];
+            if (!floor.isWalkable(ox, oy)) {
+                continue;
+            }
+            if (Math.abs(ox - floor.startX) + Math.abs(oy - floor.startY) <= 3) {
+                continue;
+            }
+            // 彫る前の状態を控えて、ダメなら戻す。
+            Floor.Tile[][] tilesBak = copyTiles(floor.tiles);
+            int[][] roomIdBak = copyInts(floor.roomId);
+            boolean[][] doorsBak = copyBooleans(floor.doors);
+            boolean[][] slipperyBak = copyBooleans(floor.slippery);
+            boolean[] roomEnteredBak = floor.roomEntered.clone();
+            int roomId = floor.addRoom(x0, y0, x1, y1);
+            for (int x = x0; x <= x1; x++) {
+                for (int y = y0; y <= y1; y++) {
+                    boolean perimeter = x == x0 || x == x1 || y == y0 || y == y1;
+                    floor.tiles[x][y] = perimeter ? Floor.Tile.WALL : Floor.Tile.FLOOR;
+                    floor.doors[x][y] = false;
+                    floor.slippery[x][y] = false;
+                }
+            }
+            floor.tiles[dx][dy] = Floor.Tile.FLOOR;
+            floor.roomId[dx][dy] = -1;
+            floor.doors[dx][dy] = true;
+            // 到達可能性：入口の外・部屋の中・全ての歩行可能タイル。
+            int[][] dist = floor.distancesFrom(floor.startX, floor.startY);
+            boolean ok = dist[ox][oy] >= 0
+                    && dist[x0 + BOSS_ROOM_W / 2][y0 + BOSS_ROOM_H / 2] >= 0;
+            if (ok) {
+                for (int x = 0; x < floor.w && ok; x++) {
+                    for (int y = 0; y < floor.h; y++) {
+                        if (floor.tiles[x][y].isWalkable() && dist[x][y] < 0) {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!ok) {
+                // 配列は final なので中身を書き戻す。
+                for (int x = 0; x < floor.w; x++) {
+                    System.arraycopy(tilesBak[x], 0, floor.tiles[x], 0, floor.h);
+                    System.arraycopy(roomIdBak[x], 0, floor.roomId[x], 0, floor.h);
+                    System.arraycopy(doorsBak[x], 0, floor.doors[x], 0, floor.h);
+                    System.arraycopy(slipperyBak[x], 0, floor.slippery[x], 0, floor.h);
+                }
+                floor.roomEntered = roomEnteredBak;
+                continue;
+            }
+            floor.hasBossRoom = true;
+            floor.bossRoomId = roomId;
+            floor.bossRoomX0 = x0 + 1;
+            floor.bossRoomY0 = y0 + 1;
+            floor.bossRoomX1 = x1 - 1;
+            floor.bossRoomY1 = y1 - 1;
+            floor.bossDoorX = dx;
+            floor.bossDoorY = dy;
+            // ボスの初期位置は入口から最も遠い内側タイル（奥で待ち構える）。
+            int bestDist = -1;
+            for (int x = floor.bossRoomX0; x <= floor.bossRoomX1; x++) {
+                for (int y = floor.bossRoomY0; y <= floor.bossRoomY1; y++) {
+                    int d = Math.abs(x - dx) + Math.abs(y - dy);
+                    if (d > bestDist) {
+                        bestDist = d;
+                        floor.bossSpawnX = x;
+                        floor.bossSpawnY = y;
+                    }
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private static Floor.Tile[][] copyTiles(Floor.Tile[][] src) {
+        Floor.Tile[][] copy = new Floor.Tile[src.length][];
+        for (int i = 0; i < src.length; i++) {
+            copy[i] = src[i].clone();
+        }
+        return copy;
+    }
+
+    private static int[][] copyInts(int[][] src) {
+        int[][] copy = new int[src.length][];
+        for (int i = 0; i < src.length; i++) {
+            copy[i] = src[i].clone();
+        }
+        return copy;
+    }
+
+    private static boolean[][] copyBooleans(boolean[][] src) {
+        boolean[][] copy = new boolean[src.length][];
+        for (int i = 0; i < src.length; i++) {
+            copy[i] = src[i].clone();
+        }
+        return copy;
+    }
+
+    // ---- 床ギミックの配置（2026-12-13決定） ----
+    // 通常フロアには控えめに0〜2個。ボス部屋には1つ（ワープは2点）。
+    // 落とし穴・跳ね上げ床・ワープ3種（2点／一方通行トンネル／
+    // ランダム）は中層（51F）以上のみ（天界の秩序が混じりだす表現）。
+    // ボス部屋のワープは2点ワープ（部屋内限定）のみ。
+    // スイッチ（扉開閉）は開閉扉が無いため実装が
+    // 重いため後回し。配置はフロアシード（マスターシード派生）から
+    // 決定的に決まるので、同じ階に戻ると同じ配置になる。
+
+    private static void placeGimmicks(Floor floor, int floorNumber, long seed) {
+        Random random = new Random(seed ^ 0x61111C4L);
+        if (floor.hasBossRoom) {
+            placeBossRoomGimmick(floor, floorNumber, random);
+        }
+        // 通常エリアのギミック数：0個25%・1個50%・2個25%（平均1個）。
+        double r = random.nextDouble();
+        int count = r < 0.25 ? 0 : (r < 0.75 ? 1 : 2);
+        List<Floor.GimmickKind> pool = new ArrayList<Floor.GimmickKind>();
+        for (Floor.GimmickKind kind : Floor.GimmickKind.values()) {
+            if (kind.middleTierOnly() && floorNumber < 51) {
+                continue;
+            }
+            pool.add(kind);
+        }
+        for (int i = 0; i < count && !pool.isEmpty(); i++) {
+            Floor.GimmickKind kind = pool.remove(random.nextInt(pool.size()));
+            placeNormalGimmick(floor, kind, random);
+        }
+    }
+
+    /** ボス部屋のギミックを1つ置く（種類はシード派生で決定的）。 */
+    private static void placeBossRoomGimmick(Floor floor, int floorNumber, Random random) {
+        List<Floor.GimmickKind> pool = new ArrayList<Floor.GimmickKind>();
+        pool.add(Floor.GimmickKind.SLIPPERY);
+        pool.add(Floor.GimmickKind.ADHESIVE);
+        pool.add(Floor.GimmickKind.MINE);
+        pool.add(Floor.GimmickKind.HEAL);
+        pool.add(Floor.GimmickKind.DP);
+        if (floorNumber >= 51) {
+            pool.add(Floor.GimmickKind.WARP);
+        }
+        Floor.GimmickKind kind = pool.get(random.nextInt(pool.size()));
+        floor.bossGimmick = kind;
+        List<int[]> tiles = bossRoomGimmickTiles(floor);
+        if (tiles.isEmpty()) {
+            return;
+        }
+        if (kind == Floor.GimmickKind.WARP) {
+            // 部屋内限定の2点ワープ：離れた2点を選ぶ。
+            for (int tries = 0; tries < 100; tries++) {
+                int[] a = tiles.get(random.nextInt(tiles.size()));
+                int[] b = tiles.get(random.nextInt(tiles.size()));
+                if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) >= 5) {
+                    addWarpPair(floor, a, b);
+                    return;
+                }
+            }
+            // 離れた2点が取れなければ滑る床に替える（部屋が狭い場合の保険）。
+            floor.bossGimmick = Floor.GimmickKind.SLIPPERY;
+            int[] pos = tiles.get(random.nextInt(tiles.size()));
+            addGimmick(floor, Floor.GimmickKind.SLIPPERY, pos[0], pos[1]);
+            return;
+        }
+        int[] pos = tiles.get(random.nextInt(tiles.size()));
+        addGimmick(floor, kind, pos[0], pos[1]);
+    }
+
+    /** ボス部屋の中でギミックを置けるタイル（ボスの初期位置と、
+     * 入口ドアのすぐ内側は除く。入った瞬間に地雷等を踏まないため）。 */
+    private static List<int[]> bossRoomGimmickTiles(Floor floor) {
+        List<int[]> tiles = new ArrayList<int[]>();
+        for (int x = floor.bossRoomX0; x <= floor.bossRoomX1; x++) {
+            for (int y = floor.bossRoomY0; y <= floor.bossRoomY1; y++) {
+                if (x == floor.bossSpawnX && y == floor.bossSpawnY) {
+                    continue;
+                }
+                if (Math.max(Math.abs(x - floor.bossDoorX),
+                        Math.abs(y - floor.bossDoorY)) <= 1) {
+                    continue;
+                }
+                tiles.add(new int[]{x, y});
+            }
+        }
+        return tiles;
+    }
+
+    /** 通常エリアにギミックを1つ置く（置ける場所がなければ置かない）。 */
+    private static void placeNormalGimmick(Floor floor, Floor.GimmickKind kind, Random random) {
+        if (kind == Floor.GimmickKind.WARP
+                || kind == Floor.GimmickKind.WARP_ONEWAY) {
+            for (int tries = 0; tries < 200; tries++) {
+                int[] a = randomGimmickTile(floor, random);
+                int[] b = randomGimmickTile(floor, random);
+                if (a == null || b == null) {
+                    continue;
+                }
+                if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) >= 8) {
+                    if (kind == Floor.GimmickKind.WARP) {
+                        addWarpPair(floor, a, b);
+                    } else {
+                        // 一方通行トンネル：入口だけが発動し、出口は
+                        // ただの床（ギミックとして記録しない）。
+                        Floor.Gimmick g = new Floor.Gimmick(kind, a[0], a[1]);
+                        g.linkX = b[0];
+                        g.linkY = b[1];
+                        floor.gimmicks.add(g);
+                    }
+                    return;
+                }
+            }
+            return;
+        }
+        int[] pos = randomGimmickTile(floor, random);
+        if (pos != null) {
+            addGimmick(floor, kind, pos[0], pos[1]);
+        }
+    }
+
+    /** ギミックを置ける通常エリアのタイルを1つ選ぶ。なければ null。 */
+    private static int[] randomGimmickTile(Floor floor, Random random) {
+        for (int tries = 0; tries < 200; tries++) {
+            int x = 1 + random.nextInt(floor.w - 2);
+            int y = 1 + random.nextInt(floor.h - 2);
+            if (canPlaceGimmick(floor, x, y)) {
+                return new int[]{x, y};
+            }
+        }
+        return null;
+    }
+
+    private static boolean canPlaceGimmick(Floor floor, int x, int y) {
+        if (floor.tiles[x][y] != Floor.Tile.FLOOR || floor.doors[x][y]) {
+            return false;
+        }
+        if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= 3) {
+            return false;
+        }
+        if ((x == floor.escX && y == floor.escY)
+                || (x == floor.stairX && y == floor.stairY)) {
+            return false;
+        }
+        if (floor.isInBossRoom(x, y)
+                || (x == floor.bossDoorX && y == floor.bossDoorY)) {
+            return false;
+        }
+        if (floor.gimmickAt(x, y) != null) {
+            return false;
+        }
+        // ワープの出口タイルにも重ねない（一方通行の出口は記録が
+        // ないため、ここで明示的に除く）。
+        for (Floor.Gimmick g : floor.gimmicks) {
+            if (g.linkX == x && g.linkY == y) {
+                return false;
+            }
+        }
+        for (FacilityPlacement p : floor.facilities) {
+            if (x >= p.x0 && x <= p.x1 && y >= p.y0 && y <= p.y1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void addGimmick(Floor floor, Floor.GimmickKind kind, int x, int y) {
+        floor.gimmicks.add(new Floor.Gimmick(kind, x, y));
+        if (kind == Floor.GimmickKind.SLIPPERY) {
+            // 滑る床は清掃員の跡と同じ仕組み（slippery）で効かせる。
+            floor.slippery[x][y] = true;
+        }
+    }
+
+    private static void addWarpPair(Floor floor, int[] a, int[] b) {
+        Floor.Gimmick ga = new Floor.Gimmick(Floor.GimmickKind.WARP, a[0], a[1]);
+        ga.linkX = b[0];
+        ga.linkY = b[1];
+        Floor.Gimmick gb = new Floor.Gimmick(Floor.GimmickKind.WARP, b[0], b[1]);
+        gb.linkX = a[0];
+        gb.linkY = a[1];
+        floor.gimmicks.add(ga);
+        floor.gimmicks.add(gb);
     }
 
     private static void borderWalls(Floor f) {
@@ -343,8 +700,11 @@ public class FloorGenerator {
             enemies.add(Enemy.spawnMob(Enemy.pickKind(floorNumber, random), pos[0], pos[1], floorNumber, random));
         }
         // ボスフロア：その階のボスを1体配置する（Q14・Q19決定のボス階）。
+        // ボス部屋（2026-12-13決定）がある階では部屋の奥に配置する。
         if (Enemy.isBossFloor(floorNumber)) {
-            int[] pos = randomFreeTile(floor, enemies, random);
+            int[] pos = floor.hasBossRoom
+                    ? new int[]{floor.bossSpawnX, floor.bossSpawnY}
+                    : randomFreeTile(floor, enemies, random);
             if (pos != null) {
                 enemies.add(new Enemy(Enemy.bossKind(floorNumber), pos[0], pos[1],
                         floorNumber, Enemy.bossRank(floorNumber), false,
@@ -370,6 +730,10 @@ public class FloorGenerator {
                 continue;
             }
             if ((x == floor.escX && y == floor.escY) || (x == floor.stairX && y == floor.stairY)) {
+                continue;
+            }
+            // 通常敵はボス部屋の中やギミックの上には配置しない（2026-12-13決定）。
+            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null) {
                 continue;
             }
             if (floor.hasMonsterHouse && x >= floor.mhX0 && x <= floor.mhX1
@@ -413,6 +777,9 @@ public class FloorGenerator {
                     continue;
                 }
                 if ((x == floor.escX && y == floor.escY) || (x == floor.stairX && y == floor.stairY)) {
+                    continue;
+                }
+                if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null) {
                     continue;
                 }
                 boolean occupied = false;
@@ -468,6 +835,10 @@ public class FloorGenerator {
                 continue;
             }
             if ((x == floor.escX && y == floor.escY) || (x == floor.stairX && y == floor.stairY)) {
+                continue;
+            }
+            // アイテムはボス部屋の中やギミックの上には配置しない。
+            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null) {
                 continue;
             }
             boolean occupied = false;
@@ -532,6 +903,12 @@ public class FloorGenerator {
                 if (x == avoidX && y == avoidY) {
                     continue;
                 }
+                // 階段・エスカレーターはボス部屋の中や入口ドアには置かない
+                // （ボス部屋は決着の場で、入口は準備空間。2026-12-13決定）。
+                if (f.isInBossRoom(x, y)
+                        || (x == f.bossDoorX && y == f.bossDoorY)) {
+                    continue;
+                }
                 int dAvoid = (avoidX < 0) ? 0 : Math.abs(x - avoidX) + Math.abs(y - avoidY);
                 int score = dAvoid * 100 + dist[x][y] + random.nextInt(10);
                 if (score > bestScore) {
@@ -593,6 +970,10 @@ public class FloorGenerator {
                     }
                     if ((x == floor.escX && y == floor.escY)
                             || (x == floor.stairX && y == floor.stairY)) {
+                        ok = false;
+                    }
+                    if (floor.isInBossRoom(x, y)
+                            || (x == floor.bossDoorX && y == floor.bossDoorY)) {
                         ok = false;
                     }
                 }

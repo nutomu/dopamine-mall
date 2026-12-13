@@ -239,6 +239,12 @@ public class Enemy {
     public final List<Item> stolenItems = new ArrayList<Item>();
     /** 状態異常（バフ・デバフ共通定義。2026-12-13決定）。主人公と共通の仕組み。 */
     public final StatusEffect.Holder status = new StatusEffect.Holder();
+    /** 吸着床にハマっている段階（2026-12-13決定）。0=ハマっていない。
+     * 1以上は次に抜けようとする回数で、抜ける確率は
+     * Floor.adhesiveEscapeChance(stage)（1回目10%・2回目30%・
+     * 3回目50%・4回目必ず。割合は暫定）。移動だけが制限され、
+     * 隣接していれば攻撃はできる。 */
+    public int stuckStage = 0;
 
     public Enemy(Kind kind, int x, int y, int floorNumber) {
         this(kind, x, y, floorNumber, BossRank.NONE, false);

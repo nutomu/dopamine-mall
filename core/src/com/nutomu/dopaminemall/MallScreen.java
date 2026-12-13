@@ -319,6 +319,15 @@ public class MallScreen implements Screen, InputProcessor {
     static final int RESPAWN_INTERVAL_TURNS = 30;
     /** 追加出現を止める敵の上限数。 */
     static final int RESPAWN_ENEMY_CAP = 10;
+    // ---- 床ギミック（2026-12-13決定） ----
+    // 数値は出発点で、テストプレイ／シミュレーションで調整する。
+    /** 地雷のダメージ（防御無視）：基礎値＋階数/2、±1/8のランダム。
+     * 被害範囲は周囲8マス固定で、範囲内は同じダメージ。 */
+    static final int MINE_DAMAGE_BASE = 10;
+    /** 回復床：乗っている間、1ターンに最大HPのこの割合を回復（最低1）。 */
+    static final float HEAL_FLOOR_FRACTION_PER_TURN = 0.01f;
+    /** DP床：乗っている間、1ターンに回復するドーパミン（%）。 */
+    static final float DP_FLOOR_PER_TURN = 1f;
     /** このフロアでの経過ターン（追加出現の判定用）。 */
     private int turnsOnFloor = 0;
     /** 現在のドーパミン（%）。 */
@@ -413,6 +422,13 @@ public class MallScreen implements Screen, InputProcessor {
     private List<String> recentActivityActions = new ArrayList<String>();
     /** ボスとモンスターハウス（M5）。 */
     private boolean isBossFloor = false;
+    /** ボス部屋（2026-12-13決定）：主人公が入室してボスが動き出したか。
+     * 入室前は入口の外が安全な準備空間になるよう、ボスは動かない。 */
+    private boolean bossRoomActivated = false;
+    /** 吸着床にハマっている段階（2026-12-13決定）。0=ハマっていない。
+     * 1以上は次に抜けようとする回数（Floor.adhesiveEscapeChance）。
+     * 移動だけが制限され、攻撃・アイテム使用はできる。 */
+    private int playerStuckStage = 0;
     private boolean monsterHouseAnnounced = false;
     /** 施設の案内メッセージ（Q6・Q15：案内所とトイレのふるまい）。階ごとに1回だけ出す。 */
     private boolean infoDeskAnnounced = false;
@@ -680,6 +696,8 @@ public class MallScreen implements Screen, InputProcessor {
         items = FloorGenerator.spawnItems(floor, floorNumber, enemies);
         spawnProps();
         isBossFloor = Enemy.isBossFloor(floorNumber);
+        bossRoomActivated = false;
+        playerStuckStage = 0;
         monsterHouseAnnounced = false;
         infoDeskAnnounced = false;
         toiletAnnounced = false;
@@ -731,6 +749,10 @@ public class MallScreen implements Screen, InputProcessor {
                 continue;
             }
             if (enemyAt(x, y) != null || itemAt(x, y) != null || propAt(x, y) != null) {
+                continue;
+            }
+            // 装飾小物はボス部屋の中やギミックの上には置かない。
+            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null) {
                 continue;
             }
             props.add(new Prop(x, y, kinds[(int) (random.nextDouble() * kinds.length)]));
@@ -1113,6 +1135,15 @@ public class MallScreen implements Screen, InputProcessor {
             sfx.playBump();
             return false;
         }
+        // 吸着床（2026-12-13決定）：ハマっている間は移動のたびに
+        // 抜ける判定。抜けられなければ1ターン消費する。
+        // ぶつかり攻撃と壁ぶつかりは判定なし（移動だけが制限される）。
+        if (playerStuckStage > 0 && !tryEscapeAdhesivePlayer()) {
+            turn++;
+            pendingTurnAction = TURN_ACTION_WAIT;
+            enemyTurn();
+            return true;
+        }
         moveDist = (float) Math.sqrt(dx * dx + dy * dy);
         playerX = nx;
         playerY = ny;
@@ -1123,13 +1154,23 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return true;
         }
+        // 床ギミック（2026-12-13決定）：敵ターンより先に処理する
+        // （地雷で倒れた敵が行動しない、落とし穴で階が変わる、など）。
+        int floorBefore = floorNumber;
+        boolean gimmickStop = processPlayerGimmickOnEnter(dx, dy);
+        if (gameOver || floorNumber != floorBefore) {
+            return true;
+        }
+        checkBossRoomEntry();
         enemyTurn();
         if (!gameOver) {
             checkMonsterHouseEntry();
             checkFacilityEntry();
             // 滑る床：乗ったタイルが滑る床なら、入力した方向に滑り続ける
             // （2026-12-08実装）。滑った先でもアイテム・施設をチェックする。
-            if (floor.slippery[playerX][playerY]) {
+            // ギミックで止まった場合と吸着床にハマった場合は滑らない。
+            if (!gimmickStop && playerStuckStage == 0
+                    && floor.slippery[playerX][playerY]) {
                 slideOnSlippery(dx, dy);
                 afterSlideChecks();
             }
@@ -1159,11 +1200,12 @@ public class MallScreen implements Screen, InputProcessor {
      * ダッシュ着地・斜め移動からも同じ方向へ滑る（破綻しないよう共通化）。
      */
     private void slideOnSlippery(int dx, int dy) {
-        if (!floor.slippery[playerX][playerY]) {
+        if (!floor.slippery[playerX][playerY] || playerStuckStage > 0) {
             return;
         }
         setMessage(Localization.t("msg.slippery"));
-        while (!gameOver && floor.slippery[playerX][playerY]) {
+        while (!gameOver && playerStuckStage == 0
+                && floor.slippery[playerX][playerY]) {
             int nx = playerX + dx;
             int ny = playerY + dy;
             if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
@@ -1176,7 +1218,18 @@ public class MallScreen implements Screen, InputProcessor {
             turn++;
             pendingTurnAction = TURN_ACTION_WALK;
             updateVisibility();
+            pickUpItem();
+            // 滑った先のギミック（地雷・吸着床・ワープ・落とし穴等）。
+            int floorBefore = floorNumber;
+            boolean gimmickStop = processPlayerGimmickOnEnter(dx, dy);
+            if (gameOver || floorNumber != floorBefore) {
+                return;
+            }
+            checkBossRoomEntry();
             enemyTurn();
+            if (gimmickStop) {
+                break;
+            }
         }
     }
 
@@ -1188,6 +1241,369 @@ public class MallScreen implements Screen, InputProcessor {
         pickUpItem();
         checkMonsterHouseEntry();
         checkFacilityEntry();
+    }
+
+
+    // ============ 床ギミックとボス部屋（2026-12-13決定） ============
+    // 前方限定攻撃なし・向き変更ターン消費なしが前提。体当たりでボスを
+    // ギミックに押し込む連携が中心。ボスはボス部屋から出られず、通常敵は
+    // ボス部屋に入れない。落とし穴・跳ね上げ床・2点ワープは中層（51F）
+    // 以上のみで、ボス部屋には落とし穴・跳ね上げ床を置かず、ワープは
+    // 部屋内限定の2点になる（配置は FloorGenerator）。
+
+    /** ボス部屋への入室チェック。初めて入ったらボスが動き出す。
+     * 入室前は入口の外が安全な準備空間になる。 */
+    private void checkBossRoomEntry() {
+        if (!floor.hasBossRoom || bossRoomActivated) {
+            return;
+        }
+        if (!floor.isInBossRoom(playerX, playerY)) {
+            return;
+        }
+        bossRoomActivated = true;
+        Enemy boss = null;
+        for (Enemy e : enemies) {
+            if (e.isBoss) {
+                boss = e;
+                break;
+            }
+        }
+        if (boss != null) {
+            setMessage(Localization.t("msg.boss_room_enter", boss.label()));
+        }
+        recordEvent("boss_room_enter");
+        updateMusic();
+    }
+
+    /** 吸着床から抜ける判定（主人公）。抜けたら true。
+     * 確率は回数で上がる（1回目10%・2回目30%・3回目50%・4回目必ず。
+     * 割合は暫定、2026-12-13決定）。 */
+    private boolean tryEscapeAdhesivePlayer() {
+        if (Math.random() < Floor.adhesiveEscapeChance(playerStuckStage)) {
+            playerStuckStage = 0;
+            setMessage(Localization.t("msg.gimmick_escaped"));
+            recordEvent("gimmick_escaped");
+            return true;
+        }
+        playerStuckStage = Math.min(4, playerStuckStage + 1);
+        setMessage(Localization.t("msg.gimmick_stuck"));
+        recordEvent("gimmick_stuck");
+        return false;
+    }
+
+    /** 吸着床から抜ける判定（敵）。主人公と共通の確率。 */
+    private boolean tryEscapeAdhesiveEnemy(Enemy e) {
+        if (Math.random() < Floor.adhesiveEscapeChance(e.stuckStage)) {
+            e.stuckStage = 0;
+            if (floor.visited[e.x][e.y]) {
+                setMessage(Localization.t("msg.gimmick_escaped_enemy", e.label()));
+            }
+            recordEvent("gimmick_escaped_enemy");
+            return true;
+        }
+        e.stuckStage = Math.min(4, e.stuckStage + 1);
+        if (floor.visited[e.x][e.y]) {
+            setMessage(Localization.t("msg.gimmick_stuck_enemy", e.label()));
+        }
+        recordEvent("gimmick_stuck_enemy");
+        return false;
+    }
+
+    /**
+     * 主人公が新しいタイルに入ったときのギミック処理。
+     * 移動・ダッシュ・滑りの各1マスで呼ぶ。滑り／ダッシュの連鎖を
+     * 止めるべきとき（吸着・地雷・ワープ・階移動）は true を返す。
+     * 階が変わった場合は呼び出し側が floorNumber の変化で判定する。
+     */
+    private boolean processPlayerGimmickOnEnter(int dx, int dy) {
+        Floor.Gimmick g = floor.gimmickAt(playerX, playerY);
+        if (g == null) {
+            return false;
+        }
+        switch (g.kind) {
+            case SLIPPERY:
+                // 滑る床は既存の滑り処理（slideOnSlippery）に任せる。
+                return false;
+            case ADHESIVE:
+                playerStuckStage = 1;
+                setMessage(Localization.t("msg.gimmick_adhesive"));
+                recordEvent("gimmick_adhesive");
+                return true;
+            case MINE:
+                explodeMine(g);
+                return true;
+            case SPIN:
+                // 回転床：向きがランダムに変わる罠（必ず今と違う向き）。
+                playerFacing = (playerFacing + 1
+                        + (int) (Math.random() * 7)) % 8;
+                setMessage(Localization.t("msg.gimmick_spin"));
+                recordEvent("gimmick_spin");
+                return false;
+            case HEAL:
+                setMessage(Localization.t("msg.gimmick_heal"));
+                recordEvent("gimmick_heal");
+                return false;
+            case DP:
+                setMessage(Localization.t("msg.gimmick_dp"));
+                recordEvent("gimmick_dp");
+                return false;
+            case PITFALL:
+                floorNumber = Math.max(1, floorNumber - 1);
+                loadFloor();
+                setMessage(Localization.t("msg.gimmick_pitfall", floorNumber));
+                recordEvent("gimmick_pitfall");
+                return true;
+            case LAUNCH:
+                floorNumber++;
+                addDopamine(DOPAMINE_PER_FLOOR);
+                loadFloor();
+                setMessage(Localization.t("msg.gimmick_launch", floorNumber));
+                recordEvent("gimmick_launch");
+                return true;
+            case WARP:
+            case WARP_ONEWAY:
+            case WARP_RANDOM:
+            default:
+                // ワープ3種（2026-12-13決定）：2点・一方通行は決まった
+                // 出口へ、ランダムはボス部屋を除くランダムな場所へ。
+                int[] warpDest = g.kind == Floor.GimmickKind.WARP_RANDOM
+                        ? randomWarpDestination()
+                        : new int[]{g.linkX, g.linkY};
+                if (warpDest == null || enemyAt(warpDest[0], warpDest[1]) != null) {
+                    setMessage(Localization.t("msg.gimmick_warp_blocked"));
+                    recordEvent("gimmick_warp_blocked");
+                    return true;
+                }
+                playerX = warpDest[0];
+                playerY = warpDest[1];
+                playerRx = playerX;
+                playerRy = playerY;
+                playerVx = 0f;
+                playerVy = 0f;
+                playerStuckStage = 0;
+                updateVisibility();
+                pickUpItem();
+                checkBossRoomEntry();
+                setMessage(Localization.t("msg.gimmick_warp"));
+                recordEvent("gimmick_warp");
+                return true;
+        }
+    }
+
+    /**
+     * 敵が新しいタイルに入ったときのギミック処理（移動・混乱・
+     * 体当たりの吹き飛ばし・滑りの各1マスで呼ぶ）。
+     * 連鎖を止めるべきとき（吸着・地雷・ワープ・落下・消滅）は true。
+     */
+    private boolean processEnemyGimmickOnEnter(Enemy e, int dx, int dy) {
+        if (!enemies.contains(e)) {
+            return true;
+        }
+        Floor.Gimmick g = floor.gimmickAt(e.x, e.y);
+        if (g == null || g.kind != Floor.GimmickKind.ADHESIVE) {
+            // 吸着床でないタイルに移ったらハマりは解ける
+            // （体当たりで吸着床から吹き飛ばされた場合など）。
+            e.stuckStage = 0;
+        }
+        if (g == null) {
+            return false;
+        }
+        boolean visible = floor.visited[e.x][e.y];
+        switch (g.kind) {
+            case SLIPPERY:
+                // 滑りは呼び出し側の slideEnemy に任せる。
+                return false;
+            case ADHESIVE:
+                e.stuckStage = 1;
+                if (visible) {
+                    setMessage(Localization.t("msg.gimmick_adhesive_enemy", e.label()));
+                }
+                recordEvent("gimmick_adhesive_enemy");
+                return true;
+            case MINE:
+                explodeMine(g);
+                return true;
+            case SPIN:
+                e.facing = (e.facing + 1 + (int) (Math.random() * 7)) % 8;
+                recordEvent("gimmick_spin_enemy");
+                return false;
+            case HEAL:
+            case DP:
+                // 回復床はターン終了時に効く（tickFloorGimmicks）。
+                // DP床は敵には効果がない。
+                return false;
+            case PITFALL:
+            case LAUNCH:
+                if (e.isBoss) {
+                    // ボス部屋に落とし穴・跳ね上げ床はないため通常起きない。
+                    // 万一の保険としてボスは落下・跳ね上げで消えない。
+                    return true;
+                }
+                enemies.remove(e);
+                if (visible) {
+                    setMessage(Localization.t(g.kind == Floor.GimmickKind.PITFALL
+                            ? "msg.gimmick_pitfall_enemy"
+                            : "msg.gimmick_launch_enemy", e.label()));
+                }
+                recordEvent(g.kind == Floor.GimmickKind.PITFALL
+                        ? "gimmick_pitfall_enemy" : "gimmick_launch_enemy");
+                return true;
+            case WARP:
+            case WARP_ONEWAY:
+            case WARP_RANDOM:
+            default:
+                int[] warpDest = g.kind == Floor.GimmickKind.WARP_RANDOM
+                        ? randomWarpDestination()
+                        : new int[]{g.linkX, g.linkY};
+                if (warpDest == null
+                        || enemyAt(warpDest[0], warpDest[1]) != null
+                        || (warpDest[0] == playerX && warpDest[1] == playerY)) {
+                    if (visible) {
+                        setMessage(Localization.t("msg.gimmick_warp_blocked"));
+                    }
+                    recordEvent("gimmick_warp_blocked");
+                    return true;
+                }
+                e.x = warpDest[0];
+                e.y = warpDest[1];
+                e.rx = e.x;
+                e.ry = e.y;
+                e.vx = 0f;
+                e.vy = 0f;
+                if (visible) {
+                    setMessage(Localization.t("msg.gimmick_warp_enemy", e.label()));
+                }
+                recordEvent("gimmick_warp_enemy");
+                return true;
+        }
+    }
+
+    /** 敵が滑る床に乗ったとき、進行方向に滑り続ける（2026-12-13決定）。
+     * 体当たりでボスを滑る床に押し込む連携用。壁・敵・主人公・
+     * ボス部屋の境界の手前で止まる。滑った先のギミックも処理する。 */
+    private void slideEnemy(Enemy e, int dx, int dy) {
+        while (e.isAlive() && enemies.contains(e) && e.stuckStage == 0
+                && floor.inBounds(e.x, e.y) && floor.slippery[e.x][e.y]) {
+            int nx = e.x + dx;
+            int ny = e.y + dy;
+            if (!canEnemyMoveTo(e, nx, ny)) {
+                break;
+            }
+            e.x = nx;
+            e.y = ny;
+            e.facing = directionOf(dx, dy);
+            if (processEnemyGimmickOnEnter(e, dx, dy)) {
+                break;
+            }
+        }
+    }
+
+    /** 地雷の爆発（2026-12-13決定）：踏んだマスの周囲8マスにも
+     * 固定ダメージ（防御無視）。隣の地雷は誘爆する。1回で消える。 */
+    private void explodeMine(Floor.Gimmick mine) {
+        if (!mine.active) {
+            return;
+        }
+        mine.active = false;
+        // 被害範囲は周囲8マス固定、ダメージは少しランダム（±1/8。
+        // 数値は調整前提、2026-12-13決定）。
+        int damage = Math.max(1, (int) Math.round(
+                (MINE_DAMAGE_BASE + floorNumber / 2)
+                        * (0.875 + 0.25 * Math.random())));
+        recordEvent("gimmick_mine");
+        flash(1f, 0.5f, 0.2f);
+        // 周囲の敵にダメージ（倒れたら通常の撃破処理で経験値・DP・ドロップ）。
+        for (Enemy e : new ArrayList<Enemy>(enemies)) {
+            if (!enemies.contains(e)) {
+                continue;
+            }
+            if (chebyshev(e.x, e.y, mine.x, mine.y) > 1) {
+                continue;
+            }
+            int dealt = e.takeFixedDamage(damage);
+            if (floor.visited[e.x][e.y]) {
+                setMessage(Localization.t("msg.gimmick_mine_enemy", e.label(), dealt));
+            }
+            if (e.status.has(StatusEffect.Kind.SLEEP)) {
+                e.status.clear(StatusEffect.Kind.SLEEP);
+            }
+            if (!e.isAlive()) {
+                onEnemyDefeated(e, dealt);
+            }
+        }
+        // 主人公が周囲にいればダメージ（踏んだ本人も含む）。
+        if (!gameOver && chebyshev(playerX, playerY, mine.x, mine.y) <= 1) {
+            playerHp -= damage;
+            if (playerStatus.has(StatusEffect.Kind.SLEEP)) {
+                playerStatus.clear(StatusEffect.Kind.SLEEP);
+            }
+            setMessage(Localization.t("msg.gimmick_mine", damage));
+            recordEvent("damaged");
+            if (playerHp <= 0) {
+                playerHp = 0;
+                gameOver = true;
+                setMessage(Localization.t("msg.game_over"));
+                recordEvent("game_over");
+            }
+        }
+        // 隣の地雷を誘爆させる。
+        for (Floor.Gimmick g : new ArrayList<Floor.Gimmick>(floor.gimmicks)) {
+            if (g.active && g.kind == Floor.GimmickKind.MINE
+                    && chebyshev(g.x, g.y, mine.x, mine.y) <= 1) {
+                explodeMine(g);
+            }
+        }
+    }
+
+    /** ランダムワープの飛び先を選ぶ（2026-12-13決定）。
+     * 同じフロアの歩行可能タイルからランダムに選び、ボス部屋は除外
+     * （モンスターハウスへは飛んでよい）。階段・ギミック・敵・主人公の
+     * いるタイルも除く。見つからなければ null。 */
+    private int[] randomWarpDestination() {
+        for (int tries = 0; tries < 200; tries++) {
+            int x = 1 + (int) (Math.random() * (floor.w - 2));
+            int y = 1 + (int) (Math.random() * (floor.h - 2));
+            if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y)) {
+                continue;
+            }
+            if ((x == floor.escX && y == floor.escY)
+                    || (x == floor.stairX && y == floor.stairY)) {
+                continue;
+            }
+            if (floor.gimmickAt(x, y) != null || enemyAt(x, y) != null) {
+                continue;
+            }
+            if (x == playerX && y == playerY) {
+                continue;
+            }
+            return new int[]{x, y};
+        }
+        return null;
+    }
+
+    /** 回復床・DP床のターン経過（2026-12-13決定）。
+     * 乗って待機するとターンごとに回復する。回復床は通常の自然回復
+     * （歩行・待機で最大HPの0.2%/ターン）に上乗せされる形で、
+     * 実質の自然回復割合が増える。onPlayerTurnEnd から呼ぶ。 */
+    private void tickFloorGimmicks() {
+        Floor.Gimmick pg = floor.gimmickAt(playerX, playerY);
+        if (pg != null && pg.kind == Floor.GimmickKind.HEAL
+                && playerHp < playerMaxHp()) {
+            int heal = Math.max(1,
+                    (int) Math.round(playerMaxHp() * HEAL_FLOOR_FRACTION_PER_TURN));
+            playerHp = Math.min(playerMaxHp(), playerHp + heal);
+        } else if (pg != null && pg.kind == Floor.GimmickKind.DP) {
+            addDopamine(DP_FLOOR_PER_TURN);
+        }
+        for (Enemy e : enemies) {
+            Floor.Gimmick eg = floor.gimmickAt(e.x, e.y);
+            if (eg != null && eg.kind == Floor.GimmickKind.HEAL
+                    && e.hp < e.maxHp) {
+                int heal = Math.max(1,
+                        (int) Math.round(e.maxHp * HEAL_FLOOR_FRACTION_PER_TURN));
+                e.hp = Math.min(e.maxHp, e.hp + heal);
+            }
+        }
     }
 
     /** 指定マスの敵を攻撃する（ぶつかり攻撃と X ボタンの攻撃で共有）。 */
@@ -1298,20 +1714,36 @@ public class MallScreen implements Screen, InputProcessor {
         addDopamine(-DOPAMINE_COST_TACKLE);
         recordEvent("tackle");
         attackEnemyAt(nx, ny, target, false);
-        if (target.isAlive()) {
+        if (target.isAlive() && enemies.contains(target)) {
             int moved = 0;
             int tiles = target.knockbackTiles();
+            boolean gimmickTriggered = false;
             while (moved < tiles) {
                 int tx = target.x + dx;
                 int ty = target.y + dy;
-                if (!floor.isWalkable(tx, ty) || enemyAt(tx, ty) != null) {
+                // 壁・家具・他の敵・ボス部屋の境界で止まる
+                // （ボスは部屋から出られず、通常敵は部屋に入れない）。
+                if (!canEnemyMoveTo(target, tx, ty)) {
                     break;
                 }
                 target.x = tx;
                 target.y = ty;
                 moved++;
+                // 吹き飛んだ先のギミック（2026-12-13決定）：
+                // 吸着床・地雷・ワープ等で止まり、滑る床では滑り続ける。
+                if (processEnemyGimmickOnEnter(target, dx, dy)) {
+                    gimmickTriggered = true;
+                    break;
+                }
+                if (target.isAlive() && enemies.contains(target)
+                        && floor.slippery[target.x][target.y]) {
+                    slideEnemy(target, dx, dy);
+                    gimmickTriggered = true;
+                    break;
+                }
             }
-            if (moved > 0) {
+            if (moved > 0 && !gimmickTriggered
+                    && target.isAlive() && enemies.contains(target)) {
                 setMessage(Localization.t("msg.knocked_back", target.label(), moved));
             }
         }
@@ -1890,6 +2322,14 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return false;
         }
+        // 吸着床（2026-12-13決定）：ハマっている間はダッシュでも
+        // 抜ける判定が要る。抜けられなければ1ターン消費して止まる。
+        if (playerStuckStage > 0 && !tryEscapeAdhesivePlayer()) {
+            turn++;
+            pendingTurnAction = TURN_ACTION_WAIT;
+            enemyTurn();
+            return true;
+        }
         moveDist = (float) Math.sqrt(dx * dx + dy * dy);
         playerX = nx;
         playerY = ny;
@@ -1902,13 +2342,20 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return true;
         }
+        int floorBefore = floorNumber;
+        boolean gimmickStop = processPlayerGimmickOnEnter(dx, dy);
+        if (gameOver || floorNumber != floorBefore) {
+            return true;
+        }
+        checkBossRoomEntry();
         enemyTurn();
         if (!gameOver) {
             checkMonsterHouseEntry();
             checkFacilityEntry();
             // 滑る床：ダッシュの着地が滑る床なら、ダッシュ方向に滑り続ける
             // （2026-12-08実装）。
-            if (floor.slippery[playerX][playerY]) {
+            if (!gimmickStop && playerStuckStage == 0
+                    && floor.slippery[playerX][playerY]) {
                 slideOnSlippery(dx, dy);
                 afterSlideChecks();
             }
@@ -1962,6 +2409,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             boolean itemAhead = itemAt(nx, ny) != null;
             boolean slipperyAhead = floor.slippery[nx][ny];
+            boolean gimmickAhead = floor.gimmickAt(nx, ny) != null;
             int roomBefore = floor.roomId[playerX][playerY];
             boolean mhBefore = monsterHouseAnnounced;
             boolean infoBefore = infoDeskAnnounced;
@@ -1982,6 +2430,10 @@ public class MallScreen implements Screen, InputProcessor {
                 break;
             }
             if (itemAhead) {
+                break;
+            }
+            // ギミックのあるマスで止まる（踏んだ効果を確認できるように）。
+            if (gimmickAhead || playerStuckStage > 0) {
                 break;
             }
             // 部屋への入口・モンスターハウス・施設案内で止まる。
@@ -2471,6 +2923,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return;
             }
         }
+        checkBossRoomEntry();
         List<Enemy> acting = new ArrayList<Enemy>(enemies);
         for (Enemy e : acting) {
             if (gameOver) {
@@ -2479,9 +2932,23 @@ public class MallScreen implements Screen, InputProcessor {
             if (!enemies.contains(e)) {
                 continue;
             }
+            // ボス部屋（2026-12-13決定）：主人公が入室するまでボスは
+            // 動かない（入口の外は安全な準備空間）。
+            if (e.isBoss && floor.hasBossRoom && !bossRoomActivated) {
+                continue;
+            }
             // 状態異常（2026-12-13決定）：睡眠・麻痺では行動できない。
             // 鈍足は隔ターン、倍速は2回行動、混乱はランダム行動。
             if (e.status.incapacitated()) {
+                continue;
+            }
+            // 吸着床（2026-12-13決定）：ハマっている敵は移動できない。
+            // 主人公に隣接していれば攻撃はできるので、その場合は判定なし。
+            // 隣接していない場合は抜ける判定をして、抜けられなければ
+            // このターンは行動できない。
+            if (e.stuckStage > 0
+                    && chebyshev(e.x, e.y, playerX, playerY) > 1
+                    && !tryEscapeAdhesiveEnemy(e)) {
                 continue;
             }
             int actions = e.status.actionsPerTurn();
@@ -2531,9 +2998,15 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return;
         }
-        if (canEnemyMoveTo(e, nx, ny)) {
+        // 吸着床にハマっている間は移動できない（攻撃は上の分岐で済む）。
+        if (e.stuckStage == 0 && canEnemyMoveTo(e, nx, ny)) {
             e.x = nx;
             e.y = ny;
+            if (!processEnemyGimmickOnEnter(e, d[0], d[1])
+                    && e.isAlive() && enemies.contains(e)
+                    && floor.slippery[e.x][e.y]) {
+                slideEnemy(e, d[0], d[1]);
+            }
         }
     }
 
@@ -2600,7 +3073,7 @@ public class MallScreen implements Screen, InputProcessor {
                 int ndx = DIR_DXY[d][0];
                 int ndy = DIR_DXY[d][1];
                 if (!canEnemyMoveTo(e, e.x + ndx, e.y + ndy)) {
-                    return;
+                    continue;
                 }
                 int nd = chebyshev(e.x + ndx, e.y + ndy, playerX, playerY);
                 if (nd < bestDist) {
@@ -2632,6 +3105,12 @@ public class MallScreen implements Screen, InputProcessor {
             e.x += dx;
             e.y += dy;
             e.facing = directionOf(dx, dy);
+            // 移動先のギミック（2026-12-13決定）。滑る床では滑り続ける。
+            if (!processEnemyGimmickOnEnter(e, dx, dy)
+                    && e.isAlive() && enemies.contains(e)
+                    && floor.slippery[e.x][e.y]) {
+                slideEnemy(e, dx, dy);
+            }
         }
     }
 
@@ -2698,6 +3177,9 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return;
         }
+        // 回復床・DP床（2026-12-13決定）：乗って待機すると
+        // ターンごとに回復する（ドーパミン減少より先に回復分を入れる）。
+        tickFloorGimmicks();
         float before = dopamine;
         addDopamine(-DOPAMINE_DECAY_PER_TURN);
         if (dopamine <= 0f) {
@@ -2763,6 +3245,9 @@ public class MallScreen implements Screen, InputProcessor {
             }
             if ((x == floor.escX && y == floor.escY)
                     || (x == floor.stairX && y == floor.stairY)) {
+                continue;
+            }
+            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null) {
                 continue;
             }
             boolean occupied = false;
@@ -2886,13 +3371,24 @@ public class MallScreen implements Screen, InputProcessor {
         recordEvent("stolen");
     }
 
-    /** 敵がそのタイルに移動できるか（歩行可能・他の敵なし・プレイヤーの位置でない）。 */
+    /** 敵がそのタイルに移動できるか（歩行可能・他の敵なし・プレイヤーの位置でない）。
+     * ボス部屋の境界（2026-12-13決定）：ボスは部屋から出られず、
+     * 通常敵は部屋に入れない。体当たりの吹き飛ばし・滑りも同じ判定を使う。 */
     private boolean canEnemyMoveTo(Enemy self, int x, int y) {
         if (!floor.isWalkable(x, y)) {
             return false;
         }
         if (x == playerX && y == playerY) {
             return false;
+        }
+        if (floor.hasBossRoom) {
+            boolean targetInBossRoom = floor.isInBossRoom(x, y);
+            if (self.isBoss && !targetInBossRoom) {
+                return false;
+            }
+            if (!self.isBoss && targetInBossRoom) {
+                return false;
+            }
         }
         return enemyAt(x, y) == null;
     }
@@ -3944,6 +4440,7 @@ public class MallScreen implements Screen, InputProcessor {
         sb.append(",\"dopamineMax\":").append(fmt1(DOPAMINE_MAX));
         sb.append(",\"status\":");
         appendJsonString(sb, playerStatus.summary());
+        sb.append(",\"stuckStage\":").append(playerStuckStage);
         sb.append('}');
         sb.append(",\"enemies\":[");
         for (int i = 0; i < enemies.size(); i++) {
@@ -3961,6 +4458,7 @@ public class MallScreen implements Screen, InputProcessor {
             sb.append(",\"isBoss\":").append(e.isBoss);
             sb.append(",\"bossFluctuationPercent\":").append(fmt1((float) (e.bossFluctuation * 100)));
             sb.append(",\"strong\":").append(e.strong);
+            sb.append(",\"stuckStage\":").append(e.stuckStage);
             sb.append('}');
         }
         sb.append("],\"inventory\":[");
@@ -4017,8 +4515,44 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             }
             sb.append(']');
+            // 床ギミック一覧とボス部屋（2026-12-13決定。Web検証用）。
+            sb.append(",\"gimmicks\":[");
+            for (int i = 0; i < floor.gimmicks.size(); i++) {
+                Floor.Gimmick g = floor.gimmicks.get(i);
+                if (i > 0) {
+                    sb.append(',');
+                }
+                sb.append("{\"kind\":\"").append(g.kind.name()).append('\"');
+                sb.append(",\"x\":").append(g.x);
+                sb.append(",\"y\":").append(g.y);
+                sb.append(",\"linkX\":").append(g.linkX);
+                sb.append(",\"linkY\":").append(g.linkY);
+                sb.append(",\"active\":").append(g.active);
+                sb.append(",\"inBossRoom\":")
+                        .append(floor.isInBossRoom(g.x, g.y));
+                sb.append('}');
+            }
+            sb.append(']');
+            sb.append(",\"bossRoom\":");
+            if (floor.hasBossRoom) {
+                sb.append("{\"x0\":").append(floor.bossRoomX0);
+                sb.append(",\"y0\":").append(floor.bossRoomY0);
+                sb.append(",\"x1\":").append(floor.bossRoomX1);
+                sb.append(",\"y1\":").append(floor.bossRoomY1);
+                sb.append(",\"doorX\":").append(floor.bossDoorX);
+                sb.append(",\"doorY\":").append(floor.bossDoorY);
+                sb.append(",\"gimmick\":\"")
+                        .append(floor.bossGimmick == null
+                                ? "" : floor.bossGimmick.name())
+                        .append('\"');
+                sb.append(",\"activated\":").append(bossRoomActivated);
+                sb.append('}');
+            } else {
+                sb.append("null");
+            }
         } else {
             sb.append(",\"stairs\":null,\"escalator\":null,\"facilities\":[]");
+            sb.append(",\"gimmicks\":[],\"bossRoom\":null");
         }
         sb.append(",\"message\":");
         appendJsonString(sb, message);
@@ -4177,7 +4711,7 @@ public class MallScreen implements Screen, InputProcessor {
         float cx = camera.position.x;
         float cy = camera.position.y;
         float panelW = 900;
-        float lineH = 28;
+        float lineH = 25;
         String[] rows = {
             Localization.t("help.move"),
             Localization.t("help.diag"),
@@ -4198,6 +4732,8 @@ public class MallScreen implements Screen, InputProcessor {
             Localization.t("help.dpaction2"),
             Localization.t("help.status1"),
             Localization.t("help.status2"),
+            Localization.t("help.gimmick1"),
+            Localization.t("help.gimmick2"),
             Localization.t("help.music"),
             Localization.t("help.state"),
             Localization.t("help.help"),
@@ -4853,10 +5389,80 @@ public class MallScreen implements Screen, InputProcessor {
                 batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
                         px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             }
+            // 床ギミックの仮描画（2026-12-13決定）：色＋記号。
+            // デザイナー発注は別途。探索済みのタイルのみ表示する。
+            Floor.Gimmick gimmick = floor.gimmickAt(x, y);
+            if (gimmick != null && floor.visited[x][y]) {
+                float[] gc = gimmickColor(gimmick.kind);
+                batch.setColor(gc[0], gc[1], gc[2], 0.45f);
+                batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
+                        px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+                String symbol = gimmickSymbol(gimmick.kind);
+                layout.setText(font, symbol);
+                font.setColor(gc[0], gc[1], gc[2], 1f);
+                font.draw(batch, symbol, px - layout.width / 2f,
+                        py + layout.height / 2f);
+            }
             batch.setColor(1f, 1f, 1f, 1f);
         } else {
             batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+        }
+    }
+
+    /** 床ギミックの仮描画の色（デザイナー発注までの仮）。 */
+    private static float[] gimmickColor(Floor.GimmickKind kind) {
+        switch (kind) {
+            case SLIPPERY:
+                return new float[]{0.45f, 0.85f, 1f};
+            case ADHESIVE:
+                return new float[]{0.95f, 0.65f, 0.15f};
+            case MINE:
+                return new float[]{0.95f, 0.2f, 0.2f};
+            case SPIN:
+                return new float[]{0.7f, 0.4f, 0.95f};
+            case HEAL:
+                return new float[]{0.25f, 0.9f, 0.4f};
+            case DP:
+                return new float[]{1f, 0.45f, 0.8f};
+            case PITFALL:
+                return new float[]{0.1f, 0.1f, 0.15f};
+            case LAUNCH:
+                return new float[]{0.2f, 0.9f, 0.9f};
+            case WARP:
+            case WARP_ONEWAY:
+            case WARP_RANDOM:
+            default:
+                return new float[]{0.6f, 0.35f, 1f};
+        }
+    }
+
+    /** 床ギミックの仮描画の記号（ASCIIのみ、フォント制約のため）。 */
+    private static String gimmickSymbol(Floor.GimmickKind kind) {
+        switch (kind) {
+            case SLIPPERY:
+                return "~";
+            case ADHESIVE:
+                return "#";
+            case MINE:
+                return "*";
+            case SPIN:
+                return "@";
+            case HEAL:
+                return "+";
+            case DP:
+                return "D";
+            case PITFALL:
+                return "v";
+            case LAUNCH:
+                return "^";
+            case WARP:
+                return "O";
+            case WARP_ONEWAY:
+                return ">";
+            case WARP_RANDOM:
+            default:
+                return "?";
         }
     }
 
@@ -6024,6 +6630,10 @@ public class MallScreen implements Screen, InputProcessor {
                 } else if (floor.doors[x][y]) {
                     // ドアのタイルは金色で目立たせる
                     shapes.setColor(1f, 0.8f, 0.2f, 0.85f);
+                } else if (floor.gimmickAt(x, y) != null) {
+                    // 床ギミックは種類の色で表示する（仮描画と同色）。
+                    float[] gc = gimmickColor(floor.gimmickAt(x, y).kind);
+                    shapes.setColor(gc[0], gc[1], gc[2], markerAlpha);
                 } else if (floor.slippery[x][y]) {
                     // 滑る床は水色で判別しやすくする
                     shapes.setColor(0.45f, 0.85f, 1f, 0.55f);

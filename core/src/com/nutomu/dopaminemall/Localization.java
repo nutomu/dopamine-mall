@@ -133,6 +133,12 @@ public final class Localization {
         put("help.status2",
                 "  Bosses shake them off in half the time. ATK/DEF change only via DP.",
                 "　ボスには持続半分で効く。攻撃・防御の変化はDPのみ。");
+        put("help.gimmick1",
+                "Floor gimmicks: slippery/adhesive/mine/spin/heal/DP floors.",
+                "床ギミック：滑る床・吸着床・地雷・回転床・回復床・DP床。");
+        put("help.gimmick2",
+                "  From 51F: pitfalls, launch pads, warp floors (paired/one-way/random).",
+                "　51階から落とし穴・跳ね上げ床・ワープ床（2点／一方通行／ランダム）。");
         put("help.help",
                 "Help: Tab  (open / close)",
                 "ヘルプ：Tab（開く／閉じる）");
@@ -337,6 +343,45 @@ public final class Localization {
         put("msg.status_confused", "You're confused!", "混乱している！");
         put("msg.throw_miss", "The %s flew off.", "%sは届かなかった。");
         put("msg.throw_wall", "The %s hit the wall.", "%sは壁に当たった。");
+        // 床ギミックとボス部屋（2026-12-13決定）のメッセージ。
+        put("msg.boss_room_enter", "The boss room! %s is waiting inside!",
+                "ボス部屋だ！%sが待ち構えている！");
+        put("msg.gimmick_adhesive", "An adhesive floor! You're stuck!",
+                "吸着床だ！ハマってしまった！");
+        put("msg.gimmick_adhesive_enemy", "%s got stuck on the adhesive floor!",
+                "%sは吸着床にハマった！");
+        put("msg.gimmick_stuck", "You can't break free!",
+                "抜けられない！");
+        put("msg.gimmick_stuck_enemy", "%s can't break free!",
+                "%sは抜けられない！");
+        put("msg.gimmick_escaped", "You broke free!",
+                "抜け出した！");
+        put("msg.gimmick_escaped_enemy", "%s broke free!",
+                "%sは抜け出した！");
+        put("msg.gimmick_mine", "A mine exploded! %d dmg!",
+                "地雷が爆発した！%d ダメージ！");
+        put("msg.gimmick_mine_enemy", "A mine exploded! %s took %d dmg!",
+                "地雷が爆発した！%sに %d ダメージ！");
+        put("msg.gimmick_spin", "A spin floor! Your facing spun around!",
+                "回転床だ！向きが回ってしまった！");
+        put("msg.gimmick_heal", "A healing floor. HP recovers while you stand here.",
+                "回復床だ。乗っている間HPが回復する。");
+        put("msg.gimmick_dp", "A DP floor. Dopamine recovers while you stand here.",
+                "DP床だ。乗っている間ドーパミンが回復する。");
+        put("msg.gimmick_pitfall", "A pitfall! You fell to %dF!",
+                "落とし穴だ！%d階に落ちてしまった！");
+        put("msg.gimmick_pitfall_enemy", "%s fell into a pitfall!",
+                "%sは落とし穴に落ちた！");
+        put("msg.gimmick_launch", "A launch pad! You were launched to %dF!",
+                "跳ね上げ床だ！%d階に跳ね上げられた！");
+        put("msg.gimmick_launch_enemy", "%s was launched away!",
+                "%sは跳ね上げられて消えた！");
+        put("msg.gimmick_warp", "A warp floor! You warped!",
+                "ワープ床だ！ワープした！");
+        put("msg.gimmick_warp_enemy", "%s warped!",
+                "%sはワープした！");
+        put("msg.gimmick_warp_blocked", "The warp destination is blocked!",
+                "ワープ先がふさがっている！");
 
         put("over.title", "GAME OVER", "ゲームオーバー");
         put("over.reached", "You reached %dF  /  TURN %d", "%d階まで到達  /  ターン %d");
