@@ -3263,6 +3263,11 @@ public class MallScreen implements Screen, InputProcessor {
                     && !tryEscapeAdhesiveEnemy(e)) {
                 continue;
             }
+            if (e.isFast()) {
+                // 速い敵（Issue #9）は専用の行動処理（2歩移動・攻撃1回）。
+                fastEnemyTurn(e);
+                continue;
+            }
             int actions = e.status.actionsPerTurn();
             for (int a = 0; a < actions; a++) {
                 if (gameOver || !enemies.contains(e)) {
@@ -3272,9 +3277,9 @@ public class MallScreen implements Screen, InputProcessor {
                     break;
                 }
                 if (e.status.has(StatusEffect.Kind.CONFUSION)) {
-                    confusedEnemyAct(e);
+                    confusedEnemyAct(e, true);
                 } else {
-                    enemyAct(e);
+                    enemyAct(e, true);
                 }
             }
         }
@@ -3286,18 +3291,76 @@ public class MallScreen implements Screen, InputProcessor {
         return v > 0 ? 1 : v < 0 ? -1 : 0;
     }
 
+    /**
+     * 速い敵のターン（2026-12-13決定、Issue #9）：1ターンに2歩動けるが
+     * 攻撃は1回まで。ターン開始時に隣接していたら攻撃して終了し
+     * （追加移動なし）、移動して隣接してもそのターンは攻撃しない。
+     * 移動＋攻撃まで許すと2マス先から先制できてしまい、紙装甲でも
+     * 危険度が高すぎるため。詰めてきたら主人公が先に1発入れられる
+     * のが紙装甲への対抗手段になる。
+     * 状態異常との相互作用（睡眠・麻痺は enemyTurn 側で行動不能）：
+     * - 鈍足：歩数が2→1になる（生来の速さが打ち消される）。
+     *   攻撃は元々1ターン1回なので、隣接時の攻撃頻度は変わらない。
+     * - 倍速：歩数は2のまま、通常行動を1回分追加する
+     *   （隣接していれば追加攻撃、していなければ追加の1歩）。
+     *   4歩や移動＋2回攻撃にはならない。
+     * - 混乱：2歩ともランダム移動。攻撃できるのはターン開始時に
+     *   隣接していて最初の1歩が主人公のマスへ向かったときだけ。
+     * 吸着床・滑る床・ギミックは各歩で処理する。途中で吸着床に
+     * ハマったら残りの歩数は消え、そのターンに抜ける判定は
+     * もう一度しない（判定はターン開始時の1回だけ）。
+     */
+    private void fastEnemyTurn(Enemy e) {
+        boolean confused = e.status.has(StatusEffect.Kind.CONFUSION);
+        boolean haste = e.status.has(StatusEffect.Kind.HASTE);
+        int steps = e.status.has(StatusEffect.Kind.SLOW) ? 1 : 2;
+        boolean adjacentAtStart = e.weaponAdjacentTo(playerX, playerY);
+        if (adjacentAtStart && !confused) {
+            enemyAct(e, true);
+        } else {
+            for (int s = 0; s < steps; s++) {
+                if (gameOver || !enemies.contains(e) || !e.isAlive()) {
+                    break;
+                }
+                if (e.stuckStage > 0) {
+                    // 途中で吸着床にハマった。残りの歩数は消える。
+                    break;
+                }
+                boolean allowAttack = confused && adjacentAtStart && s == 0;
+                boolean mayContinue = confused
+                        ? confusedEnemyAct(e, allowAttack)
+                        : enemyAct(e, false);
+                if (!mayContinue) {
+                    break;
+                }
+            }
+        }
+        // 倍速の追加行動1回分。吸着床で動けない間は、隣接時の
+        // 追加攻撃だけを許す（移動はしない）。
+        if (haste && !gameOver && enemies.contains(e) && e.isAlive()
+                && !(e.stuckStage > 0 && e.distanceTo(playerX, playerY) > 1)) {
+            if (confused) {
+                confusedEnemyAct(e, true);
+            } else {
+                enemyAct(e, true);
+            }
+        }
+    }
+
     /** 混乱した敵の行動（2026-12-13決定）：ランダムな方向に移動し、
-     * 主人公のいるマスなら攻撃する。 */
-    private void confusedEnemyAct(Enemy e) {
+     * 主人公のいるマスなら攻撃する。allowAttack が false のときは
+     * 主人公のマスへは進めず、その場に留まる（速い敵の2歩目用）。
+     * 戻り値は「続けて歩いてよいか」（攻撃したら false）。 */
+    private boolean confusedEnemyAct(Enemy e, boolean allowAttack) {
         int[] d = DIR_DXY[(int) (Math.random() * DIR_DXY.length)];
         int nx = e.x + d[0];
         int ny = e.y + d[1];
         // 巨大ボスは武器部位が隣接しているときだけ攻撃できる。
         // 向きを先に変えると部位が回ってしまうため、判定後に変える。
-        boolean attacks = e.isGiant()
+        boolean attacks = allowAttack && (e.isGiant()
                 ? e.occupiesAt(nx, ny, playerX, playerY)
                         && e.weaponAdjacentTo(playerX, playerY)
-                : nx == playerX && ny == playerY;
+                : nx == playerX && ny == playerY);
         if (!e.isGiant()) {
             e.facing = directionOf(d[0], d[1]);
         }
@@ -3324,7 +3387,7 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(Localization.t("msg.game_over"));
                 recordEvent("game_over");
             }
-            return;
+            return false;
         }
         // 吸着床にハマっている間は移動できない（攻撃は上の分岐で済む）。
         if (e.stuckStage == 0 && canEnemyMoveTo(e, nx, ny)) {
@@ -3336,29 +3399,44 @@ public class MallScreen implements Screen, InputProcessor {
                     && enemyOnSlippery(e)) {
                 slideEnemy(e, d[0], d[1]);
             }
+            // 地雷・落とし穴で消えた／吸着床にハマったら続けて歩けない。
+            return e.isAlive() && enemies.contains(e) && e.stuckStage == 0;
         }
+        // 壁・敵・主人公のマスで進めなかった場合はその場に留まる。
+        // 速い敵は次の歩で別のランダム方向を試せる。
+        return e.stuckStage == 0;
     }
 
-    /** 敵1体の通常行動（enemyTurn から状態異常の判定後に呼ばれる）。 */
-    private void enemyAct(Enemy e) {
+    /** 敵1体の通常行動（enemyTurn から状態異常の判定後に呼ばれる）。
+     * allowAttack が false のときは攻撃（メダル投げ・シール貼り含む）を
+     * せず、隣接していたらその場で止まる（速い敵の移動歩用。Issue #9）。
+     * 戻り値は「続けて歩いてよいか」（攻撃・行動消費・移動不可なら false）。 */
+    private boolean enemyAct(Enemy e, boolean allowAttack) {
         int dist = e.distanceTo(playerX, playerY);
         // サボる店員：高確率でターンをスキップする（2026-12-08実装）。
         if (e.kind == Enemy.Kind.SLACKING_CLERK && Math.random() < SLACK_SKIP_CHANCE) {
             setMessage(Localization.t("msg.slacking_skip", e.label()));
-            return;
+            return false;
         }
         // ゲームセンター店員：射程内・射線が通ればメダルを投げる（2026-12-08実装）。
-        if (e.kind == Enemy.Kind.ARCADE_CLERK && dist >= 2 && dist <= ARCADE_RANGE
+        if (allowAttack && e.kind == Enemy.Kind.ARCADE_CLERK && dist >= 2
+                && dist <= ARCADE_RANGE
                 && hasLineOfSight(e.x, e.y, playerX, playerY)) {
             throwMedal(e);
-            return;
+            return false;
         }
         // 巨大ボス（2026-12-13決定）は武器部位が主人公に隣接しているとき
         // だけ攻撃できる。通常敵は隣接＝武器部位隣接と同じ。
         if (e.weaponAdjacentTo(playerX, playerY)) {
+            if (!allowAttack) {
+                // 速い敵が移動して隣接したところ。そのターンは攻撃せず、
+                // 主人公の周りを回り込まずにその場で止まる（Issue #9）。
+                e.facing = directionOf(playerX - e.x, playerY - e.y);
+                return false;
+            }
             // 割引シールを貼る店員：確率で攻撃の代わりにシールを貼る（2026-12-08実装）。
             if (e.kind == Enemy.Kind.DISCOUNT_CLERK && tryApplySticker(e)) {
-                return;
+                return false;
             }
             int damage = Enemy.calcDamage(e.attack, playerDefenseEffective());
             playerHp -= damage;
@@ -3390,7 +3468,7 @@ public class MallScreen implements Screen, InputProcessor {
                 // 盗んだものはその敵が持ち歩き、倒すと必ず落として返す。
                 trySteal(e);
             }
-            return;
+            return false;
         }
         if (e.isGiant() && dist == 1) {
             // 武器部位が隣接していない巨大ボス：武器部位が隣接する
@@ -3411,14 +3489,14 @@ public class MallScreen implements Screen, InputProcessor {
                                 && enemyOnSlippery(e)) {
                             slideEnemy(e, ndx, ndy);
                         }
-                        return;
+                        return false;
                     }
                 }
             }
             e.facing = directionOf(sign(playerX - e.centerX()),
                     sign(playerY - e.centerY()));
             recordEvent("giant_turn");
-            return;
+            return false;
         }
         int dx = 0;
         int dy = 0;
@@ -3470,12 +3548,17 @@ public class MallScreen implements Screen, InputProcessor {
             e.y += dy;
             e.facing = directionOf(dx, dy);
             // 移動先のギミック（2026-12-13決定）。滑る床では滑り続ける。
+            // 速い敵は各歩でここを通るため、2歩ともギミックが効く。
             if (!processEnemyGimmickOnEnter(e, dx, dy)
                     && e.isAlive() && enemies.contains(e)
                     && enemyOnSlippery(e)) {
                 slideEnemy(e, dx, dy);
             }
+            // 地雷・落とし穴で消えた／吸着床にハマったら続けて歩けない。
+            return e.isAlive() && enemies.contains(e) && e.stuckStage == 0;
         }
+        // 進める方向がなかった（壁・敵に囲まれている等）。
+        return false;
     }
 
     /**
@@ -4838,6 +4921,7 @@ public class MallScreen implements Screen, InputProcessor {
             sb.append(",\"maxHp\":").append(e.maxHp);
             sb.append(",\"attack\":").append(e.attack);
             sb.append(",\"isBoss\":").append(e.isBoss);
+            sb.append(",\"fast\":").append(e.isFast());
             sb.append(",\"bossFluctuationPercent\":").append(fmt1((float) (e.bossFluctuation * 100)));
             sb.append(",\"strong\":").append(e.strong);
             sb.append(",\"stuckStage\":").append(e.stuckStage);
@@ -5133,6 +5217,8 @@ public class MallScreen implements Screen, InputProcessor {
             Localization.t("help.dpaction2"),
             Localization.t("help.status1"),
             Localization.t("help.status2"),
+            Localization.t("help.fast1"),
+            Localization.t("help.fast2"),
             Localization.t("help.giant1"),
             Localization.t("help.giant2"),
             Localization.t("help.gimmick1"),
