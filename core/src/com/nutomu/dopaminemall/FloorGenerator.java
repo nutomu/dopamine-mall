@@ -36,13 +36,25 @@ public class FloorGenerator {
     private static final long ATTEMPT_SEED_MIX = 0x9E3779B97F4A7C5L;
 
     /**
-     * ランシードと階数から、その階の生成シードを決める。
+     * マスターシードと階数から、その階の生成シードを決める
+     * （マスターシード方式、2026-12-13決定）。
      * 階数が1つ違うだけでシードが大きく変わるよう黄金比定数を掛ける
      * （連続したシードを Random に渡すと最初の小さい範囲の抽選が偏るため）。
-     * 同じランシード・同じ階数なら常に同じシードを返す。
+     * 同じマスターシード・同じ階数なら常に同じシードを返し、
+     * 同じ階に戻ると同じマップ・同じ敵／アイテム配置になる。
      */
-    public static long floorSeed(long runSeed, int floorNumber) {
-        return runSeed + (long) floorNumber * ATTEMPT_SEED_MIX;
+    public static long floorSeed(long masterSeed, int floorNumber) {
+        return masterSeed + (long) floorNumber * ATTEMPT_SEED_MIX;
+    }
+
+    /**
+     * ボスの強さの揺らぎ倍率（0.95〜1.05、HP・攻撃に同じ倍率）。
+     * フロアシード（マスターシード派生）から決定的に決めるため、
+     * 同じ世界線の同じボスは常時同じ強さになる。
+     * 範囲±5%はシミュレーション調整前提の出発点（2026-12-13決定）。
+     */
+    public static double bossFluctuation(long floorSeed) {
+        return 0.95 + 0.10 * new Random(floorSeed ^ 0xB0555EEDL).nextDouble();
     }
 
     /** 指定した階数のフロアを生成する。到達可能性を検証し、ダメなら生成し直す。 */
@@ -335,7 +347,8 @@ public class FloorGenerator {
             int[] pos = randomFreeTile(floor, enemies, random);
             if (pos != null) {
                 enemies.add(new Enemy(Enemy.bossKind(floorNumber), pos[0], pos[1],
-                        floorNumber, Enemy.bossRank(floorNumber)));
+                        floorNumber, Enemy.bossRank(floorNumber), false,
+                        bossFluctuation(floor.seed)));
             }
         }
         return enemies;

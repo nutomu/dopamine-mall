@@ -238,10 +238,16 @@ public class MallScreen implements Screen, InputProcessor {
     // DebugActions（デバッグメニューと window.__gameDebug の共通コア）から
     // 使うためパッケージ可視にする。
     int floorNumber = 1;
-    /** この周回のランシード。新しいゲームごとに振り直す（restart）。
-     * 各階の生成シードは FloorGenerator.floorSeed(runSeed, floorNumber) から
-     * 決めるため、同じ周回で同じ階に入り直すとまったく同じフロアになる。 */
-    private long runSeed = new Random().nextLong();
+    /** このプレイのマスターシード（2026-12-13決定）。
+     * プレイ開始時に決まり（URL パラメータ ?seed= 指定があればそれ）、
+     * ゲームの骨子部分のランダム（マップ生成・敵／アイテム配置・
+     * ボスの強さの揺らぎ）はすべてここから派生する。
+     * 戦闘ダメージ乱数やドロップ抽選などの細かいランダムは対象外。
+     * 同じマスターシードなら同じ世界線が再現される（デバッグ用）。
+     * 各階の生成シードは FloorGenerator.floorSeed(masterSeed, floorNumber)。 */
+    private long masterSeed = DopamineMallGame.initialMasterSeed() != null
+            ? DopamineMallGame.initialMasterSeed().longValue()
+            : new Random().nextLong();
     private int turn = 0;
     /** ミニマップ表示モード（0: OFF、1: 全体図オーバーレイ、2: 右上角ミニマップ）。 */
     /** ミニマップの表示モード（0=オフ、1=全体図、2=右の闇のコンパクト表示）。
@@ -655,7 +661,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** シードを指定してフロアを作り直す（null ならこの周回のシード）。
      * デバッグ操作（DebugActions）から使うためパッケージ可視。 */
     void loadFloorWithSeed(Long seed) {
-        long floorSeed = seed == null ? FloorGenerator.floorSeed(runSeed, floorNumber)
+        long floorSeed = seed == null ? FloorGenerator.floorSeed(masterSeed, floorNumber)
                 : seed.longValue();
         floor = FloorGenerator.generate(floorNumber, floorSeed);
         playerX = floor.startX;
@@ -2960,10 +2966,17 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** ゲームオーバーからのリスタート。最初からやり直す。 */
+    /** ゲームオーバーからのリスタート。最初からやり直す（新しい世界線）。 */
     private void restart() {
+        restartWithMasterSeed(new Random().nextLong());
+    }
+
+    /** マスターシードを指定して最初から開始する（デバッグの再現用。
+     * DebugActions から使うためパッケージ可視）。 */
+    void restartWithMasterSeed(long seed) {
         floorNumber = 1;
-        runSeed = new Random().nextLong();
+        masterSeed = seed;
+        titleScreen = false;
         turn = 0;
         playerLevel = 1;
         playerExp = 0;
@@ -3900,8 +3913,10 @@ public class MallScreen implements Screen, InputProcessor {
         } else {
             sb.append("null");
         }
-        // 周回のランシード（同じランシード＋同じ階数なら同じフロアが再現される）。
-        sb.append(",\"runSeed\":\"").append(runSeed).append('"');
+        // マスターシード（同じ値なら同じ世界線が再現される）。
+        // runSeed は旧名の互換用に同じ値を出す。
+        sb.append(",\"masterSeed\":\"").append(masterSeed).append('"');
+        sb.append(",\"runSeed\":\"").append(masterSeed).append('"');
         sb.append(",\"lastAction\":");
         appendJsonString(sb, lastAction);
         sb.append(",\"lastActionAccepted\":").append(lastActionAccepted);
@@ -3941,6 +3956,10 @@ public class MallScreen implements Screen, InputProcessor {
             sb.append(",\"x\":").append(e.x);
             sb.append(",\"y\":").append(e.y);
             sb.append(",\"hp\":").append(e.hp);
+            sb.append(",\"maxHp\":").append(e.maxHp);
+            sb.append(",\"attack\":").append(e.attack);
+            sb.append(",\"isBoss\":").append(e.isBoss);
+            sb.append(",\"bossFluctuationPercent\":").append(fmt1((float) (e.bossFluctuation * 100)));
             sb.append(",\"strong\":").append(e.strong);
             sb.append('}');
         }
@@ -4221,8 +4240,8 @@ public class MallScreen implements Screen, InputProcessor {
         float panelW = 700;
         float lineH = 30;
         java.util.List<String> rows = debugMenuOptions();
-        // 行：見出し＋状態4行＋案内1行＋項目行。
-        int lines = 6 + rows.size();
+        // 行：見出し＋状態5行＋案内1行＋項目行。
+        int lines = 7 + rows.size();
         float panelH = 30 + lines * lineH + 16;
         float x0 = cx - panelW / 2f;
         float y0 = cy + panelH / 2f;
@@ -4233,7 +4252,7 @@ public class MallScreen implements Screen, InputProcessor {
         shapes.setColor(0f, 0f, 0f, 0.85f);
         shapes.rect(x0, y0 - panelH, panelW, panelH);
         // 選んでいる項目のハイライト（項目行の背景を薄い黄色にする）。
-        float selBaseline = y0 - 26 - (6 + debugMenuIndex) * lineH;
+        float selBaseline = y0 - 26 - (7 + debugMenuIndex) * lineH;
         shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
         shapes.rect(x0 + 8, selBaseline - 21, panelW - 16, lineH);
         shapes.end();
@@ -4249,7 +4268,9 @@ public class MallScreen implements Screen, InputProcessor {
         hudFont.draw(batch, "floor " + floorNumber + "  turn " + turn
                 + "  inv " + inventory.size() + "/" + MAX_INVENTORY, x0 + 16, ty);
         ty -= lineH;
-        hudFont.draw(batch, "seed: " + (floor != null ? String.valueOf(floor.seed) : "null"),
+        hudFont.draw(batch, "masterSeed: " + masterSeed, x0 + 16, ty);
+        ty -= lineH;
+        hudFont.draw(batch, "floorSeed: " + (floor != null ? String.valueOf(floor.seed) : "null"),
                 x0 + 16, ty);
         ty -= lineH;
         // ドーパミン（現在値と100%超え補正。調整確認用）。
@@ -4288,7 +4309,7 @@ public class MallScreen implements Screen, InputProcessor {
                 + "  lang: " + (Localization.isJapanese() ? "ja" : "en"));
         lines.add("floor: " + floorNumber + "  turn: " + turn
                 + "  seed: " + (floor != null ? String.valueOf(floor.seed) : "null")
-                + "  runSeed: " + runSeed);
+                + "  masterSeed: " + masterSeed);
         lines.add("player: (" + playerX + "," + playerY + ") facing " + playerFacing
                 + "  lv " + playerLevel + " exp " + playerExp
                 + "  hp " + playerHp + "/" + playerMaxHp()
@@ -4525,13 +4546,18 @@ public class MallScreen implements Screen, InputProcessor {
             font.draw(batch, (i == titleMenuIndex ? "> " : "   ") + items[i],
                     panelX + 50f, y);
         }
-        // build情報（ハッシュ＋日時）：右下端、黒、小さく。
+        // build情報（ハッシュ＋日時）とマスターシード：右下端、黒、小さく。
+        // シードはこのプレイの世界線の識別子（?seed= で再現できる）。
         BitmapFont small = Fonts.hudSmallFont;
         String build = "build " + buildVersion;
         layout.setText(small, build);
         small.setColor(Color.BLACK);
         small.draw(batch, build, left + VIEW_W - 12f - layout.width,
                 bottom + 24f);
+        String seedText = "seed " + masterSeed;
+        layout.setText(small, seedText);
+        small.draw(batch, seedText, left + VIEW_W - 12f - layout.width,
+                bottom + 44f);
         batch.end();
     }
 

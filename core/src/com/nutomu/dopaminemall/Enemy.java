@@ -229,6 +229,10 @@ public class Enemy {
     public final boolean isBoss;
     /** ボスの格（NONE／MID／MAJOR）。isBoss は bossRank != NONE と同じ。 */
     public final BossRank bossRank;
+    /** ボスの強さの揺らぎ倍率（HP・攻撃に同じ倍率。±5%、2026-12-13決定）。
+     * マスターシードから派生するフロアシードで決定的に決まるため、
+     * 同じ世界線では同じボスが同じ強さで現れる。通常敵は1.0。 */
+    public final double bossFluctuation;
     /** 強モブかどうか（通常モブの少し強い個体。+1フロア分の加点。名前や見た目には出さない）。 */
     public final boolean strong;
     /** 盗んだアイテム（盗む敵のみ。倒されると全てその場に落として返す）。 */
@@ -249,6 +253,12 @@ public class Enemy {
     }
 
     public Enemy(Kind kind, int x, int y, int floorNumber, BossRank bossRank, boolean strong) {
+        this(kind, x, y, floorNumber, bossRank, strong, 1.0);
+    }
+
+    /** ボスの揺らぎ倍率を指定して作る（FloorGenerator がフロアシードから決める）。 */
+    public Enemy(Kind kind, int x, int y, int floorNumber, BossRank bossRank, boolean strong,
+                 double bossFluctuation) {
         this.kind = kind;
         this.x = x;
         this.y = y;
@@ -273,12 +283,15 @@ public class Enemy {
         }
         int scaledHp = kind.hpAt(d);
         int scaledAttack = kind.attackAt(d);
+        // ボスの揺らぎ（±5%）は HP・攻撃に同じ倍率を掛ける（個体差）。
+        // 範囲はシミュレーション調整前提の出発点（2026-12-13決定）。
+        this.bossFluctuation = bossRank == BossRank.NONE ? 1.0 : bossFluctuation;
         if (bossRank == BossRank.MID) {
-            this.maxHp = scaledHp * 3;
-            this.attack = Math.round(scaledAttack * 1.3f);
+            this.maxHp = Math.max(1, (int) Math.round(scaledHp * 3 * this.bossFluctuation));
+            this.attack = Math.max(1, (int) Math.round(scaledAttack * 1.3 * this.bossFluctuation));
         } else if (bossRank == BossRank.MAJOR) {
-            this.maxHp = scaledHp * 5;
-            this.attack = Math.round(scaledAttack * 1.5f);
+            this.maxHp = Math.max(1, (int) Math.round(scaledHp * 5 * this.bossFluctuation));
+            this.attack = Math.max(1, (int) Math.round(scaledAttack * 1.5 * this.bossFluctuation));
         } else {
             this.maxHp = scaledHp;
             this.attack = scaledAttack;
@@ -298,6 +311,7 @@ public class Enemy {
         this.y = y;
         this.bossRank = BossRank.NONE;
         this.isBoss = false;
+        this.bossFluctuation = 1.0;
         this.strong = false;
         this.rx = x;
         this.ry = y;
