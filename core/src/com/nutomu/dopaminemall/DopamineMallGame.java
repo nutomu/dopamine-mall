@@ -7,6 +7,18 @@ public class DopamineMallGame extends Game {
     /** ゲーム状態スナップショットの公開先。Web版だけが登録する。未登録なら公開しない。 */
     private static GameStateBridge gameStateBridge;
 
+    /** 起動時に指定されたマスターシード（Web版の URL パラメータ ?seed= 用）。
+     * 未指定なら null で、プレイ開始時にランダムに決める（2026-12-13決定）。 */
+    private static Long initialMasterSeed;
+
+    public static void setInitialMasterSeed(Long seed) {
+        initialMasterSeed = seed;
+    }
+
+    public static Long initialMasterSeed() {
+        return initialMasterSeed;
+    }
+
     public static void setGameStateBridge(GameStateBridge bridge) {
         gameStateBridge = bridge;
     }
@@ -46,6 +58,19 @@ public class DopamineMallGame extends Game {
         try {
             long s = Long.parseLong(seed);
             return debugActions.setFloor(floorNumber, s);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /** __gameDebug.setMasterSeed(seed) から呼ぶ。マスターシードを指定して
+     * 最初から開始する（同じ世界線の再現用）。シードは文字列で受ける。 */
+    public static boolean debugSetMasterSeed(String seed) {
+        if (debugActions == null || seed == null) {
+            return false;
+        }
+        try {
+            return debugActions.setMasterSeed(Long.parseLong(seed));
         } catch (NumberFormatException e) {
             return false;
         }

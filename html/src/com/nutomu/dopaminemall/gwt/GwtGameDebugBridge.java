@@ -8,7 +8,7 @@ import com.nutomu.dopaminemall.DopamineMallGame;
  * 実際の処理は core の DebugActions（デバッグメニューと共通）で、
  * ここは JS から呼ぶための薄い入り口だけ。画面がまだない状態で呼ぶと
  * false を返す（何もしない）。
- * 例：__gameDebug.setFloor(5)、__gameDebug.setFloor(5, "12345")、
+ * 例：__gameDebug.setFloor(5)、__gameDebug.setFloor(5, "12345")、__gameDebug.setMasterSeed("12345")、
  * __gameDebug.giveItem("FRYING_PAN")、__gameDebug.setHp(10)、
  * __gameDebug.setAttack(20)、__gameDebug.setDefense(5)、
  * __gameDebug.setLevel(10)、__gameDebug.setExp(800)、
@@ -27,6 +27,9 @@ public class GwtGameDebugBridge {
                     return @com.nutomu.dopaminemall.DopamineMallGame::debugSetFloor(I)(floor);
                 }
                 return @com.nutomu.dopaminemall.DopamineMallGame::debugSetFloorSeed(ILjava/lang/String;)(floor, String(seed));
+            },
+            setMasterSeed: function(seed) {
+                return @com.nutomu.dopaminemall.DopamineMallGame::debugSetMasterSeed(Ljava/lang/String;)(String(seed));
             },
             giveItem: function(kind) {
                 return @com.nutomu.dopaminemall.DopamineMallGame::debugGiveItem(Ljava/lang/String;)(kind);

@@ -51,6 +51,14 @@ public class DebugActions {
         return true;
     }
 
+    /** マスターシードを指定して最初から開始する（同じ世界線の再現用）。
+     * マップ生成・敵／アイテム配置・ボスの揺らぎがすべて同じになる。 */
+    public boolean setMasterSeed(long seed) {
+        screen.restartWithMasterSeed(seed);
+        screen.recordLastAction("debug:set_master_seed", true);
+        return true;
+    }
+
     /** 指定した種類のアイテムを1つ持ち物に追加する。種類名は Item.Kind の名前
      * （"DRINK"、"UMBRELLA" など）。持ち物がいっぱいなら失敗する。
      * 拾うのと同じメッセージを出し、持ち物の上限チェックも同じにする。 */
@@ -196,6 +204,12 @@ public class DebugActions {
                 "Jump to floor n with an exact seed (same seed =",
                 "same floor). Seed may be a number or a string;",
                 "the seed string from __gameState can be passed as-is.");
+        appendHelpEntry(sb, "setMasterSeed(seed)",
+                "Restart from floor 1 with the given master seed",
+                "(same world: same maps, placements and boss",
+                "fluctuation). Seed may be a number or a string;",
+                "the masterSeed string from __gameState can be",
+                "passed as-is. Web: ?seed=<value> also works.");
         appendHelpEntry(sb, "giveItem(kind)",
                 "Give one item. kind must be an English",
                 "Item.Kind name:",

@@ -21,6 +21,22 @@ public class HtmlLauncher extends GwtApplication {
         DopamineMallGame.setGameStateBridge(new GwtGameStateBridge());
         // デバッグ操作を window.__gameDebug に公開する（Web版のみ。状態を変える）。
         GwtGameDebugBridge.install();
+        // マスターシード指定（?seed=<値>）があれば、その世界線で開始する
+        // （デバッグの再現用。2026-12-13決定）。
+        String seedParam = seedQueryParam();
+        if (seedParam != null) {
+            try {
+                DopamineMallGame.setInitialMasterSeed(Long.valueOf(Long.parseLong(seedParam)));
+            } catch (NumberFormatException e) {
+                // 読めない指定は無視してランダム開始（クラッシュしない）。
+            }
+        }
         return new DopamineMallGame();
     }
+
+    /** URL クエリ ?seed=<値> の値を返す。なければ null。 */
+    private static native String seedQueryParam() /*-{
+        var m = /[?&]seed=([^&]+)/.exec($wnd.location.search || "");
+        return m ? decodeURIComponent(m[1]) : null;
+    }-*/;
 }
