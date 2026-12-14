@@ -2690,10 +2690,11 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return false;
         }
-        // 睡眠・麻痺・鈍足ではダッシュできない（1ターン消費して止まる）。
+        // 睡眠・麻痺・鈍足・混乱中はダッシュステップを進めない
+        // （dash() 入口で tryMove() にフォールバック済み。ここではターン・トグルを消費しない）。
         if (playerStatus.incapacitated()
-                || playerStatus.has(StatusEffect.Kind.SLOW)) {
-            beginPlayerAction();
+                || playerStatus.has(StatusEffect.Kind.SLOW)
+                || playerStatus.has(StatusEffect.Kind.CONFUSION)) {
             return false;
         }
         int nx = playerX + dx;
@@ -2781,6 +2782,12 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return false;
         }
+        // 睡眠・麻痺・鈍足・混乱中はダッシュせず、通常移動（行動不能・隔ターン・ランダム移動）にフォールバックする。
+        if (playerStatus.incapacitated()
+                || playerStatus.has(StatusEffect.Kind.SLOW)
+                || playerStatus.has(StatusEffect.Kind.CONFUSION)) {
+            return tryMove(dx, dy);
+        }
         boolean moved = false;
         // 安全上限：フロアの対角より長くは進まないはずだが、念のため。
         int limit = floor.w + floor.h + 8;
@@ -2809,6 +2816,12 @@ public class MallScreen implements Screen, InputProcessor {
             }
             moved = true;
             if (gameOver || floorNumber != floorBefore) {
+                break;
+            }
+            // ダッシュ中に状態異常（睡眠・麻痺・鈍足・混乱）を受けたらその場で停止する。
+            if (playerStatus.incapacitated()
+                    || playerStatus.has(StatusEffect.Kind.SLOW)
+                    || playerStatus.has(StatusEffect.Kind.CONFUSION)) {
                 break;
             }
             // 滑って直線から外れた／滑る床の上に止まったらダッシュ終了。
