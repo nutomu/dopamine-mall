@@ -4801,8 +4801,41 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return true;
         }
-        if (showInventory || showHelp || showStairsConfirm) {
-            // 持ち物一覧・ヘルプ・階段確認が開いているときはタップ移動しない
+        if (showStairsConfirm) {
+            // 階段確認中はタップで選択・キャンセルできる（Issue #21）。
+            // 「はい」「いいえ」の行タップで決定、パネル外タップでキャンセル。
+            Vector3 v = new Vector3(screenX, screenY, 0);
+            viewport.unproject(v);
+            float[] g = stairsConfirmGeometry();
+            float x0 = g[0];
+            float topY = g[1];
+            float panelW = g[2];
+            float panelH = g[3];
+            float lineH = g[4];
+            if (v.x < x0 || v.x > x0 + panelW
+                    || v.y < topY - panelH || v.y > topY) {
+                showStairsConfirm = false;
+                recordLastAction("stairs_confirm_cancel", true);
+                return true;
+            }
+            for (int i = 0; i < 2; i++) {
+                float baseline = topY - 26 - (1 + i) * lineH;
+                if (v.y >= baseline - 24 && v.y < baseline - 24 + lineH) {
+                    stairsConfirmIndex = i;
+                    if (i == 0) {
+                        recordLastAction("stairs_confirm_yes", true);
+                        ascendStairs();
+                    } else {
+                        showStairsConfirm = false;
+                        recordLastAction("stairs_confirm_no", true);
+                    }
+                    return true;
+                }
+            }
+            return true;
+        }
+        if (showInventory || showHelp) {
+            // 持ち物一覧・ヘルプが開いているときはタップ移動しない
             return true;
         }
         // タップした方向へ1マス進む（斜めは横方向を優先）
@@ -7454,16 +7487,25 @@ public class MallScreen implements Screen, InputProcessor {
         batch.end();
     }
 
-    /** 階段確認ダイアログ（2026-12-14決定）。持ち物一覧と同じ様式の
-     * 中央パネルに「次の階へ進みますか?」と はい／いいえ を出す。 */
-    private void drawStairsConfirm() {
-        float cx = camera.position.x;
-        float cy = camera.position.y;
+    /** 階段確認パネルの矩形（描画とタップ判定で共通。Issue #21）。
+     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
+    private float[] stairsConfirmGeometry() {
         float panelW = 520;
         float lineH = 34;
         float panelH = 30 + 3 * lineH + 16;
-        float x0 = cx - panelW / 2f;
-        float y0 = cy + panelH / 2f;
+        return new float[] {camera.position.x - panelW / 2f,
+                camera.position.y + panelH / 2f, panelW, panelH, lineH};
+    }
+
+    /** 階段確認ダイアログ（2026-12-14決定）。持ち物一覧と同じ様式の
+     * 中央パネルに「次の階へ進みますか?」と はい／いいえ を出す。 */
+    private void drawStairsConfirm() {
+        float[] g = stairsConfirmGeometry();
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float lineH = g[4];
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
