@@ -696,6 +696,15 @@ public class Sprites {
                 return cached("firecracker_bundle");
             case STUN_GUN:
                 return cached("stun_gun");
+            // 投擲系・転がる系（2026-12-15決定。アイコンは仮描画）。
+            case MARBLE:
+                return cached("marble");
+            case BATTERY:
+                return cached("battery");
+            case GOLF_BALL:
+                return cached("golf_ball");
+            case BOWLING_BALL:
+                return cached("bowling_ball");
             default:
                 return cached("drink");
         }

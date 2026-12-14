@@ -396,6 +396,9 @@ public class MallScreen implements Screen, InputProcessor {
     private static final int ARCADE_RANGE = 4;
     /** ダーツの射程（シレンの矢と同じ10マス）。 */
     private static final int ARROW_RANGE = 10;
+    /** ショッピングカートのダメージ倍率（攻撃力×1.2。2026-12-15決定、
+     * 数値はゆるめの出発点）。 */
+    private static final double CART_POWER = 1.2;
     /** 割引シールを貼る店員が隣接時に攻撃の代わりにシールを貼る確率。 */
     private static final double STICKER_CHANCE = 0.5;
 
@@ -790,7 +793,9 @@ public class MallScreen implements Screen, InputProcessor {
     /** 装飾用の小物をフロアの空いている床タイルに数個配置する（移動を妨げない）。 */
     private void spawnProps() {
         props = new ArrayList<Prop>();
-        Sprites.Prop[] lowerKinds = {Sprites.Prop.VENDING, Sprites.Prop.CART,
+        // カートの絵は押せるショッピングカート用に使うため、
+        // 装飾小物には入れない（2026-12-15決定）。
+        Sprites.Prop[] lowerKinds = {Sprites.Prop.VENDING,
                 Sprites.Prop.BENCH, Sprites.Prop.PLANT, Sprites.Prop.SIGN,
                 Sprites.Prop.TRASH};
         Sprites.Prop[] upperKinds = {Sprites.Prop.LANTERN, Sprites.Prop.LAMP,
@@ -820,7 +825,8 @@ public class MallScreen implements Screen, InputProcessor {
                 continue;
             }
             // 装飾小物はボス部屋の中やギミックの上には置かない。
-            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null) {
+            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
+                    || floor.cartAt(x, y) != null) {
                 continue;
             }
             props.add(new Prop(x, y, kinds[(int) (random.nextDouble() * kinds.length)]));
@@ -1242,6 +1248,26 @@ public class MallScreen implements Screen, InputProcessor {
         Enemy target = enemyAt(nx, ny);
         if (target != null) {
             attackEnemyAt(nx, ny, target);
+            return true;
+        }
+        // ショッピングカート（2026-12-15決定）：ぶつかると押されて
+        // 転がる。主人公はその場に残り、1ターン消費する。
+        Floor.Cart cart = floor.cartAt(nx, ny);
+        if (cart != null) {
+            if (playerStuckStage > 0 && !tryEscapeAdhesivePlayer()) {
+                turn++;
+                pendingTurnAction = TURN_ACTION_WAIT;
+                enemyTurn();
+                return true;
+            }
+            if (!pushCart(cart, dx, dy)) {
+                setMessage(Localization.t("msg.cart_blocked"));
+                sfx.playBump();
+                return false;
+            }
+            turn++;
+            pendingTurnAction = TURN_ACTION_WALK;
+            enemyTurn();
             return true;
         }
         if (!floor.isWalkable(nx, ny)) {
@@ -2066,6 +2092,96 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** 回転床で捻じ曲げられた新しい方向（2026-12-15決定）。
+     * 今の方向とは必ず違うランダムな方向を返す。ダッシュ途中と
+     * 転がる系（ボーリング玉・ショッピングカート）に効く。
+     * ヒットアンドアウェイは影響を受けない。 */
+    private int[] spinTwistDirection(int dx, int dy) {
+        int cur = directionOf(dx, dy);
+        int nd = (cur + 1 + (int) (Math.random() * 7)) % 8;
+        return DIR_DXY[nd];
+    }
+
+    /** 転がる系・投擲打撲系が敵に当たったときのダメージ処理。
+     * ダメージはプレイヤー攻撃力×power（防御で軽減される）。
+     * 巨大ボスの部位倍率・ボス戦DP・睡眠解除・撃破処理は近接と同じ。 */
+    private void damageEnemyThrown(Enemy target, int x, int y, double power) {
+        Enemy.Part part = target.partAt(x, y);
+        double partMult = Enemy.partDamageMultiplier(part);
+        int damage = target.takeDamage(playerAttackEffective() * power, partMult);
+        if (target.isBoss && damage > 0) {
+            addDopamine(DOPAMINE_PER_BOSS_HIT);
+        }
+        recordEvent("attack");
+        flash(1f, 1f, 0.6f);
+        attackFlashTimer = 0.2f;
+        attackFlashX = x;
+        attackFlashY = y;
+        if (target.isAlive()) {
+            setMessage(part == Enemy.Part.INVINCIBLE
+                    ? Localization.t("msg.part_invincible", target.label())
+                    : part == Enemy.Part.WEAK
+                    ? Localization.t("msg.part_weak", target.label(), damage)
+                    : Localization.t("msg.attacked", target.label(), damage));
+            if (damage > 0 && target.status.has(StatusEffect.Kind.SLEEP)) {
+                target.status.clear(StatusEffect.Kind.SLEEP);
+                setMessage(Localization.t("msg.status_woke", target.label()));
+            }
+        } else {
+            onEnemyDefeated(target, damage);
+        }
+    }
+
+    /** ショッピングカートを押して転がす（2026-12-15決定）。
+     * 壁・家具・階段・他のカート・主人公・ボス部屋の手前で止まる。
+     * 敵のいるマスは通り抜けてダメージを与える（1体につき1回）。
+     * 回転床に乗ると方向が捻じ曲げられる。1マスも動けなければ false
+     * （ターン消費は呼び出し側）。 */
+    private boolean pushCart(Floor.Cart cart, int dx, int dy) {
+        java.util.Set<Enemy> hit = new java.util.HashSet<Enemy>();
+        boolean moved = false;
+        boolean spun = false;
+        int limit = (floor.w + floor.h) * 2;
+        for (int step = 0; step < limit; step++) {
+            int nx = cart.x + dx;
+            int ny = cart.y + dy;
+            if (!floor.inBounds(nx, ny)
+                    || floor.tiles[nx][ny] != Floor.Tile.FLOOR
+                    || (nx == playerX && ny == playerY)
+                    || floor.isInBossRoom(nx, ny)) {
+                break;
+            }
+            Floor.Cart other = floor.cartAt(nx, ny);
+            if (other != null && other != cart) {
+                break;
+            }
+            cart.x = nx;
+            cart.y = ny;
+            moved = true;
+            Enemy target = enemyAt(nx, ny);
+            if (target != null && !hit.contains(target)) {
+                hit.add(target);
+                damageEnemyThrown(target, nx, ny, CART_POWER);
+            }
+            Floor.Gimmick g = floor.gimmickAt(nx, ny);
+            if (g != null && g.kind == Floor.GimmickKind.SPIN) {
+                int[] nd = spinTwistDirection(dx, dy);
+                dx = nd[0];
+                dy = nd[1];
+                setMessage(Localization.t("msg.roll_spin",
+                        Localization.isJapanese()
+                                ? "ショッピングカート" : "shopping cart"));
+                spun = true;
+                recordEvent("cart_spin");
+            }
+        }
+        if (moved && hit.isEmpty() && !spun) {
+            setMessage(Localization.t("msg.cart_push"));
+            recordEvent("cart_push");
+        }
+        return moved;
+    }
+
     /** DPアクション：ヒットアンドアウェイ（2026-12-13決定、DP10%消費）。
      * 向いている方向に1マス開けた先（2マス先）の敵を近接攻撃する。
      * 主人公はその場から動かないので、敵の反撃を受けにくい。
@@ -2412,6 +2528,19 @@ public class MallScreen implements Screen, InputProcessor {
             setMessage(Localization.t("msg.inv_full_pickup", it.kind.label()));
             return;
         }
+        // ボーリング玉は重いので最大2個まで（2026-12-15決定）。
+        if (it.kind.maxCarry > 0) {
+            int carried = 0;
+            for (Item held : inventory) {
+                if (held.kind == it.kind) {
+                    carried++;
+                }
+            }
+            if (carried >= it.kind.maxCarry) {
+                setMessage(Localization.t("msg.inv_max_carry", it.kind.label()));
+                return;
+            }
+        }
         items.remove(it);
         inventory.add(it);
         recordRecentActivity(it.kind, "picked");
@@ -2733,7 +2862,8 @@ public class MallScreen implements Screen, InputProcessor {
         int nx = playerX + dx;
         int ny = playerY + dy;
         playerFacing = directionOf(dx, dy);
-        if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
+        if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
+                || floor.cartAt(nx, ny) != null) {
             // タスク25：ダッシュが壁で止まったときも1回だけ反応を出す
             // （Bを押しっぱなしにしても連打しないよう dashBumpShown で抑える）。
             if (!dashBumpShown) {
@@ -2819,11 +2949,13 @@ public class MallScreen implements Screen, InputProcessor {
         }
         boolean moved = false;
         // 安全上限：フロアの対角より長くは進まないはずだが、念のため。
-        int limit = floor.w + floor.h + 8;
+        // 回転床で方向が捻じ曲げられると直線より長く進むことがある。
+        int limit = (floor.w + floor.h) * 2 + 8;
         for (int step = 0; step < limit && !gameOver; step++) {
             int nx = playerX + dx;
             int ny = playerY + dy;
-            if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
+            if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
+                    || floor.cartAt(nx, ny) != null) {
                 if (!moved) {
                     // 1歩も進めないときは壁ぶつかりの反応を出す。
                     tryDashStep(dx, dy);
@@ -2835,7 +2967,10 @@ public class MallScreen implements Screen, InputProcessor {
             boolean stairsAhead = tileAhead == Floor.Tile.ESCALATOR
                     || tileAhead == Floor.Tile.STAIRS;
             boolean slipperyAhead = floor.slippery[nx][ny];
-            boolean gimmickAhead = floor.gimmickAt(nx, ny) != null;
+            Floor.Gimmick gimmickTile = floor.gimmickAt(nx, ny);
+            boolean gimmickAhead = gimmickTile != null;
+            boolean spinAhead = gimmickTile != null
+                    && gimmickTile.kind == Floor.GimmickKind.SPIN;
             int roomBefore = floor.roomId[playerX][playerY];
             boolean mhBefore = monsterHouseAnnounced;
             boolean infoBefore = infoDeskAnnounced;
@@ -2869,8 +3004,19 @@ public class MallScreen implements Screen, InputProcessor {
             if (stairsAhead || onStairsTile()) {
                 break;
             }
-            // ギミックのあるマスで止まる（踏んだ効果を確認できるように）。
-            if (gimmickAhead || playerStuckStage > 0) {
+            // 回転床（2026-12-15決定）：ダッシュ途中でも止まらず、
+            // 捻じ曲げられた向き（processPlayerGimmickOnEnter が
+            // ランダム化した playerFacing）に方向転換して進み続ける。
+            boolean spun = false;
+            if (spinAhead) {
+                dx = DIR_DXY[playerFacing][0];
+                dy = DIR_DXY[playerFacing][1];
+                spun = true;
+                recordEvent("dash_spin");
+            }
+            // ギミックのあるマスで止まる（踏んだ効果を確認できるように。
+            // 回転床だけは上記の通り進み続ける）。
+            if ((gimmickAhead && !spun) || playerStuckStage > 0) {
                 break;
             }
             // 部屋への入口・モンスターハウス・施設案内で止まる。
@@ -2883,7 +3029,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (enemyAdjacent()) {
                 break;
             }
-            if (isDashBranch(dx, dy, prevX, prevY)) {
+            if (!spun && isDashBranch(dx, dy, prevX, prevY)) {
                 break;
             }
         }
@@ -3293,6 +3439,18 @@ public class MallScreen implements Screen, InputProcessor {
                 break;
             }
         }
+        // ダーツがなければ他の投擲系・転がる系を投げる（2026-12-15決定。
+        // 状態異常・割合／固定ダメージ系は持ち物から選んで投げる）。
+        if (idx < 0) {
+            for (int i = 0; i < inventory.size(); i++) {
+                Item.Kind k = inventory.get(i).kind;
+                if (k.type == Item.Type.ARROW && k.statusKind == null
+                        && !k.percentDamageItem && !k.fixedDamageItem) {
+                    idx = i;
+                    break;
+                }
+            }
+        }
         if (idx < 0) {
             setMessage(Localization.t("msg.no_arrow"));
             return false;
@@ -3331,7 +3489,12 @@ public class MallScreen implements Screen, InputProcessor {
         int dy = DIR_DXY[playerFacing][1];
         int x = playerX;
         int y = playerY;
-        for (int step = 1; step <= ARROW_RANGE; step++) {
+        // 射程・貫通・転がる系はアイテム種ごと（2026-12-15決定）。
+        // 貫通（ボーリング玉）は敵に当たっても止まらず、同じ敵には
+        // 1回だけ当たる。転がる系は回転床で方向が捻じ曲げられる。
+        java.util.Set<Enemy> pierced = new java.util.HashSet<Enemy>();
+        boolean hitAny = false;
+        for (int step = 1; step <= it.kind.throwRange; step++) {
             x += dx;
             y += dy;
             if (!floor.isWalkable(x, y)) {
@@ -3395,27 +3558,30 @@ public class MallScreen implements Screen, InputProcessor {
                             it.kind.statusDuration);
                     return true;
                 }
-                int damage = target.takeDamage(playerAttackEffective(), partMult);
-                recordEvent("attack");
-                flash(1f, 1f, 0.6f);
-                attackFlashTimer = 0.2f;
-                attackFlashX = x;
-                attackFlashY = y;
-                if (target.isAlive()) {
-                    setMessage(part == Enemy.Part.INVINCIBLE
-                            ? Localization.t("msg.part_invincible", target.label())
-                            : part == Enemy.Part.WEAK
-                            ? Localization.t("msg.part_weak", target.label(), damage)
-                            : Localization.t("msg.attacked", target.label(), damage));
-                    if (damage > 0 && target.status.has(StatusEffect.Kind.SLEEP)) {
-                        target.status.clear(StatusEffect.Kind.SLEEP);
-                        setMessage(Localization.t("msg.status_woke", target.label()));
-                    }
-                } else {
-                    onEnemyDefeated(target, damage);
+                if (!pierced.contains(target)) {
+                    pierced.add(target);
+                    hitAny = true;
+                    damageEnemyThrown(target, x, y, it.kind.throwPower);
                 }
-                return true;
+                if (!it.kind.piercing) {
+                    return true;
+                }
             }
+            // 転がる系（ボーリング玉）は回転床で方向が捻じ曲げられる
+            // （2026-12-15決定）。投擲系は影響を受けない。
+            if (it.kind.rolling) {
+                Floor.Gimmick g = floor.gimmickAt(x, y);
+                if (g != null && g.kind == Floor.GimmickKind.SPIN) {
+                    int[] nd = spinTwistDirection(dx, dy);
+                    dx = nd[0];
+                    dy = nd[1];
+                    setMessage(Localization.t("msg.roll_spin", it.kind.label()));
+                    recordEvent("roll_spin");
+                }
+            }
+        }
+        if (hitAny) {
+            return true;
         }
         setMessage(it.kind == Item.Kind.DARTS
                 ? Localization.t("msg.dart_miss")
@@ -4087,6 +4253,10 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 Enemy other = enemyAt(tx, ty);
                 if (other != null && other != self) {
+                    return false;
+                }
+                // ショッピングカートのあるマスには敵は入れない。
+                if (floor.cartAt(tx, ty) != null) {
                     return false;
                 }
             }
@@ -5351,6 +5521,17 @@ public class MallScreen implements Screen, InputProcessor {
                 sb.append('}');
             }
             sb.append(']');
+            // ショッピングカート一覧（2026-12-15決定。Web検証用）。
+            sb.append(",\"carts\":[");
+            for (int i = 0; i < floor.carts.size(); i++) {
+                Floor.Cart c = floor.carts.get(i);
+                if (i > 0) {
+                    sb.append(',');
+                }
+                sb.append("{\"x\":").append(c.x);
+                sb.append(",\"y\":").append(c.y).append('}');
+            }
+            sb.append(']');
             sb.append(",\"bossRoom\":");
             if (floor.hasBossRoom) {
                 sb.append("{\"x0\":").append(floor.bossRoomX0);
@@ -5556,6 +5737,8 @@ public class MallScreen implements Screen, InputProcessor {
             Localization.t("help.giant2"),
             Localization.t("help.gimmick1"),
             Localization.t("help.gimmick2"),
+            Localization.t("help.ranged1"),
+            Localization.t("help.ranged2"),
             Localization.t("help.gimmick_switch1"),
             Localization.t("help.gimmick_switch2"),
             Localization.t("help.music"),
@@ -6418,6 +6601,20 @@ public class MallScreen implements Screen, InputProcessor {
                     r.y = y;
                     r.id = y * 10000 + x;
                     r.shade = roomShade(x, y);
+                    renderables.add(r);
+                }
+                // ショッピングカート（2026-12-15決定）：押せる実体。
+                // 絵は装飾小物だったカート絵を流用する。
+                if (visited && floor.cartAt(x, y) != null) {
+                    Renderable r = obtainRenderable();
+                    r.kind = Renderable.KIND_TERRAIN;
+                    r.footX = tileX(x);
+                    r.footY = tileY(y);
+                    r.x = x;
+                    r.y = y;
+                    r.id = y * 10000 + x;
+                    r.shade = roomShade(x, y);
+                    r.prop = new Prop(x, y, Sprites.Prop.CART);
                     renderables.add(r);
                 }
                 Item it = itemAt(x, y);

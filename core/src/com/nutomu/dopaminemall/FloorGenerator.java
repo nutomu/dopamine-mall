@@ -138,6 +138,7 @@ public class FloorGenerator {
         placeStairs(floor, random);
         placeFacilities(floor, seed);
         placeGimmicks(floor, floorNumber, seed);
+        placeCarts(floor, seed);
         return floor;
     }
 
@@ -356,6 +357,26 @@ public class FloorGenerator {
         for (int i = 0; i < count && !pool.isEmpty(); i++) {
             Floor.GimmickKind kind = pool.remove(random.nextInt(pool.size()));
             placeNormalGimmick(floor, kind, random);
+        }
+    }
+
+    /** ショッピングカートを置く（2026-12-15決定）。
+     * フロア配置で持ち物にはしない。0個35%・1個50%・2個15%。
+     * ボス部屋の中・ギミックの上・施設の中・ドア・スタート近くには
+     * 置かない。配置はフロアシード派生で決定的。 */
+    private static void placeCarts(Floor floor, long seed) {
+        Random random = new Random(seed ^ 0xCA27L);
+        double r = random.nextDouble();
+        int count = r < 0.35 ? 0 : (r < 0.85 ? 1 : 2);
+        for (int i = 0; i < count; i++) {
+            for (int tries = 0; tries < 200; tries++) {
+                int x = 1 + random.nextInt(floor.w - 2);
+                int y = 1 + random.nextInt(floor.h - 2);
+                if (canPlaceGimmick(floor, x, y) && floor.cartAt(x, y) == null) {
+                    floor.carts.add(new Floor.Cart(x, y));
+                    break;
+                }
+            }
         }
     }
 
@@ -768,7 +789,8 @@ public class FloorGenerator {
                 continue;
             }
             // 通常敵はボス部屋の中やギミックの上には配置しない（2026-12-13決定）。
-            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null) {
+            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
+                    || floor.cartAt(x, y) != null) {
                 continue;
             }
             if (floor.hasMonsterHouse && x >= floor.mhX0 && x <= floor.mhX1
@@ -861,7 +883,8 @@ public class FloorGenerator {
                 if ((x == floor.escX && y == floor.escY) || (x == floor.stairX && y == floor.stairY)) {
                     continue;
                 }
-                if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null) {
+                if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
+                    || floor.cartAt(x, y) != null) {
                     continue;
                 }
                 boolean occupied = false;
@@ -920,7 +943,8 @@ public class FloorGenerator {
                 continue;
             }
             // アイテムはボス部屋の中やギミックの上には配置しない。
-            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null) {
+            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
+                    || floor.cartAt(x, y) != null) {
                 continue;
             }
             boolean occupied = false;
