@@ -29,7 +29,9 @@ import java.util.Random;
  * - 視界：一度行った部屋と通路だけ明るく見える（主人公の空間把握）。
  * - ミニマップ：Spaceキーで切り替えるオーバーレイ表示。通った道だけ表示。
  * - ターン制：1マス移動＝1ターン。Sキー／ピリオドキーで待機（1ターン）。
- * - 階段：エスカレーター（緑）と非常階段（青）の2か所。乗ると次の階へ。
+ * - 階段：エスカレーター（緑）と非常階段（青）の2か所。乗っただけでは
+ *   移動せず、Aボタンで確認ダイアログを出して「はい」で次の階へ
+ *   （シレン方式、2026-12-14決定）。
  * - 操作：矢印キー／QWE・ASD・ZXC、タップ移動。ゲームパッド・Fire TVリモコンの十字キーは
  *   Android側で矢印キーとして届くため特別な対応は不要。
  * M3：敵と戦闘のテスト実装。
@@ -523,6 +525,12 @@ public class MallScreen implements Screen, InputProcessor {
      * 全操作のキーマッピングを表示する。ターンは消費しない。
      * 開いている間は閉じるキー（Tab／N／Esc）以外の入力を受け付けない。 */
     private boolean showHelp = false;
+    /** 階段確認ダイアログ（2026-12-14決定、シレン方式）：階段・
+     * エスカレーターの上でAボタンを押すと開く。開いている間は
+     * 選択・決定・キャンセル以外の入力を受け付けず、ターンは消費しない。 */
+    private boolean showStairsConfirm = false;
+    /** 階段確認の選択（0=はい、1=いいえ）。開くたびに「はい」に戻す。 */
+    private int stairsConfirmIndex = 0;
     /** デバッグメニュー（隠しコマンド：コナミコマンドで開く。テスト用）。
      * Q30(b)：G キー単独やタイトルメニューからは開けない。 */
     private boolean debugMenu = false;
@@ -745,6 +753,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 階が変わったら連打の溜めは持ち越さない（Issue #15）。
         bufferedMoves.clear();
         bufferedMoveCooldown = 0f;
+        showStairsConfirm = false;
         defeatMoveGuardTimer = 0f;
         attackLungeTimer = 0f;
         slashTimer = 0f;
@@ -1284,16 +1293,40 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return true;
         }
-        // 滑って移動した後の位置で階段を判定する（nx・ny は最初の1歩）。
-        Floor.Tile t = floor.tiles[playerX][playerY];
-        if (t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS) {
-            recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
-            // フロアを登るとドーパミン回復（2026-12-13決定）。
-            addDopamine(DOPAMINE_PER_FLOOR);
-            floorNumber++;
-            loadFloor();
+        // 階段確認（2026-12-14決定）：乗っただけでは移動しない。
+        // Aボタンで確認ダイアログを出すよう案内だけする。
+        if (onStairsTile()) {
+            setMessage(Localization.t("msg.stairs_hint"));
         }
         return true;
+    }
+
+    /** 今いるマスが階段・エスカレーターか。 */
+    private boolean onStairsTile() {
+        Floor.Tile t = floor.tiles[playerX][playerY];
+        return t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS;
+    }
+
+    /** 階段確認ダイアログを開く（階段の上でAボタン。ターンは消費しない）。 */
+    private boolean openStairsConfirm() {
+        if (!onStairsTile()) {
+            return false;
+        }
+        showStairsConfirm = true;
+        stairsConfirmIndex = 0;
+        bufferedMoves.clear();
+        return true;
+    }
+
+    /** 階段・エスカレーターで次の階へ進む（確認ダイアログの「はい」）。 */
+    private void ascendStairs() {
+        Floor.Tile t = floor.tiles[playerX][playerY];
+        showStairsConfirm = false;
+        recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
+        // フロアを登るとドーパミン回復（2026-12-13決定）。
+        addDopamine(DOPAMINE_PER_FLOOR);
+        floorNumber++;
+        loadFloor();
     }
 
     /**
@@ -2750,14 +2783,10 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return true;
         }
-        // 滑って移動した後の位置で階段を判定する（nx・ny はダッシュの1歩）。
-        Floor.Tile t = floor.tiles[playerX][playerY];
-        if (t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS) {
-            recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
-            // フロアを登るとドーパミン回復（2026-12-13決定）。
-            addDopamine(DOPAMINE_PER_FLOOR);
-            floorNumber++;
-            loadFloor();
+        // 階段確認（2026-12-14決定）：ダッシュで踏んでも移動しない。
+        // dash() 側で階段マスに止まるので、ここでは案内だけ出す。
+        if (onStairsTile()) {
+            setMessage(Localization.t("msg.stairs_hint"));
         }
         return true;
     }
@@ -2773,7 +2802,7 @@ public class MallScreen implements Screen, InputProcessor {
      *   施設の入口案内が出たとき
      * - アイテムのあるマス（拾って止まる）
      * - 敵が隣接したとき（通り過ぎて殴られ続けないため）
-     * - 滑る床で滑った後／階段・エスカレーターでフロアが変わったとき
+     * - 滑る床で滑った後／階段・エスカレーターのマス（乗って止まる）
      * - ゲームオーバー
      * 描画位置は到着地点へ即座に合わせる（瞬間移動なので滑らせない）。
      * 1マス以上進めたら true。 */
@@ -2795,6 +2824,9 @@ public class MallScreen implements Screen, InputProcessor {
                 break;
             }
             boolean itemAhead = itemAt(nx, ny) != null;
+            Floor.Tile tileAhead = floor.tiles[nx][ny];
+            boolean stairsAhead = tileAhead == Floor.Tile.ESCALATOR
+                    || tileAhead == Floor.Tile.STAIRS;
             boolean slipperyAhead = floor.slippery[nx][ny];
             boolean gimmickAhead = floor.gimmickAt(nx, ny) != null;
             int roomBefore = floor.roomId[playerX][playerY];
@@ -2817,6 +2849,11 @@ public class MallScreen implements Screen, InputProcessor {
                 break;
             }
             if (itemAhead) {
+                break;
+            }
+            // 階段・エスカレーターのマスで止まる（2026-12-14決定。
+            // 乗っただけでは移動せず、Aボタンで確認する）。
+            if (stairsAhead || onStairsTile()) {
                 break;
             }
             // ギミックのあるマスで止まる（踏んだ効果を確認できるように）。
@@ -2894,7 +2931,8 @@ public class MallScreen implements Screen, InputProcessor {
      * うえで、にゅーいちが押しっぱなし移動を前提に指摘したため変更
      * （2026-12-13）。 */
     private void updateHeldInput(float delta) {
-        if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu || showHelp) {
+        if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu || showHelp
+                || showStairsConfirm) {
             dashBumpShown = false;
             dashDoneDx = 0;
             dashDoneDy = 0;
@@ -2968,6 +3006,12 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         if (holdMoveBlocked) {
+            return;
+        }
+        // 階段確認（2026-12-14決定）：長押しで階段に乗ったら止まる。
+        // 素通りしたいときは一度離して押し直す（keyDownの1歩で離れる）。
+        if (onStairsTile()) {
+            holdMoveBlocked = true;
             return;
         }
         holdMoveTimer += delta;
@@ -3049,7 +3093,8 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         if (gameOver || titleScreen || spriteDebug || showInventory
-                || debugMenu || showHelp || isBHeld() || isYHeld() || isLHeld()) {
+                || debugMenu || showHelp || showStairsConfirm
+                || isBHeld() || isYHeld() || isLHeld()) {
             bufferedMoves.clear();
             return;
         }
@@ -3072,7 +3117,8 @@ public class MallScreen implements Screen, InputProcessor {
         }
         bufferedMoves.remove(0);
         bufferedMoveCooldown = MOVE_TIME * 0.8f;
-        if (!tryMove(dir[0], dir[1]) || enemyAdjacent()) {
+        // 連打の溜めでも階段のマスで止まる（勢いで素通りしない）。
+        if (!tryMove(dir[0], dir[1]) || enemyAdjacent() || onStairsTile()) {
             bufferedMoves.clear();
         }
     }
@@ -3170,6 +3216,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (titleScreen) {
             return "title";
+        }
+        if (showStairsConfirm) {
+            return "stairs_confirm";
         }
         if (showInventory) {
             return "inventory";
@@ -4165,7 +4214,8 @@ public class MallScreen implements Screen, InputProcessor {
         if (faceReserved) {
             faceReserved = false;
             if (isDirectionKey(keycode) && !titleScreen && !gameOver
-                    && !spriteDebug && !debugMenu && !showInventory) {
+                    && !spriteDebug && !debugMenu && !showInventory
+                    && !showStairsConfirm) {
                 int[] d = directionDelta(keycode);
                 changeFacing(d[0], d[1]);
                 return true;
@@ -4373,6 +4423,38 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
+        // 階段確認ダイアログ（2026-12-14決定）：上下・左右で選択、
+        // Aボタン（M／Enter）で決定、Bボタン（N／Esc）でキャンセル。
+        // 開いている間は他の入力を通さず、ターンは消費しない。
+        if (showStairsConfirm) {
+            if (keycode == Input.Keys.UP || keycode == Input.Keys.W
+                    || keycode == Input.Keys.DOWN || keycode == Input.Keys.S
+                    || keycode == Input.Keys.LEFT || keycode == Input.Keys.A
+                    || keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
+                stairsConfirmIndex = 1 - stairsConfirmIndex;
+                recordLastAction("stairs_confirm_select", true);
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
+                    || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE) {
+                showStairsConfirm = false;
+                recordLastAction("stairs_confirm_cancel", true);
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                    || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
+                    || keycode == Input.Keys.DPAD_CENTER) {
+                if (stairsConfirmIndex == 0) {
+                    recordLastAction("stairs_confirm_yes", true);
+                    ascendStairs();
+                } else {
+                    showStairsConfirm = false;
+                    recordLastAction("stairs_confirm_no", true);
+                }
+                return true;
+            }
+            return true;
+        }
         // ---- ダンジョン内：修飾ボタン（Q8/Q9/Q11/Q12/Q13） ----
         // Lボタン（キーボードは Y キー）＋フェイスボタンで切り替え（Q12）。Lボタンは修飾ボタン。
         // （2026-12-08 キーボード配置変更：Y＋H 武器、Y＋N 杖、Y＋M 矢、Y＋J その他、Y＋U 最近）
@@ -4439,6 +4521,15 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (isR1Held() && (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M)) {
             recordLastAction("tackle", tackle());
+            return true;
+        }
+        // Aボタン（キーボードはM／Enter）：階段・エスカレーターの上では
+        // 確認ダイアログを開く（2026-12-14決定、シレン方式）。階段以外では
+        // 何もしない。L＋A（ダーツ）・R1＋A（体当たり）は上で処理済み。
+        if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
+                || keycode == Input.Keys.DPAD_CENTER) {
+            recordLastAction("stairs_confirm_open", openStairsConfirm());
             return true;
         }
         // Vキーで向いている方向に瞬間移動ダッシュする（N＋方向のエイリアス）。
@@ -4710,8 +4801,8 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return true;
         }
-        if (showInventory || showHelp) {
-            // 持ち物一覧・ヘルプが開いているときはタップ移動しない
+        if (showInventory || showHelp || showStairsConfirm) {
+            // 持ち物一覧・ヘルプ・階段確認が開いているときはタップ移動しない
             return true;
         }
         // タップした方向へ1マス進む（斜めは横方向を優先）
@@ -4729,6 +4820,8 @@ public class MallScreen implements Screen, InputProcessor {
             dy = 0;
         }
         if (dx == 0 && dy == 0) {
+            // 自分のマスをタップしたら、階段の上では確認ダイアログを開く。
+            recordLastAction("stairs_confirm_open", openStairsConfirm());
             return true;
         }
         recordLastAction("move:" + dirName(dx, dy), requestMove(dx, dy));
@@ -4958,6 +5051,9 @@ public class MallScreen implements Screen, InputProcessor {
         if (showInventory) {
             drawInventory();
         }
+        if (showStairsConfirm) {
+            drawStairsConfirm();
+        }
         if (gameOver) {
             drawGameOver();
         }
@@ -5151,6 +5247,7 @@ public class MallScreen implements Screen, InputProcessor {
         appendEquipped(sb, equippedArmor);
         sb.append(",\"showInventory\":").append(showInventory);
         sb.append(",\"showHelp\":").append(showHelp);
+        sb.append(",\"showStairsConfirm\":").append(showStairsConfirm);
         if (floor != null) {
             sb.append(",\"stairs\":{\"x\":").append(floor.stairX);
             sb.append(",\"y\":").append(floor.stairY).append('}');
@@ -7353,6 +7450,50 @@ public class MallScreen implements Screen, InputProcessor {
             ty = itemsTopY - lineH;
             hudFont.setColor(Color.LIGHT_GRAY);
             hudFont.draw(batch, Localization.t("inv.empty"), x0 + 16, ty);
+        }
+        batch.end();
+    }
+
+    /** 階段確認ダイアログ（2026-12-14決定）。持ち物一覧と同じ様式の
+     * 中央パネルに「次の階へ進みますか?」と はい／いいえ を出す。 */
+    private void drawStairsConfirm() {
+        float cx = camera.position.x;
+        float cy = camera.position.y;
+        float panelW = 520;
+        float lineH = 34;
+        float panelH = 30 + 3 * lineH + 16;
+        float x0 = cx - panelW / 2f;
+        float y0 = cy + panelH / 2f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.85f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        // 選んでいる項目のハイライト（持ち物一覧と同じ薄い黄色）。
+        float selBaseline = y0 - 26 - (1 + stairsConfirmIndex) * lineH;
+        shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
+        shapes.rect(x0 + 8, selBaseline - 24, panelW - 16, lineH);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        float ty = y0 - 26;
+        hudFont.setColor(Color.WHITE);
+        hudFont.draw(batch, Localization.t("stairs.confirm"), x0 + 16, ty);
+        String[] options = {Localization.t("stairs.yes"),
+                Localization.t("stairs.no")};
+        for (int i = 0; i < options.length; i++) {
+            ty -= lineH;
+            if (i == stairsConfirmIndex) {
+                hudFont.setColor(Color.YELLOW);
+                hudFont.draw(batch, "> " + options[i], x0 + 16, ty);
+            } else {
+                hudFont.setColor(Color.WHITE);
+                hudFont.draw(batch, "  " + options[i], x0 + 16, ty);
+            }
         }
         batch.end();
     }

@@ -304,6 +304,16 @@ public final class Localization {
                 "Press a direction to change facing.",
                 "向きを変更する方向を押してね");
         put("msg.wall_bump", "It's a wall.", "壁だ。");
+        // 階段確認（2026-12-14決定、シレン方式）：乗っただけでは移動せず、
+        // Aボタンで確認ダイアログを出す。全角？はフォント未収録のため半角。
+        put("msg.stairs_hint",
+                "Stairs. Press A to go to the next floor.",
+                "階段だ。Aボタンで次の階へ進める。");
+        put("stairs.confirm",
+                "Go to the next floor?",
+                "次の階へ進みますか?");
+        put("stairs.yes", "Yes", "はい");
+        put("stairs.no", "No", "いいえ");
         put("msg.info_desk", "Info desk: the stairs are %s, about %d tiles away.",
                 "案内所：階段は%sの方、約%dマス先にあるよ。");
         put("msg.toilet", "A toilet. Nothing special happens here.",
