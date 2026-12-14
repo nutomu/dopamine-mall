@@ -38,10 +38,10 @@ public class Floor {
      * フロアごとに持つので、階が変わればリセットされる）。 */
     public final boolean[][] slippery;
 
-    /** 床ギミックの種類（2026-12-13決定）。
+    /** 床ギミックの種類（2026-12-13決定、スイッチ床は2026-12-14決定）。
      * 前方限定攻撃なし・向き変更ターン消費なしが前提で、体当たりで
-     * ボスをギミックに押し込む連携が中心。スイッチ（扉開閉）は
-     * 実装が重いため後回し（未実装）。 */
+     * ボスをギミックに押し込む連携が中心。扉開閉は複雑さの割に
+     * 面白さが少ないため見送り、スイッチは床ギミックとして実装する。 */
     public enum GimmickKind {
         /** 滑る床：乗ると進行方向に滑り続ける（清掃員の跡と共通）。 */
         SLIPPERY,
@@ -69,7 +69,12 @@ public class Floor {
         /** ランダムワープ床（中層51F以上、通常フロアのみ）：
          * 同じフロアのランダムな場所へ飛ぶ。飛び先からボス部屋は除外
          * （モンスターハウスへは飛んでよい）。 */
-        WARP_RANDOM;
+        WARP_RANDOM,
+        /** スイッチ床（2026-12-14決定）：踏むまで何が起きるか
+         * 分からない。5色あり、色ごとに良いこと／悪いことの割合が
+         * 違う。主人公が踏んだときだけ1回発動して消える。
+         * ボス部屋には置かない（通常フロアのみ）。 */
+        SWITCH;
 
         /** 中層（51F）以上でだけ出るギミックか（天界の秩序が混じる表現）。 */
         public boolean middleTierOnly() {
@@ -77,6 +82,46 @@ public class Floor {
                     || this == WARP || this == WARP_ONEWAY
                     || this == WARP_RANDOM;
         }
+    }
+
+    /** スイッチ床の色（2026-12-14決定）。青が当たり多め、赤が外れ
+     * 多めで、プレイヤーが色ごとの傾向を学習できる並びにする。 */
+    public enum SwitchColor {
+        BLUE, GREEN, YELLOW, PURPLE, RED
+    }
+
+    /** スイッチ床で起きるイベント（2026-12-14決定）。
+     * アイテム出現・HP回復・DP回復が良いこと、モンスター・ハウス化・
+     * 地雷爆発が悪いこと。SWITCH_EVENT_WEIGHTS の列の並びと対応する。 */
+    public enum SwitchEvent {
+        ITEM, MONSTER_HOUSE, HEAL, DP, MINE
+    }
+
+    /** スイッチ床の色ごとのイベント確率（%、2026-12-14決定）。
+     * 行 = SwitchColor の並び（青・緑・黄・紫・赤）、
+     * 列 = SwitchEvent の並び（アイテム・モンスター・ハウス・HP回復・
+     * DP回復・地雷）。各行の合計は100。数値はゆるめの出発点で、
+     * テストプレイで調整する前提。良いこと／悪いことの割合は
+     * 青90:10、緑75:25、黄60:40、紫45:55、赤15:85。 */
+    public static final int[][] SWITCH_EVENT_WEIGHTS = {
+        {30, 5, 30, 30, 5},     // 青：当たり多め
+        {25, 10, 25, 25, 15},   // 緑
+        {20, 20, 20, 20, 20},   // 黄：五分五分寄り
+        {15, 20, 15, 15, 35},   // 紫
+        {5, 35, 5, 5, 50},      // 赤：外れ多め
+    };
+
+    /** スイッチ床の抽選（roll は0〜99）。確率表からイベントを返す。 */
+    public static SwitchEvent switchEventFor(SwitchColor color, int roll) {
+        int[] weights = SWITCH_EVENT_WEIGHTS[color.ordinal()];
+        int r = ((roll % 100) + 100) % 100;
+        for (int i = 0; i < weights.length; i++) {
+            if (r < weights[i]) {
+                return SwitchEvent.values()[i];
+            }
+            r -= weights[i];
+        }
+        return SwitchEvent.MINE;
     }
 
     /** 床ギミック1つ分の配置。ワープは linkX/linkY が対のタイル。 */
@@ -87,7 +132,10 @@ public class Floor {
         /** ワープの対／出口のタイル（2点・一方通行ワープ以外は -1）。 */
         public int linkX = -1;
         public int linkY = -1;
-        /** まだ有効か（地雷は爆発すると無効になる）。 */
+        /** スイッチ床の色（スイッチ床以外は null）。 */
+        public SwitchColor switchColor = null;
+        /** まだ有効か（地雷は爆発すると無効になる。スイッチ床も
+         * 発動すると無効になる）。 */
         public boolean active = true;
 
         public Gimmick(GimmickKind kind, int x, int y) {

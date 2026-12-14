@@ -151,6 +151,12 @@ public final class Localization {
         put("help.gimmick2",
                 "  From 51F: pitfalls, launch pads, warp floors (paired/one-way/random).",
                 "　51階から落とし穴・跳ね上げ床・ワープ床（2点／一方通行／ランダム）。");
+        put("help.gimmick_switch1",
+                "Switch floors: step on one and something happens. Color tells the odds.",
+                "スイッチ床：踏むまで何が起きるか分からない。色で当たる・外れる割合が違う。");
+        put("help.gimmick_switch2",
+                "  Blue is usually good, red is usually bad. Each switch works once.",
+                "　青は当たり多め、赤は外れ多め。1回だけ発動する。");
         put("help.help",
                 "Help: Tab  (open / close)",
                 "ヘルプ：Tab（開く／閉じる）");
@@ -400,6 +406,18 @@ public final class Localization {
                 "%sはワープした！");
         put("msg.gimmick_warp_blocked", "The warp destination is blocked!",
                 "ワープ先がふさがっている！");
+        // スイッチ床（2026-12-14決定）のメッセージ。
+        put("msg.gimmick_switch", "You stepped on a switch floor!",
+                "スイッチ床を踏んだ！");
+        put("msg.gimmick_switch_item", "An item appeared!",
+                "アイテムが現れた！");
+        put("msg.gimmick_switch_monster_house",
+                "This room became a monster house!",
+                "この部屋がモンスターハウスになった！");
+        put("msg.gimmick_switch_heal", "HP recovered!",
+                "HPが回復した！");
+        put("msg.gimmick_switch_dp", "Dopamine recovered!",
+                "ドーパミンが回復した！");
 
         put("over.title", "GAME OVER", "ゲームオーバー");
         put("over.reached", "You reached %dF  /  TURN %d", "%d階まで到達  /  ターン %d");

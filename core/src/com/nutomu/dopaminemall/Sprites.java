@@ -702,7 +702,8 @@ public class Sprites {
     }
 
     /** 床ギミックのタイル画像（シオリ生成、2026-12-14差し替え）。
-     * ワープ3種は同じ画像を使い、描画側の色で区別する。 */
+     * ワープ3種は同じ画像を使い、描画側の色で区別する。
+     * スイッチ床は仮描画（色付き床＋「？」）のため画像なし。 */
     public Texture gimmickTexture(Floor.GimmickKind kind) {
         switch (kind) {
             case SLIPPERY:

@@ -345,6 +345,16 @@ public class MallScreen implements Screen, InputProcessor {
     static final float HEAL_FLOOR_FRACTION_PER_TURN = 0.01f;
     /** DP床：乗っている間、1ターンに回復するドーパミン（%）。 */
     static final float DP_FLOOR_PER_TURN = 1f;
+    // スイッチ床（2026-12-14決定）の効果量。色ごとの確率表は
+    // Floor.SWITCH_EVENT_WEIGHTS。数値はゆるめの出発点で調整前提。
+    /** スイッチ床のHP回復：最大HPのこの割合。 */
+    static final float SWITCH_HEAL_FRACTION = 0.30f;
+    /** スイッチ床のドーパミン回復（%）。 */
+    static final float SWITCH_DP_GAIN = 30f;
+    /** スイッチ床のモンスター・ハウス化で出る敵の数（6〜10体、
+     * 通常のモンスターハウスと同じ幅）。 */
+    static final int SWITCH_MONSTER_HOUSE_MIN = 6;
+    static final int SWITCH_MONSTER_HOUSE_MAX = 10;
     /** このフロアでの経過ターン（追加出現の判定用）。 */
     private int turnsOnFloor = 0;
     /** 現在のドーパミン（%）。 */
@@ -1454,6 +1464,11 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(Localization.t("msg.gimmick_dp"));
                 recordEvent("gimmick_dp");
                 return false;
+            case SWITCH:
+                // スイッチ床（2026-12-14決定）：1回だけ発動し、
+                // 滑り／ダッシュの連鎖は止める。
+                triggerSwitchFloor(g);
+                return true;
             case PITFALL:
                 floorNumber = Math.max(1, floorNumber - 1);
                 loadFloor();
@@ -1573,7 +1588,8 @@ public class MallScreen implements Screen, InputProcessor {
             }
         }
         // 滑る床は呼び出し側の slideEnemy、回復床は tickFloorGimmicks、
-        // DP床は敵には効果がない。
+        // DP床とスイッチ床は敵には効果がない（スイッチ床は主人公が
+        // 踏んだときだけ発動する）。
         return false;
     }
 
@@ -1710,6 +1726,170 @@ public class MallScreen implements Screen, InputProcessor {
                 explodeMine(g);
             }
         }
+    }
+
+    /**
+     * スイッチ床の発動（2026-12-14決定）：踏むまで何が起きるか
+     * 分からず、5色ごとに良いこと／悪いことの割合が違う
+     * （確率表は Floor.SWITCH_EVENT_WEIGHTS）。
+     * 抽選はマスターシード由来で決定的：同じ世界線の同じ階の
+     * 同じスイッチは、入り直しても同じイベントになる
+     * （アイテムの種類や敵の配置も同じ抽選の続きで決める）。
+     * 1回だけ発動して消える。敵が踏んでも発動しない。
+     */
+    private void triggerSwitchFloor(Floor.Gimmick g) {
+        g.active = false;
+        Floor.SwitchColor color = g.switchColor == null
+                ? Floor.SwitchColor.YELLOW : g.switchColor;
+        Random random = new Random(masterSeed ^ floor.seed
+                ^ 0x535749544348L
+                ^ ((long) floorNumber << 48)
+                ^ ((long) g.x << 16) ^ (long) g.y);
+        Floor.SwitchEvent event = Floor.switchEventFor(
+                color, random.nextInt(100));
+        setMessage(Localization.t("msg.gimmick_switch"));
+        recordEvent("gimmick_switch_" + color.name().toLowerCase()
+                + "_" + event.name().toLowerCase());
+        switch (event) {
+            case ITEM: {
+                Item.Kind kind = Item.pickKind(random, floorNumber);
+                int[] pos = switchItemTile(random);
+                if (pos != null) {
+                    items.add(new Item(kind, pos[0], pos[1]));
+                } else {
+                    dropItemAtOrNear(kind, playerX, playerY);
+                }
+                setMessage(Localization.t("msg.gimmick_switch_item"));
+                break;
+            }
+            case MONSTER_HOUSE:
+                spawnSwitchMonsterHouse(random);
+                setMessage(Localization.t(
+                        "msg.gimmick_switch_monster_house"));
+                break;
+            case HEAL: {
+                int heal = Math.max(1, (int) Math.round(
+                        playerMaxHp() * SWITCH_HEAL_FRACTION));
+                playerHp = Math.min(playerMaxHp(), playerHp + heal);
+                setMessage(Localization.t("msg.gimmick_switch_heal"));
+                break;
+            }
+            case DP:
+                addDopamine(SWITCH_DP_GAIN);
+                setMessage(Localization.t("msg.gimmick_switch_dp"));
+                break;
+            case MINE:
+            default:
+                // 地雷爆発は既存の地雷と同じ処理（周囲8マス・誘爆）。
+                // 一時的な地雷として爆発させるので、スイッチ床自体は
+                // 上で無効化済みのまま消える。
+                explodeMine(new Floor.Gimmick(
+                        Floor.GimmickKind.MINE, g.x, g.y));
+                break;
+        }
+    }
+
+    /** スイッチ床のアイテム出現先：主人公の周囲8マスの空きタイルから
+     * 決定的に1つ選ぶ。なければ null（主人公の足元に落とす）。 */
+    private int[] switchItemTile(Random random) {
+        List<int[]> tiles = new ArrayList<int[]>();
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx == 0 && dy == 0) {
+                    continue;
+                }
+                int x = playerX + dx;
+                int y = playerY + dy;
+                if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y)) {
+                    continue;
+                }
+                if ((x == floor.escX && y == floor.escY)
+                        || (x == floor.stairX && y == floor.stairY)) {
+                    continue;
+                }
+                if (enemyAt(x, y) != null || itemAt(x, y) != null
+                        || floor.gimmickAt(x, y) != null) {
+                    continue;
+                }
+                tiles.add(new int[]{x, y});
+            }
+        }
+        if (tiles.isEmpty()) {
+            return null;
+        }
+        return tiles.get(random.nextInt(tiles.size()));
+    }
+
+    /**
+     * スイッチ床のモンスター・ハウス化（2026-12-14決定）：
+     * 今いる部屋（廊下なら主人公中心の5×5）に敵6〜10体を出す。
+     * 主人公の隣接マスには出さない（発動直後の敵ターンで
+     * いきなり殴られないため）。ボス部屋の中には出さない。
+     * 通常のモンスターハウスと同じくボス曲に切り替わる。
+     */
+    private void spawnSwitchMonsterHouse(Random random) {
+        int room = floor.roomId[playerX][playerY];
+        int x0 = Math.max(1, playerX - 2);
+        int x1 = Math.min(floor.w - 2, playerX + 2);
+        int y0 = Math.max(1, playerY - 2);
+        int y1 = Math.min(floor.h - 2, playerY + 2);
+        if (room >= 0) {
+            x0 = floor.w;
+            y0 = floor.h;
+            x1 = -1;
+            y1 = -1;
+            for (int x = 0; x < floor.w; x++) {
+                for (int y = 0; y < floor.h; y++) {
+                    if (floor.roomId[x][y] == room) {
+                        x0 = Math.min(x0, x);
+                        x1 = Math.max(x1, x);
+                        y0 = Math.min(y0, y);
+                        y1 = Math.max(y1, y);
+                    }
+                }
+            }
+        }
+        List<int[]> tiles = new ArrayList<int[]>();
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y)) {
+                    continue;
+                }
+                if (room >= 0 && floor.roomId[x][y] != room) {
+                    continue;
+                }
+                if (chebyshev(x, y, playerX, playerY) <= 1) {
+                    continue;
+                }
+                if ((x == floor.escX && y == floor.escY)
+                        || (x == floor.stairX && y == floor.stairY)) {
+                    continue;
+                }
+                if (enemyAt(x, y) != null || floor.gimmickAt(x, y) != null) {
+                    continue;
+                }
+                tiles.add(new int[]{x, y});
+            }
+        }
+        int count = Math.min(tiles.size(), SWITCH_MONSTER_HOUSE_MIN
+                + random.nextInt(SWITCH_MONSTER_HOUSE_MAX
+                        - SWITCH_MONSTER_HOUSE_MIN + 1));
+        for (int i = 0; i < count; i++) {
+            int[] pos = tiles.remove(random.nextInt(tiles.size()));
+            enemies.add(Enemy.spawnMob(
+                    Enemy.pickKind(floorNumber, random),
+                    pos[0], pos[1], floorNumber, random));
+        }
+        // モンスターハウスとして記録し、ボス曲に切り替える
+        // （既にモンスターハウスがある階では範囲を上書きする）。
+        floor.hasMonsterHouse = true;
+        floor.mhX0 = x0;
+        floor.mhY0 = y0;
+        floor.mhX1 = x1;
+        floor.mhY1 = y1;
+        monsterHouseAnnounced = true;
+        monsterHouseMusic = true;
+        updateMusic();
     }
 
     /** ランダムワープの飛び先を選ぶ（2026-12-13決定）。
@@ -5016,6 +5196,10 @@ public class MallScreen implements Screen, InputProcessor {
                 sb.append("{\"kind\":\"").append(g.kind.name()).append('\"');
                 sb.append(",\"x\":").append(g.x);
                 sb.append(",\"y\":").append(g.y);
+                sb.append(",\"switchColor\":\"")
+                        .append(g.switchColor == null
+                                ? "" : g.switchColor.name())
+                        .append('\"');
                 sb.append(",\"linkX\":").append(g.linkX);
                 sb.append(",\"linkY\":").append(g.linkY);
                 sb.append(",\"active\":").append(g.active);
@@ -5229,6 +5413,8 @@ public class MallScreen implements Screen, InputProcessor {
             Localization.t("help.giant2"),
             Localization.t("help.gimmick1"),
             Localization.t("help.gimmick2"),
+            Localization.t("help.gimmick_switch1"),
+            Localization.t("help.gimmick_switch2"),
             Localization.t("help.music"),
             Localization.t("help.state"),
             Localization.t("help.help"),
@@ -5891,15 +6077,36 @@ public class MallScreen implements Screen, InputProcessor {
             // ランダム=橙寄り）。
             Floor.Gimmick gimmick = floor.gimmickAt(x, y);
             if (gimmick != null && floor.visited[x][y]) {
-                if (gimmick.kind == Floor.GimmickKind.WARP_ONEWAY) {
-                    batch.setColor(0.55f, 1f, 0.75f, 1f);
-                } else if (gimmick.kind == Floor.GimmickKind.WARP_RANDOM) {
-                    batch.setColor(1f, 0.7f, 0.45f, 1f);
+                if (gimmick.kind == Floor.GimmickKind.SWITCH) {
+                    // スイッチ床の仮描画（2026-12-14決定）：色付き床＋
+                    // 「？」記号。デザイナー発注は後回しで、色が
+                    // 当たり／外れの割合を示すことが伝わればよい。
+                    float[] sc = switchColorRgb(gimmick.switchColor);
+                    batch.setColor(sc[0], sc[1], sc[2], 0.85f);
+                    batch.draw(sprites.floorTexture(
+                                    floor.type, floorVariant(x, y)),
+                            px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+                    batch.setColor(1f, 1f, 1f, 0.35f);
+                    batch.draw(sprites.floorTexture(
+                                    floor.type, floorVariant(x, y)),
+                            px - TILE * 0.32f, py - TILE * 0.32f,
+                            TILE * 0.64f, TILE * 0.64f);
+                    layout.setText(font, "?");
+                    font.setColor(Color.WHITE);
+                    font.draw(batch, "?", px - layout.width / 2f,
+                            py + layout.height / 2f);
                 } else {
-                    batch.setColor(1f, 1f, 1f, 1f);
+                    if (gimmick.kind == Floor.GimmickKind.WARP_ONEWAY) {
+                        batch.setColor(0.55f, 1f, 0.75f, 1f);
+                    } else if (gimmick.kind
+                            == Floor.GimmickKind.WARP_RANDOM) {
+                        batch.setColor(1f, 0.7f, 0.45f, 1f);
+                    } else {
+                        batch.setColor(1f, 1f, 1f, 1f);
+                    }
+                    batch.draw(sprites.gimmickTexture(gimmick.kind),
+                            px - TILE / 2f, py - TILE / 2f, TILE, TILE);
                 }
-                batch.draw(sprites.gimmickTexture(gimmick.kind),
-                        px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             }
             batch.setColor(1f, 1f, 1f, 1f);
         } else {
@@ -5908,9 +6115,33 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 床ギミックのミニマップ表示色（タイル画像とは別に維持）。 */
-    private static float[] gimmickColor(Floor.GimmickKind kind) {
-        switch (kind) {
+    /** スイッチ床の色（仮描画とミニマップで共通）。 */
+    private static float[] switchColorRgb(Floor.SwitchColor color) {
+        if (color == null) {
+            return new float[]{0.95f, 0.85f, 0.2f};
+        }
+        switch (color) {
+            case BLUE:
+                return new float[]{0.25f, 0.5f, 1f};
+            case GREEN:
+                return new float[]{0.25f, 0.85f, 0.4f};
+            case YELLOW:
+                return new float[]{0.95f, 0.85f, 0.2f};
+            case PURPLE:
+                return new float[]{0.65f, 0.35f, 0.95f};
+            case RED:
+            default:
+                return new float[]{0.95f, 0.25f, 0.25f};
+        }
+    }
+
+    /** 床ギミックのミニマップ表示色（タイル画像とは別に維持）。
+     * スイッチ床は色そのものを表示する。 */
+    private static float[] gimmickColor(Floor.Gimmick gimmick) {
+        if (gimmick.kind == Floor.GimmickKind.SWITCH) {
+            return switchColorRgb(gimmick.switchColor);
+        }
+        switch (gimmick.kind) {
             case SLIPPERY:
                 return new float[]{0.45f, 0.85f, 1f};
             case ADHESIVE:
@@ -7215,7 +7446,7 @@ public class MallScreen implements Screen, InputProcessor {
                     shapes.setColor(1f, 0.8f, 0.2f, 0.85f);
                 } else if (floor.gimmickAt(x, y) != null) {
                     // 床ギミックは種類の色で表示する。
-                    float[] gc = gimmickColor(floor.gimmickAt(x, y).kind);
+                    float[] gc = gimmickColor(floor.gimmickAt(x, y));
                     shapes.setColor(gc[0], gc[1], gc[2], markerAlpha);
                 } else if (floor.slippery[x][y]) {
                     // 滑る床は水色で判別しやすくする
