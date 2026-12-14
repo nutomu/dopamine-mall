@@ -333,8 +333,9 @@ public class FloorGenerator {
     // 落とし穴・跳ね上げ床・ワープ3種（2点／一方通行トンネル／
     // ランダム）は中層（51F）以上のみ（天界の秩序が混じりだす表現）。
     // ボス部屋のワープは2点ワープ（部屋内限定）のみ。
-    // スイッチ（扉開閉）は開閉扉が無いため実装が
-    // 重いため後回し。配置はフロアシード（マスターシード派生）から
+    // スイッチ床（2026-12-14決定）は通常フロアのみ（ボス部屋の
+    // プールには入れない）。色もシード派生で決定的に選ぶ。
+    // 配置はフロアシード（マスターシード派生）から
     // 決定的に決まるので、同じ階に戻ると同じ配置になる。
 
     private static void placeGimmicks(Floor floor, int floorNumber, long seed) {
@@ -446,7 +447,16 @@ public class FloorGenerator {
         }
         int[] pos = randomGimmickTile(floor, random);
         if (pos != null) {
-            addGimmick(floor, kind, pos[0], pos[1]);
+            Floor.Gimmick g = new Floor.Gimmick(kind, pos[0], pos[1]);
+            if (kind == Floor.GimmickKind.SWITCH) {
+                // スイッチ床の色は5色からシード派生で決定的に選ぶ。
+                g.switchColor = Floor.SwitchColor.values()[
+                        random.nextInt(Floor.SwitchColor.values().length)];
+            }
+            floor.gimmicks.add(g);
+            if (kind == Floor.GimmickKind.SLIPPERY) {
+                floor.slippery[pos[0]][pos[1]] = true;
+            }
         }
     }
 
