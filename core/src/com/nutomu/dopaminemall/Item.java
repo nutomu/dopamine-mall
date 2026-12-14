@@ -83,6 +83,22 @@ public class Item {
         /** ダーツ：投げると向いている方向へ直線に10マス飛ぶ。黄色、記号 '-'。
          * 敵に当たるとプレイヤーの攻撃力でダメージ（シレン式）。当たっても外れても消える。 */
         DARTS("ダーツ", "DARTS", '-', Type.ARROW, 0, 0, 0, 0, 1, 10, 1.0f, 0.85f, 0.2f),
+        // 投擲系・転がる系の遠隔武器（2026-12-15決定）。ダメージは
+        // プレイヤー攻撃力×throwPower（防御で軽減される打撲系）。
+        // 数値はゆるめの出発点で、テストプレイで調整する前提。
+        /** ビー玉：投擲打撲系。弱いがよく落ちる。射程8。 */
+        MARBLE("ビー玉", "MARBLE", '-', Type.ARROW, 0, 0, 0, 0, 1, 5, 0.3f, 0.6f, 1.0f,
+                0.5, 8, false, false, 0),
+        /** 乾電池：投擲打撲系。ビー玉より重くて痛い。射程8。 */
+        BATTERY("乾電池", "BATTERY", '-', Type.ARROW, 0, 0, 0, 0, 1, 10, 0.9f, 0.6f, 0.2f,
+                0.8, 8, false, false, 0),
+        /** ゴルフボール：投擲打撲系。硬くてよく飛ぶ。射程10。 */
+        GOLF_BALL("ゴルフボール", "GOLF BALL", '-', Type.ARROW, 0, 0, 0, 0, 1, 15, 0.95f, 0.95f, 0.95f,
+                1.2, 10, false, false, 0),
+        /** ボーリング玉：転がる系。射程10を貫通し、回転床で方向が
+         * 捻じ曲げられる。重いので最大2個までしか持てず、あまり落ちない。 */
+        BOWLING_BALL("ボーリング玉", "BOWLING BALL", '-', Type.ARROW, 0, 0, 0, 0, 1, 20, 0.25f, 0.2f, 0.45f,
+                1.6, 10, true, true, 2),
         // 状態異常アイテム（2026-12-13決定）。投げて当てると状態異常を付ける。
         // 既存のモールらしい消耗品名を割り当てた。持続は出発点で調整前提。
         /** 痴漢ブザー：投げて当てると麻痺3ターン（大音量で固まる）。 */
@@ -167,13 +183,23 @@ public class Item {
         public final int statusDuration;
         /** 自分に付ける状態異常かどうか（カフェイン錠）。false なら投げて敵に付ける。 */
         public final boolean statusSelf;
+        /** 投擲ダメージ倍率（プレイヤー攻撃力に掛ける。投擲系のみ）。 */
+        public final double throwPower;
+        /** 投擲の射程（マス）。 */
+        public final int throwRange;
+        /** 貫通するか（ボーリング玉。敵に当たっても止まらない）。 */
+        public final boolean piercing;
+        /** 転がる系か（ボーリング玉。回転床で方向が捻じ曲げられる）。 */
+        public final boolean rolling;
+        /** 同時に持てる最大個数（0なら無制限。ボーリング玉は2個）。 */
+        public final int maxCarry;
 
         Kind(String japaneseName, String displayName, char symbol, Type type,
              int heal, int dopamine, int attackBonus, int defenseBonus, int minFloor,
              int rarity, float r, float g, float b) {
             this(japaneseName, displayName, symbol, type, heal, dopamine,
                     attackBonus, defenseBonus, minFloor, rarity, r, g, b,
-                    null, 0, false, false, false, false);
+                    null, 0, false, false, false, false, 1.0, 10, false, false, 0);
         }
 
         Kind(String japaneseName, String displayName, char symbol, Type type,
@@ -182,7 +208,8 @@ public class Item {
              StatusEffect.Kind statusKind, int statusDuration, boolean statusSelf) {
             this(japaneseName, displayName, symbol, type, heal, dopamine,
                     attackBonus, defenseBonus, minFloor, rarity, r, g, b,
-                    statusKind, statusDuration, statusSelf, false, false, false);
+                    statusKind, statusDuration, statusSelf, false, false, false,
+                    1.0, 10, false, false, 0);
         }
 
         Kind(String japaneseName, String displayName, char symbol, Type type,
@@ -191,14 +218,28 @@ public class Item {
              boolean percentDamageItem, boolean fixedDamageItem, boolean specialWeapon) {
             this(japaneseName, displayName, symbol, type, heal, dopamine,
                     attackBonus, defenseBonus, minFloor, rarity, r, g, b,
-                    null, 0, false, percentDamageItem, fixedDamageItem, specialWeapon);
+                    null, 0, false, percentDamageItem, fixedDamageItem, specialWeapon,
+                    1.0, 10, false, false, 0);
+        }
+
+        Kind(String japaneseName, String displayName, char symbol, Type type,
+             int heal, int dopamine, int attackBonus, int defenseBonus, int minFloor,
+             int rarity, float r, float g, float b,
+             double throwPower, int throwRange, boolean piercing,
+             boolean rolling, int maxCarry) {
+            this(japaneseName, displayName, symbol, type, heal, dopamine,
+                    attackBonus, defenseBonus, minFloor, rarity, r, g, b,
+                    null, 0, false, false, false, false,
+                    throwPower, throwRange, piercing, rolling, maxCarry);
         }
 
         private Kind(String japaneseName, String displayName, char symbol, Type type,
              int heal, int dopamine, int attackBonus, int defenseBonus, int minFloor,
              int rarity, float r, float g, float b,
              StatusEffect.Kind statusKind, int statusDuration, boolean statusSelf,
-             boolean percentDamageItem, boolean fixedDamageItem, boolean specialWeapon) {
+             boolean percentDamageItem, boolean fixedDamageItem, boolean specialWeapon,
+             double throwPower, int throwRange, boolean piercing,
+             boolean rolling, int maxCarry) {
             this.japaneseName = japaneseName;
             this.displayName = displayName;
             this.symbol = symbol;
@@ -218,6 +259,11 @@ public class Item {
             this.percentDamageItem = percentDamageItem;
             this.fixedDamageItem = fixedDamageItem;
             this.specialWeapon = specialWeapon;
+            this.throwPower = throwPower;
+            this.throwRange = throwRange;
+            this.piercing = piercing;
+            this.rolling = rolling;
+            this.maxCarry = maxCarry;
         }
 
         /** レアリティ区分ラベル（表示用のみ。2026-12-13決定）。 */
@@ -381,7 +427,7 @@ public class Item {
         if (r < 0.28) return pickWithinCap(random, floor, Kind.ONIGIRI);
         if (r < 0.35) return pickWithinCap(random, floor, Kind.SWEETS);
         if (r < 0.40) return pickWithinCap(random, floor, Kind.POLISHING_AGENT);
-        if (r < 0.50) return pickWithinCap(random, floor, Kind.DARTS);
+        if (r < 0.50) return pickThrownKind(random, floor);
         if (r < 0.65) return pickStatusKind(random, floor);
         if (r < 0.70) return pickPercentKind(random, floor);
         if (r < 0.75) return pickFixedKind(random, floor);
@@ -428,6 +474,36 @@ public class Item {
             }
         }
         return candidates.get(candidates.size() - 1);
+    }
+
+    /** 投擲系・転がる系の遠隔武器から選ぶ（2026-12-15決定）。
+     * 枠の中の重みはダーツ40・ビー玉25・乾電池20・ゴルフボール12・
+     * ボーリング玉3。ボーリング玉は全体でも約0.3%とあまり落ちない。
+     * その階で出現できない種類（R上限）は除く。 */
+    public static Kind pickThrownKind(Random random, int floor) {
+        Kind[] kinds = {Kind.DARTS, Kind.MARBLE, Kind.BATTERY,
+                Kind.GOLF_BALL, Kind.BOWLING_BALL};
+        double[] weights = {40, 25, 20, 12, 3};
+        double total = 0;
+        for (int i = 0; i < kinds.length; i++) {
+            if (canAppearOnFloor(kinds[i], floor)) {
+                total += weights[i];
+            }
+        }
+        if (total <= 0) {
+            return Kind.DARTS;
+        }
+        double pick = random.nextDouble() * total;
+        for (int i = 0; i < kinds.length; i++) {
+            if (!canAppearOnFloor(kinds[i], floor)) {
+                continue;
+            }
+            pick -= weights[i];
+            if (pick < 0) {
+                return kinds[i];
+            }
+        }
+        return Kind.DARTS;
     }
 
     /** 状態異常アイテムから、その階で出現できるものを R 重み付きで選ぶ。

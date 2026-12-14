@@ -154,6 +154,12 @@ public final class Localization {
         put("help.gimmick_switch1",
                 "Switch floors: step on one and something happens. Color tells the odds.",
                 "スイッチ床：踏むまで何が起きるか分からない。色で当たる・外れる割合が違う。");
+        put("help.ranged1",
+                "Thrown: darts/marble/battery/golf ball. Bowling ball pierces, max 2 carried.",
+                "投擲：ダーツ・ビー玉・乾電池・ゴルフボール。ボーリング玉は通り抜けて当たる。最大2個。");
+        put("help.ranged2",
+                "  Push a shopping cart to roll it into enemies. Spin floors bend dashes and rolling things.",
+                "　ショッピングカートは押すと転がって敵に当たる。回転床はダッシュと転がる物の方向を曲げる。");
         put("help.gimmick_switch2",
                 "  Blue is usually good, red is usually bad. Each switch works once.",
                 "　青は当たり多め、赤は外れ多め。1回だけ発動する。");
@@ -332,6 +338,15 @@ public final class Localization {
         // ダーツ（2026-12-09実装）：壁に当たったとき・何にも当たらず飛んでいったとき。
         put("msg.dart_wall", "The dart hit the wall.", "ダーツは壁に当たった。");
         put("msg.dart_miss", "The dart flew off.", "ダーツは届かなかった。");
+        // 投擲系・転がる系とショッピングカート（2026-12-15決定）。
+        put("msg.roll_spin", "The %s spun off in another direction!",
+                "%sは回転床で曲がってしまった！");
+        put("msg.cart_push", "You pushed the shopping cart!",
+                "ショッピングカートを押した！");
+        put("msg.cart_blocked", "The shopping cart will not budge.",
+                "ショッピングカートは動かない。");
+        put("msg.inv_max_carry", "You cannot carry more %s.",
+                "%sはこれ以上持てない。");
         put("msg.no_consumable", "No consumable item.", "使うアイテムがない。");
         put("msg.no_recent", "No recently used items.", "最近使ったアイテムがない。");
         put("msg.no_recent_item", "That item is no longer carried.",

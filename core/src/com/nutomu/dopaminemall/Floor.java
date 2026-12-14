@@ -163,6 +163,32 @@ public class Floor {
     /** このフロアの床ギミック一覧（配置は FloorGenerator）。 */
     public final List<Gimmick> gimmicks = new ArrayList<Gimmick>();
 
+    /** ショッピングカート（2026-12-15決定）：フロア配置で、持ち物には
+     * しない。主人公がぶつかると押されて転がり、敵に当たるとダメージ。
+     * 転がる系なので回転床で方向が捻じ曲げられる。 */
+    public static class Cart {
+        public int x;
+        public int y;
+
+        public Cart(int x, int y) {
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    /** このフロアのショッピングカート一覧（配置は FloorGenerator）。 */
+    public final List<Cart> carts = new ArrayList<Cart>();
+
+    /** そのタイルのショッピングカートを返す。なければ null。 */
+    public Cart cartAt(int x, int y) {
+        for (Cart c : carts) {
+            if (c.x == x && c.y == y) {
+                return c;
+            }
+        }
+        return null;
+    }
+
     /** ボス部屋（2026-12-13決定）：ボスフロアの専用部屋。
      * ボスは部屋から出られず、入口は安全な準備空間になる。
      * ギミックは1つだけ配置する（落とし穴・跳ね上げ床はなし、
