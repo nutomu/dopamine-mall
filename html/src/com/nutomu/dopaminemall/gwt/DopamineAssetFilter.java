@@ -2,37 +2,136 @@ package com.nutomu.dopaminemall.gwt;
 
 import com.badlogic.gdx.backends.gwt.preloader.DefaultAssetFilter;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * Web（HTML5 / GWT）版向けの配信アセットフィルタ（Issue #106）。
  * GWT の Preloader は assets.txt に含まれる全ファイルを起動前に HTTP 取得するため、
  * 実行時に使用しない素材やアトラス統合済みの元 PNG を除外して通信回数と容量を削減する。
  */
 public class DopamineAssetFilter extends DefaultAssetFilter {
-    /** sprites2d/tiles.atlas に統合済みの個別タイル PNG（Sprites.java はアトラス経由でのみ参照）。 */
-    private static final String[] PACKED_TILE_PNGS = {
-        "sprites2d/floor_mall_a.png",
-        "sprites2d/floor_mall_b.png",
-        "sprites2d/floor_wood_a.png",
-        "sprites2d/floor_wood_b.png",
-        "sprites2d/floor_carpet_a.png",
-        "sprites2d/floor_carpet_b.png",
-        "sprites2d/gimmick_slippery.png",
-        "sprites2d/gimmick_adhesive.png",
-        "sprites2d/gimmick_mine.png",
-        "sprites2d/gimmick_spin.png",
-        "sprites2d/gimmick_heal.png",
-        "sprites2d/gimmick_dp.png",
-        "sprites2d/gimmick_pitfall.png",
-        "sprites2d/gimmick_launch.png",
-        "sprites2d/gimmick_warp.png",
-    };
-
     /** sprites2d/tiles.atlas に全ファイルが統合済みのサブディレクトリ。 */
     private static final String[] PACKED_TILE_DIRS = {
         "sprites2d/wall_auto",
         "sprites2d/wall_deco",
         "sprites2d/wall_decal",
     };
+
+    /** sprites2d/characters.atlas に全方向・全歩行フレームが統合済みのちび歩行キャラキー。 */
+    private static final String[] PACKED_CHIBI_PREFIXES = {
+        "hero_",
+        "dopakid_male_",
+        "dopakid_female_",
+        "part_timer_",
+        "part_timer_tanaka_",
+        "guard_young_",
+        "guard_old_",
+        "voyeur_",
+        "groper_",
+        "pickpocket_",
+        "complainer_",
+        "shoplifter_",
+        "charismatic_clerk_",
+        "discount_clerk_",
+        "slacking_clerk_",
+        "meddlesome_clerk_",
+        "cleaner_",
+        "nuisance_streamer_",
+        "arcade_clerk_",
+        "employee_",
+    };
+
+    /** sprites2d/characters.atlas に 8 方向＋基本絵が統合済みの従来敵キー。 */
+    private static final String[] PACKED_LEGACY_DIR_ENEMIES = {
+        "customer",
+        "clerk",
+        "guard",
+        "bear",
+        "dog",
+        "angel",
+    };
+
+    /**
+     * sprites2d/ 直下でアトラス（tiles / characters / world）に統合済みの個別 PNG 名（拡張子除く）。
+     * 未パックの新規 PNG が将来追加された場合は誤って除外せずフォールバック配信する。
+     */
+    private static final Set<String> PACKED_SINGLE_SPRITES = new HashSet<String>(Arrays.asList(
+        // tiles.atlas: 床・ギミック（15）
+        "floor_mall_a",
+        "floor_mall_b",
+        "floor_wood_a",
+        "floor_wood_b",
+        "floor_carpet_a",
+        "floor_carpet_b",
+        "gimmick_slippery",
+        "gimmick_adhesive",
+        "gimmick_mine",
+        "gimmick_spin",
+        "gimmick_heal",
+        "gimmick_dp",
+        "gimmick_pitfall",
+        "gimmick_launch",
+        "gimmick_warp",
+        // characters.atlas: 従来 1 枚絵敵（8）
+        "rabbit",
+        "monkey",
+        "tsuchinoko",
+        "yeti",
+        "lion",
+        "manager",
+        "giant_bear",
+        "archangel",
+        // world.atlas: 家具・施設（9）
+        "bookshelf",
+        "shelf",
+        "counter",
+        "table",
+        "arcade",
+        "escalator",
+        "stairs",
+        "stage",
+        "bench",
+        // world.atlas: エフェクト（3）
+        "fog",
+        "slash",
+        "hitstar",
+        // world.atlas: 小物（8）
+        "lantern",
+        "plant",
+        "vending",
+        "trash",
+        "cart",
+        "sign",
+        "lamp",
+        "coins",
+        // world.atlas: アイテム（24）
+        "drink",
+        "onigiri",
+        "cake",
+        "umbrella",
+        "pan",
+        "apron",
+        "jacket",
+        "buzzer",
+        "tear_spray",
+        "bear_spray",
+        "aroma",
+        "tape",
+        "caffeine",
+        "sparkler",
+        "firework",
+        "big_firework",
+        "cracker",
+        "firecracker",
+        "firecracker_bundle",
+        "stun_gun",
+        "marble",
+        "battery",
+        "golf_ball",
+        "bowling_ball"
+    ));
 
     @Override
     public boolean accept(String file, boolean isDirectory) {
@@ -55,13 +154,6 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
             return true;
         }
 
-        // sprites2d/tiles.atlas へ統合済みの個別床・ギミック PNG を除外
-        for (String packed : PACKED_TILE_PNGS) {
-            if (norm.equals(packed) || norm.endsWith("/" + packed)) {
-                return false;
-            }
-        }
-
         // フォント生成元の TTF・ライセンス文書・未使用の 20px ビットマップフォントは実行時に不要
         if (norm.endsWith(".ttf") || norm.endsWith("/OFL.txt") || norm.equals("fonts/OFL.txt")) {
             return false;
@@ -70,15 +162,68 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
                 || norm.equals("fonts/font20.fnt") || norm.equals("fonts/font20.png")) {
             return false;
         }
-        // Sprites.java が読み込む _idle 画像は主人公（hero_d*_idle.png）のみ。
-        // 敵の *_idle.png（152 ファイル・約 3.7 MB）は実行時に参照されないため除外する。
-        if (norm.endsWith("_idle.png")) {
-            int slash = norm.lastIndexOf('/');
-            String baseName = slash >= 0 ? norm.substring(slash + 1) : norm;
-            if (!baseName.startsWith("hero_")) {
+        // スプライト生成ツール用メタデータ（実行時は参照されない）
+        if (norm.equals("sprites2d/manifest.json") || norm.endsWith("/sprites2d/manifest.json")) {
+            return false;
+        }
+
+        // sprites2d/ 直下の PNG について、アトラス統合済み・未使用の元 PNG を除外
+        String baseName = sprites2dDirectPngStem(norm);
+        if (baseName != null) {
+            if (isPackedSprite(baseName)) {
+                return false;
+            }
+            // 敵の *_idle.png は実行時に参照されないため除外（hero_* は上の isPackedSprite で除外済み）
+            if (baseName.endsWith("_idle")) {
                 return false;
             }
         }
+
         return true;
+    }
+
+    /** norm が sprites2d/ 直下の .png であれば拡張子を除いたファイル名を返す。該当しなければ null。 */
+    private static String sprites2dDirectPngStem(String norm) {
+        if (!norm.endsWith(".png")) {
+            return null;
+        }
+        String marker = "sprites2d/";
+        int idx = norm.lastIndexOf(marker);
+        if (idx < 0) {
+            return null;
+        }
+        if (idx > 0 && norm.charAt(idx - 1) != '/') {
+            return null;
+        }
+        String rel = norm.substring(idx + marker.length());
+        if (rel.indexOf('/') >= 0) {
+            return null;
+        }
+        return rel.substring(0, rel.length() - 4);
+    }
+
+    private static boolean isPackedSprite(String stem) {
+        if (PACKED_SINGLE_SPRITES.contains(stem)) {
+            return true;
+        }
+        for (String legacy : PACKED_LEGACY_DIR_ENEMIES) {
+            if (stem.equals(legacy)) {
+                return true;
+            }
+            if (stem.length() == legacy.length() + 2
+                    && stem.startsWith(legacy)
+                    && stem.charAt(legacy.length()) == '_') {
+                char dirChar = stem.charAt(legacy.length() + 1);
+                if (dirChar >= '0' && dirChar <= '7') {
+                    return true;
+                }
+            }
+        }
+        for (String prefix : PACKED_CHIBI_PREFIXES) {
+            if (stem.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
