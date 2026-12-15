@@ -5340,11 +5340,30 @@ public class MallScreen implements Screen, InputProcessor {
         int x1 = Math.min(floor.w - 1, (int) ((camera.position.x + VIEW_W / 2f) / TILE) + 2);
         int y0 = Math.max(0, (int) ((-camera.position.y - VIEW_H / 2f) / TILE) - 2);
         int y1 = Math.min(floor.h - 1, (int) ((-camera.position.y + VIEW_H / 2f) / TILE) + 2);
-        for (int y = y0; y <= y1; y++) {
-            for (int x = x0; x <= x1; x++) {
-                drawFloor(x, y);
+        // 床タイルはバリアント（0/1）ごとにまとめて描くことで、
+        // 隣接タイルごとのテクスチャ切替（SpriteBatch フラッシュ）を防ぐ（Issue #84）。
+        for (int variant = 0; variant < 2; variant++) {
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x <= x1; x++) {
+                    if (floorVariant(x, y) == variant) {
+                        drawFloorBase(x, y, variant);
+                    }
+                }
             }
         }
+        // 滑る床の光沢オーバーレイ（バリアントごとにまとめて描く）。
+        for (int variant = 0; variant < 2; variant++) {
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x <= x1; x++) {
+                    if (floorVariant(x, y) == variant) {
+                        drawFloorSlipperyOverlay(x, y, variant);
+                    }
+                }
+            }
+        }
+        // (a1.5) 床ギミックパス：床本体と分離し、テクスチャ往復をなくす（Issue #84）。
+        drawFloorGimmicks(x0, x1, y0, y1);
+        drawSwitchFloorLabels(x0, x1, y0, y1);
         // (a2) 床の影パス：壁際の影だけをまとめて描く。床パスと分けることで、
         // 床テクスチャと影アトラスの往復（バッチのフラッシュ）がなくなる。
         // 影は1枚のアトラスなので、このパス全体でテクスチャ切替は起きない。
@@ -6013,19 +6032,19 @@ public class MallScreen implements Screen, InputProcessor {
                 FLOOR_EDGE_CLEAR, FLOOR_EDGE_DARK, FLOOR_EDGE_DARK, FLOOR_EDGE_CLEAR);
     }
 
-    private void drawFloor(int x, int y) {
+    private void drawFloorBase(int x, int y, int variant) {
         Floor.Tile t = floor.tiles[x][y];
         if (t == Floor.Tile.WALL) {
             return;
         }
         float px = tileX(x);
         float py = tileY(y);
+        Texture floorTex = sprites.floorTexture(floor.type, variant);
         if (floor.isInUnenteredRoom(x, y)) {
             // 未入室の部屋は暗くして中身を見せない（2026-12-13決定）。
             float shade = roomShade(x, y);
             batch.setColor(shade, shade, shade * 1.3f, 1f);
-            batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
-                    px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+            batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             batch.setColor(1f, 1f, 1f, 1f);
             return;
         }
@@ -6038,57 +6057,95 @@ public class MallScreen implements Screen, InputProcessor {
             float[] c = floor.doors[x][y] && floor.visited[x][y]
                     ? DOOR_FLOOR_TINT : floorTint();
             batch.setColor(c[0], c[1], c[2], 1f);
-            batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
-                    px - TILE / 2f, py - TILE / 2f, TILE, TILE);
-            // 滑る床：濡れて光った見た目にする（2026-12-08実装）。
-            // 床テクスチャを水色で半透明に重ねて、光沢を出す。
-            // 探索済みのタイルのみ（未探索の滑る床は見せない）。
-            if (floor.slippery[x][y] && floor.visited[x][y]) {
-                batch.setColor(0.65f, 0.85f, 1.0f, 0.45f);
-                batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
-                        px - TILE / 2f, py - TILE / 2f, TILE, TILE);
-            }
-            // 床ギミックのタイル画像（シオリ生成、2026-12-14差し替え）。
-            // 探索済みのタイルのみ表示する。ワープ3種は同じ画像を
-            // 色違いで区別する（2点=そのまま、一方通行=緑寄り、
-            // ランダム=橙寄り）。
-            Floor.Gimmick gimmick = floor.gimmickAt(x, y);
-            if (gimmick != null && floor.visited[x][y]) {
-                if (gimmick.kind == Floor.GimmickKind.SWITCH) {
-                    // スイッチ床の仮描画（2026-12-14決定）：色付き床＋
-                    // 「？」記号。デザイナー発注は後回しで、色が
-                    // 当たり／外れの割合を示すことが伝わればよい。
-                    float[] sc = switchColorRgb(gimmick.switchColor);
-                    batch.setColor(sc[0], sc[1], sc[2], 0.85f);
-                    batch.draw(sprites.floorTexture(
-                                    floor.type, floorVariant(x, y)),
-                            px - TILE / 2f, py - TILE / 2f, TILE, TILE);
-                    batch.setColor(1f, 1f, 1f, 0.35f);
-                    batch.draw(sprites.floorTexture(
-                                    floor.type, floorVariant(x, y)),
-                            px - TILE * 0.32f, py - TILE * 0.32f,
-                            TILE * 0.64f, TILE * 0.64f);
-                    layout.setText(font, "?");
-                    font.setColor(Color.WHITE);
-                    font.draw(batch, "?", px - layout.width / 2f,
-                            py + layout.height / 2f);
-                } else {
-                    if (gimmick.kind == Floor.GimmickKind.WARP_ONEWAY) {
-                        batch.setColor(0.55f, 1f, 0.75f, 1f);
-                    } else if (gimmick.kind
-                            == Floor.GimmickKind.WARP_RANDOM) {
-                        batch.setColor(1f, 0.7f, 0.45f, 1f);
-                    } else {
-                        batch.setColor(1f, 1f, 1f, 1f);
-                    }
-                    batch.draw(sprites.gimmickTexture(gimmick.kind),
-                            px - TILE / 2f, py - TILE / 2f, TILE, TILE);
-                }
-            }
+            batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             batch.setColor(1f, 1f, 1f, 1f);
         } else {
-            batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
-                    px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+            batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+        }
+    }
+
+    /** 滑る床の光沢オーバーレイ（床本体パスと分けてバッチ切替を減らす）。 */
+    private void drawFloorSlipperyOverlay(int x, int y, int variant) {
+        if (floor.tiles[x][y] != Floor.Tile.FLOOR
+                || floor.isInUnenteredRoom(x, y)
+                || !floor.slippery[x][y] || !floor.visited[x][y]) {
+            return;
+        }
+        float px = tileX(x);
+        float py = tileY(y);
+        batch.setColor(0.65f, 0.85f, 1.0f, 0.45f);
+        batch.draw(sprites.floorTexture(floor.type, variant),
+                px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+        batch.setColor(1f, 1f, 1f, 1f);
+    }
+
+    /** 床ギミックのタイル画像描画（floor.gimmicks を直接走査し、床パスから分離）。 */
+    private void drawFloorGimmicks(int x0, int x1, int y0, int y1) {
+        for (int i = 0; i < floor.gimmicks.size(); i++) {
+            Floor.Gimmick gimmick = floor.gimmicks.get(i);
+            if (!gimmick.active) {
+                continue;
+            }
+            int x = gimmick.x;
+            int y = gimmick.y;
+            if (x < x0 || x > x1 || y < y0 || y > y1) {
+                continue;
+            }
+            if (floor.tiles[x][y] != Floor.Tile.FLOOR
+                    || floor.isInUnenteredRoom(x, y) || !floor.visited[x][y]) {
+                continue;
+            }
+            float px = tileX(x);
+            float py = tileY(y);
+            if (gimmick.kind == Floor.GimmickKind.SWITCH) {
+                // スイッチ床の仮描画（2026-12-14決定）：色付き床。
+                // 「？」記号はフォントテクスチャ切替を避けるため別パスでまとめて描く。
+                float[] sc = switchColorRgb(gimmick.switchColor);
+                Texture floorTex = sprites.floorTexture(floor.type, floorVariant(x, y));
+                batch.setColor(sc[0], sc[1], sc[2], 0.85f);
+                batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+                batch.setColor(1f, 1f, 1f, 0.35f);
+                batch.draw(floorTex, px - TILE * 0.32f, py - TILE * 0.32f,
+                        TILE * 0.64f, TILE * 0.64f);
+            } else {
+                if (gimmick.kind == Floor.GimmickKind.WARP_ONEWAY) {
+                    batch.setColor(0.55f, 1f, 0.75f, 1f);
+                } else if (gimmick.kind == Floor.GimmickKind.WARP_RANDOM) {
+                    batch.setColor(1f, 0.7f, 0.45f, 1f);
+                } else {
+                    batch.setColor(1f, 1f, 1f, 1f);
+                }
+                batch.draw(sprites.gimmickTexture(gimmick.kind),
+                        px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+            }
+        }
+        batch.setColor(1f, 1f, 1f, 1f);
+    }
+
+    /** スイッチ床の「？」記号をまとめて描画する（フォントテクスチャ切替を1回に集約）。 */
+    private void drawSwitchFloorLabels(int x0, int x1, int y0, int y1) {
+        boolean layoutReady = false;
+        for (int i = 0; i < floor.gimmicks.size(); i++) {
+            Floor.Gimmick gimmick = floor.gimmicks.get(i);
+            if (!gimmick.active || gimmick.kind != Floor.GimmickKind.SWITCH) {
+                continue;
+            }
+            int x = gimmick.x;
+            int y = gimmick.y;
+            if (x < x0 || x > x1 || y < y0 || y > y1) {
+                continue;
+            }
+            if (floor.tiles[x][y] != Floor.Tile.FLOOR
+                    || floor.isInUnenteredRoom(x, y) || !floor.visited[x][y]) {
+                continue;
+            }
+            if (!layoutReady) {
+                layout.setText(font, "?");
+                font.setColor(Color.WHITE);
+                layoutReady = true;
+            }
+            font.draw(batch, "?", tileX(x) - layout.width / 2f,
+                    tileY(y) + layout.height / 2f);
         }
     }
 
