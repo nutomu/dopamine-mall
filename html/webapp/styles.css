@@ -80,3 +80,70 @@ a {
 .superdev:hover {
     background-color: rgb(100,100,100);
 }
+
+.dm-preloader {
+    width: 480px;
+    max-width: 90vw;
+    margin: 220px auto 0 auto;
+    padding: 28px 24px;
+    background-color: #161822;
+    border: 1px solid #353a50;
+    border-radius: 10px;
+    text-align: center;
+    font-family: sans-serif;
+    box-sizing: border-box;
+}
+
+.dm-preloader-title {
+    display: block;
+    font-size: 20px;
+    font-weight: bold;
+    letter-spacing: 0.08em;
+    color: #f5d76e;
+    margin-bottom: 18px;
+}
+
+.dm-preloader-bar-wrap {
+    width: 100%;
+    height: 16px;
+    background-color: #262a3b;
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 12px;
+}
+
+.dm-preloader-bar {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, #ff7eb3, #f5d76e);
+    transition: width 0.12s linear;
+}
+
+.dm-preloader-status {
+    display: block;
+    font-size: 14px;
+    color: #d8dce8;
+}
+
+.dm-preloader-error {
+    display: block;
+    margin-top: 14px;
+    font-size: 13px;
+    color: #ff8a80;
+}
+
+.dm-preloader-reload {
+    margin-top: 12px;
+    padding: 8px 18px;
+    font-size: 14px;
+    font-weight: bold;
+    color: #161822;
+    background-color: #f5d76e;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.dm-preloader-reload:hover {
+    background-color: #ffe699;
+}
