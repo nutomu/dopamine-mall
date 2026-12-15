@@ -5339,8 +5339,8 @@ public class MallScreen implements Screen, InputProcessor {
                 drawFloorWallShadow(x, y);
             }
         }
-        // (b) オブジェクトパス：集めてソートして描く。
-        collectRenderables();
+        // (b) オブジェクトパス：カメラ表示範囲内のみ集めてソートして描く（Issue #85）。
+        collectRenderables(x0, x1, y0, y1);
         java.util.Collections.sort(renderables, RENDERABLE_ORDER);
         for (int i = 0; i < renderables.size(); i++) {
             drawRenderable(renderables.get(i), bob);
@@ -6203,12 +6203,17 @@ public class MallScreen implements Screen, InputProcessor {
      * Renderable として1つの再利用リストに集める。描画位置・サイズ・色の
      * 見た目は現行と同一。未踏タイルの小物・アイテム・敵は描かない
      * （現行通り）。プレイヤーは常に描く。 */
-    private void collectRenderables() {
+    private void collectRenderables(int x0, int x1, int y0, int y1) {
         renderables.clear();
         renderablePoolUsed = 0;
         ensureWallDeco();
-        for (int y = 0; y < floor.h; y++) {
-            for (int x = 0; x < floor.w; x++) {
+        // 背の高い壁・家具・巨大ボスが画面端で欠けないよう余白を取ってカリングする。
+        int rx0 = Math.max(0, x0 - 1);
+        int rx1 = Math.min(floor.w - 1, x1 + 1);
+        int ry0 = Math.max(0, y0 - 1);
+        int ry1 = Math.min(floor.h - 1, y1 + 2);
+        for (int y = ry0; y <= ry1; y++) {
+            for (int x = rx0; x <= rx1; x++) {
                 Floor.Tile t = floor.tiles[x][y];
                 boolean visited = floor.visited[x][y];
                 if (t == Floor.Tile.WALL) {
@@ -6311,6 +6316,10 @@ public class MallScreen implements Screen, InputProcessor {
         for (int i = 0; i < enemies.size(); i++) {
             Enemy e = enemies.get(i);
             if (!enemyVisible(e)) {
+                continue;
+            }
+            if (e.x + e.tileWidth() - 1 < rx0 || e.x > rx1
+                    || e.y + e.tileHeight() - 1 < ry0 || e.y > ry1) {
                 continue;
             }
             Renderable r = obtainRenderable();
