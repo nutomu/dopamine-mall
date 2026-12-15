@@ -1976,11 +1976,18 @@ public class MallScreen implements Screen, InputProcessor {
         int count = Math.min(tiles.size(), SWITCH_MONSTER_HOUSE_MIN
                 + random.nextInt(SWITCH_MONSTER_HOUSE_MAX
                         - SWITCH_MONSTER_HOUSE_MIN + 1));
+        if (count <= 0) {
+            return;
+        }
         for (int i = 0; i < count; i++) {
             int[] pos = tiles.remove(random.nextInt(tiles.size()));
-            enemies.add(Enemy.spawnMob(
+            Enemy spawned = Enemy.spawnMob(
                     Enemy.pickKind(floorNumber, random),
-                    pos[0], pos[1], floorNumber, random));
+                    pos[0], pos[1], floorNumber, random);
+            enemies.add(spawned);
+            if (sprites != null) {
+                sprites.preloadEnemy(spawned.kind, spawned.isBoss);
+            }
         }
         // モンスターハウスとして記録し、ボス曲に切り替える
         // （既にモンスターハウスがある階では範囲を上書きする）。
