@@ -207,14 +207,31 @@ public class Floor {
     /** ボス部屋のギミック種類（マスターシード派生で決定的に選ぶ）。 */
     public GimmickKind bossGimmick = null;
 
+    /** 座標からギミックを O(1) で引くためのキャッシュ（gimmicks の追加に追従）。 */
+    private Gimmick[][] gimmickGrid;
+    private int gimmickGridSynced = 0;
+
     /** そのタイルのギミックを返す（無効化された地雷は除く）。なければ null。 */
     public Gimmick gimmickAt(int x, int y) {
-        for (Gimmick g : gimmicks) {
-            if (g.active && g.x == x && g.y == y) {
-                return g;
-            }
+        if (!inBounds(x, y)) {
+            return null;
         }
-        return null;
+        int size = gimmicks.size();
+        if (gimmickGrid == null || gimmickGridSynced != size) {
+            if (gimmickGrid == null || gimmickGridSynced > size) {
+                gimmickGrid = new Gimmick[w][h];
+                gimmickGridSynced = 0;
+            }
+            for (int i = gimmickGridSynced; i < size; i++) {
+                Gimmick g = gimmicks.get(i);
+                if (inBounds(g.x, g.y)) {
+                    gimmickGrid[g.x][g.y] = g;
+                }
+            }
+            gimmickGridSynced = size;
+        }
+        Gimmick g = gimmickGrid[x][y];
+        return g != null && g.active ? g : null;
     }
 
     /** そのタイルがボス部屋の内側かどうか（入口ドアは含まない）。 */
