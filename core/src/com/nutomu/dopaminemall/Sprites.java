@@ -793,6 +793,19 @@ public class Sprites {
         }
     }
 
+    /** 指定した敵種別の全方向・全歩行フレームを事前にキャッシュへ読み込む（Issue #87）。 */
+    public void preloadEnemy(Enemy.Kind kind, boolean isBoss) {
+        int frames = Math.max(1, enemyFrameCount(kind, isBoss));
+        for (int dir = 0; dir < 8; dir++) {
+            for (int f = 0; f < frames; f++) {
+                String name = enemySpriteName(kind, dir, f, isBoss);
+                if (name != null && !cache.containsKey(name)) {
+                    cached(name);
+                }
+            }
+        }
+    }
+
     public void dispose() {
         for (Texture t : all) {
             t.dispose();
