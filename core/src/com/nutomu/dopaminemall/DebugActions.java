@@ -79,6 +79,19 @@ public class DebugActions {
             screen.recordLastAction("debug:give_item", false);
             return false;
         }
+        if (kind.maxCarry > 0) {
+            int carried = 0;
+            for (Item held : screen.inventory) {
+                if (held.kind == kind) {
+                    carried++;
+                }
+            }
+            if (carried >= kind.maxCarry) {
+                screen.message = Localization.t("msg.inv_max_carry", kind.label());
+                screen.recordLastAction("debug:give_item", false);
+                return false;
+            }
+        }
         screen.inventory.add(new Item(kind, 0, 0));
         screen.message = Localization.t("msg.picked_up", kind.label());
         screen.recordLastAction("debug:give_item", true);
