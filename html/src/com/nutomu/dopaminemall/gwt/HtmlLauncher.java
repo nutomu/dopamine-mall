@@ -3,6 +3,7 @@ package com.nutomu.dopaminemall.gwt;
 import com.badlogic.gdx.ApplicationListener;
 import com.badlogic.gdx.backends.gwt.GwtApplication;
 import com.badlogic.gdx.backends.gwt.GwtApplicationConfiguration;
+import com.badlogic.gdx.backends.gwt.preloader.Preloader;
 import com.badlogic.gdx.backends.gwt.preloader.Preloader.PreloaderCallback;
 import com.badlogic.gdx.backends.gwt.preloader.Preloader.PreloaderState;
 import com.google.gwt.dom.client.Style;
@@ -25,6 +26,13 @@ public class HtmlLauncher extends GwtApplication {
         // ゲーム内部は FitViewport(1280x720) で描画される（Q40・16:9）。
         GwtApplicationConfiguration config = new GwtApplicationConfiguration(1280, 720);
         return config;
+    }
+
+    @Override
+    public Preloader createPreloader() {
+        // 1,400 件超のアセットを一斉 XHR 発行すると未キャッシュ環境で大量失敗するため、
+        // 同時接続数制限・自動リトライ・失敗時の起動抑止付きプリローダーを使う（Issue #106）。
+        return new ThrottledPreloader(getPreloaderBaseURL());
     }
 
     @Override
@@ -70,6 +78,7 @@ public class HtmlLauncher extends GwtApplication {
 
         return new PreloaderCallback() {
             private int errorCount = 0;
+            private int lastPct = -1;
 
             @Override
             public void error(String file) {
@@ -84,8 +93,11 @@ public class HtmlLauncher extends GwtApplication {
             public void update(PreloaderState state) {
                 float progress = Math.max(0f, Math.min(1f, state.getProgress()));
                 int pct = Math.round(progress * 100f);
-                barStyle.setWidth(progress * 100f, Unit.PCT);
-                status.setText("Loading... " + pct + "%");
+                if (pct != lastPct) {
+                    lastPct = pct;
+                    barStyle.setWidth(progress * 100f, Unit.PCT);
+                    status.setText("Loading... " + pct + "%");
+                }
             }
         };
     }
