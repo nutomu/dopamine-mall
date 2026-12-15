@@ -204,6 +204,9 @@ public class MallScreen implements Screen, InputProcessor {
     private MallOverlayRenderer overlayRenderer;
     private MallHudRenderer hudRenderer;
     private final MallHudRenderer.HudState hudState = new MallHudRenderer.HudState();
+    private MallDebugRenderer debugRenderer;
+    private final MallDebugRenderer.DebugMenuState debugMenuState = new MallDebugRenderer.DebugMenuState();
+    private final MallDebugRenderer.StateOverlayData stateOverlayData = new MallDebugRenderer.StateOverlayData();
 
     private Floor floor;
     private int playerX;
@@ -716,6 +719,7 @@ public class MallScreen implements Screen, InputProcessor {
         batch = new SpriteBatch();
         overlayRenderer = new MallOverlayRenderer(camera, batch, shapes, layout);
         hudRenderer = new MallHudRenderer(camera, batch, shapes, layout);
+        debugRenderer = new MallDebugRenderer(camera, batch, shapes, layout);
         // 言語設定を読み込み、現在の言語に合わせたフォントを用意する。
         Localization.init();
         Fonts.load();
@@ -5506,11 +5510,6 @@ public class MallScreen implements Screen, InputProcessor {
     private final GameStateSerializer gameStateSerializer = new GameStateSerializer();
     private final GameStateSerializer.Snapshot gameStateSnapshot = new GameStateSerializer.Snapshot();
 
-    /** 小数1桁の文字列（FPS 表示・JSON 公開用。ロケールに依存しない）。 */
-    private static String fmt1(float v) {
-        return GameStateSerializer.fmt1(v);
-    }
-
     private void publishStateSnapshot() {
         if (!DopamineMallGame.hasGameStateBridge()) {
             return;
@@ -5749,193 +5748,60 @@ public class MallScreen implements Screen, InputProcessor {
         overlayRenderer.drawHelp();
     }
 
-    /** デバッグメニューの描画（中央パネル。持ち物一覧と同じ様式）。 */
+    /** デバッグメニューの描画（MallDebugRenderer へ委譲）。 */
     private void drawDebugMenu() {
-        float cx = camera.position.x;
-        float cy = camera.position.y;
-        float panelW = 700;
-        float lineH = 30;
-        java.util.List<String> rows = debugMenuOptions();
-        // 行：見出し＋状態5行＋案内1行＋項目行。
-        int lines = 7 + rows.size();
-        float panelH = 30 + lines * lineH + 16;
-        float x0 = cx - panelW / 2f;
-        float y0 = cy + panelH / 2f;
-
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.85f);
-        shapes.rect(x0, y0 - panelH, panelW, panelH);
-        // 選んでいる項目のハイライト（項目行の背景を薄い黄色にする）。
-        float selBaseline = y0 - 26 - (7 + debugMenuIndex) * lineH;
-        shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
-        shapes.rect(x0 + 8, selBaseline - 21, panelW - 16, lineH);
-        shapes.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
-
-        batch.setProjectionMatrix(camera.combined);
-        batch.begin();
-        float ty = y0 - 26;
-        hudFont.setColor(Color.YELLOW);
-        hudFont.draw(batch, "DEBUG MENU  (N/Esc: close)", x0 + 16, ty);
-        ty -= lineH;
-        hudFont.setColor(Color.WHITE);
-        hudFont.draw(batch, "floor " + floorNumber + "  turn " + turn
-                + "  inv " + inventory.size() + "/" + MAX_INVENTORY, x0 + 16, ty);
-        ty -= lineH;
-        hudFont.draw(batch, "masterSeed: " + masterSeed, x0 + 16, ty);
-        ty -= lineH;
-        hudFont.draw(batch, "floorSeed: " + (floor != null ? String.valueOf(floor.seed) : "null"),
-                x0 + 16, ty);
-        ty -= lineH;
-        // ドーパミン（現在値と100%超え補正。調整確認用）。
-        hudFont.draw(batch, "dopamine " + fmt1(dopamine) + "%"
-                + "  boost +" + dopamineBoostPercent() + "% ATK / -"
-                + dopamineBoostPercent() + "% DEF", x0 + 16, ty);
-        ty -= lineH;
-        // FPS（直近約5秒の平均・最低・最遅フレーム。著しい低下の確認用）。
-        hudFont.draw(batch, "fps " + fmt1(fpsAvg) + "  min " + fmt1(fpsMin)
-                + "  worst " + fmt1(frameMsMax) + "ms", x0 + 16, ty);
-        ty -= lineH;
-        hudFont.setColor(Color.LIGHT_GRAY);
-        hudFont.draw(batch, "Up/Down: select  Left/Right: change  Enter: apply", x0 + 16, ty);
-        for (int i = 0; i < rows.size(); i++) {
-            ty -= lineH;
-            if (i == debugMenuIndex) {
-                hudFont.setColor(Color.YELLOW);
-                hudFont.draw(batch, "> " + rows.get(i), x0 + 16, ty);
-            } else {
-                hudFont.setColor(Color.WHITE);
-                hudFont.draw(batch, "  " + rows.get(i), x0 + 16, ty);
-            }
-        }
-        batch.end();
+        MallDebugRenderer.DebugMenuState s = debugMenuState;
+        s.rows = debugMenuOptions();
+        s.debugMenuIndex = debugMenuIndex;
+        s.floorNumber = floorNumber;
+        s.turn = turn;
+        s.inventorySize = inventory.size();
+        s.masterSeed = masterSeed;
+        s.floor = floor;
+        s.dopamine = dopamine;
+        s.dopamineBoostPercent = dopamineBoostPercent();
+        s.fpsAvg = fpsAvg;
+        s.fpsMin = fpsMin;
+        s.frameMsMax = frameMsMax;
+        debugRenderer.drawDebugMenu(s);
     }
 
-    /** __gameState の画面オーバーレイ（O で切替）。スナップショットと同じ項目を
-     * 人間が読める行で表示する。スクリーンショットから状態を読めるようにする
-     * デバッグ表示で、表示のみ。HUD の下の左側に半透明のパネルで出す。 */
+    /** __gameState の画面オーバーレイ（MallDebugRenderer へ委譲）。 */
     private void drawStateOverlay() {
-        java.util.List<String> lines = new java.util.ArrayList<String>();
-        lines.add("__gameState  (O: hide)");
-        lines.add("build: " + buildVersion);
-        lines.add("screen: " + (titleScreen ? "title" : (gameOver ? "gameover" : "playing"))
-                + "  sub: " + subScreenName()
-                + "  lang: " + (Localization.isJapanese() ? "ja" : "en"));
-        lines.add("floor: " + floorNumber + "  turn: " + turn
-                + "  seed: " + (floor != null ? String.valueOf(floor.seed) : "null")
-                + "  masterSeed: " + masterSeed);
-        lines.add("player: (" + playerX + "," + playerY + ") facing " + playerFacing
-                + "  lv " + playerLevel + " exp " + playerExp
-                + "  hp " + playerHp + "/" + playerMaxHp()
-                + "  atk " + playerAttack() + "  def " + playerDefense() + "  gold " + playerGold
-                + "  dopamine " + fmt1(dopamine) + "%");
-        StringBuilder eb = new StringBuilder();
-        eb.append("enemies: ").append(enemies.size()).append("  ");
-        int shown = Math.min(3, enemies.size());
-        for (int i = 0; i < shown; i++) {
-            Enemy e = enemies.get(i);
-            if (i > 0) {
-                eb.append(", ");
-            }
-            eb.append(e.kind.name()).append('(').append(e.x).append(',').append(e.y)
-                    .append(")hp").append(e.hp);
-        }
-        if (enemies.size() > shown) {
-            eb.append(" ...");
-        }
-        lines.add(eb.toString());
-        lines.add("inventory: " + inventory.size()
-                + "  weapon: " + (equippedWeapon != null ? equippedWeapon.kind.label() : "-")
-                + "  armor: " + (equippedArmor != null ? equippedArmor.kind.label() : "-"));
-        java.util.List<String> opts = currentMenuOptions();
-        int focus = currentMenuFocus();
-        StringBuilder mb = new StringBuilder();
-        mb.append("menu: ");
-        if (opts.isEmpty()) {
-            mb.append('-');
-        } else {
-            mb.append('[');
-            for (int i = 0; i < opts.size(); i++) {
-                if (i > 0) {
-                    mb.append(", ");
-                }
-                mb.append(opts.get(i));
-            }
-            mb.append(']');
-        }
-        mb.append("  focus: ").append(focus);
-        lines.add(mb.toString());
-        if (floor != null) {
-            lines.add("stairs: (" + floor.stairX + "," + floor.stairY + ")"
-                    + "  escalator: (" + floor.escX + "," + floor.escY + ")");
-        } else {
-            lines.add("stairs: null  escalator: null");
-        }
-        lines.add("animating: " + playerMoving() + "  gameOver: " + gameOver);
-        lines.add("lastAction: " + (lastAction.isEmpty() ? "-" : lastAction)
-                + "  accepted: " + lastActionAccepted);
-        StringBuilder rb = new StringBuilder();
-        rb.append("recentEvents: ");
-        if (recentEvents.isEmpty()) {
-            rb.append('-');
-        } else {
-            for (int i = 0; i < recentEvents.size(); i++) {
-                if (i > 0) {
-                    rb.append(", ");
-                }
-                rb.append(recentEvents.get(i));
-            }
-        }
-        lines.add(rb.toString());
-        lines.add("msg: " + (message.isEmpty() ? "-" : message));
-        lines.add("announce: " + (announcement.isEmpty() ? "-" : announcement));
-
-        float topY = camera.position.y + VIEW_H / 2f;
-        float leftX = camera.position.x - VIEW_W / 2f;
-        float panelLeft = leftX + 16;
-        // Q40：上部HUD帯は廃止されたので、パネルは画面の上端から8px空けて置く。
-        float panelTop = topY - 8;
-        float panelWidth = 1000;
-        float lineH = 28;
-        float panelHeight = 16 + lines.size() * lineH;
-
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shapes.setProjectionMatrix(camera.combined);
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.75f);
-        shapes.rect(panelLeft - 12, panelTop - panelHeight, panelWidth + 24, panelHeight);
-        shapes.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
-
-        batch.setProjectionMatrix(camera.combined);
-        batch.begin();
-        float y = panelTop - 24;
-        for (int i = 0; i < lines.size(); i++) {
-            hudFont.setColor(i == 0 ? Color.YELLOW : Color.WHITE);
-            hudFont.draw(batch, fitLine(lines.get(i), panelWidth), panelLeft, y);
-            y -= lineH;
-        }
-        batch.end();
-    }
-
-    /** 行をパネルの幅に収まるように切り詰める（"..." を付ける）。 */
-    private String fitLine(String s, float maxWidth) {
-        layout.setText(hudFont, s);
-        if (layout.width <= maxWidth) {
-            return s;
-        }
-        String cut = s;
-        while (cut.length() > 1) {
-            cut = cut.substring(0, cut.length() - 1);
-            layout.setText(hudFont, cut + "...");
-            if (layout.width <= maxWidth) {
-                return cut + "...";
-            }
-        }
-        return "...";
+        MallDebugRenderer.StateOverlayData s = stateOverlayData;
+        s.buildVersion = buildVersion;
+        s.titleScreen = titleScreen;
+        s.gameOver = gameOver;
+        s.subScreen = subScreenName();
+        s.japanese = Localization.isJapanese();
+        s.floorNumber = floorNumber;
+        s.turn = turn;
+        s.floor = floor;
+        s.masterSeed = masterSeed;
+        s.playerX = playerX;
+        s.playerY = playerY;
+        s.playerFacing = playerFacing;
+        s.playerLevel = playerLevel;
+        s.playerExp = playerExp;
+        s.playerHp = playerHp;
+        s.playerMaxHp = playerMaxHp();
+        s.playerAttack = playerAttack();
+        s.playerDefense = playerDefense();
+        s.playerGold = playerGold;
+        s.dopamine = dopamine;
+        s.enemies = enemies;
+        s.inventorySize = inventory.size();
+        s.equippedWeapon = equippedWeapon;
+        s.equippedArmor = equippedArmor;
+        s.menuOptions = currentMenuOptions();
+        s.menuFocus = currentMenuFocus();
+        s.animating = playerMoving();
+        s.lastAction = lastAction;
+        s.lastActionAccepted = lastActionAccepted;
+        s.recentEvents = recentEvents;
+        s.message = message;
+        s.announcement = announcement;
+        debugRenderer.drawStateOverlay(s);
     }
 
     /** 現在開いているメニューの選択肢（タイトルメニューまたは持ち物一覧）。
@@ -6011,123 +5877,20 @@ public class MallScreen implements Screen, InputProcessor {
         return "dev";
     }
 
-    /** スプライト確認デバッグモードの画面。
-     * キャラクター種別ごとに8方向を列に並べ、行を「停止」「歩行」「武器使用」の
-     * 3段にした一覧を表示する。歩行は実際の歩行フレームをアニメーションさせ、
-     * 武器使用はゲーム内の攻撃アニメーション（突進＋斬撃＋フラッシュ）を
-     * その向きで再生して表示する。各セルの下に実寸（幅×高さ）とフレーム数を出す。
-     * 左右キーで種別を切り替える。N／Back／Esc／F1 で戻る（開いた場所へ）。 */
-    /** 小数を小数第2位まで表示する（String.format は GWT 非対応のため自前で整形）。 */
-    private static String fmt2(float v) {
-        boolean neg = v < 0;
-        int n = Math.round(Math.abs(v) * 100f);
-        return (neg ? "-" : "") + (n / 100) + "." + (n % 100 < 10 ? "0" : "") + (n % 100);
-    }
+    private final MallDebugRenderer.SpriteNameProvider debugSpriteNameProvider =
+            new MallDebugRenderer.SpriteNameProvider() {
+                @Override
+                public String spriteName(int dir, int row, int frame) {
+                    return debugSpriteName(dir, row, frame);
+                }
+            };
 
+    /** スプライト確認デバッグモードの画面（MallDebugRenderer へ委譲）。 */
     private void drawSpriteDebug(float delta) {
         debugTime += delta;
-        float cx = camera.position.x;
-        float cy = camera.position.y;
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shapes.setProjectionMatrix(camera.combined);
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.02f, 0.02f, 0.05f, 1f);
-        shapes.rect(cx - VIEW_W / 2f, cy - VIEW_H / 2f, VIEW_W, VIEW_H);
-        shapes.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
-
-        float colW = VIEW_W / 8f;
-        float baseH = debugBaseHeight();
-        int frames = debugFrameCount();
-        // 歩行フレーム（0.15秒ごとに切り替える）と攻撃の進行度（0〜1を繰り返す）。
-        int walkFrame = (int) (debugTime / 0.15f) % Math.max(1, frames);
-        float attackPhase = (debugTime * 1.2f) % 1f;
-
-        batch.setProjectionMatrix(camera.combined);
-        batch.begin();
-        // タイトルと種別名・番号
-        hudFont.setColor(Color.YELLOW);
-        drawCentered(hudFont, Localization.t("debug.title"), cx, cy + 350);
-        hudFont.setColor(Color.WHITE);
-        drawCentered(hudFont, debugName() + "  (" + (debugKindIndex + 1)
-                + " / " + debugEntryCount() + ")", cx, cy + 315);
-        // 方向ごとの表示倍率（正規化の確認用）
-        StringBuilder scales = new StringBuilder(Localization.t("debug.scales"));
-        for (int d = 0; d < 8; d++) {
-            String name = debugSpriteName(d, 0, 0);
-            Sprites.Norm n = sprites.normOf(name);
-            scales.append(" ").append(n != null ? fmt2(n.scale) : "-");
-        }
-        hudFont.setColor(Color.LIGHT_GRAY);
-        drawCentered(hudFont, scales.toString(), cx, cy + 288);
-        // 方向ラベル
-        for (int d = 0; d < 8; d++) {
-            float colCx = cx - VIEW_W / 2f + colW * (d + 0.5f);
-            drawCentered(hudFont, Localization.t("debug.dir" + d), colCx, cy + 262);
-        }
-        // 3段の行ラベルと各セル
-        String[] rowKeys = {"debug.idle", "debug.walk", "debug.attack"};
-        float[] rowFeet = {cy + 165, cy + 35, cy - 95};
-        float[] rowLabelY = {cy + 245, cy + 115, cy - 15};
-        for (int row = 0; row < 3; row++) {
-            hudFont.setColor(Color.CYAN);
-            hudFont.draw(batch, Localization.t(rowKeys[row]),
-                    cx - VIEW_W / 2f + 12, rowLabelY[row]);
-            for (int d = 0; d < 8; d++) {
-                float colCx = cx - VIEW_W / 2f + colW * (d + 0.5f);
-                float feetY = rowFeet[row];
-                // 武器使用の行：攻撃方向へ突進する（ゲーム内の攻撃アニメーションと同じ）
-                float drawX = colCx;
-                float drawY = feetY;
-                if (row == 2) {
-                    float mag = (float) Math.sin(attackPhase * Math.PI) * 0.35f * TILE;
-                    int[] dir = DIR_DXY[d];
-                    drawX += dir[0] * mag;
-                    drawY += -dir[1] * mag;
-                }
-                // 歩行の行：1フレームしかない敵は小さく跳ねて歩行中を示す
-                if (row == 1 && frames <= 1) {
-                    drawY += (float) Math.abs(Math.sin(debugTime * 6f)) * 3f;
-                }
-                int frame = row == 1 ? walkFrame : 0;
-                String name = debugSpriteName(d, row, frame);
-                sprites.drawShadow(batch, drawX, feetY, baseH * 0.62f);
-                sprites.drawCharacter(batch, name, drawX, drawY, baseH);
-                // 武器使用の行：斬撃エフェクトとフラッシュ（攻撃対象の位置に描く）
-                if (row == 2) {
-                    int[] dir = DIR_DXY[d];
-                    float tx = colCx + dir[0] * TILE * 0.62f;
-                    float ty = feetY - dir[1] * TILE * 0.62f;
-                    float alpha = 1f - attackPhase;
-                    batch.setColor(1f, 1f, 1f, alpha);
-                    batch.draw(sprites.slash, tx - TILE / 2f, ty - TILE / 2f, TILE, TILE);
-                    batch.setColor(1f, 1f, 0.6f, alpha);
-                    batch.draw(sprites.hitstar, tx - TILE * 0.375f, ty - TILE * 0.375f,
-                            TILE * 0.75f, TILE * 0.75f);
-                    batch.setColor(1f, 1f, 1f, 1f);
-                }
-                // セルの下に実寸（幅×高さ）とフレーム数を表示する
-                Sprites.Norm n = sprites.normOf(name);
-                String size;
-                if (n != null && n.w > 0) {
-                    size = Localization.t("debug.cell", n.w, n.h, frames);
-                } else {
-                    size = Localization.t("debug.cell", 0, 0, frames);
-                }
-                hudFont.setColor(Color.LIGHT_GRAY);
-                drawCentered(hudFont, size, colCx, feetY - 18);
-            }
-        }
-        hudFont.setColor(Color.WHITE);
-        drawCentered(hudFont, Localization.t("debug.hint"), cx, cy - 170);
-        batch.end();
-    }
-
-    /** テキストを横方向の中央揃えで描く（タイトル画面・ゲームオーバー用）。 */
-    private void drawCentered(BitmapFont f, String text, float cx, float y) {
-        layout.setText(f, text);
-        f.draw(batch, text, cx - layout.width / 2f, y);
+        debugRenderer.drawSpriteDebug(sprites, debugTime, debugBaseHeight(),
+                debugFrameCount(), debugName(), debugKindIndex, debugEntryCount(),
+                debugSpriteNameProvider);
     }
 
     /** スプライトを足元中心 (cx, baseY) に、高さ height で描く。 */
