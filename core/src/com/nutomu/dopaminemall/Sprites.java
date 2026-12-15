@@ -528,6 +528,27 @@ public class Sprites {
                 return "guard_young";
             case GUARD_OLD:
                 return "guard_old";
+            case VOYEUR:
+                return "voyeur";
+            case GROPER:
+                return "groper";
+            case PICKPOCKET:
+                return "pickpocket";
+            case COMPLAINER:
+                return "complainer";
+            case SHOPLIFTER:
+                return "shoplifter";
+            case CHARISMATIC_CLERK:
+                return "charismatic_clerk";
+            case DISCOUNT_CLERK:
+                return "discount_clerk";
+            case SLACKING_CLERK:
+                return "slacking_clerk";
+            case MEDDLESOME_CLERK:
+                return "meddlesome_clerk";
+            case CLEANER:
+                return "cleaner";
+            // NUISANCE_STREAMER / ARCADE_CLERK は歩行動画が不足（2026-12-15）のため未登録
             default:
                 return null;
         }
