@@ -1081,7 +1081,8 @@ public class MallScreen implements Screen, InputProcessor {
                 for (int dy = 0; dy < kind.tileHeight() && ok; dy++) {
                     for (int dx = 0; dx < kind.tileWidth() && ok; dx++) {
                         if (!floor.isWalkable(ax + dx, ay + dy)
-                                || enemyAt(ax + dx, ay + dy) != null) {
+                                || enemyAt(ax + dx, ay + dy) != null
+                                || floor.cartAt(ax + dx, ay + dy) != null) {
                             ok = false;
                         }
                     }
@@ -1280,7 +1281,10 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         // 混乱：ランダムな方向に動く（2026-12-13決定）。
-        if (playerStatus.has(StatusEffect.Kind.CONFUSION)) {
+        // 混乱中は移動先が壁・押せないカートでも1ターン消費する（Issue #83。
+        // ターン非消費だと方向キーを押し直して移動方向を再抽選できてしまう）。
+        boolean confused = playerStatus.has(StatusEffect.Kind.CONFUSION);
+        if (confused) {
             int[] d = DIR_DXY[playRng.nextInt(DIR_DXY.length)];
             dx = d[0];
             dy = d[1];
@@ -1307,6 +1311,12 @@ public class MallScreen implements Screen, InputProcessor {
             if (!pushCart(cart, dx, dy)) {
                 setMessage(Localization.t("msg.cart_blocked"));
                 sfx.playBump();
+                if (confused) {
+                    turn++;
+                    pendingTurnAction = TURN_ACTION_WAIT;
+                    enemyTurn();
+                    return true;
+                }
                 return false;
             }
             turn++;
@@ -1318,6 +1328,12 @@ public class MallScreen implements Screen, InputProcessor {
             // タスク25：壁にぶつかったら分かる反応を付ける（メッセージ＋効果音）。
             setMessage(Localization.t("msg.wall_bump"));
             sfx.playBump();
+            if (confused) {
+                turn++;
+                pendingTurnAction = TURN_ACTION_WAIT;
+                enemyTurn();
+                return true;
+            }
             return false;
         }
         // 吸着床（2026-12-13決定）：ハマっている間は移動のたびに
@@ -2511,9 +2527,10 @@ public class MallScreen implements Screen, InputProcessor {
         dropItemAtOrNear(new Item(kind, x, y), x, y);
     }
 
-    /** 既存の Item インスタンス（割引シールなどの状態を含む）を指定マスまたは周囲に落とす。 */
+    /** 既存の Item インスタンス（割引シールなどの状態を含む）を指定マスまたは周囲に落とす。
+     * ショッピングカートのあるマスには落とさない（カートの下に埋まって拾えなくなるため。Issue #82）。 */
     private void dropItemAtOrNear(Item item, int x, int y) {
-        if (itemAt(x, y) == null) {
+        if (itemAt(x, y) == null && floor.cartAt(x, y) == null) {
             item.x = x;
             item.y = y;
             items.add(item);
@@ -2529,7 +2546,8 @@ public class MallScreen implements Screen, InputProcessor {
                 if (!floor.isWalkable(nx, ny)) {
                     continue;
                 }
-                if (enemyAt(nx, ny) != null || itemAt(nx, ny) != null) {
+                if (enemyAt(nx, ny) != null || itemAt(nx, ny) != null
+                        || floor.cartAt(nx, ny) != null) {
                     continue;
                 }
                 item.x = nx;
