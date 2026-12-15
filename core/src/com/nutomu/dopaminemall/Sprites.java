@@ -515,15 +515,17 @@ public class Sprites {
     }
 
     /** ちび動画歩行法の8フレーム歩行を持つ敵のスプライトキー。
-     * 該当しない種類は null（従来の8方向1フレーム／1枚絵を使う）。 */
-    public String enemyChibiKey(Enemy.Kind kind) {
+     * 該当しない種類は null（従来の8方向1フレーム／1枚絵を使う）。
+     * アルバイト／社員は通常モブが正式採用の絵で、ボス（田中／幹部候補社員）は
+     * 専用絵がまだないため、田中は従来の仮絵、幹部候補は社員の絵を仮に使う。 */
+    public String enemyChibiKey(Enemy.Kind kind, boolean isBoss) {
         switch (kind) {
             case DOPAKID_MALE:
                 return "dopakid_male";
             case DOPAKID_FEMALE:
                 return "dopakid_female";
             case PART_TIMER:
-                return "part_timer_tanaka";
+                return isBoss ? "part_timer_tanaka" : "part_timer";
             case GUARD_YOUNG:
                 return "guard_young";
             case GUARD_OLD:
@@ -560,14 +562,14 @@ public class Sprites {
     }
 
     /** 敵の種類の歩行フレーム数。ちび歩行の敵は8、それ以外は1。 */
-    public int enemyFrameCount(Enemy.Kind kind) {
-        return enemyChibiKey(kind) != null ? 8 : 1;
+    public int enemyFrameCount(Enemy.Kind kind, boolean isBoss) {
+        return enemyChibiKey(kind, isBoss) != null ? 8 : 1;
     }
 
     /** 敵の種類・向き・歩行フレームに対応するスプライト名。
      * ちび歩行の敵はフレームで切り替わり、それ以外は向きのみ。 */
-    public String enemySpriteName(Enemy.Kind kind, int dir, int frame) {
-        String key = enemyChibiKey(kind);
+    public String enemySpriteName(Enemy.Kind kind, int dir, int frame, boolean isBoss) {
+        String key = enemyChibiKey(kind, isBoss);
         if (key != null) {
             return key + "_d" + dir + "_f" + (frame % 8);
         }
