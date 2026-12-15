@@ -1662,6 +1662,7 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 recordEvent(g.kind == Floor.GimmickKind.PITFALL
                         ? "gimmick_pitfall_enemy" : "gimmick_launch_enemy");
+                returnStolenItems(e, visible);
                 return true;
             }
         }
@@ -2433,19 +2434,29 @@ public class MallScreen implements Screen, InputProcessor {
      * 決まる率（Item.dropChanceForRarity）で落とす（2026-12-13決定）。
      * 関連アイテムの R がその階の出現上限を超える場合は落とさない。
      */
-    private void handleEnemyDrop(Enemy target) {
-        if (!target.stolenItems.isEmpty()) {
-            StringBuilder names = new StringBuilder();
-            for (int i = 0; i < target.stolenItems.size(); i++) {
-                Item stolen = target.stolenItems.get(i);
-                dropItemAtOrNear(stolen, target.x, target.y);
-                if (i > 0) {
-                    names.append(Localization.isJapanese() ? "、" : ", ");
-                }
-                names.append(stolen.kind.label());
+    private boolean returnStolenItems(Enemy target, boolean showMessage) {
+        if (target.stolenItems.isEmpty()) {
+            return false;
+        }
+        StringBuilder names = new StringBuilder();
+        for (int i = 0; i < target.stolenItems.size(); i++) {
+            Item stolen = target.stolenItems.get(i);
+            dropItemAtOrNear(stolen, target.x, target.y);
+            if (i > 0) {
+                names.append(Localization.isJapanese() ? "、" : ", ");
             }
+            names.append(stolen.kind.label());
+        }
+        target.stolenItems.clear();
+        if (showMessage) {
             setMessage(Localization.t("msg.stolen_returned", names.toString()));
-            recordEvent("stolen_returned");
+        }
+        recordEvent("stolen_returned");
+        return true;
+    }
+
+    private void handleEnemyDrop(Enemy target) {
+        if (returnStolenItems(target, true)) {
             return;
         }
         Item.Kind drop = Item.relatedDropKind(target.kind);
