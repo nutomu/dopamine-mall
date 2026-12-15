@@ -19,7 +19,7 @@ PAD = 2  # 2px edge extrusion on each side
 
 # Exact list of regions to pack (relative to sprites2d/, without .png)
 REGIONS = [
-    # Wall auto-tiles (8 x 256x376)
+    # Wall auto-tiles (8 x 256x448)
     *[f"wall_auto/wall_{i}" for i in range(8)],
     # Wall deco (8 x 204x152)
     *[f"wall_deco/supermarket_{i}" for i in range(4)],
@@ -80,48 +80,40 @@ def paste_with_extrusion(canvas: Image.Image, src: Image.Image, x: int, y: int, 
 
 
 def pack_regions() -> list[tuple[str, int, int, int, int]]:
-    """Deterministic guillotine/row layout fitting all 41 sprites into 2048x1024."""
-    wall_autos = [r for r in REGIONS if r.startswith("wall_auto/")]
-    wall_overlays = [r for r in REGIONS if r.startswith("wall_deco/") or r.startswith("wall_decal/")]
-    floors = [r for r in REGIONS if r.startswith("floor_")]
-    gimmicks = [r for r in REGIONS if r.startswith("gimmick_")]
+    """Guillotine best-area-fit packing of all regions into 2048x1024.
 
+    Region sizes are read from the PNGs, so a wall-height change
+    (e.g. wall_auto 256x376 -> 256x448 for a 76px wall front) does
+    not need a hand-tuned layout. Deterministic: sort by height desc,
+    then width desc, then name.
+    """
+    sizes = {}
+    for name in REGIONS:
+        with Image.open(ASSETS_DIR / f"{name}.png") as im:
+            sizes[name] = im.size
+    order = sorted(REGIONS, key=lambda n: (-sizes[n][1], -sizes[n][0], n))
+    free = [(0, 0, ATLAS_W, ATLAS_H)]  # x, y, w, h (cell incl. extrusion)
     placements: list[tuple[str, int, int, int, int]] = []
-
-    # Row 1: 7 wall_auto (256x376 -> 260x380 cell) across x=0..1820, y=0..380
-    wa_cw, wa_ch = 256 + 2 * PAD, 376 + 2 * PAD
-    for i in range(7):
-        placements.append((wall_autos[i], i * wa_cw + PAD, PAD, 256, 376))
-
-    # Row 1 right strip (x=1820..2048): 2 wall_overlays stacked vertically (208x156 cell)
-    ov_cw, ov_ch = 204 + 2 * PAD, 152 + 2 * PAD
-    for j in range(2):
-        placements.append((wall_overlays[j], 7 * wa_cw + PAD, j * ov_ch + PAD, 204, 152))
-
-    # Row 2 left: remaining 1 wall_auto at x=0..260, y=380..760
-    placements.append((wall_autos[7], PAD, wa_ch + PAD, 256, 376))
-
-    # Row 2 right (x=260..2048, y=380..760): remaining 16 wall_overlays in 2 rows x 8 cols
-    for idx, name in enumerate(wall_overlays[2:]):
-        sub_row = idx // 8
-        sub_col = idx % 8
-        px = wa_cw + sub_col * ov_cw + PAD
-        py = wa_ch + sub_row * ov_ch + PAD
-        placements.append((name, px, py, 204, 152))
-
-    # Row 3 (y=760..1024): 6 floors (164x164 cell) + 9 gimmicks (106x106 cell)
-    fl_cw = 160 + 2 * PAD
-    row3_y = 2 * wa_ch
-    for i, name in enumerate(floors):
-        placements.append((name, i * fl_cw + PAD, row3_y + PAD, 160, 160))
-
-    gm_cw = 102 + 2 * PAD
-    gm_start_x = len(floors) * fl_cw
-    for i, name in enumerate(gimmicks):
-        placements.append((name, gm_start_x + i * gm_cw + PAD, row3_y + PAD, 102, 102))
-
+    for name in order:
+        w, h = sizes[name]
+        cw, ch = w + 2 * PAD, h + 2 * PAD
+        best = None
+        for i, (x, y, fw, fh) in enumerate(free):
+            if cw <= fw and ch <= fh:
+                score = (fw * fh - cw * ch, min(fw - cw, fh - ch))
+                if best is None or score < best[0]:
+                    best = (score, i)
+        assert best is not None, f"No room in atlas for {name} ({cw}x{ch})"
+        x, y, fw, fh = free.pop(best[1])
+        placements.append((name, x + PAD, y + PAD, w, h))
+        # Split the remainder; keep the option with the larger free rect.
+        opt_a = [(x + cw, y, fw - cw, ch), (x, y + ch, fw, fh - ch)]
+        opt_b = [(x + cw, y, fw - cw, fh), (x, y + ch, cw, fh - ch)]
+        def max_area(rects):
+            return max([rw * rh for _, _, rw, rh in rects] + [0])
+        rects = opt_a if max_area(opt_a) >= max_area(opt_b) else opt_b
+        free += [r for r in rects if r[2] > 0 and r[3] > 0]
     return placements
-
 
 def main() -> None:
     placements = pack_regions()

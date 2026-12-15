@@ -7,286 +7,286 @@ repeat: none
 wall_auto/wall_0
   rotate: false
   xy: 2, 2
-  size: 256, 376
-  orig: 256, 376
+  size: 256, 448
+  orig: 256, 448
   offset: 0, 0
   index: -1
 wall_auto/wall_1
   rotate: false
-  xy: 262, 2
-  size: 256, 376
-  orig: 256, 376
+  xy: 2, 454
+  size: 256, 448
+  orig: 256, 448
   offset: 0, 0
   index: -1
 wall_auto/wall_2
   rotate: false
-  xy: 522, 2
-  size: 256, 376
-  orig: 256, 376
+  xy: 262, 2
+  size: 256, 448
+  orig: 256, 448
   offset: 0, 0
   index: -1
 wall_auto/wall_3
   rotate: false
-  xy: 782, 2
-  size: 256, 376
-  orig: 256, 376
+  xy: 262, 454
+  size: 256, 448
+  orig: 256, 448
   offset: 0, 0
   index: -1
 wall_auto/wall_4
   rotate: false
-  xy: 1042, 2
-  size: 256, 376
-  orig: 256, 376
+  xy: 522, 2
+  size: 256, 448
+  orig: 256, 448
   offset: 0, 0
   index: -1
 wall_auto/wall_5
   rotate: false
-  xy: 1302, 2
-  size: 256, 376
-  orig: 256, 376
+  xy: 522, 454
+  size: 256, 448
+  orig: 256, 448
   offset: 0, 0
   index: -1
 wall_auto/wall_6
   rotate: false
-  xy: 1562, 2
-  size: 256, 376
-  orig: 256, 376
-  offset: 0, 0
-  index: -1
-wall_deco/supermarket_0
-  rotate: false
-  xy: 1822, 2
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_deco/supermarket_1
-  rotate: false
-  xy: 1822, 158
-  size: 204, 152
-  orig: 204, 152
+  xy: 782, 2
+  size: 256, 448
+  orig: 256, 448
   offset: 0, 0
   index: -1
 wall_auto/wall_7
   rotate: false
-  xy: 2, 382
-  size: 256, 376
-  orig: 256, 376
-  offset: 0, 0
-  index: -1
-wall_deco/supermarket_2
-  rotate: false
-  xy: 262, 382
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_deco/supermarket_3
-  rotate: false
-  xy: 470, 382
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_deco/gamecenter_0
-  rotate: false
-  xy: 678, 382
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_deco/gamecenter_1
-  rotate: false
-  xy: 886, 382
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_deco/gamecenter_2
-  rotate: false
-  xy: 1094, 382
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_deco/gamecenter_3
-  rotate: false
-  xy: 1302, 382
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_decal/poster_modern
-  rotate: false
-  xy: 1510, 382
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_decal/door_modern
-  rotate: false
-  xy: 1718, 382
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_decal/shutter_modern
-  rotate: false
-  xy: 262, 538
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_decal/sign_modern
-  rotate: false
-  xy: 470, 538
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_decal/window_modern
-  rotate: false
-  xy: 678, 538
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_decal/poster_old
-  rotate: false
-  xy: 886, 538
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_decal/door_old
-  rotate: false
-  xy: 1094, 538
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_decal/shutter_old
-  rotate: false
-  xy: 1302, 538
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_decal/sign_old
-  rotate: false
-  xy: 1510, 538
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_decal/window_old
-  rotate: false
-  xy: 1718, 538
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-floor_mall_a
-  rotate: false
-  xy: 2, 762
-  size: 160, 160
-  orig: 160, 160
-  offset: 0, 0
-  index: -1
-floor_mall_b
-  rotate: false
-  xy: 166, 762
-  size: 160, 160
-  orig: 160, 160
-  offset: 0, 0
-  index: -1
-floor_wood_a
-  rotate: false
-  xy: 330, 762
-  size: 160, 160
-  orig: 160, 160
-  offset: 0, 0
-  index: -1
-floor_wood_b
-  rotate: false
-  xy: 494, 762
-  size: 160, 160
-  orig: 160, 160
+  xy: 782, 454
+  size: 256, 448
+  orig: 256, 448
   offset: 0, 0
   index: -1
 floor_carpet_a
   rotate: false
-  xy: 658, 762
+  xy: 1042, 2
   size: 160, 160
   orig: 160, 160
   offset: 0, 0
   index: -1
 floor_carpet_b
   rotate: false
-  xy: 822, 762
+  xy: 1206, 2
   size: 160, 160
   orig: 160, 160
   offset: 0, 0
   index: -1
-gimmick_slippery
+floor_mall_a
   rotate: false
-  xy: 986, 762
-  size: 102, 102
-  orig: 102, 102
+  xy: 1370, 2
+  size: 160, 160
+  orig: 160, 160
+  offset: 0, 0
+  index: -1
+floor_mall_b
+  rotate: false
+  xy: 1534, 2
+  size: 160, 160
+  orig: 160, 160
+  offset: 0, 0
+  index: -1
+floor_wood_a
+  rotate: false
+  xy: 1698, 2
+  size: 160, 160
+  orig: 160, 160
+  offset: 0, 0
+  index: -1
+floor_wood_b
+  rotate: false
+  xy: 1862, 2
+  size: 160, 160
+  orig: 160, 160
+  offset: 0, 0
+  index: -1
+wall_decal/door_modern
+  rotate: false
+  xy: 1042, 166
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_decal/door_old
+  rotate: false
+  xy: 1250, 166
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_decal/poster_modern
+  rotate: false
+  xy: 1458, 166
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_decal/poster_old
+  rotate: false
+  xy: 1666, 166
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_decal/shutter_modern
+  rotate: false
+  xy: 1042, 322
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_decal/shutter_old
+  rotate: false
+  xy: 1042, 478
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_decal/sign_modern
+  rotate: false
+  xy: 1042, 634
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_decal/sign_old
+  rotate: false
+  xy: 1042, 790
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_decal/window_modern
+  rotate: false
+  xy: 1250, 322
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_decal/window_old
+  rotate: false
+  xy: 1458, 322
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_deco/gamecenter_0
+  rotate: false
+  xy: 1666, 322
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_deco/gamecenter_1
+  rotate: false
+  xy: 1250, 478
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_deco/gamecenter_2
+  rotate: false
+  xy: 1250, 634
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_deco/gamecenter_3
+  rotate: false
+  xy: 1250, 790
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_deco/supermarket_0
+  rotate: false
+  xy: 1458, 478
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_deco/supermarket_1
+  rotate: false
+  xy: 1666, 478
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_deco/supermarket_2
+  rotate: false
+  xy: 1458, 634
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
+wall_deco/supermarket_3
+  rotate: false
+  xy: 1458, 790
+  size: 204, 152
+  orig: 204, 152
   offset: 0, 0
   index: -1
 gimmick_adhesive
   rotate: false
-  xy: 1092, 762
-  size: 102, 102
-  orig: 102, 102
-  offset: 0, 0
-  index: -1
-gimmick_mine
-  rotate: false
-  xy: 1198, 762
-  size: 102, 102
-  orig: 102, 102
-  offset: 0, 0
-  index: -1
-gimmick_spin
-  rotate: false
-  xy: 1304, 762
-  size: 102, 102
-  orig: 102, 102
-  offset: 0, 0
-  index: -1
-gimmick_heal
-  rotate: false
-  xy: 1410, 762
+  xy: 1874, 166
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
 gimmick_dp
   rotate: false
-  xy: 1516, 762
+  xy: 1874, 322
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
-gimmick_pitfall
+gimmick_heal
   rotate: false
-  xy: 1622, 762
+  xy: 1874, 478
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
 gimmick_launch
   rotate: false
-  xy: 1728, 762
+  xy: 2, 906
+  size: 102, 102
+  orig: 102, 102
+  offset: 0, 0
+  index: -1
+gimmick_mine
+  rotate: false
+  xy: 108, 906
+  size: 102, 102
+  orig: 102, 102
+  offset: 0, 0
+  index: -1
+gimmick_pitfall
+  rotate: false
+  xy: 262, 906
+  size: 102, 102
+  orig: 102, 102
+  offset: 0, 0
+  index: -1
+gimmick_slippery
+  rotate: false
+  xy: 368, 906
+  size: 102, 102
+  orig: 102, 102
+  offset: 0, 0
+  index: -1
+gimmick_spin
+  rotate: false
+  xy: 522, 906
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
 gimmick_warp
   rotate: false
-  xy: 1834, 762
+  xy: 628, 906
   size: 102, 102
   orig: 102, 102
   offset: 0, 0

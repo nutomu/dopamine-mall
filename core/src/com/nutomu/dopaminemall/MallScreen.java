@@ -145,12 +145,14 @@ public class MallScreen implements Screen, InputProcessor {
     static final int TILE = 102;
     /** 壁の上面の高さ（1タイル分）。 */
     static final int WALL_TOP_H = TILE;
-    /** 壁の前面の高さ（Q4・決定54で前面64px→48pxに変更。TILE=102でも48pxのまま）。 */
-    static final int WALL_FRONT_H = 48;
-    /** 壁チップの高さ（上面102px＋前面48px＝150px。下端をタイルの下端に合わせ、上に48pxはみ出す）。 */
+    /** 壁の前面の高さ（試行：48px→76px。デカール帯76pxが前面に収まる高さ。
+     * 2026-12-16、にゅーいち指摘：前面48pxだと窓デカールが上面にはみ出す）。 */
+    static final int WALL_FRONT_H = 76;
+    /** 壁チップの高さ（上面102px＋前面76px＝178px。下端をタイルの下端に合わせ、上に76pxはみ出す）。 */
     static final float WALL_H = WALL_TOP_H + WALL_FRONT_H;
-    /** 壁装飾帯の高さ（前面48px＋上面約28px。シオリ本番セット絵のスライス）。 */
-    static final int WALL_DECO_H = WALL_FRONT_H + 28;
+    /** 壁装飾帯・デカールの高さ（76px。前面76pxにちょうど収まる）。
+     * 旧式 WALL_FRONT_H + 28 のままだと前面を高くしてもはみ出しが残るため固定値にした。 */
+    static final int WALL_DECO_H = 76;
     /** 壁装飾の種類（Sprites.wallDeco の添字）。 */
     static final int DECO_SUPERMARKET = 0;
     static final int DECO_GAME_CENTER = 1;
@@ -6663,7 +6665,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 壁を描く。隣で変わる上面バリアント（オートタイル）を選ぶ。
-     * 壁装飾のある壁では、通常壁の上に装飾帯（下端76px）を重ねる。
+     * 壁装飾のある壁では、通常壁の上に装飾帯（下端76px＝前面全体）を重ねる。
      * 装飾帯だけだと上面が欠けて浮いて見えるため、上面は通常壁を残す。
      * 壁は未入室の部屋でも明るく描く（shade は常に1.0）。 */
     private void drawWall(int x, int y, float px, float py) {
