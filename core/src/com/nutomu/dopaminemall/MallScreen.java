@@ -1001,8 +1001,11 @@ public class MallScreen implements Screen, InputProcessor {
         return result;
     }
 
-    /** 敵の体のどれかのマスが滑る床か。 */
+    /** 敵の体のどれかのマスが滑る床か（清掃員は滑らない）。 */
     private boolean enemyOnSlippery(Enemy e) {
+        if (e.kind == Enemy.Kind.CLEANER) {
+            return false;
+        }
         for (int dy = 0; dy < e.tileHeight(); dy++) {
             for (int dx = 0; dx < e.tileWidth(); dx++) {
                 if (floor.inBounds(e.x + dx, e.y + dy)
