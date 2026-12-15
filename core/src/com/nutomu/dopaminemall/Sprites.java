@@ -552,6 +552,8 @@ public class Sprites {
                 return "nuisance_streamer";
             case ARCADE_CLERK:
                 return "arcade_clerk";
+            case EMPLOYEE:
+                return "employee";
             default:
                 return null;
         }
