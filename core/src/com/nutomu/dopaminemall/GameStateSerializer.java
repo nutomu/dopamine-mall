@@ -287,7 +287,8 @@ final class GameStateSerializer {
             }
         } else {
             sb.append(",\"stairs\":null,\"escalator\":null,\"facilities\":[]");
-            sb.append(",\"gimmicks\":[],\"bossRoom\":null");
+            sb.append(",\"slippery\":[],\"gimmicks\":[],\"carts\":[]");
+            sb.append(",\"bossRoom\":null");
         }
         sb.append(",\"message\":");
         appendJsonString(sb, s.message);

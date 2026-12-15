@@ -148,6 +148,9 @@ public class CoreRulesAndSerializerTest {
         assertTrue(json.contains("\"message\":\"msg\\\"quote\\\"\""));
         assertTrue(json.contains("\"gold\":25"));
         assertTrue(json.contains("\"stairs\":null"));
+        // floor == null でも floor ありと同じキーが揃う（Issue #74）。
+        assertTrue(json.contains("\"slippery\":[]"));
+        assertTrue(json.contains("\"carts\":[]"));
         assertEquals("58.3", GameStateSerializer.fmt1(58.34f));
     }
 
