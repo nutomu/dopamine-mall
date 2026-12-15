@@ -608,7 +608,7 @@ public class MallScreen implements Screen, InputProcessor {
         /** 描画時の不透明度の上限（霧は薄くする）。 */
         float alpha = 1f;
         /** テクスチャ付きパーティクル（霧）。null なら円で描く。 */
-        com.badlogic.gdx.graphics.Texture tex = null;
+        TextureRegion tex = null;
         /** テクスチャの描画幅（ピクセル）。 */
         float texW = 0f;
     }
@@ -4540,9 +4540,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         for (int i = 0; i < pickupEffects.size(); i++) {
             PickupEffect fx = pickupEffects.get(i);
-            Texture tex = sprites.itemTexture(fx.kind);
+            TextureRegion tex = sprites.itemTexture(fx.kind);
             float baseH = 28 * TILE / 64f;
-            float baseW = baseH * tex.getWidth() / (float) tex.getHeight();
+            float baseW = baseH * tex.getRegionWidth() / (float) tex.getRegionHeight();
             if (!fx.collecting) {
                 float px = tileX(fx.tileX);
                 float py = tileY(fx.tileY);
@@ -5589,7 +5589,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             float alpha = Math.max(0f, p.life / p.maxLife) * p.alpha;
             float w = p.texW;
-            float h = w * p.tex.getHeight() / (float) p.tex.getWidth();
+            float h = w * p.tex.getRegionHeight() / (float) p.tex.getRegionWidth();
             batch.setColor(1f, 1f, 1f, alpha);
             batch.draw(p.tex, tileX(p.x) - w / 2f, tileY(p.y) - h / 2f, w, h);
         }
@@ -6107,8 +6107,8 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** スプライトを足元中心 (cx, baseY) に、高さ height で描く。 */
-    private void drawAnchored(Texture tex, float cx, float baseY, float height) {
-        float w = height * tex.getWidth() / (float) tex.getHeight();
+    private void drawAnchored(TextureRegion tex, float cx, float baseY, float height) {
+        float w = height * tex.getRegionWidth() / (float) tex.getRegionHeight();
         batch.draw(tex, cx - w / 2f, baseY, w, height);
     }
 
@@ -6857,9 +6857,9 @@ public class MallScreen implements Screen, InputProcessor {
     private void drawItem(Item it) {
         float px = tileX(it.x);
         float py = tileY(it.y);
-        Texture tex = sprites.itemTexture(it.kind);
+        TextureRegion tex = sprites.itemTexture(it.kind);
         float h = 28 * TILE / 64f;
-        float w = h * tex.getWidth() / (float) tex.getHeight();
+        float w = h * tex.getRegionWidth() / (float) tex.getRegionHeight();
         batch.draw(tex, px - w / 2f, py, w, h);
     }
 
