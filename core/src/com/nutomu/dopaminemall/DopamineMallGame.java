@@ -1,6 +1,7 @@
 package com.nutomu.dopaminemall;
 
 import com.badlogic.gdx.Game;
+import com.badlogic.gdx.Screen;
 
 /** ドパミン・モール：永遠に登れるショッピングモールがダンジョンのローグライクRPG。 */
 public class DopamineMallGame extends Game {
@@ -127,5 +128,14 @@ public class DopamineMallGame extends Game {
     @Override
     public void create() {
         setScreen(new MallScreen(this));
+    }
+
+    @Override
+    public void dispose() {
+        Screen current = getScreen();
+        super.dispose();
+        if (current != null) {
+            current.dispose();
+        }
     }
 }
