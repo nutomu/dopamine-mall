@@ -4495,10 +4495,16 @@ public class MallScreen implements Screen, InputProcessor {
         recentIndex = -1;
         recentActivityKinds.clear();
         recentActivityActions.clear();
-        // デバッグ用の上書きも解除する（最初からやり直すため）。メニューも閉じる。
+        // デバッグ用の上書きも解除する（最初からやり直すため）。メニュー・画面状態も閉じる。
         debugAttackOverride = null;
         debugDefenseOverride = null;
         debugMenu = false;
+        showHelp = false;
+        faceReserved = false;
+        spriteDebug = false;
+        holdMoveBlocked = false;
+        dashDoneDx = 0;
+        dashDoneDy = 0;
         loadFloor();
     }
 
