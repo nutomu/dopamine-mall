@@ -362,7 +362,7 @@ public final class Localization {
         put("inv.atk", "ATK +%d", "攻撃 +%d");
         put("inv.def", "DEF +%d", "防御 +%d");
         // ダーツ：投げると向いている方向へ直線に10マス飛ぶ（2026-12-09実装）。
-        put("inv.arrow", "Throw, range 10", "投げる（射程10マス）");
+        put("inv.arrow", "Throw, range %d", "投げる（射程%dマス）");
         // 研磨剤：装備中の武器を+1強化する。
         put("inv.polish", "Enhance weapon +1", "武器を強化 +1");
         // 割引シール付きの目印（持ち物画面の項目行・装備行に付ける）。

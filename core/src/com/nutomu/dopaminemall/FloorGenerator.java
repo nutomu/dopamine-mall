@@ -831,6 +831,7 @@ public class FloorGenerator {
                     if (!floor.isWalkable(tx, ty)
                             || floor.isInBossRoom(tx, ty)
                             || floor.gimmickAt(tx, ty) != null
+                            || floor.cartAt(tx, ty) != null
                             || Math.abs(tx - floor.startX)
                                     + Math.abs(ty - floor.startY) <= 3
                             || (tx == floor.escX && ty == floor.escY)
