@@ -905,42 +905,22 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** レベル L に到達するのに必要な累計経験値（8×L²）。 */
     static int expForLevel(int level) {
-        return EXP_FACTOR * level * level;
+        return GameRules.expForLevel(level);
     }
 
     /** 現在のレベルでの最大HP（50＋3×(レベル−1)）。 */
     int playerMaxHp() {
-        return PLAYER_BASE_MAX_HP + HP_PER_LEVEL * (playerLevel - 1);
+        return GameRules.playerMaxHp(playerLevel);
     }
 
-    /** レベルによる攻撃力ボーナス（4レベルごとに+1。Lv52で+13）。 */
-    private int levelAttackBonus() {
-        return playerLevel / ATK_LEVEL_INTERVAL;
-    }
-
-    /** レベルによる防御力ボーナス（10レベルごとに+1。Lv52で+5）。 */
-    private int levelDefenseBonus() {
-        return playerLevel / DEF_LEVEL_INTERVAL;
-    }
-
-    /** ドーパミン100%超えの補正率（%）。100%以下は0、100%超〜149%は10、
-     * 150〜199%は20、200%は30。攻撃力に＋、防御力に−で効く。 */
+    /** ドーパミン100%超えの補正率（%）。 */
     private int dopamineBoostPercent() {
-        if (dopamine >= DOPAMINE_MAX) {
-            return 30;
-        }
-        if (dopamine >= 150f) {
-            return 20;
-        }
-        if (dopamine > 100f) {
-            return 10;
-        }
-        return 0;
+        return GameRules.dopamineBoostPercent(dopamine);
     }
 
     /** ドーパミンを加算する（0〜最大値に収める）。低下警告の状態も更新する。 */
     private void addDopamine(float amount) {
-        dopamine = Math.max(0f, Math.min(DOPAMINE_MAX, dopamine + amount));
+        dopamine = GameRules.clampDopamine(dopamine, amount);
         // 回復したら、現在の段階より上の警告はリセットして再び出せるようにする。
         dopamineLowWarnedStage = Math.min(dopamineLowWarnedStage,
                 dopamineWarningStage());
@@ -948,52 +928,29 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 現在のドーパミン量に対応する低下警告の段階（0〜3）。 */
     private int dopamineWarningStage() {
-        if (dopamine <= 5f) {
-            return 3;
-        }
-        if (dopamine <= 10f) {
-            return 2;
-        }
-        if (dopamine <= DOPAMINE_LOW_THRESHOLD) {
-            return 1;
-        }
-        return 0;
+        return GameRules.dopamineWarningStage(dopamine);
     }
 
-    /** プレイヤーの攻撃力（素手の攻撃力＋レベルボーナス＋装備中の武器のボーナス。
-     * デバッグ用の上書きがあればそちら。 上書き中は装備を変えてもこの値のまま）。
-     * 表示・デバッグ用に整数へ丸めた値。ダメージ計算は
-     * playerAttackEffective() の小数值を使う。 */
+    /** プレイヤーの攻撃力（表示・デバッグ用に整数へ丸めた値）。 */
     private int playerAttack() {
         return (int) Math.round(playerAttackEffective());
     }
 
-    /** ドーパミン補正込みの攻撃力（小数）。デバッグ上書き中は上書き値を
-     * そのまま使う（補正を掛けない。バランス確認用）。 */
+    /** ドーパミン補正込みの攻撃力（小数）。 */
     private float playerAttackEffective() {
-        if (debugAttackOverride != null) {
-            return debugAttackOverride.intValue();
-        }
-        int base = PLAYER_ATTACK + levelAttackBonus()
-                + (equippedWeapon != null ? equippedWeapon.effectiveAttackBonus() : 0);
-        return base * (1f + dopamineBoostPercent() / 100f);
+        return GameRules.playerAttackEffective(
+                PLAYER_ATTACK, playerLevel, equippedWeapon, dopamine, debugAttackOverride);
     }
 
-    /** プレイヤーの防御力（素の防御力＋レベルボーナス＋装備中の防具のボーナス。
-     * デバッグ用の上書きがあればそちら）。表示・デバッグ用の整数値。 */
+    /** プレイヤーの防御力（表示・デバッグ用の整数値）。 */
     private int playerDefense() {
         return (int) Math.round(playerDefenseEffective());
     }
 
-    /** ドーパミン補正込みの防御力（小数、最低0）。デバッグ上書き中は
-     * 上書き値をそのまま使う。 */
+    /** ドーパミン補正込みの防御力（小数、最低0）。 */
     private float playerDefenseEffective() {
-        if (debugDefenseOverride != null) {
-            return debugDefenseOverride.intValue();
-        }
-        int base = PLAYER_DEFENSE + levelDefenseBonus()
-                + (equippedArmor != null ? equippedArmor.effectiveDefenseBonus() : 0);
-        return Math.max(0f, base * (1f - dopamineBoostPercent() / 100f));
+        return GameRules.playerDefenseEffective(
+                PLAYER_DEFENSE, playerLevel, equippedArmor, dopamine, debugDefenseOverride);
     }
 
     /** 指定したタイルにあるアイテムを返す。なければ null。 */
@@ -2144,9 +2101,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 転がる系（ボーリング玉・ショッピングカート）に効く。
      * ヒットアンドアウェイは影響を受けない。 */
     private int[] spinTwistDirection(int dx, int dy) {
-        int cur = directionOf(dx, dy);
-        int nd = (cur + 1 + playRng.nextInt(7)) % 8;
-        return DIR_DXY[nd];
+        return GameRules.spinTwistDirection(dx, dy, playRng);
     }
 
     /** 転がる系・投擲打撲系が敵に当たったときのダメージ処理。

@@ -7,6 +7,9 @@ sourceSets {
     main {
         java.srcDirs = ["src/"]
     }
+    test {
+        java.srcDirs = ["test/"]
+    }
 }
 
 tasks.withType(JavaCompile) {
@@ -15,4 +18,5 @@ tasks.withType(JavaCompile) {
 
 dependencies {
     api "com.badlogicgames.gdx:gdx:$gdxVersion"
+    testImplementation "junit:junit:4.13.2"
 }
