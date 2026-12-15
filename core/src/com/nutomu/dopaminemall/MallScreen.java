@@ -528,6 +528,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 全操作のキーマッピングを表示する。ターンは消費しない。
      * 開いている間は閉じるキー（Tab／N／Esc）以外の入力を受け付けない。 */
     private boolean showHelp = false;
+    private final Prop cartRenderProp = new Prop(0, 0, Sprites.Prop.CART);
     /** 階段確認ダイアログ（2026-12-14決定、シレン方式）：階段・
      * エスカレーターの上でAボタンを押すと開く。開いている間は
      * 選択・決定・キャンセル以外の入力を受け付けず、ターンは消費しない。 */
@@ -1232,6 +1233,26 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return false;
         }
+        if (!playerStatus.incapacitated() && !playerStatus.has(StatusEffect.Kind.CONFUSION)) {
+            int preNx = playerX + dx;
+            int preNy = playerY + dy;
+            if (enemyAt(preNx, preNy) == null) {
+                Floor.Cart preCart = floor.cartAt(preNx, preNy);
+                if (preCart != null) {
+                    if (playerStuckStage == 0 && !canPushCart(preCart, dx, dy)) {
+                        playerFacing = directionOf(dx, dy);
+                        setMessage(Localization.t("msg.cart_blocked"));
+                        sfx.playBump();
+                        return false;
+                    }
+                } else if (!floor.isWalkable(preNx, preNy)) {
+                    playerFacing = directionOf(dx, dy);
+                    setMessage(Localization.t("msg.wall_bump"));
+                    sfx.playBump();
+                    return false;
+                }
+            }
+        }
         if (!beginPlayerAction()) {
             return true;
         }
@@ -1373,7 +1394,8 @@ public class MallScreen implements Screen, InputProcessor {
                 && floor.slippery[playerX][playerY]) {
             int nx = playerX + dx;
             int ny = playerY + dy;
-            if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
+            if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
+                    || floor.cartAt(nx, ny) != null) {
                 break;
             }
             playerX = nx;
@@ -1550,7 +1572,8 @@ public class MallScreen implements Screen, InputProcessor {
                 int[] warpDest = g.kind == Floor.GimmickKind.WARP_RANDOM
                         ? randomWarpDestination()
                         : new int[]{g.linkX, g.linkY};
-                if (warpDest == null || enemyAt(warpDest[0], warpDest[1]) != null) {
+                if (warpDest == null || enemyAt(warpDest[0], warpDest[1]) != null
+                        || floor.cartAt(warpDest[0], warpDest[1]) != null) {
                     setMessage(Localization.t("msg.gimmick_warp_blocked"));
                     recordEvent("gimmick_warp_blocked");
                     return true;
@@ -1621,6 +1644,10 @@ public class MallScreen implements Screen, InputProcessor {
                     return true;
                 }
                 enemies.remove(e);
+                if (monsterHouseMusic && !monsterHouseHasEnemies()) {
+                    monsterHouseMusic = false;
+                    updateMusic();
+                }
                 if (visible) {
                     setMessage(Localization.t(g.kind == Floor.GimmickKind.PITFALL
                             ? "msg.gimmick_pitfall_enemy"
@@ -1867,7 +1894,8 @@ public class MallScreen implements Screen, InputProcessor {
                     continue;
                 }
                 if (enemyAt(x, y) != null || itemAt(x, y) != null
-                        || floor.gimmickAt(x, y) != null) {
+                        || floor.gimmickAt(x, y) != null
+                        || floor.cartAt(x, y) != null) {
                     continue;
                 }
                 tiles.add(new int[]{x, y});
@@ -1924,7 +1952,8 @@ public class MallScreen implements Screen, InputProcessor {
                         || (x == floor.stairX && y == floor.stairY)) {
                     continue;
                 }
-                if (enemyAt(x, y) != null || floor.gimmickAt(x, y) != null) {
+                if (enemyAt(x, y) != null || floor.gimmickAt(x, y) != null
+                        || floor.cartAt(x, y) != null) {
                     continue;
                 }
                 tiles.add(new int[]{x, y});
@@ -1966,7 +1995,8 @@ public class MallScreen implements Screen, InputProcessor {
                     || (x == floor.stairX && y == floor.stairY)) {
                 continue;
             }
-            if (floor.gimmickAt(x, y) != null || enemyAt(x, y) != null) {
+            if (floor.gimmickAt(x, y) != null || enemyAt(x, y) != null
+                    || floor.cartAt(x, y) != null) {
                 continue;
             }
             if (x == playerX && y == playerY) {
@@ -2137,6 +2167,19 @@ public class MallScreen implements Screen, InputProcessor {
      * 敵のいるマスは通り抜けてダメージを与える（1体につき1回）。
      * 回転床に乗ると方向が捻じ曲げられる。1マスも動けなければ false
      * （ターン消費は呼び出し側）。 */
+    private boolean canPushCart(Floor.Cart cart, int dx, int dy) {
+        int nx = cart.x + dx;
+        int ny = cart.y + dy;
+        if (!floor.inBounds(nx, ny)
+                || floor.tiles[nx][ny] != Floor.Tile.FLOOR
+                || (nx == playerX && ny == playerY)
+                || floor.isInBossRoom(nx, ny)) {
+            return false;
+        }
+        Floor.Cart other = floor.cartAt(nx, ny);
+        return other == null || other == cart;
+    }
+
     private boolean pushCart(Floor.Cart cart, int dx, int dy) {
         java.util.Set<Enemy> hit = new java.util.HashSet<Enemy>();
         boolean moved = false;
@@ -2190,21 +2233,28 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return false;
         }
-        if (!beginPlayerAction()) {
-            return true;
-        }
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
+        int midX = playerX + dx;
+        int midY = playerY + dy;
         int nx = playerX + dx * 2;
         int ny = playerY + dy * 2;
         Enemy target = enemyAt(nx, ny);
-        if (target == null || enemyAt(playerX + dx, playerY + dy) != null) {
-            setMessage(Localization.t("msg.no_enemy_ahead"));
-            return false;
+        if (!playerStatus.incapacitated()) {
+            if (target == null
+                    || !floor.isWalkable(midX, midY)
+                    || enemyAt(midX, midY) != null
+                    || floor.cartAt(midX, midY) != null) {
+                setMessage(Localization.t("msg.no_enemy_ahead"));
+                return false;
+            }
+            if (dopamine < DOPAMINE_COST_HIT_AND_AWAY) {
+                setMessage(Localization.t("msg.dp_not_enough"));
+                return false;
+            }
         }
-        if (dopamine < DOPAMINE_COST_HIT_AND_AWAY) {
-            setMessage(Localization.t("msg.dp_not_enough"));
-            return false;
+        if (!beginPlayerAction()) {
+            return true;
         }
         addDopamine(-DOPAMINE_COST_HIT_AND_AWAY);
         recordEvent("hit_and_away");
@@ -2221,21 +2271,23 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return false;
         }
-        if (!beginPlayerAction()) {
-            return true;
-        }
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
         int nx = playerX + dx;
         int ny = playerY + dy;
         Enemy target = enemyAt(nx, ny);
-        if (target == null) {
-            setMessage(Localization.t("msg.no_enemy_ahead"));
-            return false;
+        if (!playerStatus.incapacitated()) {
+            if (target == null) {
+                setMessage(Localization.t("msg.no_enemy_ahead"));
+                return false;
+            }
+            if (dopamine < DOPAMINE_COST_TACKLE) {
+                setMessage(Localization.t("msg.dp_not_enough"));
+                return false;
+            }
         }
-        if (dopamine < DOPAMINE_COST_TACKLE) {
-            setMessage(Localization.t("msg.dp_not_enough"));
-            return false;
+        if (!beginPlayerAction()) {
+            return true;
         }
         addDopamine(-DOPAMINE_COST_TACKLE);
         recordEvent("tackle");
@@ -2292,7 +2344,7 @@ public class MallScreen implements Screen, InputProcessor {
             // ボスを倒すと良いアイテムをその場に落とす。
             Item.Kind[] loot = {Item.Kind.FRYING_PAN, Item.Kind.JACKET, Item.Kind.SWEETS};
             Item.Kind drop = loot[(int) (Math.random() * loot.length)];
-            items.add(new Item(drop, target.x, target.y));
+            dropItemAtOrNear(drop, target.x, target.y);
             setMessage(Localization.t("msg.defeated_boss",
                     target.label(), drop.label()));
             recordEvent("defeated_boss");
@@ -2564,25 +2616,35 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver || index < 0 || index >= inventory.size()) {
             return false;
         }
+        Item it = inventory.get(index);
+        if (!playerStatus.incapacitated()) {
+            if (it.kind == Item.Kind.POLISHING_AGENT) {
+                if (equippedWeapon == null) {
+                    setMessage(Localization.t("msg.no_weapon_polish"));
+                    return false;
+                }
+                if (equippedWeapon.enhanceLevel >= Item.MAX_ENHANCE) {
+                    setMessage(Localization.t("msg.weapon_max_enhance", equippedWeapon.kind.label()));
+                    return false;
+                }
+            }
+            if (it.kind.type == Item.Type.WEAPON || it.kind.type == Item.Type.ARMOR) {
+                Item current = it.kind.type == Item.Type.WEAPON ? equippedWeapon : equippedArmor;
+                if (current != null && inventory.size() >= MAX_INVENTORY) {
+                    setMessage(Localization.t("msg.inv_full_swap"));
+                    return false;
+                }
+            }
+        }
         if (!beginPlayerAction()) {
             showInventory = false;
             return true;
         }
-        Item it = inventory.get(index);
         if (record) {
             recordRecent(it.kind);
         }
         // 研磨剤：装備中の武器を+1強化する（1つの武器につき最大+3）。
-        // 装備中の武器がない・最大まで強化済みなら使わず、ターンも消費しない。
         if (it.kind == Item.Kind.POLISHING_AGENT) {
-            if (equippedWeapon == null) {
-                setMessage(Localization.t("msg.no_weapon_polish"));
-                return false;
-            }
-            if (equippedWeapon.enhanceLevel >= Item.MAX_ENHANCE) {
-                setMessage(Localization.t("msg.weapon_max_enhance", equippedWeapon.kind.label()));
-                return false;
-            }
             equippedWeapon.enhanceLevel++;
             inventory.remove(index);
             recordRecentActivity(it.kind, "used");
@@ -2680,6 +2742,9 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean waitTurn() {
         if (gameOver) {
             return false;
+        }
+        if (!beginPlayerAction()) {
+            return true;
         }
         turn++;
         pendingTurnAction = TURN_ACTION_WAIT;
@@ -2824,17 +2889,17 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return false;
         }
-        if (!beginPlayerAction()) {
-            return true;
-        }
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
         int nx = playerX + dx;
         int ny = playerY + dy;
         Enemy target = enemyAt(nx, ny);
-        if (target == null) {
+        if (!playerStatus.incapacitated() && target == null) {
             setMessage(Localization.t("msg.no_enemy_ahead"));
             return false;
+        }
+        if (!beginPlayerAction()) {
+            return true;
         }
         attackEnemyAt(nx, ny, target);
         return true;
@@ -3429,9 +3494,6 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** Q12：L+A＝ダーツを投げる。持ち物の中の最初のダーツを使う。 */
     private boolean switchArrow() {
-        if (!beginPlayerAction()) {
-            return true;
-        }
         int idx = -1;
         for (int i = 0; i < inventory.size(); i++) {
             if (inventory.get(i).kind == Item.Kind.DARTS) {
@@ -3451,9 +3513,12 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             }
         }
-        if (idx < 0) {
+        if (!playerStatus.incapacitated() && idx < 0) {
             setMessage(Localization.t("msg.no_arrow"));
             return false;
+        }
+        if (!beginPlayerAction()) {
+            return true;
         }
         if (throwDartAt(idx)) {
             turn++;
@@ -3498,9 +3563,11 @@ public class MallScreen implements Screen, InputProcessor {
             x += dx;
             y += dy;
             if (!floor.isWalkable(x, y)) {
-                setMessage(it.kind == Item.Kind.DARTS
-                        ? Localization.t("msg.dart_wall")
-                        : Localization.t("msg.throw_wall", it.kind.label()));
+                if (!hitAny) {
+                    setMessage(it.kind == Item.Kind.DARTS
+                            ? Localization.t("msg.dart_wall")
+                            : Localization.t("msg.throw_wall", it.kind.label()));
+                }
                 return true;
             }
             Enemy target = enemyAt(x, y);
@@ -3592,7 +3659,8 @@ public class MallScreen implements Screen, InputProcessor {
     /** Q12：L+X＝その他のアイテムを使う（回復アイテムを 1 つ使う）。 */
     private boolean switchOther() {
         for (int i = 0; i < inventory.size(); i++) {
-            if (inventory.get(i).kind.type == Item.Type.CONSUMABLE) {
+            Item.Kind k = inventory.get(i).kind;
+            if (k.type == Item.Type.CONSUMABLE && k.heal > 0) {
                 return useItem(i);
             }
         }
@@ -3920,7 +3988,8 @@ public class MallScreen implements Screen, InputProcessor {
                 ? MEDDLESOME_CHASE_RANGE : CHASE_RANGE;
         if (dist <= chaseRange && e.kind != Enemy.Kind.SLACKING_CLERK) {
             // おせっかい店員：通常の追跡範囲の外から追うときは分かるようにする。
-            if (e.kind == Enemy.Kind.MEDDLESOME_CLERK && dist > CHASE_RANGE) {
+            if (e.kind == Enemy.Kind.MEDDLESOME_CLERK && dist > CHASE_RANGE
+                    && enemyVisible(e)) {
                 setMessage(Localization.t("msg.meddlesome_chase", e.label()));
             }
             // プレイヤーに近づく：8方向のうちチェビシェフ距離が最も縮む方向を選ぶ
@@ -4130,6 +4199,9 @@ public class MallScreen implements Screen, InputProcessor {
     private void throwMedal(Enemy clerk) {
         int damage = Enemy.calcDamage(clerk.attack, playerDefenseEffective());
         playerHp -= damage;
+        if (playerHp > 0 && damage > 0 && playerStatus.has(StatusEffect.Kind.SLEEP)) {
+            playerStatus.clear(StatusEffect.Kind.SLEEP);
+        }
         recordEvent("damaged");
         flash(1f, 0.2f, 0.2f);
         clerk.facing = directionOf(playerX - clerk.x, playerY - clerk.y);
@@ -4161,7 +4233,9 @@ public class MallScreen implements Screen, InputProcessor {
         List<Integer> candidates = new ArrayList<Integer>();
         for (int i = 0; i < inventory.size(); i++) {
             Item item = inventory.get(i);
-            if (!item.discounted && item.kind.type != Item.Type.ARROW) {
+            if (!item.discounted && item.kind.type != Item.Type.ARROW
+                    && item.kind != Item.Kind.POLISHING_AGENT
+                    && !item.kind.statusSelf) {
                 candidates.add(Integer.valueOf(i));
             }
         }
@@ -4365,6 +4439,10 @@ public class MallScreen implements Screen, InputProcessor {
         lastAction = "";
         lastActionAccepted = false;
         recentEvents.clear();
+        recentItems.clear();
+        recentIndex = -1;
+        recentActivityKinds.clear();
+        recentActivityActions.clear();
         // デバッグ用の上書きも解除する（最初からやり直すため）。メニューも閉じる。
         debugAttackOverride = null;
         debugDefenseOverride = null;
@@ -4565,7 +4643,8 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (gameOver) {
-            if (keycode == Input.Keys.ENTER || keycode == Input.Keys.BUTTON_A
+            if (keycode == Input.Keys.ENTER || keycode == Input.Keys.M
+                    || keycode == Input.Keys.BUTTON_A
                     || keycode == Input.Keys.DPAD_CENTER || keycode == Input.Keys.CENTER) {
                 restart();
                 recordLastAction("restart", true);
@@ -4592,7 +4671,8 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("menu_down", moveSelection(1));
                 return true;
             }
-            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.DPAD_CENTER
+            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                    || keycode == Input.Keys.DPAD_CENTER
                     || keycode == Input.Keys.CENTER || keycode == Input.Keys.ENTER) {
                 recordLastAction("use_item", useItem(selectedItem));
                 clampSelectedItem();
@@ -5710,7 +5790,7 @@ public class MallScreen implements Screen, InputProcessor {
         float cx = camera.position.x;
         float cy = camera.position.y;
         float panelW = 900;
-        float lineH = 25;
+        float lineH = 19.5f;
         String[] rows = {
             Localization.t("help.move"),
             Localization.t("help.diag"),
@@ -5762,17 +5842,18 @@ public class MallScreen implements Screen, InputProcessor {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        float ty = y0 - 26;
-        hudFont.setColor(Color.YELLOW);
-        hudFont.draw(batch, Localization.t("help.title"), x0 + 16, ty);
+        BitmapFont helpFont = Fonts.hudSmallFont;
+        float ty = y0 - 22;
+        helpFont.setColor(Color.YELLOW);
+        helpFont.draw(batch, Localization.t("help.title"), x0 + 16, ty);
         for (int i = 0; i < rows.length; i++) {
             ty -= lineH;
-            hudFont.setColor(Color.WHITE);
-            hudFont.draw(batch, rows[i], x0 + 16, ty);
+            helpFont.setColor(Color.WHITE);
+            helpFont.draw(batch, rows[i], x0 + 16, ty);
         }
         ty -= lineH;
-        hudFont.setColor(Color.LIGHT_GRAY);
-        hudFont.draw(batch, Localization.t("help.hint"), x0 + 16, ty);
+        helpFont.setColor(Color.LIGHT_GRAY);
+        helpFont.draw(batch, Localization.t("help.hint"), x0 + 16, ty);
         batch.end();
     }
 
@@ -5805,7 +5886,7 @@ public class MallScreen implements Screen, InputProcessor {
         batch.begin();
         float ty = y0 - 26;
         hudFont.setColor(Color.YELLOW);
-        hudFont.draw(batch, "DEBUG MENU  (G/B: close)", x0 + 16, ty);
+        hudFont.draw(batch, "DEBUG MENU  (N/Esc: close)", x0 + 16, ty);
         ty -= lineH;
         hudFont.setColor(Color.WHITE);
         hudFont.draw(batch, "floor " + floorNumber + "  turn " + turn
@@ -5979,6 +6060,11 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (titleScreen && !spriteDebug) {
             opts.add(Localization.t("title.menu_start"));
+            opts.add(Localization.t("title.menu_help"));
+            opts.add(Localization.t("title.menu_language"));
+        } else if (showStairsConfirm) {
+            opts.add(Localization.t("stairs.yes"));
+            opts.add(Localization.t("stairs.no"));
         } else if (showInventory && !inventory.isEmpty()) {
             for (Item it : inventory) {
                 opts.add(it.kind.label());
@@ -5997,6 +6083,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (titleScreen && !spriteDebug) {
             return titleMenuIndex;
+        }
+        if (showStairsConfirm) {
+            return stairsConfirmIndex;
         }
         if (showInventory && !inventory.isEmpty()) {
             return Math.max(0, Math.min(selectedItem, inventory.size() - 1));
@@ -6614,7 +6703,9 @@ public class MallScreen implements Screen, InputProcessor {
                     r.y = y;
                     r.id = y * 10000 + x;
                     r.shade = roomShade(x, y);
-                    r.prop = new Prop(x, y, Sprites.Prop.CART);
+                    cartRenderProp.x = x;
+                    cartRenderProp.y = y;
+                    r.prop = cartRenderProp;
                     renderables.add(r);
                 }
                 Item it = itemAt(x, y);
@@ -7665,7 +7756,7 @@ public class MallScreen implements Screen, InputProcessor {
                             it.kind.procFixedDamage());
                 }
             } else if (it.kind.type == Item.Type.ARROW) {
-                desc = Localization.t("inv.arrow");
+                desc = Localization.t("inv.arrow", it.kind.throwRange);
             } else {
                 desc = Localization.t("inv.def", it.effectiveDefenseBonus());
             }
@@ -7924,6 +8015,9 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public void pause() {
+        heldKeys.clear();
+        bufferedMoves.clear();
+        lastDirectionKey = -1;
     }
 
     @Override
@@ -7932,6 +8026,9 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public void hide() {
+        heldKeys.clear();
+        bufferedMoves.clear();
+        lastDirectionKey = -1;
     }
 
     @Override
