@@ -3224,8 +3224,8 @@ public class MallScreen implements Screen, InputProcessor {
      * 目標タイルへ近づいた時点で次の1マスを先行して出す。到着してから
      * 出すと1マスごとに止まって離散的に見えるため、目標を先へ伸ばして
      * 速度を保ったまま画面が流れるようにする（2026-12-13指摘）。
-     * 壁・敵に当たったらその方向では止まり、キーを離すか方向を変えるまで
-     * 再試行しない（壁ぶつかり音の連打と、押しっぱなし攻撃を防ぐ）。 */
+     * 壁・敵・カートに当たったらその方向では止まり、キーを離すか方向を変えるまで
+     * 再試行しない（壁ぶつかり音の連打や、押しっぱなしでの誤攻撃・誤押しを防ぐ）。 */
     private void updateHoldMove(float delta) {
         int[] dir = heldDirection();
         if (dir == null) {
@@ -3270,7 +3270,8 @@ public class MallScreen implements Screen, InputProcessor {
         holdMoveTimer = 0f;
         int nx = playerX + dir[0];
         int ny = playerY + dir[1];
-        if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
+        if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
+                || floor.cartAt(nx, ny) != null) {
             playerFacing = directionOf(dir[0], dir[1]);
             holdMoveBlocked = true;
             return;
