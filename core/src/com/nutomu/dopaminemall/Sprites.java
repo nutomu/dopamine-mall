@@ -29,8 +29,10 @@ import java.util.Map;
  */
 public class Sprites {
     private final List<Texture> all = new ArrayList<Texture>();
-    /** 敵・アイテム・小物用テクスチャのキャッシュ（毎フレーム読み込まないため）。 */
+    /** 個別 PNG フォールバック用テクスチャのキャッシュ（アトラス未収録時の安全弁）。 */
     private final Map<String, Texture> cache = new HashMap<String, Texture>();
+    /** キャラクター・アイテム・小物用リージョンのキャッシュ（アトラス検索を毎フレーム行わないため）。 */
+    private final Map<String, TextureRegion> regionCache = new HashMap<String, TextureRegion>();
 
     /** norm.json の1スプライト分の実測値。 */
     public static class Norm {
@@ -49,6 +51,12 @@ public class Sprites {
      * 同一テクスチャにまとめることで描画時のテクスチャ切替（SpriteBatch のフラッシュ）
      * を大幅に削減する。 */
     public final TextureAtlas tilesAtlas;
+    /** 主人公・全敵キャラクターをまとめたマルチページアトラス
+     * （tools/build_sprites_atlas.py で生成。Web 版の初回リクエスト数を大幅削減する）。 */
+    public final TextureAtlas charactersAtlas;
+    /** 家具・施設・小物・アイテム・エフェクトをまとめたアトラス
+     * （tools/build_sprites_atlas.py で生成）。 */
+    public final TextureAtlas worldAtlas;
     /** 床タイル（コード生成 v2。素材ごとに a/b の2バリアント。
      * 階シード＋座標のハッシュで選び、同じ階ではセルごとに安定する）。 */
     public final TextureRegion floorMallA;
@@ -80,20 +88,20 @@ public class Sprites {
     private final TextureRegion gimmickPitfall;
     private final TextureRegion gimmickLaunch;
     private final TextureRegion gimmickWarp;
-    public final Texture bookshelf;
-    public final Texture shelf;
-    public final Texture counter;
-    public final Texture table;
-    public final Texture arcade;
-    public final Texture escalator;
-    public final Texture stairs;
-    public final Texture stage;
-    public final Texture bench;
-    public final Texture fog;
+    public final TextureRegion bookshelf;
+    public final TextureRegion shelf;
+    public final TextureRegion counter;
+    public final TextureRegion table;
+    public final TextureRegion arcade;
+    public final TextureRegion escalator;
+    public final TextureRegion stairs;
+    public final TextureRegion stage;
+    public final TextureRegion bench;
+    public final TextureRegion fog;
     /** 斬撃エフェクト（白い弧）。 */
-    public final Texture slash;
+    public final TextureRegion slash;
     /** ヒット時の星エフェクト。 */
-    public final Texture hitstar;
+    public final TextureRegion hitstar;
     /** キャラクターの足元の柔らかい影（Pixmap で生成した楕円グラデーション）。 */
     public final Texture shadow;
     /** 床のオートタイル：壁際の影（Pixmap で生成したグラデーション）。
@@ -117,6 +125,8 @@ public class Sprites {
     public Sprites() {
         loadNorm();
         tilesAtlas = new TextureAtlas(Gdx.files.internal("sprites2d/tiles.atlas"));
+        charactersAtlas = new TextureAtlas(Gdx.files.internal("sprites2d/characters.atlas"));
+        worldAtlas = new TextureAtlas(Gdx.files.internal("sprites2d/world.atlas"));
         floorMallA = atlasRegion("floor_mall_a");
         floorMallB = atlasRegion("floor_mall_b");
         floorWoodA = atlasRegion("floor_wood_a");
@@ -145,18 +155,18 @@ public class Sprites {
         gimmickPitfall = atlasRegion("gimmick_pitfall");
         gimmickLaunch = atlasRegion("gimmick_launch");
         gimmickWarp = atlasRegion("gimmick_warp");
-        bookshelf = load("bookshelf");
-        shelf = load("shelf");
-        counter = load("counter");
-        table = load("table");
-        arcade = load("arcade");
-        escalator = load("escalator");
-        stairs = load("stairs");
-        stage = load("stage");
-        bench = load("bench");
-        fog = load("fog");
-        slash = load("slash");
-        hitstar = load("hitstar");
+        bookshelf = worldRegion("bookshelf");
+        shelf = worldRegion("shelf");
+        counter = worldRegion("counter");
+        table = worldRegion("table");
+        arcade = worldRegion("arcade");
+        escalator = worldRegion("escalator");
+        stairs = worldRegion("stairs");
+        stage = worldRegion("stage");
+        bench = worldRegion("bench");
+        fog = worldRegion("fog");
+        slash = worldRegion("slash");
+        hitstar = worldRegion("hitstar");
         shadow = makeShadowTexture();
         floorShadowAtlas = makeFloorShadowAtlas();
         for (int i = 0; i < floorShadow.length; i++) {
@@ -271,21 +281,23 @@ public class Sprites {
      * 内容の横方向の中心が cx に来るように描く。 */
     public void drawCharacter(SpriteBatch batch, String name, float cx, float baseY,
                               float baseHeight) {
-        Texture tex = cached(name);
+        TextureRegion reg = cachedRegion(name);
+        int rw = reg.getRegionWidth();
+        int rh = reg.getRegionHeight();
         Norm n = norm.get(name);
         float scale = n != null ? n.scale : 1f;
         float drawH = baseHeight * scale;
-        float drawW = drawH * tex.getWidth() / (float) tex.getHeight();
+        float drawW = drawH * rw / (float) rh;
         // 内容の下端・横中心のずれをテクスチャ座標から求めて補正する。
         float bottomPad = 0f;
         float centerOff = 0f;
         if (n != null && n.h > 0) {
-            bottomPad = tex.getHeight() - (n.y + n.h);
-            centerOff = n.x + n.w / 2f - tex.getWidth() / 2f;
+            bottomPad = rh - (n.y + n.h);
+            centerOff = n.x + n.w / 2f - rw / 2f;
         }
-        float sx = drawW / tex.getWidth();
-        float sy = drawH / tex.getHeight();
-        batch.draw(tex, cx - drawW / 2f - centerOff * sx,
+        float sx = drawW / rw;
+        float sy = drawH / rh;
+        batch.draw(reg, cx - drawW / 2f - centerOff * sx,
                 baseY - bottomPad * sy, drawW, drawH);
     }
 
@@ -302,6 +314,14 @@ public class Sprites {
 
     private TextureRegion atlasRegion(String name) {
         TextureRegion r = tilesAtlas.findRegion(name);
+        if (r != null) {
+            return r;
+        }
+        return new TextureRegion(load(name));
+    }
+
+    private TextureRegion worldRegion(String name) {
+        TextureRegion r = worldAtlas.findRegion(name);
         if (r != null) {
             return r;
         }
@@ -344,21 +364,21 @@ public class Sprites {
             case WALL:
                 return new TextureRegion(wall);
             case SHELF:
-                return new TextureRegion(shelf);
+                return shelf;
             case MACHINE:
-                return new TextureRegion(arcade);
+                return arcade;
             case TABLE:
-                return new TextureRegion(table);
+                return table;
             case COUNTER:
-                return new TextureRegion(counter);
+                return counter;
             case STAGE:
-                return new TextureRegion(stage);
+                return stage;
             case SEAT:
-                return new TextureRegion(bench);
+                return bench;
             case ESCALATOR:
-                return new TextureRegion(escalator);
+                return escalator;
             case STAIRS:
-                return new TextureRegion(stairs);
+                return stairs;
             case FLOOR:
             default:
                 return floorMallA;
@@ -374,17 +394,38 @@ public class Sprites {
         return t;
     }
 
+    /** アトラス（characters / world / tiles）からリージョンを取得してキャッシュする。
+     * アトラス未収録のスプライトは従来の個別 PNG 読み込みへフォールバックする。 */
+    private TextureRegion cachedRegion(String name) {
+        TextureRegion r = regionCache.get(name);
+        if (r != null) {
+            return r;
+        }
+        r = charactersAtlas.findRegion(name);
+        if (r == null) {
+            r = worldAtlas.findRegion(name);
+        }
+        if (r == null) {
+            r = tilesAtlas.findRegion(name);
+        }
+        if (r == null) {
+            r = new TextureRegion(cached(name));
+        }
+        regionCache.put(name, r);
+        return r;
+    }
+
     /** 主人公の向きと歩行フレームに対応するスプライト。
      * dir は 0=南〜7=南東、frame は方向ごとのフレーム数未満
      * （全方向8。heroFrameCount(dir) 参照）。 */
-    public Texture heroTexture(int dir, int frame) {
-        return cached("hero_d" + dir + "_f" + frame);
+    public TextureRegion heroTexture(int dir, int frame) {
+        return cachedRegion("hero_d" + dir + "_f" + frame);
     }
 
     /** 主人公の向きに対応する静止スプライト（止まっているときに使う）。
      * Spritefy方式の主人公v2はマスター参照から作った静止フレームを持つ。 */
-    public Texture heroIdleTexture(int dir) {
-        return cached("hero_d" + dir + "_idle");
+    public TextureRegion heroIdleTexture(int dir) {
+        return cachedRegion("hero_d" + dir + "_idle");
     }
 
     /** 主人公の向きと歩行フレームに対応するスプライト名（デバッグ表示用）。 */
@@ -615,7 +656,7 @@ public class Sprites {
 
     /** 敵の種類と向きに対応するスプライト。8方向シートがない種類は
      * 従来の1枚絵をそのまま使う（向きは変わらない）。 */
-    public Texture enemyTexture(Enemy.Kind kind, int dir) {
+    public TextureRegion enemyTexture(Enemy.Kind kind, int dir) {
         switch (kind) {
             case DOPAKID_MALE:
             case DOPAKID_FEMALE:
@@ -625,7 +666,7 @@ public class Sprites {
             case COMPLAINER:
             case NUISANCE_STREAMER:
             case SHOPLIFTER:
-                return cached("customer_" + dir);
+                return cachedRegion("customer_" + dir);
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
@@ -637,23 +678,23 @@ public class Sprites {
             case CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
-                return cached("clerk_" + dir);
+                return cachedRegion("clerk_" + dir);
             case GUARD_YOUNG:
             case GUARD_OLD:
-                return cached("guard_" + dir);
+                return cachedRegion("guard_" + dir);
             case BEAR_MASCOT:
-                return cached("bear_" + dir);
+                return cachedRegion("bear_" + dir);
             case ESCAPED_DOG:
-                return cached("dog_" + dir);
+                return cachedRegion("dog_" + dir);
             case ANGEL:
-                return cached("angel_" + dir);
+                return cachedRegion("angel_" + dir);
             default:
                 return enemyTexture(kind);
         }
     }
 
     /** 敵の種類に対応するスプライト。 */
-    public Texture enemyTexture(Enemy.Kind kind) {
+    public TextureRegion enemyTexture(Enemy.Kind kind) {
         switch (kind) {
             case DOPAKID_MALE:
             case DOPAKID_FEMALE:
@@ -663,7 +704,7 @@ public class Sprites {
             case COMPLAINER:
             case NUISANCE_STREAMER:
             case SHOPLIFTER:
-                return cached("customer");
+                return cachedRegion("customer");
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
@@ -675,40 +716,40 @@ public class Sprites {
             case CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
-                return cached("clerk");
+                return cachedRegion("clerk");
             case GUARD_YOUNG:
             case GUARD_OLD:
-                return cached("guard");
+                return cachedRegion("guard");
             case BEAR_MASCOT:
-                return cached("bear");
+                return cachedRegion("bear");
             case RABBIT_MASCOT:
-                return cached("rabbit");
+                return cachedRegion("rabbit");
             case ESCAPED_DOG:
-                return cached("dog");
+                return cachedRegion("dog");
             case ESCAPED_MONKEY:
-                return cached("monkey");
+                return cachedRegion("monkey");
             case TSUCHINOKO:
-                return cached("tsuchinoko");
+                return cachedRegion("tsuchinoko");
             case YETI:
-                return cached("yeti");
+                return cachedRegion("yeti");
             case ANGEL:
-                return cached("angel");
+                return cachedRegion("angel");
             case LION_GOD:
-                return cached("lion");
+                return cachedRegion("lion");
             case MANAGER:
-                return cached("manager");
+                return cachedRegion("manager");
             case GIANT_MASCOT:
-                return cached("giant_bear");
+                return cachedRegion("giant_bear");
             case ARCHANGEL:
-                return cached("archangel");
+                return cachedRegion("archangel");
             case ASSISTANT_MANAGER:
             case MAD_SHIFT_LEADER:
             case MAD_ASSISTANT_MANAGER:
-                return cached("guard");
+                return cachedRegion("guard");
             case MAD_MANAGER:
-                return cached("manager");
+                return cachedRegion("manager");
             default:
-                return cached("customer");
+                return cachedRegion("customer");
         }
     }
 
@@ -716,59 +757,59 @@ public class Sprites {
      * 状態異常・割合／固定ダメージ・特殊武器の13種はシオリ生成の
      * アイコン（2026-12-14差し替え）。それ以外は従来画像、
      * 未対応の種類はドリンク絵にフォールバックする。 */
-    public Texture itemTexture(Item.Kind kind) {
+    public TextureRegion itemTexture(Item.Kind kind) {
         switch (kind) {
             case DRINK:
-                return cached("drink");
+                return cachedRegion("drink");
             case ONIGIRI:
-                return cached("onigiri");
+                return cachedRegion("onigiri");
             case SWEETS:
-                return cached("cake");
+                return cachedRegion("cake");
             case UMBRELLA:
-                return cached("umbrella");
+                return cachedRegion("umbrella");
             case FRYING_PAN:
-                return cached("pan");
+                return cachedRegion("pan");
             case APRON:
-                return cached("apron");
+                return cachedRegion("apron");
             case JACKET:
-                return cached("jacket");
+                return cachedRegion("jacket");
             case BUZZER:
-                return cached("buzzer");
+                return cachedRegion("buzzer");
             case TEAR_SPRAY:
-                return cached("tear_spray");
+                return cachedRegion("tear_spray");
             case BEAR_SPRAY:
-                return cached("bear_spray");
+                return cachedRegion("bear_spray");
             case AROMA:
-                return cached("aroma");
+                return cachedRegion("aroma");
             case TAPE:
-                return cached("tape");
+                return cachedRegion("tape");
             case CAFFEINE:
-                return cached("caffeine");
+                return cachedRegion("caffeine");
             case SPARKLER:
-                return cached("sparkler");
+                return cachedRegion("sparkler");
             case FIREWORK:
-                return cached("firework");
+                return cachedRegion("firework");
             case BIG_FIREWORK:
-                return cached("big_firework");
+                return cachedRegion("big_firework");
             case CRACKER:
-                return cached("cracker");
+                return cachedRegion("cracker");
             case FIRECRACKER:
-                return cached("firecracker");
+                return cachedRegion("firecracker");
             case FIRECRACKER_BUNDLE:
-                return cached("firecracker_bundle");
+                return cachedRegion("firecracker_bundle");
             case STUN_GUN:
-                return cached("stun_gun");
+                return cachedRegion("stun_gun");
             // 投擲系・転がる系（2026-12-15決定。アイコンは仮描画）。
             case MARBLE:
-                return cached("marble");
+                return cachedRegion("marble");
             case BATTERY:
-                return cached("battery");
+                return cachedRegion("battery");
             case GOLF_BALL:
-                return cached("golf_ball");
+                return cachedRegion("golf_ball");
             case BOWLING_BALL:
-                return cached("bowling_ball");
+                return cachedRegion("bowling_ball");
             default:
-                return cached("drink");
+                return cachedRegion("drink");
         }
     }
 
@@ -802,28 +843,28 @@ public class Sprites {
     }
 
     /** 装飾用の小物のスプライト。 */
-    public Texture propTexture(Prop kind) {
+    public TextureRegion propTexture(Prop kind) {
         switch (kind) {
             case LANTERN:
-                return cached("lantern");
+                return cachedRegion("lantern");
             case PLANT:
-                return cached("plant");
+                return cachedRegion("plant");
             case VENDING:
-                return cached("vending");
+                return cachedRegion("vending");
             case TRASH:
-                return cached("trash");
+                return cachedRegion("trash");
             case CART:
-                return cached("cart");
+                return cachedRegion("cart");
             case SIGN:
-                return cached("sign");
+                return cachedRegion("sign");
             case BENCH:
-                return cached("bench");
+                return cachedRegion("bench");
             case LAMP:
-                return cached("lamp");
+                return cachedRegion("lamp");
             case COINS:
-                return cached("coins");
+                return cachedRegion("coins");
             default:
-                return cached("plant");
+                return cachedRegion("plant");
         }
     }
 
@@ -833,8 +874,8 @@ public class Sprites {
         for (int dir = 0; dir < 8; dir++) {
             for (int f = 0; f < frames; f++) {
                 String name = enemySpriteName(kind, dir, f, isBoss);
-                if (name != null && !cache.containsKey(name)) {
-                    cached(name);
+                if (name != null && !regionCache.containsKey(name)) {
+                    cachedRegion(name);
                 }
             }
         }
@@ -842,10 +883,13 @@ public class Sprites {
 
     public void dispose() {
         tilesAtlas.dispose();
+        charactersAtlas.dispose();
+        worldAtlas.dispose();
         for (Texture t : all) {
             t.dispose();
         }
         all.clear();
         cache.clear();
+        regionCache.clear();
     }
 }
