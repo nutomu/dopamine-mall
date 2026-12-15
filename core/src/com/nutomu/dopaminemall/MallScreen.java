@@ -2141,6 +2141,8 @@ public class MallScreen implements Screen, InputProcessor {
         java.util.Set<Enemy> hit = new java.util.HashSet<Enemy>();
         boolean moved = false;
         boolean spun = false;
+        int lastFreeX = cart.x;
+        int lastFreeY = cart.y;
         int limit = (floor.w + floor.h) * 2;
         for (int step = 0; step < limit; step++) {
             int nx = cart.x + dx;
@@ -2163,6 +2165,10 @@ public class MallScreen implements Screen, InputProcessor {
                 hit.add(target);
                 damageEnemyThrown(target, nx, ny, CART_POWER);
             }
+            if (enemyAt(nx, ny) == null) {
+                lastFreeX = nx;
+                lastFreeY = ny;
+            }
             Floor.Gimmick g = floor.gimmickAt(nx, ny);
             if (g != null && g.kind == Floor.GimmickKind.SPIN) {
                 int[] nd = spinTwistDirection(dx, dy);
@@ -2174,6 +2180,11 @@ public class MallScreen implements Screen, InputProcessor {
                 spun = true;
                 recordEvent("cart_spin");
             }
+        }
+        // 停止位置に生存中の敵がいる場合は、最後に通過した空きマスへ戻して重なりを防ぐ（Issue #51）。
+        if (enemyAt(cart.x, cart.y) != null) {
+            cart.x = lastFreeX;
+            cart.y = lastFreeY;
         }
         if (moved && hit.isEmpty() && !spun) {
             setMessage(Localization.t("msg.cart_push"));
