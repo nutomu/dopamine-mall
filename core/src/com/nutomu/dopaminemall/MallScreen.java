@@ -784,6 +784,7 @@ public class MallScreen implements Screen, InputProcessor {
         turnsOnFloor = 0;
         items = FloorGenerator.spawnItems(floor, floorNumber, enemies);
         spawnProps();
+        preloadFloorSprites();
         isBossFloor = Enemy.isBossFloor(floorNumber);
         bossRoomActivated = false;
         playerStuckStage = 0;
@@ -805,6 +806,33 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (!titleScreen) {
             updateMusic();
+        }
+    }
+
+    /** フロア開始時に出現する敵・アイテム・小物・ギミックのテクスチャを先読みする（Issue #87）。
+     * 初回描画時の同期 PNG デコードによるフレーム落ち（ヒッチ）を防ぐ。 */
+    private void preloadFloorSprites() {
+        if (sprites == null || floor == null) {
+            return;
+        }
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            sprites.preloadEnemy(e.kind, e.isBoss);
+        }
+        for (int i = 0; i < items.size(); i++) {
+            sprites.itemTexture(items.get(i).kind);
+        }
+        for (int i = 0; i < props.size(); i++) {
+            sprites.propTexture(props.get(i).kind);
+        }
+        if (!floor.carts.isEmpty()) {
+            sprites.propTexture(Sprites.Prop.CART);
+        }
+        for (int i = 0; i < floor.gimmicks.size(); i++) {
+            Floor.Gimmick g = floor.gimmicks.get(i);
+            if (g.active && g.kind != Floor.GimmickKind.SWITCH) {
+                sprites.gimmickTexture(g.kind);
+            }
         }
     }
 
