@@ -1812,8 +1812,14 @@ public class MallScreen implements Screen, InputProcessor {
                 recordEvent("game_over");
             }
         }
+        if (gameOver) {
+            return;
+        }
         // 隣の地雷を誘爆させる。
         for (Floor.Gimmick g : new ArrayList<Floor.Gimmick>(floor.gimmicks)) {
+            if (gameOver) {
+                return;
+            }
             if (g.active && g.kind == Floor.GimmickKind.MINE
                     && chebyshev(g.x, g.y, mine.x, mine.y) <= 1) {
                 explodeMine(g);
@@ -2341,6 +2347,9 @@ public class MallScreen implements Screen, InputProcessor {
                     && target.isAlive() && enemies.contains(target)) {
                 setMessage(Localization.t("msg.knocked_back", target.label(), moved));
             }
+        }
+        if (gameOver) {
+            return true;
         }
         turn++;
         enemyTurn();
