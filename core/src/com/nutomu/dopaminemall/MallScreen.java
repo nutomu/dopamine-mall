@@ -265,6 +265,10 @@ public class MallScreen implements Screen, InputProcessor {
     private long masterSeed = DopamineMallGame.initialMasterSeed() != null
             ? DopamineMallGame.initialMasterSeed().longValue()
             : new Random().nextLong();
+    /** ゲーム進行中の乱数（戦闘・ドロップ・AI・ギミック等）を masterSeed 由来で再現するためのソルト（Issue #53）。 */
+    private static final long PLAY_RNG_SALT = 0x504C4159524E47L;
+    /** ゲーム進行ロジック用のシード付き乱数（描画パーティクル等のフレームレート依存演出には使わない）。 */
+    private Random playRng = new Random(masterSeed ^ PLAY_RNG_SALT);
     private int turn = 0;
     /** ミニマップ表示モード（0: OFF、1: 全体図オーバーレイ、2: 右上角ミニマップ）。 */
     /** ミニマップの表示モード（0=オフ、1=全体図、2=右の闇のコンパクト表示）。
@@ -1262,7 +1266,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // 混乱：ランダムな方向に動く（2026-12-13決定）。
         if (playerStatus.has(StatusEffect.Kind.CONFUSION)) {
-            int[] d = DIR_DXY[(int) (Math.random() * DIR_DXY.length)];
+            int[] d = DIR_DXY[playRng.nextInt(DIR_DXY.length)];
             dx = d[0];
             dy = d[1];
             setMessage(Localization.t("msg.status_confused"));
@@ -1477,7 +1481,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 確率は回数で上がる（1回目10%・2回目30%・3回目50%・4回目必ず。
      * 割合は暫定、2026-12-13決定）。 */
     private boolean tryEscapeAdhesivePlayer() {
-        if (Math.random() < Floor.adhesiveEscapeChance(playerStuckStage)) {
+        if (playRng.nextDouble() < Floor.adhesiveEscapeChance(playerStuckStage)) {
             playerStuckStage = 0;
             setMessage(Localization.t("msg.gimmick_escaped"));
             recordEvent("gimmick_escaped");
@@ -1493,7 +1497,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 吸着床から抜ける判定（敵）。主人公と共通の確率。 */
     private boolean tryEscapeAdhesiveEnemy(Enemy e) {
-        if (Math.random() < Floor.adhesiveEscapeChance(e.stuckStage)) {
+        if (playRng.nextDouble() < Floor.adhesiveEscapeChance(e.stuckStage)) {
             e.stuckStage = 0;
             if (enemyVisible(e)) {
                 setMessage(Localization.t("msg.gimmick_escaped_enemy", e.label()));
@@ -1537,7 +1541,7 @@ public class MallScreen implements Screen, InputProcessor {
             case SPIN:
                 // 回転床：向きがランダムに変わる罠（必ず今と違う向き）。
                 playerFacing = (playerFacing + 1
-                        + (int) (Math.random() * 7)) % 8;
+                        + playRng.nextInt(7)) % 8;
                 setMessage(Localization.t("msg.gimmick_spin"));
                 recordEvent("gimmick_spin");
                 return false;
@@ -1672,7 +1676,7 @@ public class MallScreen implements Screen, InputProcessor {
         for (Floor.Gimmick g : under) {
             if (g.kind == Floor.GimmickKind.SPIN) {
                 // 回転床：向きが変わり、巨大ボスの部位配置も回転する。
-                e.facing = (e.facing + 1 + (int) (Math.random() * 7)) % 8;
+                e.facing = (e.facing + 1 + playRng.nextInt(7)) % 8;
                 recordEvent("gimmick_spin_enemy");
                 return false;
             }
@@ -1759,7 +1763,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 数値は調整前提、2026-12-13決定）。
         int damage = Math.max(1, (int) Math.round(
                 (MINE_DAMAGE_BASE + floorNumber / 2)
-                        * (0.875 + 0.25 * Math.random())));
+                        * (0.875 + 0.25 * playRng.nextDouble())));
         recordEvent("gimmick_mine");
         flash(1f, 0.5f, 0.2f);
         // 周囲の敵にダメージ（倒れたら通常の撃破処理で経験値・DP・ドロップ）。
@@ -1990,8 +1994,8 @@ public class MallScreen implements Screen, InputProcessor {
      * いるタイルも除く。見つからなければ null。 */
     private int[] randomWarpDestination() {
         for (int tries = 0; tries < 200; tries++) {
-            int x = 1 + (int) (Math.random() * (floor.w - 2));
-            int y = 1 + (int) (Math.random() * (floor.h - 2));
+            int x = 1 + playRng.nextInt(floor.w - 2);
+            int y = 1 + playRng.nextInt(floor.h - 2);
             if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y)) {
                 continue;
             }
@@ -2052,12 +2056,12 @@ public class MallScreen implements Screen, InputProcessor {
         // ダメージ倍率が変わる（弱点1.75倍、無敵0）。
         Enemy.Part part = target.partAt(nx, ny);
         double partMult = Enemy.partDamageMultiplier(part);
-        int damage = target.takeDamage(playerAttackEffective(), partMult);
+        int damage = target.takeDamage(playerAttackEffective(), partMult, playRng);
         // 特殊武器（2026-12-13決定）：確率で追加固定ダメージ（防御無視）。
         // 発動率・追加量はレアリティ値 R から算出する。
         if (damage > 0 && target.isAlive() && equippedWeapon != null
                 && equippedWeapon.kind.specialWeapon
-                && Math.random() < equippedWeapon.kind.procChance()) {
+                && playRng.nextDouble() < equippedWeapon.kind.procChance()) {
             int extra = target.takeFixedDamage(
                     equippedWeapon.kind.procFixedDamage(), partMult);
             damage += extra;
@@ -2132,7 +2136,7 @@ public class MallScreen implements Screen, InputProcessor {
      * ヒットアンドアウェイは影響を受けない。 */
     private int[] spinTwistDirection(int dx, int dy) {
         int cur = directionOf(dx, dy);
-        int nd = (cur + 1 + (int) (Math.random() * 7)) % 8;
+        int nd = (cur + 1 + playRng.nextInt(7)) % 8;
         return DIR_DXY[nd];
     }
 
@@ -2142,7 +2146,7 @@ public class MallScreen implements Screen, InputProcessor {
     private void damageEnemyThrown(Enemy target, int x, int y, double power) {
         Enemy.Part part = target.partAt(x, y);
         double partMult = Enemy.partDamageMultiplier(part);
-        int damage = target.takeDamage(playerAttackEffective() * power, partMult);
+        int damage = target.takeDamage(playerAttackEffective() * power, partMult, playRng);
         if (target.isBoss && damage > 0) {
             addDopamine(DOPAMINE_PER_BOSS_HIT);
         }
@@ -2358,7 +2362,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (target.isBoss) {
             // ボスを倒すと良いアイテムをその場に落とす。
             Item.Kind[] loot = {Item.Kind.FRYING_PAN, Item.Kind.JACKET, Item.Kind.SWEETS};
-            Item.Kind drop = loot[(int) (Math.random() * loot.length)];
+            Item.Kind drop = loot[playRng.nextInt(loot.length)];
             dropItemAtOrNear(drop, target.x, target.y);
             setMessage(Localization.t("msg.defeated_boss",
                     target.label(), drop.label()));
@@ -2385,7 +2389,7 @@ public class MallScreen implements Screen, InputProcessor {
             exp *= 5;
         }
         // お金ドロップ（Q38・決定71：Phase 1。既存のアイテムドロップとは別に扱う）。
-        int gold = 2 + floorNumber + (int) (Math.random() * 3);
+        int gold = 2 + floorNumber + playRng.nextInt(3);
         if (target.isBoss) {
             gold *= 5;
         }
@@ -2449,7 +2453,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         Item.Kind drop = Item.relatedDropKind(target.kind);
         if (Item.canAppearOnFloor(drop, floorNumber)
-                && Math.random() < Item.dropChanceForRarity(drop.rarity)) {
+                && playRng.nextDouble() < Item.dropChanceForRarity(drop.rarity)) {
             dropItemAtOrNear(drop, target.x, target.y);
             setMessage(Localization.t("msg.drop", target.label(), drop.label()));
             recordEvent("drop");
@@ -3849,7 +3853,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 主人公のマスへは進めず、その場に留まる（速い敵の2歩目用）。
      * 戻り値は「続けて歩いてよいか」（攻撃したら false）。 */
     private boolean confusedEnemyAct(Enemy e, boolean allowAttack) {
-        int[] d = DIR_DXY[(int) (Math.random() * DIR_DXY.length)];
+        int[] d = DIR_DXY[playRng.nextInt(DIR_DXY.length)];
         int nx = e.x + d[0];
         int ny = e.y + d[1];
         // 巨大ボスは武器部位が隣接しているときだけ攻撃できる。
@@ -3862,7 +3866,7 @@ public class MallScreen implements Screen, InputProcessor {
             e.facing = directionOf(d[0], d[1]);
         }
         if (attacks) {
-            int damage = Enemy.calcDamage(e.attack, playerDefenseEffective());
+            int damage = Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng);
             playerHp -= damage;
             if (playerStatus.has(StatusEffect.Kind.SLEEP)) {
                 playerStatus.clear(StatusEffect.Kind.SLEEP);
@@ -3911,7 +3915,7 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean enemyAct(Enemy e, boolean allowAttack) {
         int dist = e.distanceTo(playerX, playerY);
         // サボる店員：高確率でターンをスキップする（2026-12-08実装）。
-        if (e.kind == Enemy.Kind.SLACKING_CLERK && Math.random() < SLACK_SKIP_CHANCE) {
+        if (e.kind == Enemy.Kind.SLACKING_CLERK && playRng.nextDouble() < SLACK_SKIP_CHANCE) {
             setMessage(Localization.t("msg.slacking_skip", e.label()));
             return false;
         }
@@ -3935,7 +3939,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (e.kind == Enemy.Kind.DISCOUNT_CLERK && tryApplySticker(e)) {
                 return false;
             }
-            int damage = Enemy.calcDamage(e.attack, playerDefenseEffective());
+            int damage = Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng);
             playerHp -= damage;
             // 睡眠は攻撃を受けると解ける（2026-12-13決定）。
             if (playerStatus.has(StatusEffect.Kind.SLEEP)) {
@@ -4024,7 +4028,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
         } else {
             // うろつく：ランダムな8方向のうち進める方向を1つ選ぶ
-            int start = (int) (Math.random() * DIR_DXY.length);
+            int start = playRng.nextInt(DIR_DXY.length);
             for (int i = 0; i < DIR_DXY.length; i++) {
                 int[] d = DIR_DXY[(start + i) % DIR_DXY.length];
                 if (canEnemyMoveTo(e, e.x + d[0], e.y + d[1])) {
@@ -4212,7 +4216,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 遠距離から与える。被弾時の画面フラッシュとメッセージは通常攻撃と同じ。
      */
     private void throwMedal(Enemy clerk) {
-        int damage = Enemy.calcDamage(clerk.attack, playerDefenseEffective());
+        int damage = Enemy.calcDamage(clerk.attack, playerDefenseEffective(), playRng);
         playerHp -= damage;
         if (playerHp > 0 && damage > 0 && playerStatus.has(StatusEffect.Kind.SLEEP)) {
             playerStatus.clear(StatusEffect.Kind.SLEEP);
@@ -4242,7 +4246,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 盗まれて返却されたアイテムも、割引シールの状態はそのまま維持される。
      */
     private boolean tryApplySticker(Enemy clerk) {
-        if (Math.random() >= STICKER_CHANCE) {
+        if (playRng.nextDouble() >= STICKER_CHANCE) {
             return false;
         }
         List<Integer> candidates = new ArrayList<Integer>();
@@ -4258,7 +4262,7 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         Item target = inventory.get(
-                candidates.get((int) (Math.random() * candidates.size())).intValue());
+                candidates.get(playRng.nextInt(candidates.size())).intValue());
         target.discounted = true;
         clerk.facing = directionOf(playerX - clerk.x, playerY - clerk.y);
         setMessage(Localization.t("msg.discount_sticker", target.kind.label()));
@@ -4305,10 +4309,10 @@ public class MallScreen implements Screen, InputProcessor {
         if (inventory.isEmpty() || thief.stolenItems.size() >= MAX_STOLEN) {
             return;
         }
-        if (Math.random() >= STEAL_CHANCE) {
+        if (playRng.nextDouble() >= STEAL_CHANCE) {
             return;
         }
-        int index = (int) (Math.random() * inventory.size());
+        int index = playRng.nextInt(inventory.size());
         Item stolen = inventory.remove(index);
         thief.stolenItems.add(stolen);
         setMessage(Localization.t("msg.stolen", thief.label(), stolen.kind.label()));
@@ -4432,6 +4436,7 @@ public class MallScreen implements Screen, InputProcessor {
     void restartWithMasterSeed(long seed) {
         floorNumber = 1;
         masterSeed = seed;
+        playRng = new Random(masterSeed ^ PLAY_RNG_SALT);
         titleScreen = false;
         turn = 0;
         playerLevel = 1;

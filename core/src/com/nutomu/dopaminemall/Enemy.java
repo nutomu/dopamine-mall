@@ -641,8 +641,14 @@ public class Enemy {
     /** 小数の攻撃力・防御力でも同じ式で計算する（ドーパミンの
      * 100%超え補正 ±10/20/30% をそのまま効かせるため。2026-12-13）。 */
     public static int calcDamage(double attack, double defense) {
+        return calcDamage(attack, defense, null);
+    }
+
+    /** シード付き乱数を受け取るダメージ計算（null の場合は Math.random() にフォールバック）。 */
+    public static int calcDamage(double attack, double defense, Random rng) {
+        double u = rng != null ? rng.nextDouble() : Math.random();
         double base = attack * Math.pow(DEFENSE_FACTOR, defense);
-        base = base * (0.875 + 0.25 * Math.random());
+        base = base * (0.875 + 0.25 * u);
         return Math.max(1, (int) Math.round(base));
     }
 
@@ -659,11 +665,16 @@ public class Enemy {
     /** 部位倍率込みでダメージを受ける（巨大ボスの弱点／無敵部位用。
      * 無敵部位は倍率0でダメージ0、HPも減らない）。 */
     public int takeDamage(double rawAttack, double partMultiplier) {
+        return takeDamage(rawAttack, partMultiplier, null);
+    }
+
+    /** シード付き乱数を受け取る部位倍率込みダメージ処理（Issue #53）。 */
+    public int takeDamage(double rawAttack, double partMultiplier, Random rng) {
         if (partMultiplier <= 0) {
             return 0;
         }
         int damage = Math.max(1, (int) Math.round(
-                calcDamage(rawAttack, defense) * partMultiplier));
+                calcDamage(rawAttack, defense, rng) * partMultiplier));
         hp -= damage;
         return damage;
     }
