@@ -1,0 +1,588 @@
+package com.nutomu.dopaminemall;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+
+import java.util.List;
+
+/**
+ * タイトル画面・操作説明（ヘルプ）・持ち物一覧・階段確認ダイアログ・
+ * ゲームオーバー画面・ミニマップなどのオーバーレイ描画とタップ判定用ジオメトリを担当するクラス。
+ * {@link MallScreen} の描画責務を段階的に分離するために作成（Issue #56）。
+ */
+final class MallOverlayRenderer {
+
+    /** ミニマップ上で敵を表示するかどうかの判定コールバック。 */
+    interface EnemyVisibility {
+        boolean isVisible(Enemy e);
+    }
+
+    /** タイトルメニュー選択中の文字色。 */
+    private static final Color TITLE_SELECTED_COLOR = new Color(1f, 0.92f, 0.47f, 1f);
+
+    private final OrthographicCamera camera;
+    private final SpriteBatch batch;
+    private final ShapeRenderer shapes;
+    private final GlyphLayout layout;
+
+    /** 毎フレームの割り当てを避けるための再利用ジオメトリ配列。 */
+    private final float[] titleMenuGeom = new float[5];
+    private final float[] inventoryGeom = new float[9];
+    private final float[] stairsConfirmGeom = new float[5];
+
+    MallOverlayRenderer(OrthographicCamera camera, SpriteBatch batch,
+                        ShapeRenderer shapes, GlyphLayout layout) {
+        this.camera = camera;
+        this.batch = batch;
+        this.shapes = shapes;
+        this.layout = layout;
+    }
+
+    /** タイトルメニューの矩形（描画とタップ判定で共通。Issue #30）。
+     * 戻り値: {左端x, 下端y, 幅, 高さ, 行間隔}。 */
+    float[] titleMenuGeometry() {
+        float left = camera.position.x - MallScreen.VIEW_W / 2f;
+        float bottom = camera.position.y - MallScreen.VIEW_H / 2f;
+        titleMenuGeom[0] = left + 40f;
+        titleMenuGeom[1] = bottom + 40f;
+        titleMenuGeom[2] = 340f;
+        titleMenuGeom[3] = 195f;
+        titleMenuGeom[4] = 52f;
+        return titleMenuGeom;
+    }
+
+    /** 持ち物一覧パネルの矩形とレイアウト情報（描画とタップ判定で共通。Issue #30）。
+     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高, 列数, 列あたり行数, 列幅, ヒント追加行数}。 */
+    float[] inventoryGeometry(int inventorySize) {
+        float cx = camera.position.x;
+        float cy = camera.position.y;
+        float lineH = 30f;
+        // 持ち物上限20個（2026-12-13）：11個以上は2列表示にして画面に収める。
+        int columns = inventorySize > 10 ? 2 : 1;
+        int itemRows = Math.max(1, (inventorySize + columns - 1) / columns);
+        float panelW = columns == 2 ? 980f : 700f;
+        float colW = (panelW - 32f) / columns;
+        String hint2 = Localization.t("inv.hint2");
+        int hintExtra = hint2.isEmpty() ? 0 : 1;
+        int rows = itemRows + 4 + hintExtra;
+        float panelH = 30f + rows * lineH + 16f;
+        inventoryGeom[0] = cx - panelW / 2f;
+        inventoryGeom[1] = cy + panelH / 2f;
+        inventoryGeom[2] = panelW;
+        inventoryGeom[3] = panelH;
+        inventoryGeom[4] = lineH;
+        inventoryGeom[5] = columns;
+        inventoryGeom[6] = itemRows;
+        inventoryGeom[7] = colW;
+        inventoryGeom[8] = hintExtra;
+        return inventoryGeom;
+    }
+
+    /** 階段確認パネルの矩形（描画とタップ判定で共通。Issue #21）。
+     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
+    float[] stairsConfirmGeometry() {
+        float panelW = 520f;
+        float lineH = 34f;
+        float panelH = 30f + 3f * lineH + 16f;
+        stairsConfirmGeom[0] = camera.position.x - panelW / 2f;
+        stairsConfirmGeom[1] = camera.position.y + panelH / 2f;
+        stairsConfirmGeom[2] = panelW;
+        stairsConfirmGeom[3] = panelH;
+        stairsConfirmGeom[4] = lineH;
+        return stairsConfirmGeom;
+    }
+
+    /** 操作説明（ヘルプ）のオーバーレイ描画。デバッグ用の情報は出さない。 */
+    void drawHelp() {
+        float cx = camera.position.x;
+        float cy = camera.position.y;
+        float panelW = 900;
+        float lineH = 19.5f;
+        String[] rows = {
+            Localization.t("help.move"),
+            Localization.t("help.diag"),
+            Localization.t("help.attack"),
+            Localization.t("help.dash"),
+            Localization.t("help.face"),
+            Localization.t("help.diagonly"),
+            Localization.t("help.switch1"),
+            Localization.t("help.switch2"),
+            Localization.t("help.alias"),
+            Localization.t("help.inventory"),
+            Localization.t("help.minimap"),
+            Localization.t("help.wait"),
+            Localization.t("help.dopamine1"),
+            Localization.t("help.dopamine2"),
+            Localization.t("help.dopamine3"),
+            Localization.t("help.dpaction1"),
+            Localization.t("help.dpaction2"),
+            Localization.t("help.status1"),
+            Localization.t("help.status2"),
+            Localization.t("help.fast1"),
+            Localization.t("help.fast2"),
+            Localization.t("help.giant1"),
+            Localization.t("help.giant2"),
+            Localization.t("help.gimmick1"),
+            Localization.t("help.gimmick2"),
+            Localization.t("help.ranged1"),
+            Localization.t("help.ranged2"),
+            Localization.t("help.gimmick_switch1"),
+            Localization.t("help.gimmick_switch2"),
+            Localization.t("help.music"),
+            Localization.t("help.state"),
+            Localization.t("help.help"),
+        };
+        // 行：見出し1行＋操作各行＋閉じる案内1行。
+        int lines = 2 + rows.length;
+        float panelH = 30 + lines * lineH + 16;
+        float x0 = cx - panelW / 2f;
+        float y0 = cy + panelH / 2f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.85f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        BitmapFont helpFont = Fonts.hudSmallFont;
+        float ty = y0 - 22;
+        helpFont.setColor(Color.YELLOW);
+        helpFont.draw(batch, Localization.t("help.title"), x0 + 16, ty);
+        for (int i = 0; i < rows.length; i++) {
+            ty -= lineH;
+            helpFont.setColor(Color.WHITE);
+            helpFont.draw(batch, rows[i], x0 + 16, ty);
+        }
+        ty -= lineH;
+        helpFont.setColor(Color.LIGHT_GRAY);
+        helpFont.draw(batch, Localization.t("help.hint"), x0 + 16, ty);
+        batch.end();
+    }
+
+    /** タイトル画面（2026-12-13 レイアウト決定）。 */
+    void drawTitle(Sprites sprites, int titleMenuIndex, String buildVersion, long masterSeed) {
+        float cx = camera.position.x;
+        float cy = camera.position.y;
+        float left = cx - MallScreen.VIEW_W / 2f;
+        float bottom = cy - MallScreen.VIEW_H / 2f;
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        batch.setColor(Color.WHITE);
+        batch.draw(sprites.titleBackground, left, bottom, MallScreen.VIEW_W, MallScreen.VIEW_H);
+        // ロゴ：幅868（光の広がり込み）、上端から24px。
+        float logoW = 868f;
+        float logoH = logoW * sprites.titleLogo.getHeight()
+                / sprites.titleLogo.getWidth();
+        batch.draw(sprites.titleLogo, cx - logoW / 2f,
+                cy + MallScreen.VIEW_H / 2f - 24f - logoH, logoW, logoH);
+        batch.end();
+
+        // メニューパネル（左下、340x195、余白40）。
+        float[] tg = titleMenuGeometry();
+        float panelX = tg[0];
+        float panelY = tg[1];
+        float panelW = tg[2];
+        float panelH = tg[3];
+        float rowStep = tg[4];
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.43f);
+        shapes.rect(panelX, panelY, panelW, panelH);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        BitmapFont font = Fonts.font;
+        batch.begin();
+        String[] items = {
+            Localization.t("title.menu_start"),
+            Localization.t("title.menu_help"),
+            Localization.t("title.menu_language"),
+        };
+        for (int i = 0; i < items.length; i++) {
+            font.setColor(i == titleMenuIndex
+                    ? TITLE_SELECTED_COLOR : Color.WHITE);
+            float y = panelY + panelH / 2f + (1 - i) * rowStep + 11f;
+            font.draw(batch, (i == titleMenuIndex ? "> " : "   ") + items[i],
+                    panelX + 50f, y);
+        }
+        // build情報（ハッシュ＋日時）とマスターシード：右下端、黒、小さく。
+        // シードはこのプレイの世界線の識別子（?seed= で再現できる）。
+        BitmapFont small = Fonts.hudSmallFont;
+        String build = "build " + buildVersion;
+        layout.setText(small, build);
+        small.setColor(Color.BLACK);
+        small.draw(batch, build, left + MallScreen.VIEW_W - 12f - layout.width,
+                bottom + 24f);
+        String seedText = "seed " + masterSeed;
+        layout.setText(small, seedText);
+        small.draw(batch, seedText, left + MallScreen.VIEW_W - 12f - layout.width,
+                bottom + 44f);
+        batch.end();
+    }
+
+    /** 持ち物一覧：オーバーレイ表示。数字キーやタップで選んで使う／装備する。 */
+    void drawInventory(List<Item> inventory, int selectedItem,
+                       Item equippedWeapon, Item equippedArmor) {
+        float[] ig = inventoryGeometry(inventory.size());
+        float x0 = ig[0];
+        float y0 = ig[1];
+        float panelW = ig[2];
+        float panelH = ig[3];
+        float lineH = ig[4];
+        int columns = (int) ig[5];
+        int itemRows = (int) ig[6];
+        float colW = ig[7];
+        // 日本語ではキー案内が2行になるため、その分だけ行数を増やす。
+        String hint1 = Localization.t("inv.hint1");
+        String hint2 = Localization.t("inv.hint2");
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.85f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        // 選んでいる項目のハイライト（項目行の背景を薄い黄色にする）。
+        if (!inventory.isEmpty()) {
+            int selCol = columns == 2 && selectedItem >= itemRows ? 1 : 0;
+            int selRow = selCol == 1 ? selectedItem - itemRows : selectedItem;
+            float selBaseline = y0 - 26 - (3 + (hint2.isEmpty() ? 0 : 1) + selRow) * lineH;
+            shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
+            shapes.rect(x0 + 8 + selCol * colW, selBaseline - 21, colW - 8, lineH);
+        }
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        BitmapFont hudFont = Fonts.hudFont;
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        float ty = y0 - 26;
+        hudFont.setColor(Color.YELLOW);
+        hudFont.draw(batch, Localization.t("inv.title", inventory.size(), MallScreen.MAX_INVENTORY),
+                x0 + 16, ty);
+        ty -= lineH;
+        hudFont.setColor(Color.WHITE);
+        String wpn = equippedWeapon != null
+                ? equippedWeapon.kind.label()
+                + (equippedWeapon.enhanceLevel > 0 ? "+" + equippedWeapon.enhanceLevel : "")
+                + " ("
+                + Localization.t("inv.atk", equippedWeapon.effectiveAttackBonus()) + ")"
+                + (equippedWeapon.discounted ? Localization.t("inv.sticker") : "")
+                : "-";
+        String arm = equippedArmor != null
+                ? equippedArmor.kind.label() + " ("
+                + Localization.t("inv.def", equippedArmor.effectiveDefenseBonus()) + ")"
+                + (equippedArmor.discounted ? Localization.t("inv.sticker") : "")
+                : "-";
+        hudFont.draw(batch, Localization.t("hud.wpn") + ": " + wpn
+                        + "    " + Localization.t("hud.arm") + ": " + arm,
+                x0 + 16, ty);
+        ty -= lineH;
+        hudFont.setColor(Color.LIGHT_GRAY);
+        hudFont.draw(batch, hint1, x0 + 16, ty);
+        if (!hint2.isEmpty()) {
+            ty -= lineH;
+            hudFont.draw(batch, hint2, x0 + 16, ty);
+        }
+        float itemsTopY = ty;
+        for (int i = 0; i < inventory.size(); i++) {
+            int col = columns == 2 && i >= itemRows ? 1 : 0;
+            int row = col == 1 ? i - itemRows : i;
+            ty = itemsTopY - (row + 1) * lineH;
+            float itemX = x0 + 16 + col * colW;
+            Item it = inventory.get(i);
+            String desc;
+            if (it.kind.percentDamageItem) {
+                desc = Localization.t("inv.percent",
+                        (int) Math.round(it.kind.percentDamage()));
+            } else if (it.kind.fixedDamageItem) {
+                desc = Localization.t("inv.fixed", it.kind.fixedDamage());
+            } else if (it.kind.statusKind != null) {
+                desc = Localization.t(it.kind.statusSelf
+                                ? "inv.status_self" : "inv.status_throw",
+                        it.kind.statusKind.label(), it.kind.statusDuration);
+            } else if (it.kind.type == Item.Type.CONSUMABLE) {
+                if (it.kind == Item.Kind.POLISHING_AGENT) {
+                    desc = Localization.t("inv.polish");
+                } else {
+                    desc = Localization.t("inv.heal", it.effectiveHeal());
+                    if (it.effectiveDopamine() > 0) {
+                        desc += Localization.t("inv.dopamine", it.effectiveDopamine());
+                    }
+                }
+            } else if (it.kind.type == Item.Type.WEAPON) {
+                desc = Localization.t("inv.atk", it.effectiveAttackBonus());
+                if (it.kind.specialWeapon) {
+                    desc += Localization.t("inv.special",
+                            (int) Math.round(it.kind.procChance() * 100),
+                            it.kind.procFixedDamage());
+                }
+            } else if (it.kind.type == Item.Type.ARROW) {
+                desc = Localization.t("inv.arrow", it.kind.throwRange);
+            } else {
+                desc = Localization.t("inv.def", it.effectiveDefenseBonus());
+            }
+            // レアリティ区分ラベルと R 値を表示する（2026-12-13決定）。
+            desc += Localization.t("inv.rarity", it.kind.rarityLabel(), it.kind.rarity);
+            // 割引シール付きは実効値で表示し、目印を付ける。
+            if (it.discounted) {
+                desc += Localization.t("inv.sticker");
+            }
+            String itemLabel = it.kind.label()
+                    + (it.enhanceLevel > 0 ? "+" + it.enhanceLevel : "");
+            if (i == selectedItem) {
+                hudFont.setColor(Color.YELLOW);
+                hudFont.draw(batch, "> " + (i + 1) + ". " + it.kind.symbol + " "
+                                + itemLabel + "  -  " + desc,
+                        itemX, ty);
+            } else {
+                hudFont.setColor(Color.WHITE);
+                hudFont.draw(batch, "  " + (i + 1) + ". " + it.kind.symbol + " "
+                                + itemLabel + "  -  " + desc,
+                        itemX, ty);
+            }
+        }
+        if (inventory.isEmpty()) {
+            ty = itemsTopY - lineH;
+            hudFont.setColor(Color.LIGHT_GRAY);
+            hudFont.draw(batch, Localization.t("inv.empty"), x0 + 16, ty);
+        }
+        batch.end();
+    }
+
+    /** 階段確認ダイアログ（2026-12-14決定）。持ち物一覧と同じ様式の
+     * 中央パネルに「次の階へ進みますか?」と はい／いいえ を出す。 */
+    void drawStairsConfirm(int stairsConfirmIndex) {
+        float[] g = stairsConfirmGeometry();
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float lineH = g[4];
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.85f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        // 選んでいる項目のハイライト（持ち物一覧と同じ薄い黄色）。
+        float selBaseline = y0 - 26 - (1 + stairsConfirmIndex) * lineH;
+        shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
+        shapes.rect(x0 + 8, selBaseline - 24, panelW - 16, lineH);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        BitmapFont hudFont = Fonts.hudFont;
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        float ty = y0 - 26;
+        hudFont.setColor(Color.WHITE);
+        hudFont.draw(batch, Localization.t("stairs.confirm"), x0 + 16, ty);
+        String[] options = {Localization.t("stairs.yes"),
+                Localization.t("stairs.no")};
+        for (int i = 0; i < options.length; i++) {
+            ty -= lineH;
+            if (i == stairsConfirmIndex) {
+                hudFont.setColor(Color.YELLOW);
+                hudFont.draw(batch, "> " + options[i], x0 + 16, ty);
+            } else {
+                hudFont.setColor(Color.WHITE);
+                hudFont.draw(batch, "  " + options[i], x0 + 16, ty);
+            }
+        }
+        batch.end();
+    }
+
+    /** ゲームオーバー画面。Enterキーやタップで最初からリスタート。 */
+    void drawGameOver(int floorNumber, int turn) {
+        float cx = camera.position.x;
+        float cy = camera.position.y;
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.7f);
+        shapes.rect(cx - MallScreen.VIEW_W / 2f, cy - MallScreen.VIEW_H / 2f,
+                MallScreen.VIEW_W, MallScreen.VIEW_H);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        BitmapFont font = Fonts.font;
+        BitmapFont hudFont = Fonts.hudFont;
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        font.setColor(Color.RED);
+        drawCentered(font, Localization.t("over.title"), cx, cy + 40);
+        hudFont.setColor(Color.WHITE);
+        drawCentered(hudFont, Localization.t("over.reached", floorNumber, turn), cx, cy - 10);
+        drawCentered(hudFont, Localization.t("over.retry"), cx, cy - 50);
+        batch.end();
+    }
+
+    /** ミニマップ：半透明オーバーレイ表示（全体図／右の闇のミニマップ）。通った道だけ表示する。 */
+    void drawMinimap(Floor floor, int minimapMode, float compactCell,
+                     int playerX, int playerY, List<Enemy> enemies,
+                     EnemyVisibility visibility) {
+        boolean fullOverlay = (minimapMode == 1);
+        float topY = camera.position.y + MallScreen.VIEW_H / 2f;
+        float cell;
+        float mapW;
+        float mapH;
+        float ox;
+        float oy;
+        if (fullOverlay) {
+            // モード1：全体図オーバーレイ（ダンジョン領域の中央に広く半透明表示し、
+            // 後ろのゲーム画面が透けて見えるようにする）
+            float maxW = MallScreen.DUNGEON_COLS * MallScreen.TILE - 64f;
+            float maxH = MallScreen.DUNGEON_ROWS * MallScreen.TILE - 48f;
+            cell = (float) Math.floor(Math.min(maxW / floor.w, maxH / floor.h));
+            if (cell < 8f) {
+                cell = 8f;
+            }
+            mapW = floor.w * cell;
+            mapH = floor.h * cell;
+            ox = camera.position.x - mapW / 2f;
+            oy = camera.position.y - mapH / 2f;
+        } else {
+            // モード2：右の闇のミニマップ（右上にコンパクトに表示。ラベルなし）
+            cell = compactCell;
+            mapW = floor.w * cell;
+            mapH = floor.h * cell;
+            ox = camera.position.x + MallScreen.VIEW_W / 2f - mapW - 12;
+            oy = topY - 12 - mapH;
+        }
+
+        float bgAlpha = fullOverlay ? 0.25f : 0.38f;
+        float borderAlpha = fullOverlay ? 0.35f : 0.45f;
+        float floorAlpha = fullOverlay ? 0.42f : 0.50f;
+        float wallAlpha = fullOverlay ? 0.55f : 0.60f;
+        float objAlpha = fullOverlay ? 0.50f : 0.55f;
+        float markerAlpha = fullOverlay ? 0.90f : 0.92f;
+        float gap = fullOverlay ? 1.0f : 0.5f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, bgAlpha);
+        shapes.rect(ox - 6, oy - 6, mapW + 12, mapH + 12);
+        shapes.setColor(1f, 1f, 1f, borderAlpha);
+        shapes.rect(ox - 6, oy + mapH + 4, mapW + 12, 2);
+        shapes.rect(ox - 6, oy - 6, mapW + 12, 2);
+        shapes.rect(ox - 6, oy - 6, 2, mapH + 12);
+        shapes.rect(ox + mapW + 4, oy - 6, 2, mapH + 12);
+
+        for (int x = 0; x < floor.w; x++) {
+            for (int y = 0; y < floor.h; y++) {
+                if (!floor.visited[x][y]) {
+                    continue;
+                }
+                Floor.Tile t = floor.tiles[x][y];
+                if (t == Floor.Tile.ESCALATOR) {
+                    shapes.setColor(0.2f, 0.9f, 0.35f, markerAlpha);
+                } else if (t == Floor.Tile.STAIRS) {
+                    shapes.setColor(0.2f, 0.45f, 1f, markerAlpha);
+                } else if (t == Floor.Tile.WALL) {
+                    shapes.setColor(0.45f, 0.42f, 0.58f, wallAlpha);
+                } else if (floor.doors[x][y]) {
+                    // ドアのタイルは金色で目立たせる
+                    shapes.setColor(1f, 0.8f, 0.2f, 0.85f);
+                } else if (floor.gimmickAt(x, y) != null) {
+                    // 床ギミックは種類の色で表示する。
+                    float[] gc = MallScreen.gimmickColor(floor.gimmickAt(x, y));
+                    shapes.setColor(gc[0], gc[1], gc[2], markerAlpha);
+                } else if (floor.slippery[x][y]) {
+                    // 滑る床は水色で判別しやすくする
+                    shapes.setColor(0.45f, 0.85f, 1f, 0.55f);
+                } else if (t.isWalkable()) {
+                    shapes.setColor(0.78f, 0.86f, 0.96f, floorAlpha);
+                } else {
+                    shapes.setColor(0.6f, 0.55f, 0.45f, objAlpha);
+                }
+                // ゲーム画面に合わせて y を反転させて北を上にする
+                shapes.rect(ox + x * cell, oy + (floor.h - 1 - y) * cell, cell - gap, cell - gap);
+            }
+        }
+        // 探索済み範囲の階段・エスカレーター・施設を分かりやすいマーカーで表示する
+        if (floor.visited[floor.stairX][floor.stairY]) {
+            float mx = ox + floor.stairX * cell;
+            float my = oy + (floor.h - 1 - floor.stairY) * cell;
+            shapes.setColor(1f, 1f, 1f, markerAlpha);
+            shapes.rect(mx - 1.5f, my - 1.5f, cell + 3, cell + 3);
+            shapes.setColor(0.2f, 0.45f, 1f, markerAlpha);
+            shapes.rect(mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
+        }
+        if (floor.visited[floor.escX][floor.escY]) {
+            float mx = ox + floor.escX * cell;
+            float my = oy + (floor.h - 1 - floor.escY) * cell;
+            shapes.setColor(1f, 1f, 1f, markerAlpha);
+            shapes.rect(mx - 1.5f, my - 1.5f, cell + 3, cell + 3);
+            shapes.setColor(0.2f, 0.9f, 0.35f, markerAlpha);
+            shapes.rect(mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
+        }
+        // 施設：いずれかのタイルが探索済みの場合、中心にオレンジのマーカーを表示する
+        for (FacilityPlacement fp : floor.facilities) {
+            boolean discovered = false;
+            for (int x = fp.x0; x <= fp.x1 && !discovered; x++) {
+                for (int y = fp.y0; y <= fp.y1; y++) {
+                    if (floor.visited[x][y]) {
+                        discovered = true;
+                        break;
+                    }
+                }
+            }
+            if (!discovered) {
+                continue;
+            }
+            float cx = (fp.x0 + fp.x1) / 2f;
+            float cy = (fp.y0 + fp.y1) / 2f;
+            float mx = ox + cx * cell;
+            float my = oy + (floor.h - 1 - cy) * cell;
+            shapes.setColor(1f, 0.6f, 0.1f, markerAlpha);
+            shapes.rect(mx - 1f, my - 1f, cell + 2, cell + 2);
+        }
+        // プレイヤー：白い外枠＋金色で現在地を一目で分かるようにする
+        float px = ox + playerX * cell;
+        float py = oy + (floor.h - 1 - playerY) * cell;
+        shapes.setColor(1f, 1f, 1f, 0.95f);
+        shapes.rect(px - 2f, py - 2f, cell + 4f, cell + 4f);
+        shapes.setColor(1f, 0.85f, 0.15f, 0.95f);
+        shapes.rect(px - 1f, py - 1f, cell + 2f, cell + 2f);
+
+        for (Enemy e : enemies) {
+            if (!visibility.isVisible(e)) {
+                continue;
+            }
+            if (e.isBoss) {
+                shapes.setColor(1f, 0.85f, 0.2f, markerAlpha);
+            } else {
+                shapes.setColor(1f, 0.25f, 0.25f, markerAlpha);
+            }
+            // 巨大ボスは2×2分を塗る。
+            shapes.rect(ox + e.x * cell - 1,
+                    oy + (floor.h - e.y - e.tileHeight()) * cell - 1,
+                    cell * e.tileWidth() + 1, cell * e.tileHeight() + 1);
+        }
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    private void drawCentered(BitmapFont f, String text, float cx, float y) {
+        layout.setText(f, text);
+        f.draw(batch, text, cx - layout.width / 2f, y);
+    }
+}
