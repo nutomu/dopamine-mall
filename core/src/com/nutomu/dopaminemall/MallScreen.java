@@ -5272,8 +5272,8 @@ public class MallScreen implements Screen, InputProcessor {
         followCamera();
 
         // ゲーム状態のスナップショットを Web 版に公開する（読み取り専用）。
-        // タイトル画面・スプライト確認・ゲームオーバーも含め、毎フレーム公開する。
-        publishStateSnapshot();
+        // 状態変化時は即時公開し、静止中は FPS 指標更新のため一定間隔で間引く（Issue #88）。
+        publishStateSnapshot(delta);
 
         // スプライト確認デバッグモード：ダンジョンは描かず、確認画面だけ表示する。
         if (spriteDebug) {
@@ -5509,11 +5509,66 @@ public class MallScreen implements Screen, InputProcessor {
 
     private final GameStateSerializer gameStateSerializer = new GameStateSerializer();
     private final GameStateSerializer.Snapshot gameStateSnapshot = new GameStateSerializer.Snapshot();
+    private static final float STATE_PUBLISH_IDLE_INTERVAL = 0.25f;
+    private boolean stateSnapshotPublished = false;
+    private long lastPublishedStateSig = 0L;
+    private float statePublishIdleTimer = 0f;
 
-    private void publishStateSnapshot() {
+    /** ゲーム状態の主要フィールドから軽量な変化検知シグネチャを計算する（Issue #88）。 */
+    private long computeStateSignature() {
+        long h = 1469598103934665603L;
+        h = (h ^ (titleScreen ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ (gameOver ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ (Localization.isJapanese() ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ subScreenName().hashCode()) * 1099511628211L;
+        h = (h ^ currentMenuFocus()) * 1099511628211L;
+        h = (h ^ (playerMoving() ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ (floor != null ? floor.seed : 0L)) * 1099511628211L;
+        h = (h ^ masterSeed) * 1099511628211L;
+        h = (h ^ (lastAction != null ? lastAction.hashCode() : 0)) * 1099511628211L;
+        h = (h ^ (lastActionAccepted ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ recentEvents.size()) * 1099511628211L;
+        h = (h ^ floorNumber) * 1099511628211L;
+        h = (h ^ turn) * 1099511628211L;
+        h = (h ^ playerX) * 1099511628211L;
+        h = (h ^ playerY) * 1099511628211L;
+        h = (h ^ playerFacing) * 1099511628211L;
+        h = (h ^ playerHp) * 1099511628211L;
+        h = (h ^ playerLevel) * 1099511628211L;
+        h = (h ^ playerExp) * 1099511628211L;
+        h = (h ^ playerGold) * 1099511628211L;
+        h = (h ^ Math.round(dopamine * 10f)) * 1099511628211L;
+        h = (h ^ playerStuckStage) * 1099511628211L;
+        h = (h ^ (heroActionTimer > 0f && heroAction != null ? heroAction.hashCode() : 0)) * 1099511628211L;
+        h = (h ^ enemies.size()) * 1099511628211L;
+        h = (h ^ items.size()) * 1099511628211L;
+        h = (h ^ inventory.size()) * 1099511628211L;
+        h = (h ^ (equippedWeapon != null ? equippedWeapon.kind.ordinal() + 1 : 0)) * 1099511628211L;
+        h = (h ^ (equippedArmor != null ? equippedArmor.kind.ordinal() + 1 : 0)) * 1099511628211L;
+        h = (h ^ (showInventory ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ (showHelp ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ (showStairsConfirm ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ (bossRoomActivated ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ (message != null ? message.hashCode() : 0)) * 1099511628211L;
+        h = (h ^ (announcement != null ? announcement.hashCode() : 0)) * 1099511628211L;
+        h = (h ^ (debugAttackOverride != null ? debugAttackOverride.intValue() + 1 : 0)) * 1099511628211L;
+        h = (h ^ (debugDefenseOverride != null ? debugDefenseOverride.intValue() + 1 : 0)) * 1099511628211L;
+        return h;
+    }
+
+    private void publishStateSnapshot(float delta) {
         if (!DopamineMallGame.hasGameStateBridge()) {
             return;
         }
+        statePublishIdleTimer += delta;
+        long sig = computeStateSignature();
+        if (stateSnapshotPublished && sig == lastPublishedStateSig
+                && statePublishIdleTimer < STATE_PUBLISH_IDLE_INTERVAL) {
+            return;
+        }
+        stateSnapshotPublished = true;
+        lastPublishedStateSig = sig;
+        statePublishIdleTimer = 0f;
         GameStateSerializer.Snapshot s = gameStateSnapshot;
         s.buildVersion = buildVersion;
         s.titleScreen = titleScreen;
