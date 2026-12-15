@@ -3,6 +3,7 @@ package com.nutomu.dopaminemall;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.utils.JsonReader;
@@ -43,27 +44,42 @@ public class Sprites {
     /** スプライト名 → 実測値（norm.json が読めない場合は空）。 */
     private final Map<String, Norm> norm = new HashMap<String, Norm>();
 
+    /** 床・壁オートタイル・壁装飾・壁デカール・床ギミックをまとめたアトラス
+     * （2048x1024、全41スプライト。tools/build_tiles_atlas.py で生成）。
+     * 同一テクスチャにまとめることで描画時のテクスチャ切替（SpriteBatch のフラッシュ）
+     * を大幅に削減する。 */
+    public final TextureAtlas tilesAtlas;
     /** 床タイル（コード生成 v2。素材ごとに a/b の2バリアント。
      * 階シード＋座標のハッシュで選び、同じ階ではセルごとに安定する）。 */
-    public final Texture floorMallA;
-    public final Texture floorMallB;
-    public final Texture floorWoodA;
-    public final Texture floorWoodB;
-    public final Texture floorCarpetA;
-    public final Texture floorCarpetB;
+    public final TextureRegion floorMallA;
+    public final TextureRegion floorMallB;
+    public final TextureRegion floorWoodA;
+    public final TextureRegion floorWoodB;
+    public final TextureRegion floorCarpetA;
+    public final TextureRegion floorCarpetB;
     public final Texture wall;
     /** 壁のオートタイル（上面の露出辺を暗くした8バリアント）。
      * ビット：0=北が露出、1=東が露出、2=西が露出。南は上面と前面の
      * 色の境目で既に分かるため使わない。 */
-    public final Texture[] wallAuto = new Texture[8];
+    public final TextureRegion[] wallAuto = new TextureRegion[8];
     /** 壁装飾タイル（シオリ本番、2026-12-12）。[種類][スライス0〜3]。
      * 種類0=スーパー、1=ゲームセンター。セット絵（横4タイル）を
      * 壁帯76px（前面48＋上面約28）にスライスしたもの。 */
-    public final Texture[][] wallDeco = new Texture[2][4];
+    public final TextureRegion[][] wallDeco = new TextureRegion[2][4];
     /** 壁デカール（シオリ、2026-12-14）。[0=現代版（下層）/1=旧版（中層以上）]
      * [種類0=ポスター、1=ドア、2=シャッター、3=看板、4=窓]。
      * 壁帯102x76px（前面48＋上面28）に位置込みで配置した204x152画像。 */
-    public final Texture[][] wallDecal = new Texture[2][5];
+    public final TextureRegion[][] wallDecal = new TextureRegion[2][5];
+    /** 床ギミックのタイル画像（tilesAtlas から取得）。 */
+    private final TextureRegion gimmickSlippery;
+    private final TextureRegion gimmickAdhesive;
+    private final TextureRegion gimmickMine;
+    private final TextureRegion gimmickSpin;
+    private final TextureRegion gimmickHeal;
+    private final TextureRegion gimmickDp;
+    private final TextureRegion gimmickPitfall;
+    private final TextureRegion gimmickLaunch;
+    private final TextureRegion gimmickWarp;
     public final Texture bookshelf;
     public final Texture shelf;
     public final Texture counter;
@@ -100,25 +116,35 @@ public class Sprites {
 
     public Sprites() {
         loadNorm();
-        floorMallA = load("floor_mall_a");
-        floorMallB = load("floor_mall_b");
-        floorWoodA = load("floor_wood_a");
-        floorWoodB = load("floor_wood_b");
-        floorCarpetA = load("floor_carpet_a");
-        floorCarpetB = load("floor_carpet_b");
+        tilesAtlas = new TextureAtlas(Gdx.files.internal("sprites2d/tiles.atlas"));
+        floorMallA = atlasRegion("floor_mall_a");
+        floorMallB = atlasRegion("floor_mall_b");
+        floorWoodA = atlasRegion("floor_wood_a");
+        floorWoodB = atlasRegion("floor_wood_b");
+        floorCarpetA = atlasRegion("floor_carpet_a");
+        floorCarpetB = atlasRegion("floor_carpet_b");
         wall = load("wall");
         for (int i = 0; i < wallAuto.length; i++) {
-            wallAuto[i] = load("wall_auto/wall_" + i);
+            wallAuto[i] = atlasRegion("wall_auto/wall_" + i);
         }
         for (int i = 0; i < 4; i++) {
-            wallDeco[0][i] = load("wall_deco/supermarket_" + i);
-            wallDeco[1][i] = load("wall_deco/gamecenter_" + i);
+            wallDeco[0][i] = atlasRegion("wall_deco/supermarket_" + i);
+            wallDeco[1][i] = atlasRegion("wall_deco/gamecenter_" + i);
         }
         String[] decalKinds = {"poster", "door", "shutter", "sign", "window"};
         for (int i = 0; i < decalKinds.length; i++) {
-            wallDecal[0][i] = load("wall_decal/" + decalKinds[i] + "_modern");
-            wallDecal[1][i] = load("wall_decal/" + decalKinds[i] + "_old");
+            wallDecal[0][i] = atlasRegion("wall_decal/" + decalKinds[i] + "_modern");
+            wallDecal[1][i] = atlasRegion("wall_decal/" + decalKinds[i] + "_old");
         }
+        gimmickSlippery = atlasRegion("gimmick_slippery");
+        gimmickAdhesive = atlasRegion("gimmick_adhesive");
+        gimmickMine = atlasRegion("gimmick_mine");
+        gimmickSpin = atlasRegion("gimmick_spin");
+        gimmickHeal = atlasRegion("gimmick_heal");
+        gimmickDp = atlasRegion("gimmick_dp");
+        gimmickPitfall = atlasRegion("gimmick_pitfall");
+        gimmickLaunch = atlasRegion("gimmick_launch");
+        gimmickWarp = atlasRegion("gimmick_warp");
         bookshelf = load("bookshelf");
         shelf = load("shelf");
         counter = load("counter");
@@ -274,24 +300,32 @@ public class Sprites {
         return t;
     }
 
-    /** 壁のオートタイル用テクスチャ（マスク0〜7）。 */
-    public Texture wallAutoTexture(int mask) {
+    private TextureRegion atlasRegion(String name) {
+        TextureRegion r = tilesAtlas.findRegion(name);
+        if (r != null) {
+            return r;
+        }
+        return new TextureRegion(load(name));
+    }
+
+    /** 壁のオートタイル用リージョン（マスク0〜7）。 */
+    public TextureRegion wallAutoTexture(int mask) {
         return wallAuto[mask & 7];
     }
 
     /** 壁装飾タイル（種類0=スーパー、1=ゲームセンター、スライス0〜3）。 */
-    public Texture wallDecoTexture(int kind, int slice) {
+    public TextureRegion wallDecoTexture(int kind, int slice) {
         return wallDeco[kind][slice & 3];
     }
 
     /** 壁デカール（modern=下層の現代版、kind 0=ポスター、1=ドア、
      * 2=シャッター、3=看板、4=窓）。 */
-    public Texture wallDecalTexture(boolean modern, int kind) {
+    public TextureRegion wallDecalTexture(boolean modern, int kind) {
         return wallDecal[modern ? 0 : 1][kind];
     }
 
     /** フロアタイプとバリアント（0/1）ごとの床タイル。 */
-    public Texture floorTexture(FloorType type, int variant) {
+    public TextureRegion floorTexture(FloorType type, int variant) {
         boolean b = (variant & 1) == 1;
         switch (type) {
             case SUPERMARKET:
@@ -305,26 +339,26 @@ public class Sprites {
     }
 
     /** 地形タイルに対応するスプライト（床は floorTexture を使うこと）。 */
-    public Texture terrainTexture(Floor.Tile t) {
+    public TextureRegion terrainTexture(Floor.Tile t) {
         switch (t) {
             case WALL:
-                return wall;
+                return new TextureRegion(wall);
             case SHELF:
-                return shelf;
+                return new TextureRegion(shelf);
             case MACHINE:
-                return arcade;
+                return new TextureRegion(arcade);
             case TABLE:
-                return table;
+                return new TextureRegion(table);
             case COUNTER:
-                return counter;
+                return new TextureRegion(counter);
             case STAGE:
-                return stage;
+                return new TextureRegion(stage);
             case SEAT:
-                return bench;
+                return new TextureRegion(bench);
             case ESCALATOR:
-                return escalator;
+                return new TextureRegion(escalator);
             case STAIRS:
-                return stairs;
+                return new TextureRegion(stairs);
             case FLOOR:
             default:
                 return floorMallA;
@@ -741,29 +775,29 @@ public class Sprites {
     /** 床ギミックのタイル画像（シオリ生成、2026-12-14差し替え）。
      * ワープ3種は同じ画像を使い、描画側の色で区別する。
      * スイッチ床は仮描画（色付き床＋「？」）のため画像なし。 */
-    public Texture gimmickTexture(Floor.GimmickKind kind) {
+    public TextureRegion gimmickTexture(Floor.GimmickKind kind) {
         switch (kind) {
             case SLIPPERY:
-                return cached("gimmick_slippery");
+                return gimmickSlippery;
             case ADHESIVE:
-                return cached("gimmick_adhesive");
+                return gimmickAdhesive;
             case MINE:
-                return cached("gimmick_mine");
+                return gimmickMine;
             case SPIN:
-                return cached("gimmick_spin");
+                return gimmickSpin;
             case HEAL:
-                return cached("gimmick_heal");
+                return gimmickHeal;
             case DP:
-                return cached("gimmick_dp");
+                return gimmickDp;
             case PITFALL:
-                return cached("gimmick_pitfall");
+                return gimmickPitfall;
             case LAUNCH:
-                return cached("gimmick_launch");
+                return gimmickLaunch;
             case WARP:
             case WARP_ONEWAY:
             case WARP_RANDOM:
             default:
-                return cached("gimmick_warp");
+                return gimmickWarp;
         }
     }
 
@@ -807,6 +841,7 @@ public class Sprites {
     }
 
     public void dispose() {
+        tilesAtlas.dispose();
         for (Texture t : all) {
             t.dispose();
         }
