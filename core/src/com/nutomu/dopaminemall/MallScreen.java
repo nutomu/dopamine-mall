@@ -6092,23 +6092,39 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    private static final float[] SWITCH_COLOR_BLUE = {0.25f, 0.5f, 1f};
+    private static final float[] SWITCH_COLOR_GREEN = {0.25f, 0.85f, 0.4f};
+    private static final float[] SWITCH_COLOR_YELLOW = {0.95f, 0.85f, 0.2f};
+    private static final float[] SWITCH_COLOR_PURPLE = {0.65f, 0.35f, 0.95f};
+    private static final float[] SWITCH_COLOR_RED = {0.95f, 0.25f, 0.25f};
+
+    private static final float[] GIMMICK_COLOR_SLIPPERY = {0.45f, 0.85f, 1f};
+    private static final float[] GIMMICK_COLOR_ADHESIVE = {0.95f, 0.65f, 0.15f};
+    private static final float[] GIMMICK_COLOR_MINE = {0.95f, 0.2f, 0.2f};
+    private static final float[] GIMMICK_COLOR_SPIN = {0.7f, 0.4f, 0.95f};
+    private static final float[] GIMMICK_COLOR_HEAL = {0.25f, 0.9f, 0.4f};
+    private static final float[] GIMMICK_COLOR_DP = {1f, 0.45f, 0.8f};
+    private static final float[] GIMMICK_COLOR_PITFALL = {0.1f, 0.1f, 0.15f};
+    private static final float[] GIMMICK_COLOR_LAUNCH = {0.2f, 0.9f, 0.9f};
+    private static final float[] GIMMICK_COLOR_WARP = {0.6f, 0.35f, 1f};
+
     /** スイッチ床の色（仮描画とミニマップで共通）。 */
     private static float[] switchColorRgb(Floor.SwitchColor color) {
         if (color == null) {
-            return new float[]{0.95f, 0.85f, 0.2f};
+            return SWITCH_COLOR_YELLOW;
         }
         switch (color) {
             case BLUE:
-                return new float[]{0.25f, 0.5f, 1f};
+                return SWITCH_COLOR_BLUE;
             case GREEN:
-                return new float[]{0.25f, 0.85f, 0.4f};
+                return SWITCH_COLOR_GREEN;
             case YELLOW:
-                return new float[]{0.95f, 0.85f, 0.2f};
+                return SWITCH_COLOR_YELLOW;
             case PURPLE:
-                return new float[]{0.65f, 0.35f, 0.95f};
+                return SWITCH_COLOR_PURPLE;
             case RED:
             default:
-                return new float[]{0.95f, 0.25f, 0.25f};
+                return SWITCH_COLOR_RED;
         }
     }
 
@@ -6120,26 +6136,26 @@ public class MallScreen implements Screen, InputProcessor {
         }
         switch (gimmick.kind) {
             case SLIPPERY:
-                return new float[]{0.45f, 0.85f, 1f};
+                return GIMMICK_COLOR_SLIPPERY;
             case ADHESIVE:
-                return new float[]{0.95f, 0.65f, 0.15f};
+                return GIMMICK_COLOR_ADHESIVE;
             case MINE:
-                return new float[]{0.95f, 0.2f, 0.2f};
+                return GIMMICK_COLOR_MINE;
             case SPIN:
-                return new float[]{0.7f, 0.4f, 0.95f};
+                return GIMMICK_COLOR_SPIN;
             case HEAL:
-                return new float[]{0.25f, 0.9f, 0.4f};
+                return GIMMICK_COLOR_HEAL;
             case DP:
-                return new float[]{1f, 0.45f, 0.8f};
+                return GIMMICK_COLOR_DP;
             case PITFALL:
-                return new float[]{0.1f, 0.1f, 0.15f};
+                return GIMMICK_COLOR_PITFALL;
             case LAUNCH:
-                return new float[]{0.2f, 0.9f, 0.9f};
+                return GIMMICK_COLOR_LAUNCH;
             case WARP:
             case WARP_ONEWAY:
             case WARP_RANDOM:
             default:
-                return new float[]{0.6f, 0.35f, 1f};
+                return GIMMICK_COLOR_WARP;
         }
     }
 
@@ -6752,15 +6768,24 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** フロアタイプごとの床の色調（スプライトの色に掛ける）。 */
+    private static final float[] FLOOR_TINT_SUPERMARKET = {0.9f, 1f, 0.9f};
+    private static final float[] FLOOR_TINT_EVENT = {0.9f, 0.95f, 1f};
+    private static final float[] FLOOR_TINT_DEFAULT = {1f, 1f, 1f};
+
+    private static final float[] THEME_OVERLAY_LOWER = {1f, 0.96f, 0.85f, 0f};
+    private static final float[] THEME_OVERLAY_MID = {0.85f, 0.88f, 1f, 0.08f};
+    private static final float[] THEME_OVERLAY_UPPER = {0.10f, 0.14f, 0.28f, 0.20f};
+    private static final float[] THEME_OVERLAY_TOP = {0.05f, 0.08f, 0.22f, 0.30f};
+
     private float[] floorTint() {
         switch (floor.type) {
             case SUPERMARKET:
-                return new float[]{0.9f, 1f, 0.9f};
+                return FLOOR_TINT_SUPERMARKET;
             case EVENT:
-                return new float[]{0.9f, 0.95f, 1f};
+                return FLOOR_TINT_EVENT;
             case TENANT:
             default:
-                return new float[]{1f, 1f, 1f};
+                return FLOOR_TINT_DEFAULT;
         }
     }
 
@@ -6768,18 +6793,18 @@ public class MallScreen implements Screen, InputProcessor {
     private float[] themeOverlay() {
         if (floorNumber <= 50) {
             // 下層：明るい現代のモール（オーバーレイなし）
-            return new float[]{1f, 0.96f, 0.85f, 0f};
+            return THEME_OVERLAY_LOWER;
         }
         if (floorNumber <= 80) {
             // 中層：やや落ち着いた光
-            return new float[]{0.85f, 0.88f, 1f, 0.08f};
+            return THEME_OVERLAY_MID;
         }
         if (floorNumber <= 89) {
             // 上層：暗めで霧がかった感じ
-            return new float[]{0.10f, 0.14f, 0.28f, 0.20f};
+            return THEME_OVERLAY_UPPER;
         }
         // 最上層：サンプルD「霧とランタンの神秘」
-        return new float[]{0.05f, 0.08f, 0.22f, 0.30f};
+        return THEME_OVERLAY_TOP;
     }
 
     /** プレイヤーを中心とした光の強さ（上層ほど強く）。 */
