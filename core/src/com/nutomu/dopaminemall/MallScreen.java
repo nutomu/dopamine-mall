@@ -698,6 +698,20 @@ public class MallScreen implements Screen, InputProcessor {
 
     private List<Prop> props = new ArrayList<Prop>();
     private List<Particle> particles = new ArrayList<Particle>();
+    /** アイテム拾得時の演出（Issue #104）。主人公の描画到着まで床に留まり、
+     * 到達した瞬間に頭上へ浮き上がりながらフェードアウトする。 */
+    private static class PickupEffect {
+        Item.Kind kind;
+        int tileX;
+        int tileY;
+        float waitElapsed;
+        boolean collecting;
+        float animElapsed;
+    }
+    private static final float PICKUP_TRIGGER_DIST = 0.35f;
+    private static final float PICKUP_MAX_WAIT = 0.25f;
+    private static final float PICKUP_ANIM_DURATION = 0.30f;
+    private final List<PickupEffect> pickupEffects = new ArrayList<PickupEffect>();
     /** 攻撃・被弾時の画面フラッシュ（0 になると消える）。 */
     private float flashTimer = 0f;
     private float flashR, flashG, flashB;
@@ -773,6 +787,7 @@ public class MallScreen implements Screen, InputProcessor {
         moveDist = 0f;
         // 階が変わったら連打の溜めは持ち越さない（Issue #15）。
         bufferedMoves.clear();
+        pickupEffects.clear();
         bufferedMoveCooldown = 0f;
         showStairsConfirm = false;
         defeatMoveGuardTimer = 0f;
@@ -2610,6 +2625,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
         }
         items.remove(it);
+        addPickupEffect(it.kind, it.x, it.y);
         inventory.add(it);
         recordRecentActivity(it.kind, "picked");
         setMessage(Localization.t("msg.picked_up", it.kind.label()));
@@ -4431,6 +4447,96 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** アイテム拾得演出を登録する（Issue #104）。 */
+    private void addPickupEffect(Item.Kind kind, int tx, int ty) {
+        PickupEffect fx = new PickupEffect();
+        fx.kind = kind;
+        fx.tileX = tx;
+        fx.tileY = ty;
+        float dx = playerRx - tx;
+        float dy = playerRy - ty;
+        if ((float) Math.sqrt(dx * dx + dy * dy) <= PICKUP_TRIGGER_DIST) {
+            fx.collecting = true;
+            spawnPickupParticles(tx, ty);
+        }
+        pickupEffects.add(fx);
+    }
+
+    /** アイテム拾得時のきらめきパーティクルを散らす（Issue #104）。 */
+    private void spawnPickupParticles(int tx, int ty) {
+        for (int i = 0; i < 6; i++) {
+            Particle p = new Particle();
+            p.x = tx;
+            p.y = ty;
+            double angle = Math.random() * Math.PI * 2;
+            double speed = 0.6 + Math.random() * 1.1;
+            p.vx = (float) (Math.cos(angle) * speed);
+            p.vy = (float) (Math.sin(angle) * speed) + 0.4f;
+            p.maxLife = p.life = 0.25f + (float) Math.random() * 0.15f;
+            p.size = 2.5f + (float) Math.random() * 2.5f;
+            p.r = 1f;
+            p.g = 0.94f;
+            p.b = 0.55f;
+            particles.add(p);
+        }
+    }
+
+    /** アイテム拾得演出を1フレーム分進める（Issue #104）。 */
+    private void updatePickupEffects(float delta) {
+        for (int i = pickupEffects.size() - 1; i >= 0; i--) {
+            PickupEffect fx = pickupEffects.get(i);
+            if (!fx.collecting) {
+                fx.waitElapsed += delta;
+                float dx = playerRx - fx.tileX;
+                float dy = playerRy - fx.tileY;
+                if ((float) Math.sqrt(dx * dx + dy * dy) <= PICKUP_TRIGGER_DIST
+                        || fx.waitElapsed >= PICKUP_MAX_WAIT) {
+                    fx.collecting = true;
+                    spawnPickupParticles(fx.tileX, fx.tileY);
+                }
+            } else {
+                fx.animElapsed += delta;
+                if (fx.animElapsed >= PICKUP_ANIM_DURATION) {
+                    pickupEffects.remove(i);
+                }
+            }
+        }
+    }
+
+    /** アイテム拾得演出を描画する（Issue #104）。 */
+    private void drawPickupEffects() {
+        if (pickupEffects.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < pickupEffects.size(); i++) {
+            PickupEffect fx = pickupEffects.get(i);
+            Texture tex = sprites.itemTexture(fx.kind);
+            float baseH = 28 * TILE / 64f;
+            float baseW = baseH * tex.getWidth() / (float) tex.getHeight();
+            if (!fx.collecting) {
+                float px = tileX(fx.tileX);
+                float py = tileY(fx.tileY);
+                batch.setColor(1f, 1f, 1f, 1f);
+                batch.draw(tex, px - baseW / 2f, py, baseW, baseH);
+            } else {
+                float t = Math.min(1f, fx.animElapsed / PICKUP_ANIM_DURATION);
+                float easeOut = 1f - (1f - t) * (1f - t);
+                float scale = t < 0.35f
+                        ? 1f + 0.18f * (t / 0.35f)
+                        : 1.18f - 0.43f * ((t - 0.35f) / 0.65f);
+                float alpha = 1f - t * t;
+                float w = baseW * scale;
+                float h = baseH * scale;
+                float cx = tileX(fx.tileX + (playerRx - fx.tileX) * easeOut);
+                float cy = tileY(fx.tileY + (playerRy - fx.tileY) * easeOut)
+                        + TILE * 0.65f * easeOut;
+                batch.setColor(1f, 1f, 1f, alpha);
+                batch.draw(tex, cx - w / 2f, cy, w, h);
+            }
+        }
+        batch.setColor(1f, 1f, 1f, 1f);
+    }
+
     /** ゲームオーバーからのリスタート。最初からやり直す（新しい世界線）。 */
     private void restart() {
         restartWithMasterSeed(new Random().nextLong());
@@ -5308,6 +5414,7 @@ public class MallScreen implements Screen, InputProcessor {
             defeatMoveGuardTimer -= delta;
         }
         updateParticles(delta);
+        updatePickupEffects(delta);
         // 入力を先に処理してから補間を進める。逆順だと、そのフレームで
         // 出した一歩が次のフレームまで描画に現れず、1マスごとに
         // 1フレーム止まって見える（2026-12-13指摘）。
@@ -5373,6 +5480,7 @@ public class MallScreen implements Screen, InputProcessor {
         for (int i = 0; i < renderables.size(); i++) {
             drawRenderable(renderables.get(i), bob);
         }
+        drawPickupEffects();
         batch.end();
 
         // 斬撃エフェクト（白い弧）とヒット時の星（攻撃したタイルに描く）
