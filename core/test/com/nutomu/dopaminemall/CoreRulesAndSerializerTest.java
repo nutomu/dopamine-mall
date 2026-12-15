@@ -1,0 +1,174 @@
+package com.nutomu.dopaminemall;
+
+import org.junit.Test;
+
+import java.util.Collections;
+import java.util.Random;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * OpenGL コンテキストなしで実行できる core ロジックの単体テスト（Issue #56）。
+ */
+public class CoreRulesAndSerializerTest {
+
+    @Test
+    public void expAndMaxHpScaleByLevel() {
+        assertEquals(8, GameRules.expForLevel(1));
+        assertEquals(32, GameRules.expForLevel(2));
+        assertEquals(200, GameRules.expForLevel(5));
+
+        assertEquals(50, GameRules.playerMaxHp(1));
+        assertEquals(55, GameRules.playerMaxHp(2));
+        assertEquals(100, GameRules.playerMaxHp(11));
+
+        assertEquals(0, GameRules.levelAttackBonus(3));
+        assertEquals(1, GameRules.levelAttackBonus(4));
+        assertEquals(13, GameRules.levelAttackBonus(52));
+
+        assertEquals(0, GameRules.levelDefenseBonus(9));
+        assertEquals(1, GameRules.levelDefenseBonus(10));
+        assertEquals(5, GameRules.levelDefenseBonus(52));
+    }
+
+    @Test
+    public void dopamineBoostAndWarningThresholds() {
+        assertEquals(0, GameRules.dopamineBoostPercent(0f));
+        assertEquals(0, GameRules.dopamineBoostPercent(100f));
+        assertEquals(10, GameRules.dopamineBoostPercent(100.1f));
+        assertEquals(10, GameRules.dopamineBoostPercent(149.9f));
+        assertEquals(20, GameRules.dopamineBoostPercent(150f));
+        assertEquals(20, GameRules.dopamineBoostPercent(199.9f));
+        assertEquals(30, GameRules.dopamineBoostPercent(200f));
+
+        assertEquals(3, GameRules.dopamineWarningStage(0f));
+        assertEquals(3, GameRules.dopamineWarningStage(5f));
+        assertEquals(2, GameRules.dopamineWarningStage(10f));
+        assertEquals(1, GameRules.dopamineWarningStage(20f));
+        assertEquals(0, GameRules.dopamineWarningStage(20.1f));
+
+        assertEquals(0f, GameRules.clampDopamine(5f, -20f), 0.001f);
+        assertEquals(200f, GameRules.clampDopamine(190f, 50f), 0.001f);
+    }
+
+    @Test
+    public void effectiveAttackAndDefenseApplyBoostAndOverride() {
+        assertEquals(6f, GameRules.playerAttackEffective(6, 1, null, 100f, null), 0.001f);
+        assertEquals(7.8f, GameRules.playerAttackEffective(6, 1, null, 200f, null), 0.001f);
+        assertEquals(99f, GameRules.playerAttackEffective(6, 1, null, 200f, 99), 0.001f);
+
+        assertEquals(1f, GameRules.playerDefenseEffective(0, 10, null, 100f, null), 0.001f);
+        assertEquals(0.7f, GameRules.playerDefenseEffective(0, 10, null, 200f, null), 0.001f);
+        assertEquals(42f, GameRules.playerDefenseEffective(0, 10, null, 200f, 42), 0.001f);
+    }
+
+    @Test
+    public void spinTwistAlwaysChangesDirectionDeterministically() {
+        Random rng1 = new Random(12345L);
+        Random rng2 = new Random(12345L);
+        for (int i = 0; i < 50; i++) {
+            int[] d1 = GameRules.spinTwistDirection(1, 0, rng1);
+            int[] d2 = GameRules.spinTwistDirection(1, 0, rng2);
+            assertEquals(d1[0], d2[0]);
+            assertEquals(d1[1], d2[1]);
+            assertFalse(d1[0] == 1 && d1[1] == 0);
+        }
+    }
+
+    @Test
+    public void enemyCalcDamageIsDeterministicWithSeededRng() {
+        Random rng1 = new Random(777L);
+        Random rng2 = new Random(777L);
+        for (int i = 0; i < 30; i++) {
+            int dmg1 = Enemy.calcDamage(15.0, 4.0, rng1);
+            int dmg2 = Enemy.calcDamage(15.0, 4.0, rng2);
+            assertEquals(dmg1, dmg2);
+            assertTrue(dmg1 >= 1);
+        }
+    }
+
+    @Test
+    public void gameStateSerializerEscapesJsonAndFormatsValues() {
+        GameStateSerializer serializer = new GameStateSerializer();
+        GameStateSerializer.Snapshot s = new GameStateSerializer.Snapshot();
+        s.buildVersion = "test-1";
+        s.titleScreen = false;
+        s.gameOver = false;
+        s.japanese = true;
+        s.subScreen = "none";
+        s.menuOptions = Collections.singletonList("a\"b\\c\nd");
+        s.focusedIndex = -1;
+        s.fpsAvg = 60.0f;
+        s.fpsMin = 58.3f;
+        s.frameMsMax = 16.7f;
+        s.animating = false;
+        s.floor = null;
+        s.masterSeed = 1234567890123456789L;
+        s.lastAction = "move:up";
+        s.lastActionAccepted = true;
+        s.recentEvents = Collections.singletonList("ev1");
+        s.floorNumber = 2;
+        s.turn = 10;
+        s.playerX = 3;
+        s.playerY = 4;
+        s.playerFacing = 0;
+        s.playerHp = 45;
+        s.playerMaxHp = 50;
+        s.playerLevel = 1;
+        s.playerExp = 4;
+        s.expForNextLevel = 32;
+        s.playerAttack = 6;
+        s.playerDefense = 0;
+        s.playerGold = 25;
+        s.dopamine = 100f;
+        s.dopamineMax = 200f;
+        s.playerStatusSummary = "";
+        s.playerStuckStage = 0;
+        s.heroAction = "";
+        s.enemies = Collections.emptyList();
+        s.inventory = Collections.emptyList();
+        s.equippedWeapon = null;
+        s.equippedArmor = null;
+        s.showInventory = false;
+        s.showHelp = false;
+        s.showStairsConfirm = false;
+        s.bossRoomActivated = false;
+        s.message = "msg\"quote\"";
+        s.announcement = "";
+
+        String json = serializer.serialize(s);
+        assertTrue(json.startsWith("{"));
+        assertTrue(json.endsWith("}"));
+        assertTrue(json.contains("\"build\":\"test-1\""));
+        assertTrue(json.contains("\"masterSeed\":\"1234567890123456789\""));
+        assertTrue(json.contains("\"menuOptions\":[\"a\\\"b\\\\c\\u000ad\"]"));
+        assertTrue(json.contains("\"message\":\"msg\\\"quote\\\"\""));
+        assertTrue(json.contains("\"gold\":25"));
+        assertTrue(json.contains("\"stairs\":null"));
+        assertEquals("58.3", GameStateSerializer.fmt1(58.34f));
+    }
+
+    @Test
+    public void floorGeneratorCartsArePlacedOnOpenEightNeighborFloor() {
+        for (int floorNum = 1; floorNum <= 6; floorNum++) {
+            Floor floor = FloorGenerator.generate(floorNum, 1000L + floorNum);
+            for (Floor.Cart cart : floor.carts) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nx = cart.x + dx;
+                        int ny = cart.y + dy;
+                        assertTrue(floor.inBounds(nx, ny));
+                        assertEquals(Floor.Tile.FLOOR, floor.tiles[nx][ny]);
+                        assertFalse(floor.doors[nx][ny]);
+                        if (dx != 0 || dy != 0) {
+                            assertNotEquals(cart, floor.cartAt(nx, ny));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
