@@ -24,6 +24,11 @@ public class DopamineMallGame extends Game {
         gameStateBridge = bridge;
     }
 
+    /** ゲーム状態の公開先（Web版ブリッジ）が登録されているかを返す。 */
+    public static boolean hasGameStateBridge() {
+        return gameStateBridge != null;
+    }
+
     /** ゲーム状態の JSON スナップショットを公開する。橋が未登録なら何もしない。 */
     public static void publishGameState(String json) {
         if (gameStateBridge != null) {
