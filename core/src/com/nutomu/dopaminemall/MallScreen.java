@@ -5011,7 +5011,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (debugIsHero()) {
             return sprites.heroFrameCount();
         }
-        return sprites.enemyFrameCount(debugKind());
+        return sprites.enemyFrameCount(debugKind(), isBossKind(debugKind()));
     }
 
     /** デバッグモードで表示中のキャラクターの描画基準高さ（ボスは大きく）。 */
@@ -5056,7 +5056,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         Enemy.Kind kind = debugKind();
         if (row == 1) {
-            return sprites.enemySpriteName(kind, dir, frame);
+            return sprites.enemySpriteName(kind, dir, frame, isBossKind(kind));
         }
         if (sprites.hasDirectionSprites(kind)) {
             return sprites.enemySpriteName(kind, dir);
@@ -6611,12 +6611,12 @@ public class MallScreen implements Screen, InputProcessor {
         // ちび歩行の敵は主人公と同じ常時歩行サイクルでフレームを切り替える。
         // 個体ごとに位相をずらして全員が同期しないようにする。
         int frame = 0;
-        if (sprites.enemyFrameCount(e.kind) > 1) {
+        if (sprites.enemyFrameCount(e.kind, e.isBoss) > 1) {
             int phase = System.identityHashCode(e) & 7;
             frame = ((int) (walkAnimTime / (WALK_CYCLE / 8f)) + phase) % 8;
         }
         sprites.drawCharacter(batch,
-                sprites.enemySpriteName(e.kind, e.facing, frame),
+                sprites.enemySpriteName(e.kind, e.facing, frame, e.isBoss),
                 px, py, height);
     }
 
