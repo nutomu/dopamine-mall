@@ -6184,7 +6184,7 @@ public class MallScreen implements Screen, InputProcessor {
         };
         for (int i = 0; i < items.length; i++) {
             font.setColor(i == titleMenuIndex
-                    ? new Color(1f, 0.92f, 0.47f, 1f) : Color.WHITE);
+                    ? TITLE_SELECTED_COLOR : Color.WHITE);
             float y = panelY + panelH / 2f + (1 - i) * 52f + 11f;
             font.draw(batch, (i == titleMenuIndex ? "> " : "   ") + items[i],
                     panelX + 50f, y);
@@ -6452,14 +6452,12 @@ public class MallScreen implements Screen, InputProcessor {
         float left = camera.position.x - DUNGEON_COLS * TILE / 2f;
         float right = camera.position.x + DUNGEON_COLS * TILE / 2f;
         float bottom = camera.position.y - VIEW_H / 2f;
-        com.badlogic.gdx.graphics.Color dark =
-                new com.badlogic.gdx.graphics.Color(0f, 0f, 0.02f, 0.9f);
-        com.badlogic.gdx.graphics.Color clear =
-                new com.badlogic.gdx.graphics.Color(0f, 0f, 0.02f, 0f);
         // 左・右の順に、端が濃く中央側が透明なグラデーション帯を描く。
         // ShapeRenderer.rect の頂点色は左下・右下・右上・左上の順。
-        shapes.rect(left, bottom, fade, VIEW_H, dark, clear, clear, dark);
-        shapes.rect(right - fade, bottom, fade, VIEW_H, clear, dark, dark, clear);
+        shapes.rect(left, bottom, fade, VIEW_H,
+                FLOOR_EDGE_DARK, FLOOR_EDGE_CLEAR, FLOOR_EDGE_CLEAR, FLOOR_EDGE_DARK);
+        shapes.rect(right - fade, bottom, fade, VIEW_H,
+                FLOOR_EDGE_CLEAR, FLOOR_EDGE_DARK, FLOOR_EDGE_DARK, FLOOR_EDGE_CLEAR);
     }
 
     private void drawFloor(int x, int y) {
@@ -6485,7 +6483,7 @@ public class MallScreen implements Screen, InputProcessor {
             // タスク44：ドアのタイルは金色の敷居色で目立たせる
             // （探索済みのドアのみ。未探索の入口は通常の床色）。
             float[] c = floor.doors[x][y] && floor.visited[x][y]
-                    ? new float[]{1.0f, 0.78f, 0.35f} : floorTint();
+                    ? DOOR_FLOOR_TINT : floorTint();
             batch.setColor(c[0], c[1], c[2], 1f);
             batch.draw(sprites.floorTexture(floor.type, floorVariant(x, y)),
                     px - TILE / 2f, py - TILE / 2f, TILE, TILE);
@@ -7415,6 +7413,25 @@ public class MallScreen implements Screen, InputProcessor {
      * 色はドーパミン低下時の赤みを入れるため drawHud で毎フレーム決める。 */
     /** 左右の闇のグラデーション：ダンジョン端側の色（透明）。 */
     private static final Color DARK_FADE = new Color(0f, 0f, 0f, 0f);
+    private static final Color TITLE_SELECTED_COLOR = new Color(1f, 0.92f, 0.47f, 1f);
+    private static final Color FLOOR_EDGE_DARK = new Color(0f, 0f, 0.02f, 0.9f);
+    private static final Color FLOOR_EDGE_CLEAR = new Color(0f, 0f, 0.02f, 0f);
+    private static final float[] DOOR_FLOOR_TINT = {1.0f, 0.78f, 0.35f};
+    /** drawHud() の左右グラデーション端色（毎フレーム new Color を避けるため再利用）。 */
+    private final Color hudDarkEdge = new Color(0f, 0f, 0f, 0.92f);
+    /** drawHud() の区切り線バッファ（x, y, w の3要素 × 最大8本）。 */
+    private final float[] hudDividers = new float[8 * 3];
+    private int hudDividerCount = 0;
+
+    private void addHudDivider(float x, float y, float w) {
+        if (hudDividerCount * 3 + 2 < hudDividers.length) {
+            int idx = hudDividerCount * 3;
+            hudDividers[idx] = x;
+            hudDividers[idx + 1] = y;
+            hudDividers[idx + 2] = w;
+            hudDividerCount++;
+        }
+    }
 
     /** 右の闇に置くミニマップ（モード2）の1マスサイズ。右の闇の幅に収まるよう決める。 */
     private float minimapCell() {
@@ -7487,7 +7504,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 0%で最大（R=0.55）。上下には入れない。
         float dopamineDanger = Math.max(0f, Math.min(1f,
                 (DOPAMINE_LOW_THRESHOLD - dopamine) / DOPAMINE_LOW_THRESHOLD));
-        Color darkEdge = new Color(0.55f * dopamineDanger, 0f, 0f, 0.92f);
+        Color darkEdge = hudDarkEdge.set(0.55f * dopamineDanger, 0f, 0f, 0.92f);
         // 左の闇：左端はほぼ不透明な黒（低下時は赤み）、ダンジョン端は透明。
         shapes.rect(leftX, bottomY, SIDE_W, VIEW_H,
                 darkEdge, DARK_FADE, DARK_FADE, darkEdge);
@@ -7519,7 +7536,7 @@ public class MallScreen implements Screen, InputProcessor {
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
         // 区切り線の位置は折り返しで変わるため、テキスト描画中に集めて最後に描く。
-        java.util.List<float[]> dividers = new java.util.ArrayList<float[]>();
+        hudDividerCount = 0;
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
@@ -7541,7 +7558,7 @@ public class MallScreen implements Screen, InputProcessor {
         // フロア情報と区切り線がくっつかないよう余白を広めに取る
         // （2026-12-13、にゅーいちの指摘）。
         y -= 22;
-        dividers.add(new float[]{lx, y, lw});
+        addHudDivider(lx, y, lw);
         y -= 18;
         // HPバー行（バーは shapes で描画済み）
         hudFont.setColor(0.65f, 1f, 0.7f, 1f);
@@ -7580,14 +7597,14 @@ public class MallScreen implements Screen, InputProcessor {
                         + " " + Localization.t("hud.arm") + ":"
                         + (equippedArmor != null ? equippedArmor.kind.label() : "-"));
         y -= 8;
-        dividers.add(new float[]{lx, y, lw});
+        addHudDivider(lx, y, lw);
         y -= 16;
         // ターン・所持金（進行情報としてステータスと分ける）
         hudFont.setColor(Color.GOLD);
         hudFont.draw(batch, Localization.t("hud.turn", turn)
                 + "  " + playerGold + " G", lx, y);
         y -= 38;
-        dividers.add(new float[]{lx, y, lw});
+        addHudDivider(lx, y, lw);
         y -= 16;
         // 放送（青。メッセージログと分ける）
         if (!announcement.isEmpty()) {
@@ -7596,7 +7613,7 @@ public class MallScreen implements Screen, InputProcessor {
                     Localization.t("hud.pa") + announcement);
         }
         y -= 8;
-        dividers.add(new float[]{lx, y, lw});
+        addHudDivider(lx, y, lw);
         y -= 16;
         // メッセージログの直近3行（新しいものが一番上、白）。
         // タスク49：ヘルプ表示中はログ行を描かない（ヘルプパネルからはみ出すため）。
@@ -7617,7 +7634,7 @@ public class MallScreen implements Screen, InputProcessor {
             // ミニマップが右の闇にない（オフ／全体図）ときは右の闇の上端から置く。
             ry = topY - lineH;
         }
-        dividers.add(new float[]{rx, ry + 12, rw});
+        addHudDivider(rx, ry + 12, rw);
         hudFont.setColor(Color.WHITE);
         hudFont.draw(batch, Localization.t("inv.title", inventory.size(), MAX_INVENTORY),
                 rx, ry);
@@ -7642,7 +7659,7 @@ public class MallScreen implements Screen, InputProcessor {
             ry -= lineH;
         }
         ry -= 8;
-        dividers.add(new float[]{rx, ry, rw});
+        addHudDivider(rx, ry, rw);
         ry -= 16;
         // 操作ガイド
         hudFont.setColor(Color.WHITE);
@@ -7662,8 +7679,9 @@ public class MallScreen implements Screen, InputProcessor {
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         shapes.setColor(0.55f, 0.53f, 0.65f, 0.9f);
-        for (float[] d : dividers) {
-            shapes.rect(d[0], d[1], d[2], 2f);
+        for (int i = 0; i < hudDividerCount; i++) {
+            int idx = i * 3;
+            shapes.rect(hudDividers[idx], hudDividers[idx + 1], hudDividers[idx + 2], 2f);
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
