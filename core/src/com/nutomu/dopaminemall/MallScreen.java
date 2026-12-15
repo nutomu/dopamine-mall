@@ -5068,16 +5068,47 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public boolean touchDown(int screenX, int screenY, int pointer, int button) {
-        // タイトル画面：タップでゲーム開始する（メニューは「ゲームスタート」1項目だけ）。
-        // ヘルプが開いているときはタップで開始しない（ヘルプは Tab／N／Esc で閉じる）。
-        if (titleScreen) {
-            if (showHelp) {
-                return true;
-            }
-            startGame();
+        // ヘルプ表示中は画面タップで閉じる（タイトル画面・ダンジョン内共通）。
+        if (showHelp) {
+            showHelp = false;
+            recordLastAction("close_help", true);
             return true;
         }
+        // タイトル画面：メニュー3項目（ゲームスタート／操作説明／言語切り替え）の
+        // 該当行タップで選択・実行する（Issue #30）。
+        if (titleScreen) {
+            Vector3 v = new Vector3(screenX, screenY, 0);
+            viewport.unproject(v);
+            float[] g = titleMenuGeometry();
+            float panelX = g[0];
+            float panelY = g[1];
+            float panelW = g[2];
+            float panelH = g[3];
+            float rowStep = g[4];
+            if (v.x >= panelX && v.x <= panelX + panelW
+                    && v.y >= panelY && v.y <= panelY + panelH) {
+                for (int i = 0; i < TITLE_MENU_COUNT; i++) {
+                    float centerY = panelY + panelH / 2f + (1 - i) * rowStep;
+                    if (v.y >= centerY - rowStep / 2f && v.y < centerY + rowStep / 2f) {
+                        titleMenuIndex = i;
+                        if (i == 0) {
+                            startGame();
+                        } else if (i == 1) {
+                            showHelp = true;
+                        } else {
+                            toggleLanguage();
+                        }
+                        recordLastAction("menu_confirm", true);
+                        return true;
+                    }
+                }
+            }
+            return true;
+        }
+        // ゲームオーバー画面：タップで最初からリスタートする（Issue #30）。
         if (gameOver) {
+            restart();
+            recordLastAction("restart", true);
             return true;
         }
         if (showStairsConfirm) {
@@ -5113,8 +5144,45 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        if (showInventory || showHelp) {
-            // 持ち物一覧・ヘルプが開いているときはタップ移動しない
+        // 持ち物画面：パネル外タップで閉じる。項目行は1回目タップで選択、
+        // 選択中の行を2回目タップで使用／装備する（Issue #30）。
+        if (showInventory) {
+            Vector3 v = new Vector3(screenX, screenY, 0);
+            viewport.unproject(v);
+            float[] g = inventoryGeometry();
+            float x0 = g[0];
+            float y0 = g[1];
+            float panelW = g[2];
+            float panelH = g[3];
+            float lineH = g[4];
+            int columns = (int) g[5];
+            int itemRows = (int) g[6];
+            float colW = g[7];
+            int hintExtra = (int) g[8];
+            if (v.x < x0 || v.x > x0 + panelW
+                    || v.y < y0 - panelH || v.y > y0) {
+                showInventory = false;
+                recordLastAction("close_inventory", true);
+                return true;
+            }
+            for (int i = 0; i < inventory.size(); i++) {
+                int col = columns == 2 && i >= itemRows ? 1 : 0;
+                int row = col == 1 ? i - itemRows : i;
+                float rx = x0 + 8 + col * colW;
+                float baseline = y0 - 26 - (3 + hintExtra + row) * lineH;
+                float ry = baseline - 21;
+                if (v.x >= rx && v.x < rx + colW - 8
+                        && v.y >= ry && v.y < ry + lineH) {
+                    if (i == selectedItem) {
+                        recordLastAction("use_item", useItem(selectedItem));
+                        clampSelectedItem();
+                    } else {
+                        selectedItem = i;
+                        recordLastAction("select_item", true);
+                    }
+                    return true;
+                }
+            }
             return true;
         }
         // タップした方向へ1マス進む（斜めは横方向を優先）
@@ -6205,10 +6273,12 @@ public class MallScreen implements Screen, InputProcessor {
         batch.end();
 
         // メニューパネル（左下、340x195、余白40）。
-        float panelW = 340f;
-        float panelH = 195f;
-        float panelX = left + 40f;
-        float panelY = bottom + 40f;
+        float[] tg = titleMenuGeometry();
+        float panelX = tg[0];
+        float panelY = tg[1];
+        float panelW = tg[2];
+        float panelH = tg[3];
+        float rowStep = tg[4];
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
@@ -6227,7 +6297,7 @@ public class MallScreen implements Screen, InputProcessor {
         for (int i = 0; i < items.length; i++) {
             font.setColor(i == titleMenuIndex
                     ? TITLE_SELECTED_COLOR : Color.WHITE);
-            float y = panelY + panelH / 2f + (1 - i) * 52f + 11f;
+            float y = panelY + panelH / 2f + (1 - i) * rowStep + 11f;
             font.draw(batch, (i == titleMenuIndex ? "> " : "   ") + items[i],
                     panelX + 50f, y);
         }
@@ -7729,23 +7799,63 @@ public class MallScreen implements Screen, InputProcessor {
         Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
-    /** 持ち物一覧：オーバーレイ表示。数字キーで選んで使う／装備する。 */
-    private void drawInventory() {
+    /** タイトルメニューの矩形（描画とタップ判定で共通。Issue #30）。
+     * 戻り値: {左端x, 下端y, 幅, 高さ, 行間隔}。 */
+    private final float[] titleMenuGeom = new float[5];
+
+    private float[] titleMenuGeometry() {
+        float left = camera.position.x - VIEW_W / 2f;
+        float bottom = camera.position.y - VIEW_H / 2f;
+        titleMenuGeom[0] = left + 40f;
+        titleMenuGeom[1] = bottom + 40f;
+        titleMenuGeom[2] = 340f;
+        titleMenuGeom[3] = 195f;
+        titleMenuGeom[4] = 52f;
+        return titleMenuGeom;
+    }
+
+    /** 持ち物一覧パネルの矩形とレイアウト情報（描画とタップ判定で共通。Issue #30）。
+     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高, 列数, 列あたり行数, 列幅, ヒント追加行数}。 */
+    private final float[] inventoryGeom = new float[9];
+
+    private float[] inventoryGeometry() {
         float cx = camera.position.x;
         float cy = camera.position.y;
-        float lineH = 30;
-        // 持ち物上限20個（2026-12-13）：11個以上は2列表示にして画面に収める。
+        float lineH = 30f;
         int columns = inventory.size() > 10 ? 2 : 1;
         int itemRows = Math.max(1, (inventory.size() + columns - 1) / columns);
-        float panelW = columns == 2 ? 980 : 700;
-        float colW = (panelW - 32) / columns;
+        float panelW = columns == 2 ? 980f : 700f;
+        float colW = (panelW - 32f) / columns;
+        String hint2 = Localization.t("inv.hint2");
+        int hintExtra = hint2.isEmpty() ? 0 : 1;
+        int rows = itemRows + 4 + hintExtra;
+        float panelH = 30f + rows * lineH + 16f;
+        inventoryGeom[0] = cx - panelW / 2f;
+        inventoryGeom[1] = cy + panelH / 2f;
+        inventoryGeom[2] = panelW;
+        inventoryGeom[3] = panelH;
+        inventoryGeom[4] = lineH;
+        inventoryGeom[5] = columns;
+        inventoryGeom[6] = itemRows;
+        inventoryGeom[7] = colW;
+        inventoryGeom[8] = hintExtra;
+        return inventoryGeom;
+    }
+
+    /** 持ち物一覧：オーバーレイ表示。数字キーやタップで選んで使う／装備する。 */
+    private void drawInventory() {
+        float[] ig = inventoryGeometry();
+        float x0 = ig[0];
+        float y0 = ig[1];
+        float panelW = ig[2];
+        float panelH = ig[3];
+        float lineH = ig[4];
+        int columns = (int) ig[5];
+        int itemRows = (int) ig[6];
+        float colW = ig[7];
         // 日本語ではキー案内が2行になるため、その分だけ行数を増やす。
         String hint1 = Localization.t("inv.hint1");
         String hint2 = Localization.t("inv.hint2");
-        int rows = itemRows + 4 + (hint2.isEmpty() ? 0 : 1);
-        float panelH = 30 + rows * lineH + 16;
-        float x0 = cx - panelW / 2f;
-        float y0 = cy + panelH / 2f;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
