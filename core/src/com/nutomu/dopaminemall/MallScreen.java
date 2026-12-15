@@ -3926,7 +3926,9 @@ public class MallScreen implements Screen, InputProcessor {
         int dist = e.distanceTo(playerX, playerY);
         // サボる店員：高確率でターンをスキップする（2026-12-08実装）。
         if (e.kind == Enemy.Kind.SLACKING_CLERK && playRng.nextDouble() < SLACK_SKIP_CHANCE) {
-            setMessage(Localization.t("msg.slacking_skip", e.label()));
+            if (enemyVisible(e)) {
+                setMessage(Localization.t("msg.slacking_skip", e.label()));
+            }
             return false;
         }
         // ゲームセンター店員：射程内・射線が通ればメダルを投げる（2026-12-08実装）。
@@ -4084,18 +4086,23 @@ public class MallScreen implements Screen, InputProcessor {
             if (!enemies.contains(e)) {
                 continue;
             }
+            boolean visible = enemyVisible(e);
             if (e.status.has(StatusEffect.Kind.POISON)) {
                 int damage = StatusEffect.poisonDamage(e.maxHp);
                 e.hp -= damage;
-                setMessage(Localization.t("msg.status_poison", e.label(), damage));
+                if (visible) {
+                    setMessage(Localization.t("msg.status_poison", e.label(), damage));
+                }
                 if (!e.isAlive()) {
                     onEnemyDefeated(e, damage);
                     continue;
                 }
             }
             for (StatusEffect.Kind expired : e.status.tick()) {
-                setMessage(Localization.t("msg.status_expired_enemy",
-                        e.label(), expired.label()));
+                if (visible) {
+                    setMessage(Localization.t("msg.status_expired_enemy",
+                            e.label(), expired.label()));
+                }
             }
         }
         // 主人公の毒と持続経過。
