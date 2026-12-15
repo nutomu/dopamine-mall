@@ -5498,237 +5498,64 @@ public class MallScreen implements Screen, InputProcessor {
         frameMsMax = max * 1000f;
     }
 
+    private final GameStateSerializer gameStateSerializer = new GameStateSerializer();
+    private final GameStateSerializer.Snapshot gameStateSnapshot = new GameStateSerializer.Snapshot();
+
     /** 小数1桁の文字列（FPS 表示・JSON 公開用。ロケールに依存しない）。 */
     private static String fmt1(float v) {
-        int scaled = Math.round(v * 10f);
-        return (scaled / 10) + "." + (scaled % 10);
+        return GameStateSerializer.fmt1(v);
     }
 
     private void publishStateSnapshot() {
-        StringBuilder sb = new StringBuilder(512);
-        sb.append('{');
-        sb.append("\"build\":");
-        appendJsonString(sb, buildVersion);
-        sb.append(",\"screen\":\"");
-        sb.append(titleScreen ? "title" : (gameOver ? "gameover" : "playing"));
-        sb.append("\",\"lang\":\"");
-        sb.append(Localization.isJapanese() ? "ja" : "en");
-        sb.append("\",\"subScreen\":\"");
-        sb.append(subScreenName());
-        sb.append("\",\"menuOptions\":[");
-        // タイトルメニュー（1項目）または持ち物一覧の選択肢と、選んでいる位置。
-        java.util.List<String> opts = currentMenuOptions();
-        int focus = currentMenuFocus();
-        for (int i = 0; i < opts.size(); i++) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            appendJsonString(sb, opts.get(i));
+        if (!DopamineMallGame.hasGameStateBridge()) {
+            return;
         }
-        sb.append("],\"focusedIndex\":").append(focus);
-        // FPS 計測（2026-12-13）：直近約5秒の平均 FPS・最低 FPS・最遅フレーム ms。
-        sb.append(",\"fps\":").append(fmt1(fpsAvg));
-        sb.append(",\"fpsMin\":").append(fmt1(fpsMin));
-        sb.append(",\"frameMsMax\":").append(fmt1(frameMsMax));
-        sb.append(",\"isAnimating\":").append(playerMoving());
-        sb.append(",\"isGameOver\":").append(gameOver);
-        sb.append(",\"seed\":");
-        if (floor != null) {
-            // long は JS の 53bit 精度を超えるため文字列で出す。
-            sb.append('"').append(floor.seed).append('"');
-        } else {
-            sb.append("null");
-        }
-        // マスターシード（同じ値なら同じ世界線が再現される）。
-        // runSeed は旧名の互換用に同じ値を出す。
-        sb.append(",\"masterSeed\":\"").append(masterSeed).append('"');
-        sb.append(",\"runSeed\":\"").append(masterSeed).append('"');
-        sb.append(",\"lastAction\":");
-        appendJsonString(sb, lastAction);
-        sb.append(",\"lastActionAccepted\":").append(lastActionAccepted);
-        sb.append(",\"recentEvents\":[");
-        for (int i = 0; i < recentEvents.size(); i++) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            appendJsonString(sb, recentEvents.get(i));
-        }
-        sb.append("],\"floorNumber\":").append(floorNumber);
-        sb.append(",\"turn\":").append(turn);
-        sb.append(",\"player\":{\"x\":").append(playerX);
-        sb.append(",\"y\":").append(playerY);
-        sb.append(",\"facing\":").append(playerFacing);
-        sb.append(",\"hp\":").append(playerHp);
-        sb.append(",\"maxHp\":").append(playerMaxHp());
-        sb.append(",\"level\":").append(playerLevel);
-        sb.append(",\"exp\":").append(playerExp);
-        sb.append(",\"expForNextLevel\":").append(expForLevel(playerLevel + 1));
-        sb.append(",\"attack\":").append(playerAttack());
-        sb.append(",\"defense\":").append(playerDefense());
-        sb.append(",\"gold\":").append(playerGold);
-        sb.append(",\"dopamine\":").append(fmt1(dopamine));
-        sb.append(",\"dopamineMax\":").append(fmt1(DOPAMINE_MAX));
-        sb.append(",\"status\":");
-        appendJsonString(sb, playerStatus.summary());
-        sb.append(",\"stuckStage\":").append(playerStuckStage);
-        sb.append(",\"heroAction\":");
-        appendJsonString(sb, heroActionTimer > 0 && heroAction != null
-                ? heroAction : "");
-        sb.append('}');
-        sb.append(",\"enemies\":[");
-        for (int i = 0; i < enemies.size(); i++) {
-            Enemy e = enemies.get(i);
-            if (i > 0) {
-                sb.append(',');
-            }
-            sb.append("{\"id\":").append(i);
-            sb.append(",\"kind\":\"").append(e.kind.name()).append('"');
-            sb.append(",\"x\":").append(e.x);
-            sb.append(",\"y\":").append(e.y);
-            sb.append(",\"hp\":").append(e.hp);
-            sb.append(",\"maxHp\":").append(e.maxHp);
-            sb.append(",\"attack\":").append(e.attack);
-            sb.append(",\"isBoss\":").append(e.isBoss);
-            sb.append(",\"fast\":").append(e.isFast());
-            sb.append(",\"bossFluctuationPercent\":").append(fmt1((float) (e.bossFluctuation * 100)));
-            sb.append(",\"strong\":").append(e.strong);
-            sb.append(",\"stuckStage\":").append(e.stuckStage);
-            sb.append(",\"facing\":").append(e.facing);
-            sb.append(",\"tileWidth\":").append(e.tileWidth());
-            sb.append(",\"tileHeight\":").append(e.tileHeight());
-            sb.append(",\"parts\":[");
-            boolean firstPart = true;
-            for (int dy = 0; dy < e.tileHeight(); dy++) {
-                for (int dx = 0; dx < e.tileWidth(); dx++) {
-                    if (!firstPart) {
-                        sb.append(',');
-                    }
-                    firstPart = false;
-                    sb.append("{\"x\":").append(e.x + dx);
-                    sb.append(",\"y\":").append(e.y + dy);
-                    sb.append(",\"part\":\"")
-                            .append(e.partAt(e.x + dx, e.y + dy).name())
-                            .append("\"}");
-                }
-            }
-            sb.append(']');
-            sb.append('}');
-        }
-        sb.append("],\"inventory\":[");
-        for (int i = 0; i < inventory.size(); i++) {
-            Item it = inventory.get(i);
-            if (i > 0) {
-                sb.append(',');
-            }
-            sb.append("{\"kind\":\"").append(it.kind.name()).append('"');
-            sb.append(",\"name\":");
-            appendJsonString(sb, it.kind.label());
-            sb.append(",\"discounted\":").append(it.discounted);
-            sb.append(",\"enhance\":").append(it.enhanceLevel);
-            sb.append('}');
-        }
-        sb.append("],\"equippedWeapon\":");
-        appendEquipped(sb, equippedWeapon);
-        sb.append(",\"equippedArmor\":");
-        appendEquipped(sb, equippedArmor);
-        sb.append(",\"showInventory\":").append(showInventory);
-        sb.append(",\"showHelp\":").append(showHelp);
-        sb.append(",\"showStairsConfirm\":").append(showStairsConfirm);
-        if (floor != null) {
-            sb.append(",\"stairs\":{\"x\":").append(floor.stairX);
-            sb.append(",\"y\":").append(floor.stairY).append('}');
-            sb.append(",\"escalator\":{\"x\":").append(floor.escX);
-            sb.append(",\"y\":").append(floor.escY).append('}');
-            sb.append(",\"facilities\":[");
-            for (int i = 0; i < floor.facilities.size(); i++) {
-                FacilityPlacement p = floor.facilities.get(i);
-                if (i > 0) {
-                    sb.append(',');
-                }
-                sb.append("{\"kind\":\"").append(p.kind.name()).append('"');
-                sb.append(",\"x0\":").append(p.x0);
-                sb.append(",\"y0\":").append(p.y0);
-                sb.append(",\"x1\":").append(p.x1);
-                sb.append(",\"y1\":").append(p.y1);
-                sb.append('}');
-            }
-            sb.append(']');
-            // 滑る床のタイル一覧（2026-12-08実装。Web検証用）。
-            sb.append(",\"slippery\":[");
-            boolean firstSlippery = true;
-            for (int x = 0; x < floor.w; x++) {
-                for (int y = 0; y < floor.h; y++) {
-                    if (floor.slippery[x][y]) {
-                        if (!firstSlippery) {
-                            sb.append(',');
-                        }
-                        firstSlippery = false;
-                        sb.append("{\"x\":").append(x);
-                        sb.append(",\"y\":").append(y).append('}');
-                    }
-                }
-            }
-            sb.append(']');
-            // 床ギミック一覧とボス部屋（2026-12-13決定。Web検証用）。
-            sb.append(",\"gimmicks\":[");
-            for (int i = 0; i < floor.gimmicks.size(); i++) {
-                Floor.Gimmick g = floor.gimmicks.get(i);
-                if (i > 0) {
-                    sb.append(',');
-                }
-                sb.append("{\"kind\":\"").append(g.kind.name()).append('\"');
-                sb.append(",\"x\":").append(g.x);
-                sb.append(",\"y\":").append(g.y);
-                sb.append(",\"switchColor\":\"")
-                        .append(g.switchColor == null
-                                ? "" : g.switchColor.name())
-                        .append('\"');
-                sb.append(",\"linkX\":").append(g.linkX);
-                sb.append(",\"linkY\":").append(g.linkY);
-                sb.append(",\"active\":").append(g.active);
-                sb.append(",\"inBossRoom\":")
-                        .append(floor.isInBossRoom(g.x, g.y));
-                sb.append('}');
-            }
-            sb.append(']');
-            // ショッピングカート一覧（2026-12-15決定。Web検証用）。
-            sb.append(",\"carts\":[");
-            for (int i = 0; i < floor.carts.size(); i++) {
-                Floor.Cart c = floor.carts.get(i);
-                if (i > 0) {
-                    sb.append(',');
-                }
-                sb.append("{\"x\":").append(c.x);
-                sb.append(",\"y\":").append(c.y).append('}');
-            }
-            sb.append(']');
-            sb.append(",\"bossRoom\":");
-            if (floor.hasBossRoom) {
-                sb.append("{\"x0\":").append(floor.bossRoomX0);
-                sb.append(",\"y0\":").append(floor.bossRoomY0);
-                sb.append(",\"x1\":").append(floor.bossRoomX1);
-                sb.append(",\"y1\":").append(floor.bossRoomY1);
-                sb.append(",\"doorX\":").append(floor.bossDoorX);
-                sb.append(",\"doorY\":").append(floor.bossDoorY);
-                sb.append(",\"gimmick\":\"")
-                        .append(floor.bossGimmick == null
-                                ? "" : floor.bossGimmick.name())
-                        .append('\"');
-                sb.append(",\"activated\":").append(bossRoomActivated);
-                sb.append('}');
-            } else {
-                sb.append("null");
-            }
-        } else {
-            sb.append(",\"stairs\":null,\"escalator\":null,\"facilities\":[]");
-            sb.append(",\"gimmicks\":[],\"bossRoom\":null");
-        }
-        sb.append(",\"message\":");
-        appendJsonString(sb, message);
-        sb.append(",\"announcement\":");
-        appendJsonString(sb, announcement);
-        sb.append('}');
-        DopamineMallGame.publishGameState(sb.toString());
+        GameStateSerializer.Snapshot s = gameStateSnapshot;
+        s.buildVersion = buildVersion;
+        s.titleScreen = titleScreen;
+        s.gameOver = gameOver;
+        s.japanese = Localization.isJapanese();
+        s.subScreen = subScreenName();
+        s.menuOptions = currentMenuOptions();
+        s.focusedIndex = currentMenuFocus();
+        s.fpsAvg = fpsAvg;
+        s.fpsMin = fpsMin;
+        s.frameMsMax = frameMsMax;
+        s.animating = playerMoving();
+        s.floor = floor;
+        s.masterSeed = masterSeed;
+        s.lastAction = lastAction;
+        s.lastActionAccepted = lastActionAccepted;
+        s.recentEvents = recentEvents;
+        s.floorNumber = floorNumber;
+        s.turn = turn;
+        s.playerX = playerX;
+        s.playerY = playerY;
+        s.playerFacing = playerFacing;
+        s.playerHp = playerHp;
+        s.playerMaxHp = playerMaxHp();
+        s.playerLevel = playerLevel;
+        s.playerExp = playerExp;
+        s.expForNextLevel = expForLevel(playerLevel + 1);
+        s.playerAttack = playerAttack();
+        s.playerDefense = playerDefense();
+        s.playerGold = playerGold;
+        s.dopamine = dopamine;
+        s.dopamineMax = DOPAMINE_MAX;
+        s.playerStatusSummary = playerStatus.summary();
+        s.playerStuckStage = playerStuckStage;
+        s.heroAction = heroActionTimer > 0 && heroAction != null ? heroAction : "";
+        s.enemies = enemies;
+        s.inventory = inventory;
+        s.equippedWeapon = equippedWeapon;
+        s.equippedArmor = equippedArmor;
+        s.showInventory = showInventory;
+        s.showHelp = showHelp;
+        s.showStairsConfirm = showStairsConfirm;
+        s.bossRoomActivated = bossRoomActivated;
+        s.message = message;
+        s.announcement = announcement;
+        DopamineMallGame.publishGameState(gameStateSerializer.serialize(s));
     }
 
     // ============ デバッグメニュー（テスト用） ============
@@ -6218,42 +6045,6 @@ public class MallScreen implements Screen, InputProcessor {
             return Math.max(0, Math.min(selectedItem, inventory.size() - 1));
         }
         return -1;
-    }
-
-    /** 装備中のアイテム1件を JSON にする。未装備なら null。 */
-    private void appendEquipped(StringBuilder sb, Item item) {
-        if (item == null) {
-            sb.append("null");
-            return;
-        }
-        sb.append("{\"kind\":\"").append(item.kind.name()).append('"');
-        sb.append(",\"name\":");
-        appendJsonString(sb, item.kind.label());
-        sb.append(",\"discounted\":").append(item.discounted);
-        sb.append(",\"enhance\":").append(item.enhanceLevel);
-        sb.append('}');
-    }
-
-    /** 文字列を JSON 文字列リテラルとして追加する（" と \ と制御文字を逃がす）。 */
-    private void appendJsonString(StringBuilder sb, String s) {
-        sb.append('"');
-        if (s != null) {
-            for (int i = 0; i < s.length(); i++) {
-                char c = s.charAt(i);
-                if (c == '"') {
-                    sb.append("\\\"");
-                } else if (c == '\\') {
-                    sb.append("\\\\");
-                } else if (c < 0x20) {
-                    sb.append("\\u00");
-                    sb.append(Character.forDigit((c >> 4) & 0xF, 16));
-                    sb.append(Character.forDigit(c & 0xF, 16));
-                } else {
-                    sb.append(c);
-                }
-            }
-        }
-        sb.append('"');
     }
 
     /** タイトル画面（2026-12-13 レイアウト決定）。
