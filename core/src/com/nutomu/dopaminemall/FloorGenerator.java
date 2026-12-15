@@ -372,12 +372,42 @@ public class FloorGenerator {
             for (int tries = 0; tries < 200; tries++) {
                 int x = 1 + random.nextInt(floor.w - 2);
                 int y = 1 + random.nextInt(floor.h - 2);
-                if (canPlaceGimmick(floor, x, y) && floor.cartAt(x, y) == null) {
+                if (canPlaceCart(floor, x, y)) {
                     floor.carts.add(new Floor.Cart(x, y));
                     break;
                 }
             }
         }
+    }
+
+    /**
+     * ショッピングカートの安全な配置判定（Refs #24）。
+     * 1マス幅の通路・L字角・ドア前・壁際を塞がないよう、
+     * 周囲8マスすべてが障害物・ドア・ボス部屋入口・他カートのない
+     * 開けた床（FLOOR）である位置のみを許可する（スーパー／イベント階でも機能する）。
+     */
+    private static boolean canPlaceCart(Floor floor, int x, int y) {
+        if (!canPlaceGimmick(floor, x, y) || floor.cartAt(x, y) != null) {
+            return false;
+        }
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx == 0 && dy == 0) {
+                    continue;
+                }
+                int nx = x + dx;
+                int ny = y + dy;
+                if (!floor.inBounds(nx, ny)
+                        || floor.tiles[nx][ny] != Floor.Tile.FLOOR
+                        || floor.doors[nx][ny]
+                        || floor.isInBossRoom(nx, ny)
+                        || (nx == floor.bossDoorX && ny == floor.bossDoorY)
+                        || floor.cartAt(nx, ny) != null) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** ボス部屋のギミックを1つ置く（種類はシード派生で決定的）。 */
