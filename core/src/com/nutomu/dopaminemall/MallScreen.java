@@ -4147,10 +4147,9 @@ public class MallScreen implements Screen, InputProcessor {
         if (enemies.size() >= RESPAWN_ENEMY_CAP) {
             return;
         }
-        java.util.Random random = new java.util.Random();
         for (int tries = 0; tries < 100; tries++) {
-            int x = 1 + random.nextInt(floor.w - 2);
-            int y = 1 + random.nextInt(floor.h - 2);
+            int x = 1 + playRng.nextInt(floor.w - 2);
+            int y = 1 + playRng.nextInt(floor.h - 2);
             if (!floor.isWalkable(x, y)) {
                 continue;
             }
@@ -4161,15 +4160,16 @@ public class MallScreen implements Screen, InputProcessor {
                     || (x == floor.stairX && y == floor.stairY)) {
                 continue;
             }
-            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null) {
+            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
+                    || floor.cartAt(x, y) != null) {
                 continue;
             }
             boolean occupied = enemyAt(x, y) != null;
             if (occupied) {
                 continue;
             }
-            enemies.add(Enemy.spawnMob(Enemy.pickKind(floorNumber, random),
-                    x, y, floorNumber, random));
+            enemies.add(Enemy.spawnMob(Enemy.pickKind(floorNumber, playRng),
+                    x, y, floorNumber, playRng));
             recordEvent("respawn");
             return;
         }
