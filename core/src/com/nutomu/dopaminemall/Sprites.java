@@ -548,7 +548,10 @@ public class Sprites {
                 return "meddlesome_clerk";
             case CLEANER:
                 return "cleaner";
-            // NUISANCE_STREAMER / ARCADE_CLERK は歩行動画が不足（2026-12-15）のため未登録
+            case NUISANCE_STREAMER:
+                return "nuisance_streamer";
+            case ARCADE_CLERK:
+                return "arcade_clerk";
             default:
                 return null;
         }
