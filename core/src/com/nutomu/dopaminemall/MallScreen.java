@@ -11,6 +11,7 @@ import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.math.Vector3;
@@ -6230,7 +6231,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         float px = tileX(x);
         float py = tileY(y);
-        Texture floorTex = sprites.floorTexture(floor.type, variant);
+        TextureRegion floorTex = sprites.floorTexture(floor.type, variant);
         if (floor.isInUnenteredRoom(x, y)) {
             // 未入室の部屋は暗くして中身を見せない（2026-12-13決定）。
             float shade = roomShade(x, y);
@@ -6292,7 +6293,7 @@ public class MallScreen implements Screen, InputProcessor {
                 // スイッチ床の仮描画（2026-12-14決定）：色付き床。
                 // 「？」記号はフォントテクスチャ切替を避けるため別パスでまとめて描く。
                 float[] sc = switchColorRgb(gimmick.switchColor);
-                Texture floorTex = sprites.floorTexture(floor.type, floorVariant(x, y));
+                TextureRegion floorTex = sprites.floorTexture(floor.type, floorVariant(x, y));
                 batch.setColor(sc[0], sc[1], sc[2], 0.85f);
                 batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
                 batch.setColor(1f, 1f, 1f, 0.35f);
