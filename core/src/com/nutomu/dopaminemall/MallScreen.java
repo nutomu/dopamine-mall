@@ -270,6 +270,9 @@ public class MallScreen implements Screen, InputProcessor {
     /** ミニマップの表示モード（0=オフ、1=全体図、2=右の闇のコンパクト表示）。
      * Q40：右の闇のミニマップを既定で表示する（Spaceで切り替え）。 */
     private int minimapMode = 2;
+    private static final String PREFS_NAME = "dopamine-mall";
+    private static final String PREFS_KEY_MUTED = "muted";
+    private static final String PREFS_KEY_MINIMAP_MODE = "minimapMode";
 
     /** プレイヤーのステータス（M3＋手順4：レベル・経験値）。
      * レベル1で最大HP50・攻撃6・防御0。レベルアップでHP+5（2026-12-14調整。敵の一次関数の伸びに
@@ -712,6 +715,7 @@ public class MallScreen implements Screen, InputProcessor {
         loadFloor();
         music.load();
         sfx.load();
+        loadUserPreferences();
         music.playTitle();
         buildVersion = loadBuildVersion();
         Gdx.input.setInputProcessor(this);
@@ -4805,6 +4809,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             case Input.Keys.SPACE:
                 minimapMode = (minimapMode + 1) % 3;
+                saveMinimapModePreference();
                 recordLastAction("toggle_minimap", true);
                 return true;
             case Input.Keys.I:
@@ -5647,8 +5652,45 @@ public class MallScreen implements Screen, InputProcessor {
     private void toggleMusic() {
         music.setMuted(!music.isMuted());
         sfx.setMuted(music.isMuted());
+        saveMutedPreference(music.isMuted());
         setMessage(Localization.t(music.isMuted() ? "hud.music_off" : "hud.music_on"));
         recordLastAction("toggle_music", true);
+    }
+
+    /** 前回終了時のミュート設定・ミニマップ表示モードを Preferences から復元する（Issue #55）。 */
+    private void loadUserPreferences() {
+        try {
+            com.badlogic.gdx.Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
+            boolean muted = prefs.getBoolean(PREFS_KEY_MUTED, false);
+            music.setMuted(muted);
+            sfx.setMuted(muted);
+            int savedMinimap = prefs.getInteger(PREFS_KEY_MINIMAP_MODE, minimapMode);
+            if (savedMinimap >= 0 && savedMinimap <= 2) {
+                minimapMode = savedMinimap;
+            }
+        } catch (Exception e) {
+            Gdx.app.log("MallScreen", "Could not load user preferences: " + e.getMessage());
+        }
+    }
+
+    private void saveMutedPreference(boolean muted) {
+        try {
+            com.badlogic.gdx.Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
+            prefs.putBoolean(PREFS_KEY_MUTED, muted);
+            prefs.flush();
+        } catch (Exception e) {
+            Gdx.app.log("MallScreen", "Could not save muted preference: " + e.getMessage());
+        }
+    }
+
+    private void saveMinimapModePreference() {
+        try {
+            com.badlogic.gdx.Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
+            prefs.putInteger(PREFS_KEY_MINIMAP_MODE, minimapMode);
+            prefs.flush();
+        } catch (Exception e) {
+            Gdx.app.log("MallScreen", "Could not save minimap preference: " + e.getMessage());
+        }
     }
 
     /** 選んでいる行の指定値を左右キーで変更する（Enter で適用するまでは反映しない）。
