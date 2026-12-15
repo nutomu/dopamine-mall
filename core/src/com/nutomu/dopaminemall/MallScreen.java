@@ -1563,10 +1563,12 @@ public class MallScreen implements Screen, InputProcessor {
                 playerVy = 0f;
                 playerStuckStage = 0;
                 updateVisibility();
-                pickUpItem();
-                checkBossRoomEntry();
                 setMessage(Localization.t("msg.gimmick_warp"));
                 recordEvent("gimmick_warp");
+                pickUpItem();
+                checkBossRoomEntry();
+                checkMonsterHouseEntry();
+                checkFacilityEntry();
                 return true;
         }
     }
