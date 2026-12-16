@@ -503,6 +503,11 @@ public class MallScreen implements Screen, InputProcessor {
      * 1以上は次に抜けようとする回数（Floor.adhesiveEscapeChance）。
      * 移動だけが制限され、攻撃・アイテム使用はできる。 */
     private int playerStuckStage = 0;
+    /** 押しても動かなかったカートの再押し破壊判定（Issue #24）。 */
+    private Floor.Cart blockedCartTarget = null;
+    private int blockedCartDx = 0;
+    private int blockedCartDy = 0;
+    private int blockedCartTurn = -1;
     private boolean monsterHouseAnnounced = false;
     /** 施設の案内メッセージ（Q6・Q15：案内所とトイレのふるまい）。階ごとに1回だけ出す。 */
     private boolean infoDeskAnnounced = false;
@@ -806,6 +811,8 @@ public class MallScreen implements Screen, InputProcessor {
         isBossFloor = Enemy.isBossFloor(floorNumber);
         bossRoomActivated = false;
         playerStuckStage = 0;
+        blockedCartTarget = null;
+        blockedCartTurn = -1;
         monsterHouseAnnounced = false;
         infoDeskAnnounced = false;
         toiletAnnounced = false;
@@ -1257,6 +1264,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return false;
         }
+        boolean smashBlockedCart = false;
         if (!playerStatus.incapacitated() && !playerStatus.has(StatusEffect.Kind.CONFUSION)) {
             int preNx = playerX + dx;
             int preNy = playerY + dy;
@@ -1264,20 +1272,41 @@ public class MallScreen implements Screen, InputProcessor {
                 Floor.Cart preCart = floor.cartAt(preNx, preNy);
                 if (preCart != null) {
                     if (!canPushCart(preCart, dx, dy)) {
-                        playerFacing = directionOf(dx, dy);
-                        setMessage(Localization.t("msg.cart_blocked"));
-                        sfx.playBump();
-                        return false;
+                        if (blockedCartTarget == preCart
+                                && blockedCartDx == dx
+                                && blockedCartDy == dy
+                                && blockedCartTurn == turn) {
+                            smashBlockedCart = true;
+                        } else {
+                            blockedCartTarget = preCart;
+                            blockedCartDx = dx;
+                            blockedCartDy = dy;
+                            blockedCartTurn = turn;
+                            playerFacing = directionOf(dx, dy);
+                            setMessage(Localization.t("msg.cart_blocked"));
+                            sfx.playBump();
+                            return false;
+                        }
+                    } else {
+                        blockedCartTarget = null;
                     }
                 } else if (!floor.isWalkable(preNx, preNy)) {
+                    blockedCartTarget = null;
                     playerFacing = directionOf(dx, dy);
                     setMessage(Localization.t("msg.wall_bump"));
                     sfx.playBump();
                     return false;
+                } else {
+                    blockedCartTarget = null;
                 }
+            } else {
+                blockedCartTarget = null;
             }
+        } else {
+            blockedCartTarget = null;
         }
         if (!beginPlayerAction()) {
+            blockedCartTarget = null;
             return true;
         }
         // 混乱：ランダムな方向に動く（2026-12-13決定）。
@@ -1302,6 +1331,10 @@ public class MallScreen implements Screen, InputProcessor {
         // 転がる。主人公はその場に残り、1ターン消費する。
         Floor.Cart cart = floor.cartAt(nx, ny);
         if (cart != null) {
+            if (smashBlockedCart) {
+                destroyCart(cart, nx, ny);
+                return true;
+            }
             if (playerStuckStage > 0 && !tryEscapeAdhesivePlayer()) {
                 turn++;
                 pendingTurnAction = TURN_ACTION_WAIT;
@@ -2289,6 +2322,27 @@ public class MallScreen implements Screen, InputProcessor {
         return moved;
     }
 
+    /** 押せないカートを再押しまたは攻撃で破壊・撤去する（Issue #24）。 */
+    private void destroyCart(Floor.Cart cart, int nx, int ny) {
+        floor.carts.remove(cart);
+        blockedCartTarget = null;
+        blockedCartTurn = -1;
+        flash(1f, 0.85f, 0.45f);
+        attackFlashTimer = 0.2f;
+        attackFlashX = nx;
+        attackFlashY = ny;
+        attackLungeTimer = ATTACK_LUNGE_TIME;
+        attackDir = playerFacing;
+        slashTimer = SLASH_TIME;
+        slashX = nx;
+        slashY = ny;
+        sfx.playBump();
+        setMessage(Localization.t("msg.cart_destroy"));
+        recordEvent("cart_destroy");
+        turn++;
+        enemyTurn();
+    }
+
     /** DPアクション：ヒットアンドアウェイ（2026-12-13決定、DP10%消費）。
      * 向いている方向に1マス開けた先（2マス先）の敵を近接攻撃する。
      * 主人公はその場から動かないので、敵の反撃を受けにくい。
@@ -2977,20 +3031,30 @@ public class MallScreen implements Screen, InputProcessor {
         int nx = playerX + dx;
         int ny = playerY + dy;
         Enemy target = enemyAt(nx, ny);
-        if (!playerStatus.incapacitated() && target == null) {
+        Floor.Cart cart = floor.cartAt(nx, ny);
+        if (!playerStatus.incapacitated() && target == null && cart == null) {
             setMessage(Localization.t("msg.no_enemy_ahead"));
             return false;
         }
         if (!beginPlayerAction()) {
+            blockedCartTarget = null;
             return true;
         }
-        attackEnemyAt(nx, ny, target);
+        if (target != null) {
+            attackEnemyAt(nx, ny, target);
+            return true;
+        }
+        if (cart != null) {
+            destroyCart(cart, nx, ny);
+            return true;
+        }
         return true;
     }
 
     /** 向きだけ変える（移動しない。ターンも消費しない）。
      * Y＋方向と F 予約の方向転換で共用する（タスク43）。 */
     private void changeFacing(int dx, int dy) {
+        blockedCartTarget = null;
         playerFacing = directionOf(dx, dy);
         recordLastAction("face:" + dirName(dx, dy), true);
     }
