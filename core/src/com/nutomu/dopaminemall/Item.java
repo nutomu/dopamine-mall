@@ -82,23 +82,24 @@ public class Item {
         PROTECTOR("プロテクター", "PROTECTOR", ']', Type.ARMOR, 0, 0, 0, 7, 89, 72, 0.9f, 0.85f, 0.7f),
         /** ダーツ：投げると向いている方向へ直線に10マス飛ぶ。黄色、記号 '-'。
          * 敵に当たるとプレイヤーの攻撃力でダメージ（シレン式）。当たっても外れても消える。 */
-        DARTS("ダーツ", "DARTS", '-', Type.ARROW, 0, 0, 0, 0, 1, 10, 1.0f, 0.85f, 0.2f),
-        // 投擲系・転がる系の遠隔武器（2026-12-15決定）。ダメージは
-        // プレイヤー攻撃力×throwPower（防御で軽減される打撲系）。
+        DARTS("ダーツ", "DARTS", '-', Type.ARROW, 0, 0, 0, 0, 1, 10, 1.0f, 0.85f, 0.2f,
+                1.0, 10, false, false, 0, 10),
+        // 投擲系・転がる系の遠隔武器（2026-12-15決定、2026-12-16束上限追加 Issue #76）。
+        // ダメージはプレイヤー攻撃力×throwPower（防御で軽減される打撲系）。
         // 数値はゆるめの出発点で、テストプレイで調整する前提。
-        /** ビー玉：投擲打撲系。弱いがよく落ちる。射程8。 */
+        /** ビー玉：投擲打撲系。弱いがよく落ちる。射程8。1枠最大20個まで束ねられる。 */
         MARBLE("ビー玉", "MARBLE", '-', Type.ARROW, 0, 0, 0, 0, 1, 5, 0.3f, 0.6f, 1.0f,
-                0.5, 8, false, false, 0),
-        /** 乾電池：投擲打撲系。ビー玉より重くて痛い。射程8。 */
+                0.5, 8, false, false, 0, 20),
+        /** 乾電池：投擲打撲系。ビー玉より重くて痛い。射程8。1枠最大10個まで束ねられる。 */
         BATTERY("乾電池", "BATTERY", '-', Type.ARROW, 0, 0, 0, 0, 1, 10, 0.9f, 0.6f, 0.2f,
-                0.8, 8, false, false, 0),
-        /** ゴルフボール：投擲打撲系。硬くてよく飛ぶ。射程10。 */
+                0.8, 8, false, false, 0, 10),
+        /** ゴルフボール：投擲打撲系。硬くてよく飛ぶ。射程10。1枠最大8個まで束ねられる。 */
         GOLF_BALL("ゴルフボール", "GOLF BALL", '-', Type.ARROW, 0, 0, 0, 0, 1, 15, 0.95f, 0.95f, 0.95f,
-                1.2, 10, false, false, 0),
+                1.2, 10, false, false, 0, 8),
         /** ボーリング玉：転がる系。射程10を貫通し、回転床で方向が
-         * 捻じ曲げられる。重いので最大2個までしか持てず、あまり落ちない。 */
+         * 捻じ曲げられる。重いので束ねず1個1枠、最大2個までしか持てず、あまり落ちない。 */
         BOWLING_BALL("ボーリング玉", "BOWLING BALL", '-', Type.ARROW, 0, 0, 0, 0, 1, 20, 0.25f, 0.2f, 0.45f,
-                1.6, 10, true, true, 2),
+                1.6, 10, true, true, 2, 1),
         // 状態異常アイテム（2026-12-13決定）。投げて当てると状態異常を付ける。
         // 既存のモールらしい消耗品名を割り当てた。持続は出発点で調整前提。
         /** 痴漢ブザー：投げて当てると麻痺3ターン（大音量で固まる）。 */
@@ -193,13 +194,15 @@ public class Item {
         public final boolean rolling;
         /** 同時に持てる最大個数（0なら無制限。ボーリング玉は2個）。 */
         public final int maxCarry;
+        /** 1枠に束ねられる最大個数（1なら束ねない。投擲系はアイテムごとに設定。Issue #76）。 */
+        public final int maxStack;
 
         Kind(String japaneseName, String displayName, char symbol, Type type,
              int heal, int dopamine, int attackBonus, int defenseBonus, int minFloor,
              int rarity, float r, float g, float b) {
             this(japaneseName, displayName, symbol, type, heal, dopamine,
                     attackBonus, defenseBonus, minFloor, rarity, r, g, b,
-                    null, 0, false, false, false, false, 1.0, 10, false, false, 0);
+                    null, 0, false, false, false, false, 1.0, 10, false, false, 0, 1);
         }
 
         Kind(String japaneseName, String displayName, char symbol, Type type,
@@ -209,7 +212,7 @@ public class Item {
             this(japaneseName, displayName, symbol, type, heal, dopamine,
                     attackBonus, defenseBonus, minFloor, rarity, r, g, b,
                     statusKind, statusDuration, statusSelf, false, false, false,
-                    1.0, 10, false, false, 0);
+                    1.0, 10, false, false, 0, 1);
         }
 
         Kind(String japaneseName, String displayName, char symbol, Type type,
@@ -219,18 +222,18 @@ public class Item {
             this(japaneseName, displayName, symbol, type, heal, dopamine,
                     attackBonus, defenseBonus, minFloor, rarity, r, g, b,
                     null, 0, false, percentDamageItem, fixedDamageItem, specialWeapon,
-                    1.0, 10, false, false, 0);
+                    1.0, 10, false, false, 0, 1);
         }
 
         Kind(String japaneseName, String displayName, char symbol, Type type,
              int heal, int dopamine, int attackBonus, int defenseBonus, int minFloor,
              int rarity, float r, float g, float b,
              double throwPower, int throwRange, boolean piercing,
-             boolean rolling, int maxCarry) {
+             boolean rolling, int maxCarry, int maxStack) {
             this(japaneseName, displayName, symbol, type, heal, dopamine,
                     attackBonus, defenseBonus, minFloor, rarity, r, g, b,
                     null, 0, false, false, false, false,
-                    throwPower, throwRange, piercing, rolling, maxCarry);
+                    throwPower, throwRange, piercing, rolling, maxCarry, maxStack);
         }
 
         private Kind(String japaneseName, String displayName, char symbol, Type type,
@@ -239,7 +242,7 @@ public class Item {
              StatusEffect.Kind statusKind, int statusDuration, boolean statusSelf,
              boolean percentDamageItem, boolean fixedDamageItem, boolean specialWeapon,
              double throwPower, int throwRange, boolean piercing,
-             boolean rolling, int maxCarry) {
+             boolean rolling, int maxCarry, int maxStack) {
             this.japaneseName = japaneseName;
             this.displayName = displayName;
             this.symbol = symbol;
@@ -264,6 +267,7 @@ public class Item {
             this.piercing = piercing;
             this.rolling = rolling;
             this.maxCarry = maxCarry;
+            this.maxStack = Math.max(1, maxStack);
         }
 
         /** レアリティ区分ラベル（表示用のみ。2026-12-13決定）。 */
@@ -316,11 +320,87 @@ public class Item {
     /** 研磨剤による武器の強化回数（0〜MAX_ENHANCE）。武器以外では使わない。
      * 強化はアイテム自体に付くので、盗まれて返ってきても残る。 */
     public int enhanceLevel = 0;
+    /** 所持・束の個数（通常1。投擲系の束は 1..kind.maxStack。Issue #76）。 */
+    public int count = 1;
 
     public Item(Kind kind, int x, int y) {
+        this(kind, x, y, 1);
+    }
+
+    public Item(Kind kind, int x, int y, int count) {
         this.kind = kind;
         this.x = x;
         this.y = y;
+        this.count = Math.max(1, count);
+    }
+
+    /** 持ち物追加の結果（Issue #76）。 */
+    public enum AddResult {
+        ADDED_ALL,
+        ADDED_PARTIAL,
+        FULL,
+        MAX_CARRY
+    }
+
+    /**
+     * 持ち物リストへアイテムを追加する（Issue #76）。
+     * 束ねられる投擲系（kind.maxStack > 1）は既存の同種スタックへ加算し、
+     * 束の上限を超える分は空き枠があれば新しい枠へ入れる。
+     * 戻り値が ADDED_PARTIAL の場合、incoming.count は拾い残した個数に更新される。
+     */
+    public static AddResult addToInventory(java.util.List<Item> inventory, Item incoming, int maxInventory) {
+        if (incoming == null || incoming.count <= 0) {
+            return AddResult.FULL;
+        }
+        if (incoming.kind.maxCarry > 0) {
+            int carried = 0;
+            for (Item held : inventory) {
+                if (held.kind == incoming.kind) {
+                    carried += held.count;
+                }
+            }
+            if (carried + incoming.count > incoming.kind.maxCarry) {
+                return AddResult.MAX_CARRY;
+            }
+        }
+        int maxStack = Math.max(1, incoming.kind.maxStack);
+        int initialCount = incoming.count;
+        if (maxStack > 1) {
+            for (Item held : inventory) {
+                if (incoming.count <= 0) {
+                    break;
+                }
+                if (held.kind == incoming.kind
+                        && held.discounted == incoming.discounted
+                        && held.enhanceLevel == incoming.enhanceLevel
+                        && held.count < maxStack) {
+                    int space = maxStack - held.count;
+                    int add = Math.min(space, incoming.count);
+                    held.count += add;
+                    incoming.count -= add;
+                }
+            }
+            if (incoming.count <= 0) {
+                return AddResult.ADDED_ALL;
+            }
+            while (incoming.count > 0 && inventory.size() < maxInventory) {
+                if (incoming.count <= maxStack) {
+                    inventory.add(incoming);
+                    return AddResult.ADDED_ALL;
+                }
+                Item chunk = new Item(incoming.kind, incoming.x, incoming.y, maxStack);
+                chunk.discounted = incoming.discounted;
+                chunk.enhanceLevel = incoming.enhanceLevel;
+                inventory.add(chunk);
+                incoming.count -= maxStack;
+            }
+            return incoming.count < initialCount ? AddResult.ADDED_PARTIAL : AddResult.FULL;
+        }
+        if (inventory.size() >= maxInventory) {
+            return AddResult.FULL;
+        }
+        inventory.add(incoming);
+        return AddResult.ADDED_ALL;
     }
 
     /** 実効の回復量（Rから算出。割引シール付きなら半分）。 */
