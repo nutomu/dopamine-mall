@@ -1263,7 +1263,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (enemyAt(preNx, preNy) == null) {
                 Floor.Cart preCart = floor.cartAt(preNx, preNy);
                 if (preCart != null) {
-                    if (playerStuckStage == 0 && !canPushCart(preCart, dx, dy)) {
+                    if (!canPushCart(preCart, dx, dy)) {
                         playerFacing = directionOf(dx, dy);
                         setMessage(Localization.t("msg.cart_blocked"));
                         sfx.playBump();
