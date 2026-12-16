@@ -5244,6 +5244,11 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("close_help", true);
             return true;
         }
+        // デバッグメニュー／スプライト確認画面の表示中は、背後（タイトル画面／
+        // ゲームオーバー画面／マップ移動など）へタップ入力が貫通しないように消費する（Issue #75）。
+        if (spriteDebug || debugMenu) {
+            return true;
+        }
         // タイトル画面：メニュー3項目（ゲームスタート／操作説明／言語切り替え）の
         // 該当行タップで選択・実行する（Issue #30）。
         if (titleScreen) {
