@@ -4,8 +4,9 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.audio.Music;
 
 /**
- * M6：BGM 管理。生成チップチューンの OGG ループを再生する（WAV から変換済み）。
- * - title.ogg：タイトル画面の明るくノリのいい曲
+ * M6：BGM 管理。チップチューンの OGG ループを再生する（WAV から変換済み）。
+ * - opening.ogg：オープニング／タイトル画面の煽りチップチューン（180BPM・32小節ループ）。
+ *   オープニング専用画面がないためタイトル画面で再生する。旧 title.ogg は未使用で残置。
  * - dungeon.ogg：ダンジョンの控えめな環境音楽
  * - boss.ogg：ボスフロア／モンスターハウスの緊迫感のある曲
  * アセットが読めない環境でも例外を握りつぶし、無音でゲームを続ける。
@@ -24,7 +25,7 @@ public class MusicManager {
     /** 3曲を読み込む。失敗した場合は無音モードになる。 */
     public void load() {
         try {
-            title = Gdx.audio.newMusic(Gdx.files.internal("music/title.ogg"));
+            title = Gdx.audio.newMusic(Gdx.files.internal("music/opening.ogg"));
             dungeon = Gdx.audio.newMusic(Gdx.files.internal("music/dungeon.ogg"));
             boss = Gdx.audio.newMusic(Gdx.files.internal("music/boss.ogg"));
             title.setLooping(true);
