@@ -3839,6 +3839,10 @@ public class MallScreen implements Screen, InputProcessor {
                 if (gameOver || !enemies.contains(e)) {
                     break;
                 }
+                if (a > 0 && e.stuckStage > 0
+                        && e.distanceTo(playerX, playerY) > 1) {
+                    break;
+                }
                 if (!e.status.consumeSpeedTurn()) {
                     break;
                 }
@@ -4064,6 +4068,9 @@ public class MallScreen implements Screen, InputProcessor {
             e.facing = directionOf(sign(playerX - e.centerX()),
                     sign(playerY - e.centerY()));
             recordEvent("giant_turn");
+            return false;
+        }
+        if (e.stuckStage > 0) {
             return false;
         }
         int dx = 0;
