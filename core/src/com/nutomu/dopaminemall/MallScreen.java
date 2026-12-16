@@ -4966,6 +4966,14 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("menu_down", moveSelection(1));
                 return true;
             }
+            if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
+                recordLastAction("menu_left", moveSelectionColumn());
+                return true;
+            }
+            if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
+                recordLastAction("menu_right", moveSelectionColumn());
+                return true;
+            }
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                     || keycode == Input.Keys.DPAD_CENTER
                     || keycode == Input.Keys.CENTER || keycode == Input.Keys.ENTER) {
@@ -5200,6 +5208,22 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         selectedItem = (selectedItem + delta + inventory.size()) % inventory.size();
+        return true;
+    }
+
+    /**
+     * 持ち物一覧の2列表示時（11個以上）に左右の列間でカーソルを移動する（Issue #130）。
+     * 1列表示（10個以下）のときは移動せず false を返す。
+     */
+    private boolean moveSelectionColumn() {
+        if (inventory.isEmpty()) {
+            return false;
+        }
+        int next = MallOverlayRenderer.moveInventoryColumn(selectedItem, inventory.size());
+        if (next == selectedItem) {
+            return false;
+        }
+        selectedItem = next;
         return true;
     }
 
