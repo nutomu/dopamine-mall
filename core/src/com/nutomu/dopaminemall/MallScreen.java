@@ -928,6 +928,10 @@ public class MallScreen implements Screen, InputProcessor {
             music.playBoss();
             return;
         }
+        if (floorNumber <= 50) {
+            music.playLower();
+            return;
+        }
         music.playDungeon();
     }
 
