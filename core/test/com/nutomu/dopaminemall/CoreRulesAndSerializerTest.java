@@ -174,4 +174,59 @@ public class CoreRulesAndSerializerTest {
             }
         }
     }
+
+    @Test
+    public void inventoryStackingMergesOverflowsAndRespectsMaxCarry() {
+        java.util.List<Item> inv = new java.util.ArrayList<Item>();
+
+        // 持ち物上限は24枠（Issue #76）。
+        assertEquals(24, MallScreen.MAX_INVENTORY);
+        assertEquals(20, Item.Kind.MARBLE.maxStack);
+        assertEquals(10, Item.Kind.BATTERY.maxStack);
+        assertEquals(8, Item.Kind.GOLF_BALL.maxStack);
+        assertEquals(10, Item.Kind.DARTS.maxStack);
+        assertEquals(1, Item.Kind.BOWLING_BALL.maxStack);
+
+        // ビー玉を21個拾うと20個の束＋新枠1個になる。
+        for (int i = 0; i < 20; i++) {
+            assertEquals(Item.AddResult.ADDED_ALL,
+                    Item.addToInventory(inv, new Item(Item.Kind.MARBLE, 0, 0), MallScreen.MAX_INVENTORY));
+        }
+        assertEquals(1, inv.size());
+        assertEquals(20, inv.get(0).count);
+
+        assertEquals(Item.AddResult.ADDED_ALL,
+                Item.addToInventory(inv, new Item(Item.Kind.MARBLE, 0, 0), MallScreen.MAX_INVENTORY));
+        assertEquals(2, inv.size());
+        assertEquals(20, inv.get(0).count);
+        assertEquals(1, inv.get(1).count);
+
+        // 残り22枠をドリンクで埋めて満杯（24/24）にする。
+        for (int i = 0; i < 22; i++) {
+            assertEquals(Item.AddResult.ADDED_ALL,
+                    Item.addToInventory(inv, new Item(Item.Kind.DRINK, 0, 0), MallScreen.MAX_INVENTORY));
+        }
+        assertEquals(24, inv.size());
+
+        // 満杯でも既存のビー玉スタック（1/20）には加算できる。
+        assertEquals(Item.AddResult.ADDED_ALL,
+                Item.addToInventory(inv, new Item(Item.Kind.MARBLE, 0, 0), MallScreen.MAX_INVENTORY));
+        assertEquals(24, inv.size());
+        assertEquals(2, inv.get(1).count);
+
+        // 満杯で既存スタックがない別種は拾えない。
+        assertEquals(Item.AddResult.FULL,
+                Item.addToInventory(inv, new Item(Item.Kind.DARTS, 0, 0), MallScreen.MAX_INVENTORY));
+
+        // ボーリング玉は束ねず1個1枠、最大2個まで。
+        java.util.List<Item> bowlingInv = new java.util.ArrayList<Item>();
+        assertEquals(Item.AddResult.ADDED_ALL,
+                Item.addToInventory(bowlingInv, new Item(Item.Kind.BOWLING_BALL, 0, 0), MallScreen.MAX_INVENTORY));
+        assertEquals(Item.AddResult.ADDED_ALL,
+                Item.addToInventory(bowlingInv, new Item(Item.Kind.BOWLING_BALL, 0, 0), MallScreen.MAX_INVENTORY));
+        assertEquals(2, bowlingInv.size());
+        assertEquals(1, bowlingInv.get(0).count);
+        assertEquals(Item.AddResult.MAX_CARRY,
+                Item.addToInventory(bowlingInv, new Item(Item.Kind.BOWLING_BALL, 0, 0), MallScreen.MAX_INVENTORY));
+    }
 }

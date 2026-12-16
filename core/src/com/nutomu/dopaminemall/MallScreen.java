@@ -43,7 +43,7 @@ import java.util.Random;
  * M4：アイテムと装備のテスト実装。
  * - 3系統：回復（ドリンク／おにぎり／スイーツ）、武器（傘／フライパン）、
  *   防具（エプロン／ジャケット）。フロアに数個ランダム配置。
- * - アイテムのあるマスに移動すると自動で拾う。持ち物は最大20個。
+ * - アイテムのあるマスに移動すると自動で拾う。持ち物は最大24個。
  * - Iキーで持ち物一覧（オーバーレイ表示）。数字キー（1〜0）で選んで使う／装備する。
  *   武器・防具は1つずつ装備でき、交換時は古い装備が持ち物に戻る。
  * - 使う・装備する・拾う操作は1ターン消費する。一覧の開閉だけでは消費しない。
@@ -427,7 +427,7 @@ public class MallScreen implements Screen, InputProcessor {
     private List<String> messageLog = new ArrayList<String>();
 
     /** アイテム（M4）。 */
-    static final int MAX_INVENTORY = 20;
+    static final int MAX_INVENTORY = 24;
     private List<Item> items = new ArrayList<Item>();
     List<Item> inventory = new ArrayList<Item>();
     private Item equippedWeapon = null;
@@ -2711,26 +2711,19 @@ public class MallScreen implements Screen, InputProcessor {
         if (it == null) {
             return;
         }
-        if (inventory.size() >= MAX_INVENTORY) {
+        Item.AddResult res = Item.addToInventory(inventory, it, MAX_INVENTORY);
+        if (res == Item.AddResult.FULL) {
             setMessage(Localization.t("msg.inv_full_pickup", it.kind.label()));
             return;
         }
-        // ボーリング玉は重いので最大2個まで（2026-12-15決定）。
-        if (it.kind.maxCarry > 0) {
-            int carried = 0;
-            for (Item held : inventory) {
-                if (held.kind == it.kind) {
-                    carried++;
-                }
-            }
-            if (carried >= it.kind.maxCarry) {
-                setMessage(Localization.t("msg.inv_max_carry", it.kind.label()));
-                return;
-            }
+        if (res == Item.AddResult.MAX_CARRY) {
+            setMessage(Localization.t("msg.inv_max_carry", it.kind.label()));
+            return;
         }
-        items.remove(it);
+        if (res == Item.AddResult.ADDED_ALL) {
+            items.remove(it);
+        }
         addPickupEffect(it.kind, it.x, it.y);
-        inventory.add(it);
         recordRecentActivity(it.kind, "picked");
         setMessage(Localization.t("msg.picked_up", it.kind.label()));
         recordEvent("picked_up");
@@ -2740,7 +2733,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 持ち物一覧で選んだアイテムを使う／装備する。1ターン消費する。
      * 回復アイテムなら使ってHPを回復する。武器・防具なら装備する。
      * 装備中のものと交換する場合は古い装備が持ち物に戻る。
-     * 持ち物がいっぱいで交換できない場合は何もしない（ターンも消費しない）。
+     * 装備交換は持ち物が満杯でも許可する（個数が増えないため。Issue #76）。
      * 使えたら true、何もしなければ false を返す。
      */
     private boolean useItem(int index) {
@@ -2761,13 +2754,6 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 if (equippedWeapon.enhanceLevel >= Item.MAX_ENHANCE) {
                     setMessage(Localization.t("msg.weapon_max_enhance", equippedWeapon.kind.label()));
-                    return false;
-                }
-            }
-            if (it.kind.type == Item.Type.WEAPON || it.kind.type == Item.Type.ARMOR) {
-                Item current = it.kind.type == Item.Type.WEAPON ? equippedWeapon : equippedArmor;
-                if (current != null && inventory.size() >= MAX_INVENTORY) {
-                    setMessage(Localization.t("msg.inv_full_swap"));
                     return false;
                 }
             }
@@ -2850,13 +2836,9 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return false;
         }
-        // 武器・防具の装備（交換）
+        // 武器・防具の装備（交換：持ち物が満杯でも個数が増えないため許可。Issue #76）
         boolean isWeapon = it.kind.type == Item.Type.WEAPON;
         Item current = isWeapon ? equippedWeapon : equippedArmor;
-        if (current != null && inventory.size() >= MAX_INVENTORY) {
-            setMessage(Localization.t("msg.inv_full_swap"));
-            return false;
-        }
         inventory.remove(index);
         if (current != null) {
             inventory.add(current);
@@ -3695,7 +3677,11 @@ public class MallScreen implements Screen, InputProcessor {
         if (it.kind.type != Item.Type.ARROW) {
             return false;
         }
-        inventory.remove(index);
+        if (it.count > 1) {
+            it.count--;
+        } else {
+            inventory.remove(index);
+        }
         if (record) {
             recordRecent(it.kind);
         }

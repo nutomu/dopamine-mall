@@ -98,8 +98,8 @@ public final class Localization {
                 "Number keys 1-5: weapon / staff / dart / other / recent",
                 "数字キー1〜5：武器／杖／ダーツ／その他／最近の切り替え");
         put("help.inventory",
-                "Inventory: I  (or START), up to 20 items",
-                "持ち物：I（または START）、最大20個");
+                "Inventory: I  (or START), up to 24 items",
+                "持ち物：I（または START）、最大24個");
         put("help.minimap",
                 "Minimap: SPACE (Full / Corner / Off)",
                 "ミニマップ：Space（全体図／角／OFF）");
