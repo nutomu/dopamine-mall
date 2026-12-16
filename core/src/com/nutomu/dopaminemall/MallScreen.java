@@ -3656,6 +3656,14 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 return true;
             }
+            // 転がる系（ボーリング玉等）はショッピングカートに当たって止まる（Issue #112・案A）。
+            // ダーツ等の投擲系はカート越しに通過する。
+            if (it.kind.rolling && floor.cartAt(x, y) != null) {
+                if (!hitAny) {
+                    setMessage(Localization.t("msg.throw_cart", it.kind.label()));
+                }
+                return true;
+            }
             Enemy target = enemyAt(x, y);
             if (target != null) {
                 // 割合・固定ダメージアイテム（2026-12-13決定）：防御無視。
