@@ -74,25 +74,18 @@ public class DebugActions {
             screen.recordLastAction("debug:give_item", false);
             return false;
         }
-        if (screen.inventory.size() >= MallScreen.MAX_INVENTORY) {
+        Item.AddResult res = Item.addToInventory(
+                screen.inventory, new Item(kind, 0, 0), MallScreen.MAX_INVENTORY);
+        if (res == Item.AddResult.FULL) {
             screen.message = Localization.t("msg.inv_full_pickup", kind.label());
             screen.recordLastAction("debug:give_item", false);
             return false;
         }
-        if (kind.maxCarry > 0) {
-            int carried = 0;
-            for (Item held : screen.inventory) {
-                if (held.kind == kind) {
-                    carried++;
-                }
-            }
-            if (carried >= kind.maxCarry) {
-                screen.message = Localization.t("msg.inv_max_carry", kind.label());
-                screen.recordLastAction("debug:give_item", false);
-                return false;
-            }
+        if (res == Item.AddResult.MAX_CARRY) {
+            screen.message = Localization.t("msg.inv_max_carry", kind.label());
+            screen.recordLastAction("debug:give_item", false);
+            return false;
         }
-        screen.inventory.add(new Item(kind, 0, 0));
         screen.message = Localization.t("msg.picked_up", kind.label());
         screen.recordLastAction("debug:give_item", true);
         return true;

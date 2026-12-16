@@ -63,7 +63,7 @@ final class MallOverlayRenderer {
         float cx = camera.position.x;
         float cy = camera.position.y;
         float lineH = 30f;
-        // 持ち物上限20個（2026-12-13）：11個以上は2列表示にして画面に収める。
+        // 持ち物上限24個（Issue #76）：11個以上は2列表示（最大12行×2列）にして画面に収める。
         int columns = inventorySize > 10 ? 2 : 1;
         int itemRows = Math.max(1, (inventorySize + columns - 1) / columns);
         float panelW = columns == 2 ? 980f : 700f;
@@ -342,7 +342,8 @@ final class MallOverlayRenderer {
                 desc += Localization.t("inv.sticker");
             }
             String itemLabel = it.kind.label()
-                    + (it.enhanceLevel > 0 ? "+" + it.enhanceLevel : "");
+                    + (it.enhanceLevel > 0 ? "+" + it.enhanceLevel : "")
+                    + (it.count > 1 ? " x" + it.count : "");
             if (i == selectedItem) {
                 hudFont.setColor(Color.YELLOW);
                 hudFont.draw(batch, "> " + (i + 1) + ". " + it.kind.symbol + " "

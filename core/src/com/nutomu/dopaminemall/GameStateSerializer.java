@@ -190,6 +190,7 @@ final class GameStateSerializer {
                 appendJsonString(sb, it.kind.label());
                 sb.append(",\"discounted\":").append(it.discounted);
                 sb.append(",\"enhance\":").append(it.enhanceLevel);
+                sb.append(",\"count\":").append(it.count);
                 sb.append('}');
             }
         }
