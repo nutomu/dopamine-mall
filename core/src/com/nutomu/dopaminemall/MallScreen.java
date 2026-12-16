@@ -2782,8 +2782,9 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         // ダーツを投げる（指定したダーツを使う。投げたダーツは消える）。
+        // recordRecent は上で record フラグに応じて処理済みのため、ここでは重複更新しない（Issue #111）。
         if (it.kind.type == Item.Type.ARROW) {
-            if (throwDartAt(index)) {
+            if (throwDartAt(index, false)) {
                 turn++;
                 enemyTurn();
                 // タスク48：使った後は持ち物画面を自動で閉じる（開いたままだと
@@ -3601,7 +3602,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (!beginPlayerAction()) {
             return true;
         }
-        if (throwDartAt(idx)) {
+        if (throwDartAt(idx, true)) {
             turn++;
             enemyTurn();
             return true;
@@ -3620,7 +3621,7 @@ public class MallScreen implements Screen, InputProcessor {
      * ターンの消費と enemyTurn() は呼び出し側で行う。
      * @return ダーツを投げた場合は true（投げられなかった場合は false）。
      */
-    private boolean throwDartAt(int index) {
+    private boolean throwDartAt(int index, boolean record) {
         if (gameOver || index < 0 || index >= inventory.size()) {
             return false;
         }
@@ -3629,7 +3630,9 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         inventory.remove(index);
-        recordRecent(it.kind);
+        if (record) {
+            recordRecent(it.kind);
+        }
         recordRecentActivity(it.kind, "used");
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
