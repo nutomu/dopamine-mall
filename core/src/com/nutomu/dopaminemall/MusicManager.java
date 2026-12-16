@@ -5,7 +5,8 @@ import com.badlogic.gdx.audio.Music;
 
 /**
  * M6：BGM 管理。チップチューンの OGG ループを再生する（WAV から変換済み）。
- * - title.ogg：タイトル画面（オープニング曲が決まるまでの暫定）
+ * - タイトル画面（オープニング）は無音（2026-12-16決定。開店前の静けさから
+ *   ゲーム開始と同時に下層BGMが鳴り出す対比を狙う。旧 title.ogg は未使用で残置）
  * - lower.ogg：下層（1〜50F）フロアの煽りチップチューン「Hyper Arcade Rush」
  *   （180BPM・32小節ループ。2026-12-16にオープニング候補から下層BGMへ変更）
  * - dungeon.ogg：中層以上のダンジョンの控えめな環境音楽
@@ -16,7 +17,6 @@ public class MusicManager {
     /** BGM の音量（控えめ）。 */
     private static final float VOLUME = 0.35f;
 
-    private Music title;
     private Music lower;
     private Music dungeon;
     private Music boss;
@@ -24,14 +24,12 @@ public class MusicManager {
     private boolean enabled = false;
     private boolean muted = false;
 
-    /** 4曲を読み込む。失敗した場合は無音モードになる。 */
+    /** 3曲を読み込む。失敗した場合は無音モードになる。 */
     public void load() {
         try {
-            title = Gdx.audio.newMusic(Gdx.files.internal("music/title.ogg"));
             lower = Gdx.audio.newMusic(Gdx.files.internal("music/lower.ogg"));
             dungeon = Gdx.audio.newMusic(Gdx.files.internal("music/dungeon.ogg"));
             boss = Gdx.audio.newMusic(Gdx.files.internal("music/boss.ogg"));
-            title.setLooping(true);
             lower.setLooping(true);
             dungeon.setLooping(true);
             boss.setLooping(true);
@@ -42,8 +40,12 @@ public class MusicManager {
         }
     }
 
-    public void playTitle() {
-        play(title);
+    /** タイトル画面は無音。再生中のBGMがあれば止める。 */
+    public void stop() {
+        if (current != null) {
+            current.stop();
+            current = null;
+        }
     }
 
     /** 下層（1〜50F）フロアBGM。 */
@@ -87,9 +89,6 @@ public class MusicManager {
     }
 
     public void dispose() {
-        if (title != null) {
-            title.dispose();
-        }
         if (lower != null) {
             lower.dispose();
         }

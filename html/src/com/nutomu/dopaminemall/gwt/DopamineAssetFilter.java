@@ -162,6 +162,10 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
                 || norm.equals("fonts/font20.fnt") || norm.equals("fonts/font20.png")) {
             return false;
         }
+        // 旧タイトルBGM（タイトル画面は無音に決定、実行時は参照されない）
+        if (norm.equals("music/title.ogg") || norm.endsWith("/music/title.ogg")) {
+            return false;
+        }
         // スプライト生成ツール用メタデータ（実行時は参照されない）
         if (norm.equals("sprites2d/manifest.json") || norm.endsWith("/sprites2d/manifest.json")) {
             return false;

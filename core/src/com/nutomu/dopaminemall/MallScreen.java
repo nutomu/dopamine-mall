@@ -752,7 +752,7 @@ public class MallScreen implements Screen, InputProcessor {
         music.load();
         sfx.load();
         loadUserPreferences();
-        music.playTitle();
+        // タイトル画面は無音（2026-12-16決定）。開始時に下層BGMが鳴り出す。
         buildVersion = loadBuildVersion();
         Gdx.input.setInputProcessor(this);
         // デバッグ操作の共通コアを登録する（window.__gameDebug の入り口が呼ぶ）。
@@ -917,7 +917,8 @@ public class MallScreen implements Screen, InputProcessor {
     /** 状況に応じた BGM を選ぶ（ボスフロア／モンスターハウスはボス曲）。 */
     private void updateMusic() {
         if (titleScreen) {
-            music.playTitle();
+            // タイトル画面は無音。戻ってきたときは再生中のBGMを止める。
+            music.stop();
             return;
         }
         if (isBossFloor && bossAlive()) {
