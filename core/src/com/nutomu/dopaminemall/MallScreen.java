@@ -3902,11 +3902,13 @@ public class MallScreen implements Screen, InputProcessor {
                 if (gameOver || !enemies.contains(e) || !e.isAlive()) {
                     break;
                 }
-                if (e.stuckStage > 0) {
+                boolean allowAttack = confused && adjacentAtStart && s == 0;
+                if (e.stuckStage > 0 && !allowAttack) {
                     // 途中で吸着床にハマった。残りの歩数は消える。
+                    // ターン開始時に吸着床上で隣接していた混乱敵の1歩目だけは
+                    // 攻撃判定を許す（移動は confusedEnemyAct 側で禁止）。
                     break;
                 }
-                boolean allowAttack = confused && adjacentAtStart && s == 0;
                 boolean mayContinue = confused
                         ? confusedEnemyAct(e, allowAttack)
                         : enemyAct(e, false);
