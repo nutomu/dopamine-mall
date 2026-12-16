@@ -228,7 +228,8 @@ final class MallHudRenderer {
             hudFont.setColor(1f, 0.85f, 0.4f, 1f);
             y = drawWrapped(lx, lw, y, s.playerStatus.summary());
         }
-        // Lv・攻撃・防御を1行
+        // Lv・攻撃・防御を1行（DP警告色・状態異常色を引き継がないよう白へ戻す）
+        hudFont.setColor(Color.WHITE);
         y = drawWrapped(lx, lw, y, Localization.t("hud.level", s.playerLevel)
                 + " " + Localization.t("hud.atk") + " " + s.playerAttack
                 + " " + Localization.t("hud.def") + " " + s.playerDefense);
