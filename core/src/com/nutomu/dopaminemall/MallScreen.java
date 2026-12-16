@@ -4851,7 +4851,7 @@ public class MallScreen implements Screen, InputProcessor {
                         % debugMenuRowCount();
                 return true;
             }
-            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.S) {
+            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
                 debugMenuIndex = (debugMenuIndex + 1) % debugMenuRowCount();
                 return true;
             }
@@ -4890,7 +4890,7 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("menu_up", true);
                 return true;
             }
-            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.S) {
+            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
                 titleMenuIndex = (titleMenuIndex + 1) % TITLE_MENU_COUNT;
                 recordLastAction("menu_down", true);
                 return true;
@@ -4936,7 +4936,7 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("menu_up", moveSelection(-1));
                 return true;
             }
-            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.S) {
+            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
                 recordLastAction("menu_down", moveSelection(1));
                 return true;
             }
@@ -4960,7 +4960,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 開いている間は他の入力を通さず、ターンは消費しない。
         if (showStairsConfirm) {
             if (keycode == Input.Keys.UP || keycode == Input.Keys.W
-                    || keycode == Input.Keys.DOWN || keycode == Input.Keys.S
+                    || keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S
                     || keycode == Input.Keys.LEFT || keycode == Input.Keys.A
                     || keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
                 stairsConfirmIndex = 1 - stairsConfirmIndex;
