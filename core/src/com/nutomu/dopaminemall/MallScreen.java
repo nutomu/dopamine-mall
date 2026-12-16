@@ -1428,7 +1428,12 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 階段確認ダイアログを開く（階段の上でAボタン。ターンは消費しない）。 */
     private boolean openStairsConfirm() {
-        if (!onStairsTile()) {
+        if (gameOver || !onStairsTile()) {
+            return false;
+        }
+        if (playerStatus.incapacitated()) {
+            bufferedMoves.clear();
+            beginPlayerAction();
             return false;
         }
         showStairsConfirm = true;
@@ -1439,8 +1444,15 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 階段・エスカレーターで次の階へ進む（確認ダイアログの「はい」）。 */
     private void ascendStairs() {
-        Floor.Tile t = floor.tiles[playerX][playerY];
         showStairsConfirm = false;
+        if (gameOver) {
+            return;
+        }
+        if (playerStatus.incapacitated()) {
+            beginPlayerAction();
+            return;
+        }
+        Floor.Tile t = floor.tiles[playerX][playerY];
         recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
         // フロアを登るとドーパミン回復（2026-12-13決定）。
         addDopamine(DOPAMINE_PER_FLOOR);
