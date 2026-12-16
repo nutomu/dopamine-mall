@@ -229,4 +229,25 @@ public class CoreRulesAndSerializerTest {
         assertEquals(Item.AddResult.MAX_CARRY,
                 Item.addToInventory(bowlingInv, new Item(Item.Kind.BOWLING_BALL, 0, 0), MallScreen.MAX_INVENTORY));
     }
+
+    @Test
+    public void testMoveInventoryColumn() {
+        // 1列表示（10個以下）では左右移動しない
+        assertEquals(0, MallOverlayRenderer.moveInventoryColumn(0, 0));
+        assertEquals(3, MallOverlayRenderer.moveInventoryColumn(3, 10));
+
+        // 11個（2列・1列あたり6行：左0..5、右6..10）
+        assertEquals(6, MallOverlayRenderer.moveInventoryColumn(0, 11));
+        assertEquals(10, MallOverlayRenderer.moveInventoryColumn(4, 11));
+        // 左列末尾（5）は右列に対応する行がないため末尾（10）へ丸める
+        assertEquals(10, MallOverlayRenderer.moveInventoryColumn(5, 11));
+        // 右列から左列への折り返し
+        assertEquals(0, MallOverlayRenderer.moveInventoryColumn(6, 11));
+        assertEquals(4, MallOverlayRenderer.moveInventoryColumn(10, 11));
+
+        // 24個（2列・1列あたり12行：左0..11、右12..23）
+        assertEquals(12, MallOverlayRenderer.moveInventoryColumn(0, 24));
+        assertEquals(23, MallOverlayRenderer.moveInventoryColumn(11, 24));
+        assertEquals(11, MallOverlayRenderer.moveInventoryColumn(23, 24));
+    }
 }
