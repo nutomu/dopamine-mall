@@ -3517,8 +3517,8 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 入力バッファの移動を、描画が追いつくペースで1マスずつ実行する
      * （Issue #15）。長押し移動と同じく、目標タイルまで残り0.3マスを
-     * 切ったら次の一歩を出す。壁・敵の手前ではバッファを破棄して止まる
-     * （連打の勢いで攻撃し続けない。攻撃は改めて押して行う）。
+     * 切ったら次の一歩を出す。壁・敵・カートの手前ではバッファを破棄して止まる
+     * （連打の勢いで攻撃・カート押ししない。攻撃やカート押しは改めて押して行う）。
      * 敵が隣接したら残りを破棄する（ダッシュの停止条件と同じ安全側）。 */
     private void updateBufferedMove(float delta) {
         if (bufferedMoveCooldown > 0f) {
@@ -3545,7 +3545,8 @@ public class MallScreen implements Screen, InputProcessor {
         }
         int nx = playerX + dir[0];
         int ny = playerY + dir[1];
-        if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)) {
+        if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
+                || floor.cartAt(nx, ny) != null) {
             playerFacing = directionOf(dir[0], dir[1]);
             bufferedMoves.clear();
             return;
