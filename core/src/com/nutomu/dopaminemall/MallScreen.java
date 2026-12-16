@@ -2368,6 +2368,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return false;
         }
+        boolean confused = playerStatus.has(StatusEffect.Kind.CONFUSION);
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
         int midX = playerX + dx;
@@ -2376,10 +2377,10 @@ public class MallScreen implements Screen, InputProcessor {
         int ny = playerY + dy * 2;
         Enemy target = enemyAt(nx, ny);
         if (!playerStatus.incapacitated()) {
-            if (target == null
+            if (!confused && (target == null
                     || !floor.isWalkable(midX, midY)
                     || enemyAt(midX, midY) != null
-                    || floor.cartAt(midX, midY) != null) {
+                    || floor.cartAt(midX, midY) != null)) {
                 setMessage(Localization.t("msg.no_enemy_ahead"));
                 return false;
             }
@@ -2390,6 +2391,29 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (!beginPlayerAction()) {
             return true;
+        }
+        // 混乱中はランダム方向へ攻撃を試み、成立時のみDP消費、対象なし／中間遮蔽時は空振り＋1ターン消費（Issue #133）。
+        if (confused) {
+            int[] d = DIR_DXY[playRng.nextInt(DIR_DXY.length)];
+            dx = d[0];
+            dy = d[1];
+            playerFacing = directionOf(dx, dy);
+            midX = playerX + dx;
+            midY = playerY + dy;
+            nx = playerX + dx * 2;
+            ny = playerY + dy * 2;
+            target = enemyAt(nx, ny);
+            setMessage(Localization.t("msg.status_confused"));
+            if (target == null
+                    || !floor.isWalkable(midX, midY)
+                    || enemyAt(midX, midY) != null
+                    || floor.cartAt(midX, midY) != null) {
+                sfx.playBump();
+                turn++;
+                pendingTurnAction = TURN_ACTION_WAIT;
+                enemyTurn();
+                return true;
+            }
         }
         addDopamine(-DOPAMINE_COST_HIT_AND_AWAY);
         recordEvent("hit_and_away");
@@ -2406,13 +2430,14 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return false;
         }
+        boolean confused = playerStatus.has(StatusEffect.Kind.CONFUSION);
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
         int nx = playerX + dx;
         int ny = playerY + dy;
         Enemy target = enemyAt(nx, ny);
         if (!playerStatus.incapacitated()) {
-            if (target == null) {
+            if (!confused && target == null) {
                 setMessage(Localization.t("msg.no_enemy_ahead"));
                 return false;
             }
@@ -2423,6 +2448,24 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (!beginPlayerAction()) {
             return true;
+        }
+        // 混乱中はランダム方向へ攻撃を試み、成立時のみDP消費、対象なし時は空振り＋1ターン消費（Issue #133）。
+        if (confused) {
+            int[] d = DIR_DXY[playRng.nextInt(DIR_DXY.length)];
+            dx = d[0];
+            dy = d[1];
+            playerFacing = directionOf(dx, dy);
+            nx = playerX + dx;
+            ny = playerY + dy;
+            target = enemyAt(nx, ny);
+            setMessage(Localization.t("msg.status_confused"));
+            if (target == null) {
+                sfx.playBump();
+                turn++;
+                pendingTurnAction = TURN_ACTION_WAIT;
+                enemyTurn();
+                return true;
+            }
         }
         addDopamine(-DOPAMINE_COST_TACKLE);
         recordEvent("tackle");
@@ -3724,8 +3767,19 @@ public class MallScreen implements Screen, InputProcessor {
             recordRecent(it.kind);
         }
         recordRecentActivity(it.kind, "used");
-        int dx = DIR_DXY[playerFacing][0];
-        int dy = DIR_DXY[playerFacing][1];
+        // 混乱中は遠隔投擲もランダム方向へ逸らし、実際に投げた方向へ向きを更新する（Issue #133）。
+        int dx;
+        int dy;
+        if (playerStatus.has(StatusEffect.Kind.CONFUSION)) {
+            int[] d = DIR_DXY[playRng.nextInt(DIR_DXY.length)];
+            dx = d[0];
+            dy = d[1];
+            playerFacing = directionOf(dx, dy);
+            setMessage(Localization.t("msg.status_confused"));
+        } else {
+            dx = DIR_DXY[playerFacing][0];
+            dy = DIR_DXY[playerFacing][1];
+        }
         int x = playerX;
         int y = playerY;
         // 射程・貫通・転がる系はアイテム種ごと（2026-12-15決定）。
