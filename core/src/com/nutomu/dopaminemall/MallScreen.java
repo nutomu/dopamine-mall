@@ -2574,9 +2574,11 @@ public class MallScreen implements Screen, InputProcessor {
             monsterHouseAnnounced = true;
             setMessage(Localization.t("msg.monster_house"));
             recordEvent("monster_house");
-            // モンスターハウスに入ったらボス曲に切り替わる。
-            monsterHouseMusic = true;
-            updateMusic();
+            // モンスターハウスに入ったら、中に敵がいるときだけボス曲に切り替える（Issue #115）。
+            if (monsterHouseHasEnemies()) {
+                monsterHouseMusic = true;
+                updateMusic();
+            }
         }
     }
 
