@@ -3025,13 +3025,14 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return false;
         }
+        boolean confused = playerStatus.has(StatusEffect.Kind.CONFUSION);
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
         int nx = playerX + dx;
         int ny = playerY + dy;
         Enemy target = enemyAt(nx, ny);
         Floor.Cart cart = floor.cartAt(nx, ny);
-        if (!playerStatus.incapacitated() && target == null && cart == null) {
+        if (!playerStatus.incapacitated() && !confused && target == null && cart == null) {
             setMessage(Localization.t("msg.no_enemy_ahead"));
             return false;
         }
@@ -3039,12 +3040,32 @@ public class MallScreen implements Screen, InputProcessor {
             blockedCartTarget = null;
             return true;
         }
+        blockedCartTarget = null;
+        // 混乱中は向き攻撃もランダム方向へ逸れる（Issue #129。tryMove() と一貫させる）。
+        if (confused) {
+            int[] d = DIR_DXY[playRng.nextInt(DIR_DXY.length)];
+            dx = d[0];
+            dy = d[1];
+            playerFacing = directionOf(dx, dy);
+            nx = playerX + dx;
+            ny = playerY + dy;
+            target = enemyAt(nx, ny);
+            cart = floor.cartAt(nx, ny);
+            setMessage(Localization.t("msg.status_confused"));
+        }
         if (target != null) {
             attackEnemyAt(nx, ny, target);
             return true;
         }
         if (cart != null) {
             destroyCart(cart, nx, ny);
+            return true;
+        }
+        if (confused) {
+            sfx.playBump();
+            turn++;
+            pendingTurnAction = TURN_ACTION_WAIT;
+            enemyTurn();
             return true;
         }
         return true;
