@@ -57,6 +57,33 @@ final class MallOverlayRenderer {
         return titleMenuGeom;
     }
 
+    /** 持ち物一覧の列数を返す（11個以上で2列表示。Issue #76 / #130）。 */
+    static int inventoryColumns(int inventorySize) {
+        return inventorySize > 10 ? 2 : 1;
+    }
+
+    /** 持ち物一覧の1列あたり行数を返す（Issue #76 / #130）。 */
+    static int inventoryItemRows(int inventorySize) {
+        int columns = inventoryColumns(inventorySize);
+        return Math.max(1, (inventorySize + columns - 1) / columns);
+    }
+
+    /**
+     * 持ち物一覧の2列表示時に左右キーで反対の列へカーソルを移動した先のインデックスを返す（Issue #130）。
+     * 1列表示（10個以下）や空リストのときは元のインデックスをそのまま返す。
+     * 左列から右列へ移る際に対応する行がない場合は右列の末尾（inventorySize - 1）へ丸める。
+     */
+    static int moveInventoryColumn(int selectedItem, int inventorySize) {
+        if (inventorySize <= 0 || inventoryColumns(inventorySize) < 2) {
+            return selectedItem;
+        }
+        int itemRows = inventoryItemRows(inventorySize);
+        if (selectedItem < itemRows) {
+            return Math.min(selectedItem + itemRows, inventorySize - 1);
+        }
+        return selectedItem - itemRows;
+    }
+
     /** 持ち物一覧パネルの矩形とレイアウト情報（描画とタップ判定で共通。Issue #30）。
      * 戻り値: {左端x, 上端y, 幅, 高さ, 行高, 列数, 列あたり行数, 列幅, ヒント追加行数}。 */
     float[] inventoryGeometry(int inventorySize) {
@@ -64,8 +91,8 @@ final class MallOverlayRenderer {
         float cy = camera.position.y;
         float lineH = 30f;
         // 持ち物上限24個（Issue #76）：11個以上は2列表示（最大12行×2列）にして画面に収める。
-        int columns = inventorySize > 10 ? 2 : 1;
-        int itemRows = Math.max(1, (inventorySize + columns - 1) / columns);
+        int columns = inventoryColumns(inventorySize);
+        int itemRows = inventoryItemRows(inventorySize);
         float panelW = columns == 2 ? 980f : 700f;
         float colW = (panelW - 32f) / columns;
         String hint2 = Localization.t("inv.hint2");
