@@ -1443,6 +1443,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         showStairsConfirm = true;
         stairsConfirmIndex = 0;
+        sfx.playSelect();
         bufferedMoves.clear();
         return true;
     }
@@ -1459,6 +1460,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         Floor.Tile t = floor.tiles[playerX][playerY];
         recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
+        sfx.play(SoundEffects.Se.STAIRS);
         // フロアを登るとドーパミン回復（2026-12-13決定）。
         addDopamine(DOPAMINE_PER_FLOOR);
         floorNumber++;
@@ -1479,6 +1481,7 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         setMessage(Localization.t("msg.slippery"));
+        sfx.play(SoundEffects.Se.SLIPPERY);
         while (!gameOver && playerStuckStage == 0
                 && floor.slippery[playerX][playerY]) {
             int nx = playerX + dx;
@@ -1548,6 +1551,7 @@ public class MallScreen implements Screen, InputProcessor {
             setMessage(Localization.t("msg.boss_room_enter", boss.label()));
         }
         recordEvent("boss_room_enter");
+        sfx.play(SoundEffects.Se.BOSS_APPEAR);
         updateMusic();
     }
 
@@ -1677,6 +1681,7 @@ public class MallScreen implements Screen, InputProcessor {
                 updateVisibility();
                 setMessage(Localization.t("msg.gimmick_warp"));
                 recordEvent("gimmick_warp");
+                sfx.play(SoundEffects.Se.WARP);
                 pickUpItem();
                 checkBossRoomEntry();
                 checkMonsterHouseEntry();
@@ -1849,6 +1854,7 @@ public class MallScreen implements Screen, InputProcessor {
                 (MINE_DAMAGE_BASE + floorNumber / 2)
                         * (0.875 + 0.25 * playRng.nextDouble())));
         recordEvent("gimmick_mine");
+        sfx.play(SoundEffects.Se.MINE);
         flash(1f, 0.5f, 0.2f);
         // 周囲の敵にダメージ（倒れたら通常の撃破処理で経験値・DP・ドロップ）。
         for (Enemy e : new ArrayList<Enemy>(enemies)) {
@@ -1896,6 +1902,7 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(Localization.t("msg.game_over"));
                 recordEvent("game_over");
             }
+            playPlayerDamageSe();
         }
         if (gameOver) {
             return;
@@ -2170,6 +2177,7 @@ public class MallScreen implements Screen, InputProcessor {
             addDopamine(DOPAMINE_PER_BOSS_HIT);
         }
         recordEvent("attack");
+        sfx.play(SoundEffects.Se.ATTACK);
         flash(1f, 1f, 0.6f);
         attackFlashTimer = 0.2f;
         attackFlashX = nx;
@@ -2512,11 +2520,27 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
+    /** 主人公がダメージを受けたときのSE。ゲームオーバー時は
+     * ゲームオーバー音を優先し、ダメージ音と重ねない。 */
+    private void playPlayerDamageSe() {
+        sfx.play(gameOver ? SoundEffects.Se.GAME_OVER
+                : SoundEffects.Se.DAMAGE);
+    }
+
+    /** ゲームオーバーになったときのSE（毒・DP0%歩行など、
+     * ダメージ音を鳴らさない経路用）。 */
+    private void playGameOverSeIfNeeded() {
+        if (gameOver) {
+            sfx.play(SoundEffects.Se.GAME_OVER);
+        }
+    }
+
     /**
      * 敵を倒したときの後処理（死亡演出・ドロップ・モンスターハウス音楽・ボス報酬）。
      * attackEnemyAt と throwDartAt から共通で使う。
      */
     private void onEnemyDefeated(Enemy target, int damage) {
+        sfx.play(SoundEffects.Se.ENEMY_DEFEAT);
         // 敵を倒すとドーパミン回復（2026-12-13決定。ボスは多め）。
         addDopamine(target.isBoss ? DOPAMINE_PER_BOSS_KILL : DOPAMINE_PER_KILL);
         spawnDeathParticles(target);
@@ -2784,6 +2808,7 @@ public class MallScreen implements Screen, InputProcessor {
             items.remove(it);
         }
         addPickupEffect(it.kind, it.x, it.y);
+        sfx.play(SoundEffects.Se.ITEM_GET);
         recordRecentActivity(it.kind, "picked");
         setMessage(Localization.t("msg.picked_up", it.kind.label()));
         recordEvent("picked_up");
@@ -2872,9 +2897,11 @@ public class MallScreen implements Screen, InputProcessor {
             // 使用アイテムと絵が一致するものだけに付ける。
             if (it.kind == Item.Kind.DRINK) {
                 startHeroAction("drink");
+                sfx.play(SoundEffects.Se.ITEM_DRINK);
             } else if (it.kind == Item.Kind.ONIGIRI
                     || it.kind == Item.Kind.SWEETS) {
                 startHeroAction("eat");
+                sfx.play(SoundEffects.Se.ITEM_EAT);
             }
             turn++;
             enemyTurn();
@@ -2909,6 +2936,7 @@ public class MallScreen implements Screen, InputProcessor {
             equippedArmor = it;
         }
         recordRecentActivity(it.kind, "equipped");
+        sfx.play(SoundEffects.Se.EQUIP);
         setMessage(Localization.t("msg.equipped", it.kind.label()));
         recordEvent("equipped");
         turn++;
@@ -3768,6 +3796,7 @@ public class MallScreen implements Screen, InputProcessor {
             recordRecent(it.kind);
         }
         recordRecentActivity(it.kind, "used");
+        sfx.play(SoundEffects.Se.ITEM_THROW);
         // 混乱中は遠隔投擲もランダム方向へ逸らし、実際に投げた方向へ向きを更新する（Issue #133）。
         int dx;
         int dy;
@@ -4112,6 +4141,7 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(Localization.t("msg.game_over"));
                 recordEvent("game_over");
             }
+            playPlayerDamageSe();
             return false;
         }
         // 吸着床にハマっている間は移動できない（攻撃は上の分岐で済む）。
@@ -4190,7 +4220,9 @@ public class MallScreen implements Screen, InputProcessor {
                 gameOver = true;
                 setMessage(Localization.t("msg.game_over"));
                 recordEvent("game_over");
-            } else if (e.isThief()) {
+            }
+            playPlayerDamageSe();
+            if (!gameOver && e.isThief()) {
                 // 盗む敵（万引き犯・スリ）：攻撃時に確率で持ち物を1つ盗む。
                 // 盗んだものはその敵が持ち歩き、倒すと必ず落として返す。
                 trySteal(e);
@@ -4332,6 +4364,7 @@ public class MallScreen implements Screen, InputProcessor {
                 gameOver = true;
                 setMessage(Localization.t("msg.game_over"));
                 recordEvent("game_over");
+                playGameOverSeIfNeeded();
                 return;
             }
         }
@@ -4378,6 +4411,7 @@ public class MallScreen implements Screen, InputProcessor {
                     gameOver = true;
                     setMessage(Localization.t("msg.game_over"));
                     recordEvent("game_over");
+                    playGameOverSeIfNeeded();
                 }
             }
             return;
@@ -4389,6 +4423,7 @@ public class MallScreen implements Screen, InputProcessor {
                     : warnStage == 2 ? "msg.dopamine_low10" : "msg.dopamine_low";
             setMessage(Localization.t(key));
             recordEvent("dopamine_low");
+            sfx.play(SoundEffects.Se.DOPAMINE_WARNING);
         }
         if ((action == TURN_ACTION_WALK || action == TURN_ACTION_WAIT)
                 && playerHp < playerMaxHp()) {
@@ -4468,6 +4503,7 @@ public class MallScreen implements Screen, InputProcessor {
             setMessage(Localization.t("msg.game_over"));
             recordEvent("game_over");
         }
+        playPlayerDamageSe();
     }
 
     /**
@@ -4875,12 +4911,14 @@ public class MallScreen implements Screen, InputProcessor {
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
                     || keycode == Input.Keys.BUTTON_B) {
                 showHelp = false;
+                sfx.playCancel();
                 recordLastAction("close_help", true);
             }
             return true;
         }
         if (keycode == Input.Keys.TAB) {
             showHelp = true;
+            sfx.playSelect();
             recordLastAction("open_help", true);
             return true;
         }
@@ -4925,29 +4963,35 @@ public class MallScreen implements Screen, InputProcessor {
             if (keycode == Input.Keys.N || keycode == Input.Keys.BACK
                     || keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BUTTON_B) {
                 closeDebugMenu();
+                sfx.playCancel();
                 return true;
             }
             if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
                 debugMenuIndex = (debugMenuIndex + debugMenuRowCount() - 1)
                         % debugMenuRowCount();
+                sfx.playSelect();
                 return true;
             }
             if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
                 debugMenuIndex = (debugMenuIndex + 1) % debugMenuRowCount();
+                sfx.playSelect();
                 return true;
             }
             if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
                 adjustDebugRow(-1);
+                sfx.playSelect();
                 return true;
             }
             if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
                 adjustDebugRow(1);
+                sfx.playSelect();
                 return true;
             }
             if (keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
                     || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.SPACE
                     || keycode == Input.Keys.DPAD_CENTER) {
                 activateDebugRow();
+                sfx.playSelect();
                 return true;
             }
             return true;
@@ -4958,6 +5002,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (titleScreen) {
             if (keycode == Input.Keys.Y) {
                 toggleLanguage();
+                sfx.playSelect();
                 recordLastAction("toggle_language", true);
                 return true;
             }
@@ -4968,11 +5013,13 @@ public class MallScreen implements Screen, InputProcessor {
             }
             if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
                 titleMenuIndex = (titleMenuIndex + TITLE_MENU_COUNT - 1) % TITLE_MENU_COUNT;
+                sfx.playSelect();
                 recordLastAction("menu_up", true);
                 return true;
             }
             if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
                 titleMenuIndex = (titleMenuIndex + 1) % TITLE_MENU_COUNT;
+                sfx.playSelect();
                 recordLastAction("menu_down", true);
                 return true;
             }
@@ -4988,6 +5035,7 @@ public class MallScreen implements Screen, InputProcessor {
                 } else {
                     toggleLanguage();
                 }
+                sfx.playSelect();
                 recordLastAction("menu_confirm", true);
             }
             return true;
@@ -4997,6 +5045,7 @@ public class MallScreen implements Screen, InputProcessor {
                     || keycode == Input.Keys.BUTTON_A
                     || keycode == Input.Keys.DPAD_CENTER || keycode == Input.Keys.CENTER) {
                 restart();
+                sfx.playSelect();
                 recordLastAction("restart", true);
                 return true;
             }
@@ -5010,23 +5059,40 @@ public class MallScreen implements Screen, InputProcessor {
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
                     || keycode == Input.Keys.BUTTON_START) {
                 showInventory = false;
+                sfx.playCancel();
                 recordLastAction("close_inventory", true);
                 return true;
             }
             if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
-                recordLastAction("menu_up", moveSelection(-1));
+                boolean moved = moveSelection(-1);
+                if (moved) {
+                    sfx.playSelect();
+                }
+                recordLastAction("menu_up", moved);
                 return true;
             }
             if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
-                recordLastAction("menu_down", moveSelection(1));
+                boolean moved = moveSelection(1);
+                if (moved) {
+                    sfx.playSelect();
+                }
+                recordLastAction("menu_down", moved);
                 return true;
             }
             if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
-                recordLastAction("menu_left", moveSelectionColumn());
+                boolean moved = moveSelectionColumn();
+                if (moved) {
+                    sfx.playSelect();
+                }
+                recordLastAction("menu_left", moved);
                 return true;
             }
             if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
-                recordLastAction("menu_right", moveSelectionColumn());
+                boolean moved = moveSelectionColumn();
+                if (moved) {
+                    sfx.playSelect();
+                }
+                recordLastAction("menu_right", moved);
                 return true;
             }
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
@@ -5053,12 +5119,14 @@ public class MallScreen implements Screen, InputProcessor {
                     || keycode == Input.Keys.LEFT || keycode == Input.Keys.A
                     || keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
                 stairsConfirmIndex = 1 - stairsConfirmIndex;
+                sfx.playSelect();
                 recordLastAction("stairs_confirm_select", true);
                 return true;
             }
             if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE) {
                 showStairsConfirm = false;
+                sfx.playCancel();
                 recordLastAction("stairs_confirm_cancel", true);
                 return true;
             }
@@ -5070,6 +5138,7 @@ public class MallScreen implements Screen, InputProcessor {
                     ascendStairs();
                 } else {
                     showStairsConfirm = false;
+                    sfx.playCancel();
                     recordLastAction("stairs_confirm_no", true);
                 }
                 return true;
@@ -5250,6 +5319,7 @@ public class MallScreen implements Screen, InputProcessor {
             case Input.Keys.BUTTON_START:
                 showInventory = true;
                 selectedItem = 0;
+                sfx.playSelect();
                 recordLastAction("open_inventory", true);
                 return true;
             default:
@@ -5430,6 +5500,7 @@ public class MallScreen implements Screen, InputProcessor {
         // ヘルプ表示中は画面タップで閉じる（タイトル画面・ダンジョン内共通）。
         if (showHelp) {
             showHelp = false;
+            sfx.playCancel();
             recordLastAction("close_help", true);
             return true;
         }
@@ -5462,6 +5533,7 @@ public class MallScreen implements Screen, InputProcessor {
                         } else {
                             toggleLanguage();
                         }
+                        sfx.playSelect();
                         recordLastAction("menu_confirm", true);
                         return true;
                     }
@@ -5472,6 +5544,7 @@ public class MallScreen implements Screen, InputProcessor {
         // ゲームオーバー画面：タップで最初からリスタートする（Issue #30）。
         if (gameOver) {
             restart();
+            sfx.playSelect();
             recordLastAction("restart", true);
             return true;
         }
@@ -5489,6 +5562,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (v.x < x0 || v.x > x0 + panelW
                     || v.y < topY - panelH || v.y > topY) {
                 showStairsConfirm = false;
+                sfx.playCancel();
                 recordLastAction("stairs_confirm_cancel", true);
                 return true;
             }
@@ -5501,6 +5575,7 @@ public class MallScreen implements Screen, InputProcessor {
                         ascendStairs();
                     } else {
                         showStairsConfirm = false;
+                        sfx.playCancel();
                         recordLastAction("stairs_confirm_no", true);
                     }
                     return true;
@@ -5526,6 +5601,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (v.x < x0 || v.x > x0 + panelW
                     || v.y < y0 - panelH || v.y > y0) {
                 showInventory = false;
+                sfx.playCancel();
                 recordLastAction("close_inventory", true);
                 return true;
             }
@@ -5542,6 +5618,7 @@ public class MallScreen implements Screen, InputProcessor {
                         clampSelectedItem();
                     } else {
                         selectedItem = i;
+                        sfx.playSelect();
                         recordLastAction("select_item", true);
                     }
                     return true;
