@@ -6,7 +6,9 @@ import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
+import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 
 import java.util.List;
@@ -1197,6 +1199,111 @@ final class MallOverlayRenderer {
         boxFont.setColor(1f, 1f, 1f, alpha);
         boxFont.draw(batch, msg, textX, textY);
         boxFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    /**
+     * 最小限のストーリー表示オーバーレイを描く（Issue #169）。
+     * - ゲーム開始時・ボス撃破時のみ表示。
+     * - 専用スプラッシュがあればそれを描画し、未配置のボスは正面スプライトを仮絵として表示する。
+     */
+    void drawStory(StoryManager.Event event, Sprites sprites) {
+        if (event == null) {
+            return;
+        }
+        float cx = camera.position.x;
+        float cy = camera.position.y;
+        float viewLeft = cx - MallScreen.VIEW_W / 2f;
+        float viewBottom = cy - MallScreen.VIEW_H / 2f;
+
+        float panelW = 760f;
+        float panelH = 300f;
+        float panelX = cx - panelW / 2f;
+        float panelY = cy - panelH / 2f;
+
+        float artPad = 24f;
+        float artBoxW = 200f;
+        float artBoxH = panelH - artPad * 2f;
+        float artBoxX = panelX + artPad;
+        float artBoxY = panelY + artPad;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        // 画面全体を暗く落とす
+        shapes.setColor(0.02f, 0.02f, 0.05f, 0.80f);
+        shapes.rect(viewLeft, viewBottom, MallScreen.VIEW_W, MallScreen.VIEW_H);
+        // パネル本体
+        shapes.setColor(0.06f, 0.07f, 0.11f, 0.96f);
+        shapes.rect(panelX, panelY, panelW, panelH);
+        // イラスト枠背景
+        shapes.setColor(0.03f, 0.04f, 0.07f, 0.95f);
+        shapes.rect(artBoxX, artBoxY, artBoxW, artBoxH);
+        // 金の細枠
+        shapes.setColor(0.88f, 0.74f, 0.36f, 0.88f);
+        shapes.rect(panelX, panelY + panelH - 2f, panelW, 2f);
+        shapes.rect(panelX, panelY, panelW, 2f);
+        shapes.rect(panelX, panelY, 2f, panelH);
+        shapes.rect(panelX + panelW - 2f, panelY, 2f, panelH);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        // 左側：専用スプラッシュまたは仮絵（ボス正面スプライト／主人公立ち絵）
+        Texture splash = sprites != null ? sprites.loadOptionalSplash(event.splashPath) : null;
+        if (splash != null) {
+            float tw = splash.getWidth();
+            float th = splash.getHeight();
+            if (tw > 0f && th > 0f) {
+                float scale = Math.min((artBoxW - 12f) / tw, (artBoxH - 12f) / th);
+                float dw = tw * scale;
+                float dh = th * scale;
+                batch.draw(splash,
+                        artBoxX + (artBoxW - dw) / 2f,
+                        artBoxY + (artBoxH - dh) / 2f,
+                        dw, dh);
+            }
+        } else if (sprites != null && event.bossKind != null) {
+            TextureRegion portrait = sprites.enemyPortrait(event.bossKind, true);
+            if (portrait != null && portrait.getRegionWidth() > 0 && portrait.getRegionHeight() > 0) {
+                float rw = portrait.getRegionWidth();
+                float rh = portrait.getRegionHeight();
+                float scale = Math.min((artBoxW - 20f) / rw, (artBoxH - 20f) / rh);
+                float dw = rw * scale;
+                float dh = rh * scale;
+                batch.draw(portrait,
+                        artBoxX + (artBoxW - dw) / 2f,
+                        artBoxY + (artBoxH - dh) / 2f,
+                        dw, dh);
+            }
+        }
+
+        // 右側：タイトル・短文・スキップ案内
+        float textX = artBoxX + artBoxW + 28f;
+        float textW = panelX + panelW - textX - 28f;
+        float titleY = panelY + panelH - 36f;
+
+        BitmapFont titleFont = Fonts.font;
+        BitmapFont bodyFont = Fonts.hudFont;
+
+        titleFont.setColor(1f, 0.90f, 0.56f, 1f);
+        layout.setText(titleFont, event.title(), titleFont.getColor(), textW, com.badlogic.gdx.utils.Align.left, true);
+        titleFont.draw(batch, layout, textX, titleY);
+
+        float bodyY = titleY - layout.height - 22f;
+        bodyFont.setColor(0.94f, 0.95f, 0.98f, 1f);
+        layout.setText(bodyFont, event.body(), bodyFont.getColor(), textW, com.badlogic.gdx.utils.Align.left, true);
+        bodyFont.draw(batch, layout, textX, bodyY);
+
+        String hint = Localization.t("story.hint");
+        bodyFont.setColor(0.70f, 0.74f, 0.82f, 1f);
+        layout.setText(bodyFont, hint);
+        bodyFont.draw(batch, hint, panelX + panelW - layout.width - 28f, panelY + 34f);
+
+        titleFont.setColor(Color.WHITE);
+        bodyFont.setColor(Color.WHITE);
         batch.end();
     }
 
