@@ -1682,6 +1682,10 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
 
+        showShopMenu = false;
+        if (!beginPlayerAction()) {
+            return false;
+        }
         int price = entry.effectivePrice(ev);
         playerGold -= price;
         if (entry.isMealService()) {
@@ -1704,12 +1708,9 @@ public class MallScreen implements Screen, InputProcessor {
             sfx.play(SoundEffects.Se.ITEM_GET);
             recordEvent("shop_buy");
         }
-        showShopMenu = false;
-        if (beginPlayerAction()) {
-            turn++;
-            pendingTurnAction = TURN_ACTION_OTHER;
-            enemyTurn();
-        }
+        turn++;
+        pendingTurnAction = TURN_ACTION_OTHER;
+        enemyTurn();
         return true;
     }
 
@@ -2081,7 +2082,8 @@ public class MallScreen implements Screen, InputProcessor {
                         ? randomWarpDestination()
                         : new int[]{g.linkX, g.linkY};
                 if (warpDest == null || enemyAt(warpDest[0], warpDest[1]) != null
-                        || floor.cartAt(warpDest[0], warpDest[1]) != null) {
+                        || floor.cartAt(warpDest[0], warpDest[1]) != null
+                        || depositNpcs.npcAt(warpDest[0], warpDest[1]) != null) {
                     setMessage(Localization.t("msg.gimmick_warp_blocked"));
                     recordEvent("gimmick_warp_blocked");
                     return true;
@@ -2417,7 +2419,8 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 if (enemyAt(x, y) != null || itemAt(x, y) != null
                         || floor.gimmickAt(x, y) != null
-                        || floor.cartAt(x, y) != null) {
+                        || floor.cartAt(x, y) != null
+                        || depositNpcs.npcAt(x, y) != null) {
                     continue;
                 }
                 tiles.add(new int[]{x, y});
@@ -2475,7 +2478,8 @@ public class MallScreen implements Screen, InputProcessor {
                     continue;
                 }
                 if (enemyAt(x, y) != null || floor.gimmickAt(x, y) != null
-                        || floor.cartAt(x, y) != null) {
+                        || floor.cartAt(x, y) != null
+                        || depositNpcs.npcAt(x, y) != null) {
                     continue;
                 }
                 tiles.add(new int[]{x, y});
@@ -2525,7 +2529,8 @@ public class MallScreen implements Screen, InputProcessor {
                 continue;
             }
             if (floor.gimmickAt(x, y) != null || enemyAt(x, y) != null
-                    || floor.cartAt(x, y) != null) {
+                    || floor.cartAt(x, y) != null
+                    || depositNpcs.npcAt(x, y) != null) {
                 continue;
             }
             if (x == playerX && y == playerY) {
@@ -2701,7 +2706,8 @@ public class MallScreen implements Screen, InputProcessor {
         if (!floor.inBounds(nx, ny)
                 || floor.tiles[nx][ny] != Floor.Tile.FLOOR
                 || (nx == playerX && ny == playerY)
-                || floor.isInBossRoom(nx, ny)) {
+                || floor.isInBossRoom(nx, ny)
+                || depositNpcs.npcAt(nx, ny) != null) {
             return false;
         }
         Floor.Cart other = floor.cartAt(nx, ny);
@@ -2721,7 +2727,8 @@ public class MallScreen implements Screen, InputProcessor {
             if (!floor.inBounds(nx, ny)
                     || floor.tiles[nx][ny] != Floor.Tile.FLOOR
                     || (nx == playerX && ny == playerY)
-                    || floor.isInBossRoom(nx, ny)) {
+                    || floor.isInBossRoom(nx, ny)
+                    || depositNpcs.npcAt(nx, ny) != null) {
                 break;
             }
             Floor.Cart other = floor.cartAt(nx, ny);
@@ -3090,7 +3097,8 @@ public class MallScreen implements Screen, InputProcessor {
     /** 既存の Item インスタンス（割引シールなどの状態を含む）を指定マスまたは周囲に落とす。
      * ショッピングカートのあるマスには落とさない（カートの下に埋まって拾えなくなるため。Issue #82）。 */
     private void dropItemAtOrNear(Item item, int x, int y) {
-        if (itemAt(x, y) == null && floor.cartAt(x, y) == null) {
+        if (itemAt(x, y) == null && floor.cartAt(x, y) == null
+                && depositNpcs.npcAt(x, y) == null) {
             item.x = x;
             item.y = y;
             items.add(item);
@@ -3107,7 +3115,8 @@ public class MallScreen implements Screen, InputProcessor {
                     continue;
                 }
                 if (enemyAt(nx, ny) != null || itemAt(nx, ny) != null
-                        || floor.cartAt(nx, ny) != null) {
+                        || floor.cartAt(nx, ny) != null
+                        || depositNpcs.npcAt(nx, ny) != null) {
                     continue;
                 }
                 item.x = nx;
@@ -3698,7 +3707,8 @@ public class MallScreen implements Screen, InputProcessor {
             int nx = playerX + dx;
             int ny = playerY + dy;
             if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
-                    || floor.cartAt(nx, ny) != null) {
+                    || floor.cartAt(nx, ny) != null
+                    || depositNpcs.npcAt(nx, ny) != null) {
                 if (!moved) {
                     // 1歩も進めないときは壁ぶつかりの反応を出す。
                     tryDashStep(dx, dy);
@@ -3930,7 +3940,8 @@ public class MallScreen implements Screen, InputProcessor {
         int nx = playerX + dir[0];
         int ny = playerY + dir[1];
         if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
-                || floor.cartAt(nx, ny) != null) {
+                || floor.cartAt(nx, ny) != null
+                || depositNpcs.npcAt(nx, ny) != null) {
             playerFacing = directionOf(dir[0], dir[1]);
             holdMoveBlocked = true;
             return;
@@ -4014,7 +4025,8 @@ public class MallScreen implements Screen, InputProcessor {
         int nx = playerX + dir[0];
         int ny = playerY + dir[1];
         if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
-                || floor.cartAt(nx, ny) != null) {
+                || floor.cartAt(nx, ny) != null
+                || depositNpcs.npcAt(nx, ny) != null) {
             playerFacing = directionOf(dir[0], dir[1]);
             bufferedMoves.clear();
             return;
@@ -4916,7 +4928,8 @@ public class MallScreen implements Screen, InputProcessor {
                 continue;
             }
             if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
-                    || floor.cartAt(x, y) != null) {
+                    || floor.cartAt(x, y) != null
+                    || depositNpcs.npcAt(x, y) != null) {
                 continue;
             }
             boolean occupied = enemyAt(x, y) != null;
