@@ -61,6 +61,14 @@ public final class Announcements {
 
     /** 階を上がったときの特別な放送。 */
     public static String welcome(int floorNumber) {
+        return welcome(floorNumber, FloorEvent.NONE);
+    }
+
+    /** 階を上がったときの特別な放送。フロアイベント発生時は専用放送を返す（Issue #152）。 */
+    public static String welcome(int floorNumber, FloorEvent event) {
+        if (event == FloorEvent.SALE) {
+            return Localization.t("announce.event_sale", floorNumber);
+        }
         return Localization.t("announce.welcome", floorNumber);
     }
 
