@@ -6685,7 +6685,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             // ヘッダ行タップでタブ切替
-            if (v.y >= y0 - 26 - lineH) {
+            if (v.y >= y0 - 58f) {
                 encyclopediaTab = 1 - encyclopediaTab;
                 encyclopediaCursor = 0;
                 sfx.playSelect();
@@ -6706,8 +6706,8 @@ public class MallScreen implements Screen, InputProcessor {
                     ? Math.min(MallOverlayRenderer.ENCYCLOPEDIA_VISIBLE_ROWS, listSize - windowStart)
                     : listSize;
             for (int r = 0; r < visibleCount; r++) {
-                float baseline = y0 - 26 - (3 + r) * lineH;
-                float ry = baseline - 21;
+                float baseline = MallOverlayRenderer.encyclopediaRowBaseline(y0, lineH, r);
+                float ry = baseline - 23f;
                 if (v.y >= ry && v.y < ry + lineH) {
                     int idx = windowStart + r;
                     if (encyclopediaTab == 1 && idx == encyclopediaCursor) {
@@ -6793,8 +6793,8 @@ public class MallScreen implements Screen, InputProcessor {
             int end = Math.min(inventory.size(), start + MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS);
             for (int i = start; i < end; i++) {
                 int visIdx = i - start;
-                float baseline = g[1] - 26 - (4 + visIdx) * g[4];
-                float ry = baseline - 24;
+                float baseline = MallOverlayRenderer.npcDepositRowBaseline(g[1], g[4], visIdx);
+                float ry = baseline - 23f;
                 if (v.y >= ry && v.y < ry + g[4]) {
                     if (i == selectedNpcItem) {
                         recordLastAction("npc_deposit", confirmNpcDeposit(selectedNpcItem));
@@ -6826,8 +6826,8 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             for (int i = 0; i < entries.size(); i++) {
-                float baseline = y0 - 26 - (3 + i) * lineH;
-                float ry = baseline - 24;
+                float baseline = MallOverlayRenderer.shopMenuRowBaseline(y0, lineH, i);
+                float ry = baseline - 25f;
                 if (v.y >= ry && v.y < ry + lineH) {
                     if (i == selectedShopItem) {
                         recordLastAction("shop_buy", buyShopItem(selectedShopItem));
@@ -6860,8 +6860,8 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             for (int i = 0; i < 2; i++) {
-                float baseline = topY - 26 - (1 + i) * lineH;
-                if (v.y >= baseline - 24 && v.y < baseline - 24 + lineH) {
+                float baseline = MallOverlayRenderer.stairsConfirmRowBaseline(topY, lineH, i);
+                if (v.y >= baseline - 25f && v.y < baseline - 25f + lineH) {
                     stairsConfirmIndex = i;
                     if (i == 0) {
                         recordLastAction("stairs_confirm_yes", true);
@@ -6890,7 +6890,6 @@ public class MallScreen implements Screen, InputProcessor {
             int columns = (int) g[5];
             int itemRows = (int) g[6];
             float colW = g[7];
-            int hintExtra = (int) g[8];
             if (v.x < x0 || v.x > x0 + panelW
                     || v.y < y0 - panelH || v.y > y0) {
                 showInventory = false;
@@ -6901,9 +6900,9 @@ public class MallScreen implements Screen, InputProcessor {
             for (int i = 0; i < inventory.size(); i++) {
                 int col = columns == 2 && i >= itemRows ? 1 : 0;
                 int row = col == 1 ? i - itemRows : i;
-                float rx = x0 + 8 + col * colW;
-                float baseline = y0 - 26 - (3 + hintExtra + row) * lineH;
-                float ry = baseline - 21;
+                float rx = x0 + 12f + col * colW;
+                float baseline = MallOverlayRenderer.inventoryRowBaseline(y0, lineH, row);
+                float ry = baseline - 23f;
                 if (v.x >= rx && v.x < rx + colW - 8
                         && v.y >= ry && v.y < ry + lineH) {
                     if (i == selectedItem) {
