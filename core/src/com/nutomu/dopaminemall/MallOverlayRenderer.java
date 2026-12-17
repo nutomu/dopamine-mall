@@ -35,6 +35,22 @@ final class MallOverlayRenderer {
     static final float STATUS_BOX_H_PADDING = 20f;
     static final String ELLIPSIS = "…";
 
+    /** Startメニュー集約タブ定数（Issue #177：持ち物 / ログ / 図鑑・称号 / ヘルプ）。 */
+    static final int TAB_ITEMS = 0;
+    static final int TAB_LOG = 1;
+    static final int TAB_ENCYCLOPEDIA = 2;
+    static final int TAB_HELP = 3;
+    static final int START_MENU_TAB_COUNT = 4;
+
+    /** ログ履歴画面の1ページ表示行数（Issue #177）。 */
+    static final int LOG_VISIBLE_ROWS = 12;
+
+    /** Startメニューのタブインデックスを循環移動する（Issue #177）。 */
+    static int cycleStartMenuTab(int current, int delta) {
+        int base = (current < 0 || current >= START_MENU_TAB_COUNT) ? TAB_ITEMS : current;
+        return ((base + delta) % START_MENU_TAB_COUNT + START_MENU_TAB_COUNT) % START_MENU_TAB_COUNT;
+    }
+
     /** タイトルメニュー選択中の文字色。 */
     private static final Color TITLE_SELECTED_COLOR = new Color(1f, 0.92f, 0.47f, 1f);
 
@@ -50,6 +66,8 @@ final class MallOverlayRenderer {
     private final float[] shopMenuGeom = new float[5];
     private final float[] npcMenuGeom = new float[5];
     private final float[] encyclopediaGeom = new float[5];
+    private final float[] logHistoryGeom = new float[5];
+    private final float[] startTabBarGeom = new float[4];
 
     /** 下部2行メッセージボックスの省略結果キャッシュ（毎フレームの計測・文字列生成を避ける。Issue #188）。 */
     private final String[] cachedStatusRaw = new String[NotificationBanner.MAX_BOTTOM_LINES];
@@ -307,12 +325,215 @@ final class MallOverlayRenderer {
         return stairsConfirmGeom;
     }
 
+    /** Startメニュー上部タブバーの矩形（{左端x, 下端y, 幅, 高さ}。Issue #177）。 */
+    float[] startMenuTabBarGeometry() {
+        float barW = 860f;
+        float barH = 40f;
+        startTabBarGeom[0] = camera.position.x - barW / 2f;
+        startTabBarGeom[1] = camera.position.y + MallScreen.VIEW_H / 2f - 8f - barH;
+        startTabBarGeom[2] = barW;
+        startTabBarGeom[3] = barH;
+        return startTabBarGeom;
+    }
+
+    /**
+     * Startメニュー上部タブバーのタップ判定（Issue #177）。
+     * タブ領域内ならタブ番号（0..3）、外なら -1 を返す。
+     */
+    int hitTestStartMenuTab(float wx, float wy) {
+        float[] g = startMenuTabBarGeometry();
+        float x0 = g[0];
+        float yBottom = g[1];
+        float barW = g[2];
+        float barH = g[3];
+        if (wy < yBottom || wy > yBottom + barH || wx < x0 || wx > x0 + barW) {
+            return -1;
+        }
+        float innerLeft = x0 + 54f;
+        float innerW = barW - 108f;
+        if (wx < innerLeft || wx > innerLeft + innerW) {
+            return -1;
+        }
+        int idx = (int) ((wx - innerLeft) / (innerW / START_MENU_TAB_COUNT));
+        return Math.max(0, Math.min(START_MENU_TAB_COUNT - 1, idx));
+    }
+
+    /**
+     * Startメニュー上部の4タブバー（持ち物 / ログ / ずかん・称号 / ヘルプ）を描画する（Issue #177）。
+     */
+    void drawStartMenuTabBar(int activeTab) {
+        float[] g = startMenuTabBarGeometry();
+        float x0 = g[0];
+        float yBottom = g[1];
+        float barW = g[2];
+        float barH = g[3];
+        float innerLeft = x0 + 54f;
+        float innerW = barW - 108f;
+        float tabW = innerW / START_MENU_TAB_COUNT;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0.05f, 0.06f, 0.11f, 0.92f);
+        shapes.rect(x0, yBottom, barW, barH);
+        shapes.setColor(0.45f, 0.52f, 0.68f, 0.55f);
+        shapes.rect(x0, yBottom, barW, 1.5f);
+        shapes.rect(x0, yBottom + barH - 1.5f, barW, 1.5f);
+        if (activeTab >= 0 && activeTab < START_MENU_TAB_COUNT) {
+            float tx = innerLeft + activeTab * tabW;
+            shapes.setColor(1f, 0.85f, 0.28f, 0.22f);
+            shapes.rect(tx + 3f, yBottom + 3f, tabW - 6f, barH - 6f);
+            shapes.setColor(1f, 0.88f, 0.35f, 0.95f);
+            shapes.rect(tx + 3f, yBottom + 1.5f, tabW - 6f, 3f);
+        }
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        String[] labels = {
+            Localization.t("menu.tab_items"),
+            Localization.t("menu.tab_log"),
+            Localization.t("menu.tab_encyclopedia"),
+            Localization.t("menu.tab_help"),
+        };
+        BitmapFont font = Fonts.hudSmallFont;
+        float textY = yBottom + barH / 2f + font.getCapHeight() / 2f;
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        font.setColor(0.65f, 0.72f, 0.85f, 0.95f);
+        font.draw(batch, "[L1]", x0 + 12f, textY);
+        layout.setText(font, "[R1]");
+        font.draw(batch, "[R1]", x0 + barW - 12f - layout.width, textY);
+        for (int i = 0; i < START_MENU_TAB_COUNT; i++) {
+            float tx = innerLeft + i * tabW;
+            layout.setText(font, labels[i]);
+            float lx = tx + (tabW - layout.width) / 2f;
+            if (i == activeTab) {
+                font.setColor(1f, 0.94f, 0.55f, 1f);
+            } else {
+                font.setColor(0.76f, 0.80f, 0.88f, 0.92f);
+            }
+            font.draw(batch, labels[i], lx, textY);
+        }
+        font.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    /** ログ履歴パネルの矩形（{左端x, 上端y, 幅, 高さ, 行高}。Issue #177）。 */
+    float[] logHistoryGeometry() {
+        float panelW = 860f;
+        float lineH = 34f;
+        // ヘッダ2行＋履歴12行＋フッタ1行＋上下余白
+        float panelH = 28f + (LOG_VISIBLE_ROWS + 3) * lineH + 20f;
+        logHistoryGeom[0] = camera.position.x - panelW / 2f;
+        logHistoryGeom[1] = camera.position.y + panelH / 2f - 14f;
+        logHistoryGeom[2] = panelW;
+        logHistoryGeom[3] = panelH;
+        logHistoryGeom[4] = lineH;
+        return logHistoryGeom;
+    }
+
+    /**
+     * ログ履歴画面を描画する（Issue #177）。
+     * 時系列（新しいものが下）で表示し、フロア番号と種別カラーを薄く添える。
+     */
+    void drawLogHistory(MessageLog log, int scrollTop) {
+        float[] g = logHistoryGeometry();
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float lineH = g[4];
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0.03f, 0.04f, 0.08f, 0.88f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        shapes.setColor(0.45f, 0.55f, 0.72f, 0.45f);
+        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
+        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        BitmapFont titleFont = Fonts.hudFont;
+        final BitmapFont rowFont = Fonts.hudSmallFont;
+        int total = log != null ? log.size() : 0;
+        int capacity = log != null ? log.capacity() : MessageLog.DEFAULT_CAPACITY;
+        int clampedTop = MessageLog.clampScrollTop(scrollTop, total, LOG_VISIBLE_ROWS);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        float ty = y0 - 26f;
+        titleFont.setColor(Color.YELLOW);
+        titleFont.draw(batch, Localization.t("log.title", total, capacity), x0 + 24f, ty);
+        if (total > 0) {
+            int firstNo = clampedTop + 1;
+            int lastNo = Math.min(total, clampedTop + LOG_VISIBLE_ROWS);
+            String range = firstNo + "-" + lastNo + " / " + total;
+            layout.setText(rowFont, range);
+            rowFont.setColor(0.70f, 0.76f, 0.86f, 0.95f);
+            rowFont.draw(batch, range, x0 + panelW - 24f - layout.width, ty - 2f);
+        }
+
+        ty -= lineH;
+        rowFont.setColor(0.72f, 0.76f, 0.84f, 0.95f);
+        rowFont.draw(batch, Localization.t("log.hint"), x0 + 24f, ty);
+
+        if (total == 0) {
+            ty -= lineH * 1.5f;
+            rowFont.setColor(0.75f, 0.78f, 0.84f, 0.9f);
+            rowFont.draw(batch, Localization.t("log.empty"), x0 + 24f, ty);
+        } else {
+            float tagX = x0 + 24f;
+            float textX = x0 + 96f;
+            float maxRowTextW = panelW - (textX - x0) - 24f;
+            TextWidthMeasurer rowMeasurer = new TextWidthMeasurer() {
+                @Override
+                public float measure(String s) {
+                    layout.setText(rowFont, s);
+                    return layout.width;
+                }
+            };
+            int visibleCount = Math.min(LOG_VISIBLE_ROWS, total - clampedTop);
+            for (int i = 0; i < visibleCount; i++) {
+                ty -= lineH;
+                MessageLog.Entry entry = log.get(clampedTop + i);
+                String floorTag = "[" + entry.floorNumber + "F]";
+                rowFont.setColor(0.58f, 0.70f, 0.86f, 0.88f);
+                rowFont.draw(batch, floorTag, tagX, ty);
+                // 種別カラーを白寄りへ薄くブレンドして読みやすさを保つ
+                float r = 0.25f + 0.75f * entry.r;
+                float gr = 0.25f + 0.75f * entry.g;
+                float b = 0.25f + 0.75f * entry.b;
+                rowFont.setColor(r, gr, b, 0.96f);
+                String fitted = truncateToWidth(entry.text, maxRowTextW, rowMeasurer);
+                rowFont.draw(batch, fitted, textX, ty);
+            }
+        }
+
+        // 下部フッタに Select: ミニマップ等の発見性ヒントを添える
+        float footerY = y0 - panelH + 22f;
+        rowFont.setColor(0.62f, 0.68f, 0.78f, 0.90f);
+        rowFont.draw(batch, Localization.t("menu.tab_hint"), x0 + 24f, footerY);
+
+        titleFont.setColor(Color.WHITE);
+        rowFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
     /** 操作説明（ヘルプ）のオーバーレイ描画。デバッグ用の情報は出さない。 */
     void drawHelp() {
+        drawHelp(false);
+    }
+
+    /** 操作説明（ヘルプ）のオーバーレイ描画（Startメニュータブ併用時は上端余白を確保。Issue #177）。 */
+    void drawHelp(boolean withStartTabs) {
         float cx = camera.position.x;
         float cy = camera.position.y;
         float panelW = 900;
-        float lineH = 19.5f;
+        float lineH = withStartTabs ? 18.2f : 19.5f;
         String[] rows = {
             Localization.t("help.move"),
             Localization.t("help.diag"),
@@ -349,9 +570,11 @@ final class MallOverlayRenderer {
         };
         // 行：見出し1行＋操作各行＋閉じる案内1行。
         int lines = 2 + rows.length;
-        float panelH = 30 + lines * lineH + 16;
+        float panelH = (withStartTabs ? 26f : 30f) + lines * lineH + (withStartTabs ? 12f : 16f);
         float x0 = cx - panelW / 2f;
-        float y0 = cy + panelH / 2f;
+        float y0 = withStartTabs
+                ? (cy + MallScreen.VIEW_H / 2f - 54f)
+                : (cy + panelH / 2f);
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
