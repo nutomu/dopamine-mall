@@ -50,6 +50,8 @@ final class GameStateSerializer {
         Item equippedWeapon;
         Item equippedArmor;
         boolean showInventory;
+        boolean showLog;
+        int logCount;
         boolean showHelp;
         boolean showStairsConfirm;
         boolean bossRoomActivated;
@@ -201,6 +203,8 @@ final class GameStateSerializer {
         sb.append(",\"equippedArmor\":");
         appendEquipped(sb, s.equippedArmor);
         sb.append(",\"showInventory\":").append(s.showInventory);
+        sb.append(",\"showLog\":").append(s.showLog);
+        sb.append(",\"logCount\":").append(s.logCount);
         sb.append(",\"showHelp\":").append(s.showHelp);
         sb.append(",\"showStairsConfirm\":").append(s.showStairsConfirm);
         if (s.floor != null) {
