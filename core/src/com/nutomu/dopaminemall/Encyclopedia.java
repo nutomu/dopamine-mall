@@ -3,6 +3,8 @@ package com.nutomu.dopaminemall;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Preferences;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 /**
@@ -266,6 +268,36 @@ public final class Encyclopedia {
         }
         selectedTitle = title;
         return true;
+    }
+
+    /**
+     * 図鑑・称号オーバーレイの現在タブに対応するメニュー項目一覧（__gameState 公開用、Issue #166）。
+     * 未目撃の敵は画面表示どおり "???" とし、敵名が漏れないようにする。
+     */
+    public List<String> menuOptionsForTab(int tab) {
+        List<String> opts = new ArrayList<String>();
+        if (tab == 0) {
+            Enemy.Kind[] kinds = Enemy.Kind.values();
+            for (int i = 0; i < kinds.length; i++) {
+                Enemy.Kind k = kinds[i];
+                opts.add(stageOf(k) == Stage.UNSEEN ? "???" : k.label());
+            }
+        } else {
+            Title[] titles = Title.values();
+            for (int i = 0; i < titles.length; i++) {
+                opts.add(titles[i].label());
+            }
+        }
+        return opts;
+    }
+
+    /** 指定タブの一覧サイズに合わせてカーソル位置をクランプする（空なら -1）。 */
+    public static int clampCursorForTab(int tab, int cursor) {
+        int size = tab == 0 ? Enemy.Kind.values().length : Title.values().length;
+        if (size <= 0) {
+            return -1;
+        }
+        return Math.max(0, Math.min(cursor, size - 1));
     }
 
     /** 永続保存用のコンパクト文字列へシリアライズする。 */

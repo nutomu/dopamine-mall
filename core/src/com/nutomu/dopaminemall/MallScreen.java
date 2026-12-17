@@ -4130,14 +4130,14 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return "gameover";
         }
+        if (showEncyclopedia) {
+            return "encyclopedia";
+        }
         if (titleScreen) {
             return "title";
         }
         if (showStairsConfirm) {
             return "stairs_confirm";
-        }
-        if (showEncyclopedia) {
-            return "encyclopedia";
         }
         if (showShopMenu) {
             return "shop";
@@ -6938,6 +6938,7 @@ public class MallScreen implements Screen, InputProcessor {
         h = (h ^ (showInventory ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showHelp ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showStairsConfirm ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ (showEncyclopedia ? (encyclopediaTab + 1L) : 0L)) * 1099511628211L;
         h = (h ^ (bossRoomActivated ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (message != null ? message.hashCode() : 0)) * 1099511628211L;
         h = (h ^ (announcement != null ? announcement.hashCode() : 0)) * 1099511628211L;
@@ -7254,14 +7255,20 @@ public class MallScreen implements Screen, InputProcessor {
      * メニューが開いていなければ空。__gameState 公開用とオーバーレイ表示で共用。 */
     private java.util.List<String> currentMenuOptions() {
         java.util.List<String> opts = new java.util.ArrayList<String>();
-        // スプライト確認中はメニューを表示しない（デバッグメニューから開いた場合も同じ）。
-        if (spriteDebug) {
+        // subScreenName() と優先順位を揃える（help / debug / debugmenu / gameover / encyclopedia / title ...）。
+        if (showHelp || spriteDebug) {
             return opts;
         }
         if (debugMenu) {
             return debugMenuOptions();
         }
-        if (titleScreen && !spriteDebug) {
+        if (gameOver) {
+            return opts;
+        }
+        if (showEncyclopedia) {
+            return encyclopedia.menuOptionsForTab(encyclopediaTab);
+        }
+        if (titleScreen) {
             opts.add(Localization.t("title.menu_start"));
             opts.add(Localization.t("title.menu_encyclopedia"));
             opts.add(Localization.t("title.menu_help"));
@@ -7292,25 +7299,36 @@ public class MallScreen implements Screen, InputProcessor {
         return opts;
     }
 
-    /** 現在開いているメニューで選んでいる位置。メニューがなければ -1。 */
+    /** 現在開いているメニューで選んでいる位置（一覧サイズでクランプ）。メニューがなければ -1。 */
     private int currentMenuFocus() {
-        if (spriteDebug) {
+        if (showHelp || spriteDebug) {
             return -1;
         }
         if (debugMenu) {
-            return debugMenuIndex;
+            java.util.List<String> debugOpts = debugMenuOptions();
+            return debugOpts.isEmpty() ? -1 : Math.max(0, Math.min(debugMenuIndex, debugOpts.size() - 1));
         }
-        if (titleScreen && !spriteDebug) {
-            return titleMenuIndex;
+        if (gameOver) {
+            return -1;
+        }
+        if (showEncyclopedia) {
+            return Encyclopedia.clampCursorForTab(encyclopediaTab, encyclopediaCursor);
+        }
+        if (titleScreen) {
+            return Math.max(0, Math.min(titleMenuIndex, TITLE_MENU_COUNT - 1));
         }
         if (showStairsConfirm) {
-            return stairsConfirmIndex;
+            return Math.max(0, Math.min(stairsConfirmIndex, 1));
         }
         if (showShopMenu) {
-            return selectedShopItem;
+            int size = ShopMenu.entriesFor(activeShopKind).size();
+            return size <= 0 ? -1 : Math.max(0, Math.min(selectedShopItem, size - 1));
         }
         if (showNpcMenu) {
-            return (activeNpc != null && activeNpc.returning) ? 0 : selectedNpcItem;
+            if (activeNpc != null && activeNpc.returning) {
+                return depositNpcs.getOrder(activeNpc.kind) != null ? 0 : -1;
+            }
+            return inventory.isEmpty() ? -1 : Math.max(0, Math.min(selectedNpcItem, inventory.size() - 1));
         }
         if (showInventory && !inventory.isEmpty()) {
             return Math.max(0, Math.min(selectedItem, inventory.size() - 1));
