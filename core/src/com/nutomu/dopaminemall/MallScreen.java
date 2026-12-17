@@ -3090,7 +3090,7 @@ public class MallScreen implements Screen, InputProcessor {
         return false;
     }
 
-    /** Q11：Xボタンで向き先の隣接マスの敵を攻撃する（剣の挙動。矢・魔法は未実装）。
+    /** Q11：Xボタンで向き先の隣接マスの敵を攻撃する（剣の挙動。矢・ガジェットは未実装）。
      * 攻撃できたら true、目の前に敵がいなければ false を返す。 */
     private boolean attackFacing() {
         if (gameOver) {
