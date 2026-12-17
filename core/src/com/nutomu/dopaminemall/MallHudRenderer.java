@@ -9,6 +9,9 @@ import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 
 /**
@@ -56,6 +59,17 @@ final class MallHudRenderer {
     private final float[] hudDividers = new float[8 * 3];
     private int hudDividerCount = 0;
 
+    /** drawWrapped() の毎フレーム O(L^2) 計測・String 生成を防ぐ軽量キャッシュ（Issue #146）。 */
+    private final WrapCache wrapCache = new WrapCache();
+    private BitmapFont activeWrapFont;
+    private final TextWidthMeasurer hudWidthMeasurer = new TextWidthMeasurer() {
+        @Override
+        public float measure(String s) {
+            layout.setText(activeWrapFont, s);
+            return layout.width;
+        }
+    };
+
     MallHudRenderer(OrthographicCamera camera, SpriteBatch batch,
                     ShapeRenderer shapes, GlyphLayout layout) {
         this.camera = camera;
@@ -80,26 +94,129 @@ final class MallHudRenderer {
         }
     }
 
+    /** 文字列の描画幅を測るコールバック（単体テストで OpenGL 非依存に検証するための境界）。 */
+    interface TextWidthMeasurer {
+        float measure(String text);
+    }
+
+    /**
+     * HUD 折り返し結果の軽量キャッシュ（Issue #146）。
+     * <ul>
+     *   <li>キャッシュヒット時は String 生成・GlyphLayout 計測を行わず O(1) で不変リストを返す。</li>
+     *   <li>言語切替（Fonts.reload()）等でフォントインスタンスが変わったら自動で全クリアする。</li>
+     *   <li>エントリ上限（{@link #MAX_ENTRIES}）超過時は丸ごとクリアしてメモリ膨張を防ぐ。</li>
+     * </ul>
+     */
+    static final class WrapCache {
+        static final int MAX_ENTRIES = 256;
+        private static final int MAX_WIDTH_BUCKETS = 8;
+
+        private Object cachedFontToken;
+        private final float[] bucketWidths = new float[MAX_WIDTH_BUCKETS];
+        @SuppressWarnings("unchecked")
+        private final HashMap<String, List<String>>[] bucketMaps = new HashMap[MAX_WIDTH_BUCKETS];
+        private int bucketCount = 0;
+        private int totalEntries = 0;
+
+        List<String> getOrWrap(Object fontToken, float maxW, String text,
+                               TextWidthMeasurer measurer) {
+            if (text == null || text.isEmpty()) {
+                return Collections.emptyList();
+            }
+            if (fontToken != cachedFontToken) {
+                clear();
+                cachedFontToken = fontToken;
+            }
+            HashMap<String, List<String>> bucket = findBucket(maxW);
+            if (bucket != null) {
+                List<String> cached = bucket.get(text);
+                if (cached != null) {
+                    return cached;
+                }
+            }
+            if (totalEntries >= MAX_ENTRIES) {
+                clear();
+                cachedFontToken = fontToken;
+                bucket = null;
+            }
+            if (bucket == null) {
+                bucket = createBucket(maxW, fontToken);
+            }
+            List<String> wrapped = computeWrappedLines(text, maxW, measurer);
+            bucket.put(text, wrapped);
+            totalEntries++;
+            return wrapped;
+        }
+
+        int size() {
+            return totalEntries;
+        }
+
+        void clear() {
+            for (int i = 0; i < bucketCount; i++) {
+                bucketMaps[i].clear();
+                bucketMaps[i] = null;
+            }
+            bucketCount = 0;
+            totalEntries = 0;
+        }
+
+        private HashMap<String, List<String>> findBucket(float maxW) {
+            for (int i = 0; i < bucketCount; i++) {
+                if (bucketWidths[i] == maxW) {
+                    return bucketMaps[i];
+                }
+            }
+            return null;
+        }
+
+        private HashMap<String, List<String>> createBucket(float maxW, Object fontToken) {
+            if (bucketCount >= MAX_WIDTH_BUCKETS) {
+                clear();
+                cachedFontToken = fontToken;
+            }
+            HashMap<String, List<String>> map = new HashMap<String, List<String>>();
+            bucketWidths[bucketCount] = maxW;
+            bucketMaps[bucketCount] = map;
+            bucketCount++;
+            return map;
+        }
+
+        /** テキストを横幅 maxW に収まるよう文字単位で折り返し、不変リストとして返す。 */
+        static List<String> computeWrappedLines(String text, float maxW,
+                                                TextWidthMeasurer measurer) {
+            if (text == null || text.isEmpty()) {
+                return Collections.emptyList();
+            }
+            List<String> lines = new ArrayList<String>();
+            String rest = text;
+            while (!rest.isEmpty()) {
+                int n = 0;
+                while (n < rest.length()) {
+                    if (measurer.measure(rest.substring(0, n + 1)) > maxW) {
+                        break;
+                    }
+                    n++;
+                }
+                if (n == 0) {
+                    n = 1;
+                }
+                lines.add(rest.substring(0, n));
+                rest = rest.substring(n);
+            }
+            return Collections.unmodifiableList(lines);
+        }
+    }
+
     /** テキストを横幅 maxW に収まるよう文字単位で折り返して描く。次の行の y を返す。 */
     private float drawWrapped(float x, float maxW, float y, String text) {
         float lineH = 24f;
         BitmapFont hudFont = Fonts.hudSmallFont;
-        String rest = text;
-        while (!rest.isEmpty()) {
-            int n = 0;
-            while (n < rest.length()) {
-                layout.setText(hudFont, rest.substring(0, n + 1));
-                if (layout.width > maxW) {
-                    break;
-                }
-                n++;
-            }
-            if (n == 0) {
-                n = 1;
-            }
-            hudFont.draw(batch, rest.substring(0, n), x, y);
+        activeWrapFont = hudFont;
+        List<String> lines = wrapCache.getOrWrap(hudFont, maxW, text, hudWidthMeasurer);
+        for (int i = 0, len = lines.size(); i < len; i++) {
+            hudFont.draw(batch, lines.get(i), x, y);
             y -= lineH;
-            rest = rest.substring(n);
         }
         return y;
     }
