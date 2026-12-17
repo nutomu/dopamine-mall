@@ -911,7 +911,7 @@ public class Sprites {
             return null;
         }
         try {
-            String name = enemySpriteName(kind, 4, 0, isBoss);
+            String name = enemySpriteName(kind, 0, 0, isBoss);
             return name != null ? cachedRegion(name) : null;
         } catch (Exception ignored) {
             return null;
