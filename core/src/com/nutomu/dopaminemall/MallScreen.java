@@ -1782,21 +1782,33 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
-        DepositNpc.DepositResult res = depositNpcs.deposit(
-                activeNpc.kind, inventory, index, equippedWeapon, equippedArmor,
-                playerGold, floorNumber, ev, playRng);
-        if (res.status != DepositNpc.ActionStatus.OK) {
-            if (res.status == DepositNpc.ActionStatus.INSUFFICIENT_GOLD) {
+        Item target = (index >= 0 && index < inventory.size()) ? inventory.get(index) : null;
+        DepositNpc.ActionStatus preCheck = depositNpcs.canDeposit(activeNpc.kind, target, playerGold, ev);
+        if (preCheck != DepositNpc.ActionStatus.OK) {
+            if (preCheck == DepositNpc.ActionStatus.INSUFFICIENT_GOLD) {
                 setMessage(Localization.t("npc.no_gold"));
-            } else if (res.status == DepositNpc.ActionStatus.NOT_ENHANCEABLE) {
+            } else if (preCheck == DepositNpc.ActionStatus.NOT_ENHANCEABLE) {
                 setMessage(Localization.t("npc.not_enhanceable"));
-            } else if (res.status == DepositNpc.ActionStatus.MAX_ENHANCED) {
+            } else if (preCheck == DepositNpc.ActionStatus.MAX_ENHANCED) {
                 setMessage(Localization.t("npc.max_enhanced"));
-            } else if (res.status == DepositNpc.ActionStatus.ALREADY_DEPOSITED) {
+            } else if (preCheck == DepositNpc.ActionStatus.ALREADY_DEPOSITED) {
                 setMessage(Localization.t("npc.already_deposited"));
             } else {
                 setMessage(Localization.t("npc.empty_bag"));
             }
+            sfx.playCancel();
+            return false;
+        }
+        DepositNpc.NpcKind npcKind = activeNpc.kind;
+        showNpcMenu = false;
+        activeNpc = null;
+        if (!beginPlayerAction()) {
+            return false;
+        }
+        DepositNpc.DepositResult res = depositNpcs.deposit(
+                npcKind, inventory, index, equippedWeapon, equippedArmor,
+                playerGold, floorNumber, ev, playRng);
+        if (res.status != DepositNpc.ActionStatus.OK) {
             sfx.playCancel();
             return false;
         }
@@ -1807,18 +1819,14 @@ public class MallScreen implements Screen, InputProcessor {
         if (res.unequippedArmor) {
             equippedArmor = null;
         }
-        String msgKey = activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH
+        String msgKey = npcKind == DepositNpc.NpcKind.BLACKSMITH
                 ? "npc.deposited_blacksmith" : "npc.deposited_trader";
         setMessage(Localization.t(msgKey, DepositNpc.formatItemName(res.order.depositedItem), res.feePaid));
         sfx.playSelect();
         recordEvent("npc_deposit");
-        showNpcMenu = false;
-        activeNpc = null;
-        if (beginPlayerAction()) {
-            turn++;
-            pendingTurnAction = TURN_ACTION_OTHER;
-            enemyTurn();
-        }
+        turn++;
+        pendingTurnAction = TURN_ACTION_OTHER;
+        enemyTurn();
         return true;
     }
 
@@ -1827,25 +1835,38 @@ public class MallScreen implements Screen, InputProcessor {
         if (activeNpc == null || !activeNpc.returning) {
             return false;
         }
-        DepositNpc.ClaimResult res = depositNpcs.claim(activeNpc.kind, inventory, MAX_INVENTORY);
-        if (res.status == DepositNpc.ActionStatus.INVENTORY_FULL) {
-            setMessage(Localization.t("npc.claim_inv_full"));
-            sfx.playCancel();
-            return false;
-        }
-        if (res.status == DepositNpc.ActionStatus.MAX_CARRY) {
-            setMessage(Localization.t("npc.claim_max_carry"));
-            sfx.playCancel();
-            return false;
-        }
-        if (res.status != DepositNpc.ActionStatus.OK) {
+        DepositNpc.NpcKind npcKind = activeNpc.kind;
+        DepositNpc.DepositOrder order = depositNpcs.getOrder(npcKind);
+        if (order == null) {
             showNpcMenu = false;
             activeNpc = null;
             sfx.playCancel();
             return false;
         }
+        ShopMenu.PurchaseStatus fit = ShopMenu.checkInventoryFit(
+                inventory, order.resultItem.kind, order.resultItem.count, MAX_INVENTORY);
+        if (fit == ShopMenu.PurchaseStatus.MAX_CARRY) {
+            setMessage(Localization.t("npc.claim_max_carry"));
+            sfx.playCancel();
+            return false;
+        }
+        if (fit != ShopMenu.PurchaseStatus.OK) {
+            setMessage(Localization.t("npc.claim_inv_full"));
+            sfx.playCancel();
+            return false;
+        }
+        showNpcMenu = false;
+        activeNpc = null;
+        if (!beginPlayerAction()) {
+            return false;
+        }
+        DepositNpc.ClaimResult res = depositNpcs.claim(npcKind, inventory, MAX_INVENTORY);
+        if (res.status != DepositNpc.ActionStatus.OK) {
+            sfx.playCancel();
+            return false;
+        }
         recordRecentActivity(res.receivedItem.kind, "picked");
-        if (activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH) {
+        if (npcKind == DepositNpc.NpcKind.BLACKSMITH) {
             setMessage(Localization.t("npc.claimed_blacksmith",
                     DepositNpc.formatItemName(res.receivedItem)));
         } else {
@@ -1855,13 +1876,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("npc_claim");
-        showNpcMenu = false;
-        activeNpc = null;
-        if (beginPlayerAction()) {
-            turn++;
-            pendingTurnAction = TURN_ACTION_OTHER;
-            enemyTurn();
-        }
+        turn++;
+        pendingTurnAction = TURN_ACTION_OTHER;
+        enemyTurn();
         return true;
     }
 
@@ -1884,8 +1901,8 @@ public class MallScreen implements Screen, InputProcessor {
                 && floor.slippery[playerX][playerY]) {
             int nx = playerX + dx;
             int ny = playerY + dy;
-            if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
-                    || floor.cartAt(nx, ny) != null) {
+            if (enemyAt(nx, ny) != null || depositNpcs.npcAt(nx, ny) != null
+                    || !floor.isWalkable(nx, ny) || floor.cartAt(nx, ny) != null) {
                 break;
             }
             playerX = nx;
@@ -3586,11 +3603,11 @@ public class MallScreen implements Screen, InputProcessor {
         int nx = playerX + dx;
         int ny = playerY + dy;
         playerFacing = directionOf(dx, dy);
-        if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
-                || floor.cartAt(nx, ny) != null) {
+        if (enemyAt(nx, ny) != null || depositNpcs.npcAt(nx, ny) != null
+                || !floor.isWalkable(nx, ny) || floor.cartAt(nx, ny) != null) {
             // タスク25／Issue #148：ダッシュが障害物やカートで止まったときも
-            // 対象に応じた衝突メッセージを1回だけ出す（敵の前で止まったときは出さない）。
-            if (!dashBumpShown && enemyAt(nx, ny) == null) {
+            // 対象に応じた衝突メッセージを1回だけ出す（敵・預かりNPCの前で止まったときは出さない）。
+            if (!dashBumpShown && enemyAt(nx, ny) == null && depositNpcs.npcAt(nx, ny) == null) {
                 String bumpKey = !floor.isWalkable(nx, ny)
                         ? floor.bumpMessageKeyAt(nx, ny) : "msg.bump_cart";
                 setMessage(Localization.t(bumpKey));
