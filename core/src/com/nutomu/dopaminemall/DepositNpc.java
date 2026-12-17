@@ -467,13 +467,33 @@ public final class DepositNpc {
         return copy;
     }
 
+    /** フロアに部屋区分（roomId >= 0）が存在するかを返す（TENANT 等は true、SUPERMARKET/EVENT 等の開放フロアは false）。 */
+    public static boolean hasAnyRoom(Floor floor) {
+        if (floor == null) {
+            return false;
+        }
+        for (int x = 0; x < floor.w; x++) {
+            for (int y = 0; y < floor.h; y++) {
+                if (floor.roomId[x][y] >= 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private int[] pickSpawnTile(Floor floor, List<Enemy> enemies, List<Item> items,
                                 List<int[]> extraBlocked, Random rng, boolean guarantee) {
+        boolean requireRoom = hasAnyRoom(floor);
         List<int[]> preferred = new ArrayList<int[]>();
         List<int[]> fallback = new ArrayList<int[]>();
         for (int x = 1; x < floor.w - 1; x++) {
             for (int y = 1; y < floor.h - 1; y++) {
-                if (!floor.isWalkable(x, y)) {
+                // 部屋・通路構造のフロアでは通路（roomId < 0）を塞がないよう部屋内のみに配置する
+                if ((requireRoom && floor.roomId[x][y] < 0) || !floor.isWalkable(x, y)) {
+                    continue;
+                }
+                if (floor.hasBossRoom && floor.isInBossRoom(x, y)) {
                     continue;
                 }
                 if (x == floor.startX && y == floor.startY) {
@@ -504,10 +524,11 @@ public final class DepositNpc {
         if (!guarantee) {
             return null;
         }
-        // 再会保証の最終フォールバック：開始位置以外の通行可能マスならどこでも配置
+        // 再会保証の最終フォールバック：部屋ありフロアでは部屋内（roomId >= 0）に限定して配置
         for (int x = 1; x < floor.w - 1; x++) {
             for (int y = 1; y < floor.h - 1; y++) {
-                if (floor.isWalkable(x, y) && (x != floor.startX || y != floor.startY)
+                if ((!requireRoom || floor.roomId[x][y] >= 0) && floor.isWalkable(x, y)
+                        && (x != floor.startX || y != floor.startY)
                         && npcAt(x, y) == null) {
                     return new int[]{x, y};
                 }

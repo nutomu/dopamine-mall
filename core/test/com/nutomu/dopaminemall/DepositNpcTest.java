@@ -170,6 +170,9 @@ public class DepositNpcTest {
         assertNotNull("returning NPC must spawn on returnFloor", found);
         assertTrue(found.returning);
         assertTrue(floor.isWalkable(found.x, found.y));
+        if (DepositNpc.hasAnyRoom(floor)) {
+            assertTrue("returning NPC must spawn inside a room (roomId >= 0)", floor.roomId[found.x][found.y] >= 0);
+        }
 
         // ラン終了（リスタート）で全預かり状態・配置がリセットされる
         mgr.reset();
@@ -204,6 +207,43 @@ public class DepositNpcTest {
         assertEquals(24, inv.size());
         assertEquals(Item.Kind.UMBRELLA, inv.get(23).kind);
         assertEquals(1, inv.get(23).enhanceLevel);
+    }
+
+
+    @Test
+    public void spawnedNpcsAreAlwaysInsideRoomsAndNeverInCorridors() {
+        Random rng = new Random(2026121702L);
+        int totalSpawned = 0;
+        int roomFloorSpawned = 0;
+        for (int f = 1; f <= 30; f++) {
+            Floor floor = FloorGenerator.generate(f, FloorGenerator.floorSeed(987654L, f));
+            boolean boss = Enemy.isBossFloor(f);
+            boolean hasRooms = DepositNpc.hasAnyRoom(floor);
+            DepositNpc mgr = new DepositNpc();
+            // 通常出現と返却再会の両方を検証
+            if (f % 2 == 0) {
+                List<Item> inv = new ArrayList<Item>();
+                inv.add(new Item(Item.Kind.UMBRELLA, 0, 0));
+                inv.add(new Item(Item.Kind.DRINK, 0, 0));
+                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 0, null, null, 100, Math.max(1, f - 5), FloorEvent.NONE, rng);
+                mgr.deposit(DepositNpc.NpcKind.TRADER, inv, 0, null, null, 100, Math.max(1, f - 5), FloorEvent.NONE, rng);
+            }
+            mgr.spawnForFloor(floor, f, boss, Collections.<Enemy>emptyList(),
+                    Collections.<Item>emptyList(), Collections.<int[]>emptyList(), rng);
+            for (DepositNpc.FloorNpc npc : mgr.floorNpcs()) {
+                totalSpawned++;
+                assertTrue("NPC must be on walkable tile on " + f + "F", floor.isWalkable(npc.x, npc.y));
+                if (hasRooms) {
+                    roomFloorSpawned++;
+                    assertTrue("NPC must be inside a room (roomId >= 0), not corridor on " + f + "F",
+                            floor.roomId[npc.x][npc.y] >= 0);
+                }
+                assertFalse("NPC must not spawn on player start tile",
+                        npc.x == floor.startX && npc.y == floor.startY);
+            }
+        }
+        assertTrue("Expected at least 10 NPC spawns across 30 floors", totalSpawned >= 10);
+        assertTrue("Expected at least 5 NPC spawns on room-based TENANT floors", roomFloorSpawned >= 5);
     }
 
     @Test
