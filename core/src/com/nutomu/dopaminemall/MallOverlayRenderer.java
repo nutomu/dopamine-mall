@@ -36,6 +36,7 @@ final class MallOverlayRenderer {
     private final float[] inventoryGeom = new float[9];
     private final float[] stairsConfirmGeom = new float[5];
     private final float[] shopMenuGeom = new float[5];
+    private final float[] npcMenuGeom = new float[5];
     private final float[] encyclopediaGeom = new float[5];
 
     MallOverlayRenderer(OrthographicCamera camera, SpriteBatch batch,
@@ -475,7 +476,9 @@ final class MallOverlayRenderer {
                 + (equippedWeapon.discounted ? Localization.t("inv.sticker") : "")
                 : "-";
         String arm = equippedArmor != null
-                ? equippedArmor.kind.label() + " ("
+                ? equippedArmor.kind.label()
+                + (equippedArmor.enhanceLevel > 0 ? "+" + equippedArmor.enhanceLevel : "")
+                + " ("
                 + Localization.t("inv.def", equippedArmor.effectiveDefenseBonus()) + ")"
                 + (equippedArmor.discounted ? Localization.t("inv.sticker") : "")
                 : "-";
@@ -627,6 +630,194 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
+    static final int NPC_DEPOSIT_MAX_ROWS = 10;
+
+    /** 預かりNPC預け入れメニューの表示開始インデックスを計算する。 */
+    static int npcDepositWindowStart(int selectedIndex, int itemCount) {
+        if (itemCount <= NPC_DEPOSIT_MAX_ROWS) {
+            return 0;
+        }
+        int sel = Math.max(0, Math.min(selectedIndex, itemCount - 1));
+        int half = NPC_DEPOSIT_MAX_ROWS / 2;
+        int start = sel - half;
+        if (start < 0) {
+            start = 0;
+        }
+        int maxStart = itemCount - NPC_DEPOSIT_MAX_ROWS;
+        if (start > maxStart) {
+            start = maxStart;
+        }
+        return start;
+    }
+
+    /** 預かりNPCメニューの矩形（描画とタップ判定で共通。Issue #151）。
+     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
+    float[] npcMenuGeometry(int bodyRows) {
+        float panelW = 780f;
+        float lineH = 34f;
+        int rows = Math.max(1, bodyRows) + 4;
+        float panelH = 30f + rows * lineH + 16f;
+        npcMenuGeom[0] = camera.position.x - panelW / 2f;
+        npcMenuGeom[1] = camera.position.y + panelH / 2f;
+        npcMenuGeom[2] = panelW;
+        npcMenuGeom[3] = panelH;
+        npcMenuGeom[4] = lineH;
+        return npcMenuGeom;
+    }
+
+    /** 預かりNPCの預け入れメニュー描画（Issue #151）。 */
+    void drawNpcDepositMenu(DepositNpc.NpcKind kind, List<Item> inventory,
+                            Item equippedWeapon, Item equippedArmor,
+                            int selectedIndex, FloorEvent floorEvent,
+                            int playerGold) {
+        int visibleCount = Math.min(NPC_DEPOSIT_MAX_ROWS, Math.max(1, inventory.size()));
+        float[] g = npcMenuGeometry(visibleCount);
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float lineH = g[4];
+
+        int start = npcDepositWindowStart(selectedIndex, inventory.size());
+        int fee = kind.effectiveFee(floorEvent);
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.86f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        if (!inventory.isEmpty()) {
+            int sel = Math.max(0, Math.min(selectedIndex, inventory.size() - 1));
+            int visIdx = sel - start;
+            if (visIdx >= 0 && visIdx < visibleCount) {
+                float selBaseline = y0 - 26 - (4 + visIdx) * lineH;
+                shapes.setColor(kind.r, kind.g, kind.b, 0.25f);
+                shapes.rect(x0 + 8, selBaseline - 24, panelW - 16, lineH);
+            }
+        }
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        BitmapFont hudFont = Fonts.hudFont;
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        float ty = y0 - 26;
+        hudFont.setColor(kind.r, kind.g, kind.b, 1f);
+        String title = kind.label()
+                + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
+        hudFont.draw(batch, title, x0 + 16, ty);
+        ty -= lineH;
+        hudFont.setColor(Color.WHITE);
+        hudFont.draw(batch, kind.description(), x0 + 16, ty);
+        ty -= lineH;
+        hudFont.setColor(playerGold >= fee ? Color.GOLD : Color.SALMON);
+        hudFont.draw(batch, Localization.t("npc.header",
+                playerGold, fee, inventory.size(), MallScreen.MAX_INVENTORY), x0 + 16, ty);
+        ty -= lineH;
+        hudFont.setColor(Color.LIGHT_GRAY);
+        hudFont.draw(batch, Localization.t("npc.deposit_hint"), x0 + 16, ty);
+
+        if (inventory.isEmpty()) {
+            ty -= lineH;
+            hudFont.setColor(Color.LIGHT_GRAY);
+            hudFont.draw(batch, Localization.t("npc.empty_bag"), x0 + 16, ty);
+        } else {
+            int end = Math.min(inventory.size(), start + NPC_DEPOSIT_MAX_ROWS);
+            for (int i = start; i < end; i++) {
+                ty -= lineH;
+                Item it = inventory.get(i);
+                boolean selected = (i == selectedIndex);
+                boolean equipped = (it == equippedWeapon || it == equippedArmor);
+                DepositNpc.ActionStatus elig = kind == DepositNpc.NpcKind.BLACKSMITH
+                        ? DepositNpc.checkBlacksmithEligibility(it)
+                        : DepositNpc.ActionStatus.OK;
+                boolean selectable = (elig == DepositNpc.ActionStatus.OK && playerGold >= fee);
+                StringBuilder line = new StringBuilder();
+                line.append(selected ? "> " : "  ");
+                line.append(i + 1).append(". ").append(it.kind.symbol).append(' ');
+                line.append(DepositNpc.formatItemName(it));
+                if (equipped) {
+                    line.append(Localization.t("npc.tag_equipped"));
+                }
+                if (elig == DepositNpc.ActionStatus.MAX_ENHANCED) {
+                    line.append(Localization.t("npc.tag_max"));
+                } else if (elig == DepositNpc.ActionStatus.NOT_ENHANCEABLE) {
+                    line.append(Localization.t("npc.tag_invalid"));
+                }
+                if (!selectable) {
+                    hudFont.setColor(0.58f, 0.58f, 0.58f, 1f);
+                } else if (selected) {
+                    hudFont.setColor(Color.YELLOW);
+                } else {
+                    hudFont.setColor(Color.WHITE);
+                }
+                hudFont.draw(batch, line.toString(), x0 + 16, ty);
+            }
+        }
+        hudFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    /** 預かりNPCの受取メニュー描画（トレード商のわらしべ交換履歴を含む、Issue #151）。 */
+    void drawNpcClaimMenu(DepositNpc.DepositOrder order) {
+        boolean hasHistory = order != null && !order.tradeHistory.isEmpty();
+        int bodyRows = hasHistory ? 4 : 2;
+        float[] g = npcMenuGeometry(bodyRows);
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float lineH = g[4];
+
+        DepositNpc.NpcKind kind = order != null ? order.npcKind : DepositNpc.NpcKind.BLACKSMITH;
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.88f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        float actionBaseline = y0 - 26 - (hasHistory ? 6 : 4) * lineH;
+        shapes.setColor(kind.r, kind.g, kind.b, 0.28f);
+        shapes.rect(x0 + 8, actionBaseline - 24, panelW - 16, lineH);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        BitmapFont hudFont = Fonts.hudFont;
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        float ty = y0 - 26;
+        hudFont.setColor(kind.r, kind.g, kind.b, 1f);
+        hudFont.draw(batch, Localization.t("npc.claim_title", kind.label()), x0 + 16, ty);
+        ty -= lineH;
+        hudFont.setColor(Color.LIGHT_GRAY);
+        hudFont.draw(batch, Localization.t("npc.claim_hint"), x0 + 16, ty);
+        if (order != null) {
+            ty -= lineH;
+            hudFont.setColor(Color.WHITE);
+            hudFont.draw(batch, Localization.t("npc.claim_deposited",
+                    order.depositFloor, DepositNpc.formatItemName(order.depositedItem)), x0 + 16, ty);
+            if (hasHistory) {
+                ty -= lineH;
+                hudFont.setColor(0.65f, 0.95f, 0.85f, 1f);
+                hudFont.draw(batch, Localization.t("npc.claim_history_label"), x0 + 16, ty);
+                ty -= lineH;
+                hudFont.setColor(Color.WHITE);
+                hudFont.draw(batch, "  " + order.formatTradeHistory(), x0 + 16, ty);
+            }
+            ty -= lineH;
+            hudFont.setColor(Color.GOLD);
+            hudFont.draw(batch, Localization.t("npc.claim_result",
+                    DepositNpc.formatItemName(order.resultItem)), x0 + 16, ty);
+            ty -= lineH;
+            hudFont.setColor(Color.YELLOW);
+            hudFont.draw(batch, Localization.t("npc.claim_action",
+                    DepositNpc.formatItemName(order.resultItem)), x0 + 16, ty);
+        }
+        hudFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
     private static String shopEntryDescription(ShopMenu.Entry entry) {
         if (entry.isMealService()) {
             return Localization.t(entry.descKey);
@@ -719,6 +910,12 @@ final class MallOverlayRenderer {
     void drawMinimap(Floor floor, int minimapMode, float compactCell,
                      int playerX, int playerY, List<Enemy> enemies,
                      EnemyVisibility visibility) {
+        drawMinimap(floor, minimapMode, compactCell, playerX, playerY, enemies, visibility, null);
+    }
+
+    void drawMinimap(Floor floor, int minimapMode, float compactCell,
+                     int playerX, int playerY, List<Enemy> enemies,
+                     EnemyVisibility visibility, List<DepositNpc.FloorNpc> floorNpcs) {
         boolean fullOverlay = (minimapMode == 1);
         float topY = camera.position.y + MallScreen.VIEW_H / 2f;
         float cell;
@@ -858,6 +1055,22 @@ final class MallOverlayRenderer {
             shapes.rect(ox + e.x * cell - 1,
                     oy + (floor.h - e.y - e.tileHeight()) * cell - 1,
                     cell * e.tileWidth() + 1, cell * e.tileHeight() + 1);
+        }
+        if (floorNpcs != null) {
+            for (int i = 0; i < floorNpcs.size(); i++) {
+                DepositNpc.FloorNpc npc = floorNpcs.get(i);
+                if (!floor.inBounds(npc.x, npc.y) || !floor.visited[npc.x][npc.y]) {
+                    continue;
+                }
+                float nx = ox + npc.x * cell;
+                float ny = oy + (floor.h - 1 - npc.y) * cell;
+                if (npc.returning) {
+                    shapes.setColor(1f, 1f, 1f, 0.95f);
+                    shapes.rect(nx - 2f, ny - 2f, cell + 4f, cell + 4f);
+                }
+                shapes.setColor(npc.kind.r, npc.kind.g, npc.kind.b, markerAlpha);
+                shapes.rect(nx - 1f, ny - 1f, cell + 2f, cell + 2f);
+            }
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);

@@ -562,6 +562,11 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean showShopMenu = false;
     private ShopMenu.Kind activeShopKind = ShopMenu.Kind.VENDING;
     private int selectedShopItem = 0;
+    /** 預かりNPC（リペア屋・トレード商、1ラン内完結、Issue #151）。 */
+    final DepositNpc depositNpcs = new DepositNpc();
+    private boolean showNpcMenu = false;
+    private DepositNpc.FloorNpc activeNpc = null;
+    private int selectedNpcItem = 0;
     /** 図鑑基盤＋称号（3段階登録・達成率称号・小さなバフ、Issue #150）。 */
     final Encyclopedia encyclopedia = new Encyclopedia();
     /** このラン開始時に確定した称号（ラン途中の切り替えで最大HPが増減しないようにする）。 */
@@ -657,6 +662,7 @@ public class MallScreen implements Screen, InputProcessor {
         static final int KIND_TERRAIN = 2;
         static final int KIND_ENEMY = 3;
         static final int KIND_PLAYER = 4;
+        static final int KIND_NPC = 5;
 
         int kind;
         /** 足元の画面座標（ワールド座標、y-up。北ほど大きい）。ソートキー。 */
@@ -670,6 +676,7 @@ public class MallScreen implements Screen, InputProcessor {
         Enemy enemy;
         Item item;
         Prop prop;
+        DepositNpc.FloorNpc npc;
     }
 
     /** 足元Yソート用コンパレータ（1インスタンスを使い回す）。
@@ -820,6 +827,8 @@ public class MallScreen implements Screen, InputProcessor {
         bufferedMoveCooldown = 0f;
         showStairsConfirm = false;
         showShopMenu = false;
+        showNpcMenu = false;
+        activeNpc = null;
         showEncyclopedia = false;
         defeatMoveGuardTimer = 0f;
         attackLungeTimer = 0f;
@@ -830,8 +839,9 @@ public class MallScreen implements Screen, InputProcessor {
         turnsOnFloor = 0;
         items = FloorGenerator.spawnItems(floor, floorNumber, enemies);
         spawnProps();
-        preloadFloorSprites();
         isBossFloor = Enemy.isBossFloor(floorNumber);
+        spawnDepositNpcs();
+        preloadFloorSprites();
         bossRoomActivated = false;
         playerStuckStage = 0;
         blockedCartTarget = null;
@@ -890,6 +900,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (!floor.carts.isEmpty()) {
             sprites.propTexture(Sprites.Prop.CART);
+        }
+        if (!depositNpcs.floorNpcs().isEmpty()) {
+            sprites.preloadEnemy(Enemy.Kind.CHARISMATIC_CLERK, false);
+            sprites.preloadEnemy(Enemy.Kind.MEDDLESOME_CLERK, false);
         }
         for (int i = 0; i < floor.gimmicks.size(); i++) {
             Floor.Gimmick g = floor.gimmicks.get(i);
@@ -1436,6 +1450,12 @@ public class MallScreen implements Screen, InputProcessor {
             attackEnemyAt(nx, ny, target);
             return true;
         }
+        // 預かりNPC（Issue #151）：ぶつかると話しかけてメニューを開く（ターン消費なし）。
+        DepositNpc.FloorNpc bumpedNpc = depositNpcs.npcAt(nx, ny);
+        if (bumpedNpc != null) {
+            openNpcMenu(bumpedNpc);
+            return false;
+        }
         // ショッピングカート（2026-12-15決定）：ぶつかると押されて
         // 転がる。主人公はその場に残り、1ターン消費する。
         Floor.Cart cart = floor.cartAt(nx, ny);
@@ -1693,6 +1713,175 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
+    /** 現在フロアに預かりNPCを配置する（Issue #151）。 */
+    private void spawnDepositNpcs() {
+        List<int[]> propCoords = new ArrayList<int[]>();
+        if (props != null) {
+            for (int i = 0; i < props.size(); i++) {
+                Prop p = props.get(i);
+                propCoords.add(new int[]{p.x, p.y});
+            }
+        }
+        depositNpcs.spawnForFloor(floor, floorNumber, isBossFloor, enemies, items, propCoords, playRng);
+    }
+
+    /** 向き先に預かりNPCがいれば返す（Issue #151）。 */
+    private DepositNpc.FloorNpc npcInFrontOfPlayer() {
+        if (floor == null) {
+            return null;
+        }
+        int fx = playerX + DIR_DXY[playerFacing][0];
+        int fy = playerY + DIR_DXY[playerFacing][1];
+        if (!floor.inBounds(fx, fy)) {
+            return null;
+        }
+        return depositNpcs.npcAt(fx, fy);
+    }
+
+    /** 向き先の預かりNPCメニューを開く（ターンは消費しない、Issue #151）。 */
+    private boolean openNpcMenuInFront() {
+        DepositNpc.FloorNpc npc = npcInFrontOfPlayer();
+        return npc != null && openNpcMenu(npc);
+    }
+
+    /** 指定した預かりNPCのメニューを開く（Issue #151）。 */
+    private boolean openNpcMenu(DepositNpc.FloorNpc npc) {
+        if (gameOver || npc == null) {
+            return false;
+        }
+        if (playerStatus.incapacitated()) {
+            bufferedMoves.clear();
+            beginPlayerAction();
+            return false;
+        }
+        activeNpc = npc;
+        selectedNpcItem = 0;
+        showNpcMenu = true;
+        sfx.playSelect();
+        bufferedMoves.clear();
+        return true;
+    }
+
+    /** 預かりNPC預け入れメニューのカーソルを上下に動かす。 */
+    private boolean moveNpcSelection(int delta) {
+        if (inventory.isEmpty()) {
+            return false;
+        }
+        selectedNpcItem = (selectedNpcItem + delta + inventory.size()) % inventory.size();
+        return true;
+    }
+
+    /** 預かりNPCに選択中アイテムを預ける（Issue #151）。 */
+    private boolean confirmNpcDeposit(int index) {
+        if (activeNpc == null || activeNpc.returning) {
+            return false;
+        }
+        if (inventory.isEmpty()) {
+            setMessage(Localization.t("npc.empty_bag"));
+            sfx.playCancel();
+            return false;
+        }
+        FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
+        Item target = (index >= 0 && index < inventory.size()) ? inventory.get(index) : null;
+        DepositNpc.ActionStatus preCheck = depositNpcs.canDeposit(activeNpc.kind, target, playerGold, ev);
+        if (preCheck != DepositNpc.ActionStatus.OK) {
+            if (preCheck == DepositNpc.ActionStatus.INSUFFICIENT_GOLD) {
+                setMessage(Localization.t("npc.no_gold"));
+            } else if (preCheck == DepositNpc.ActionStatus.NOT_ENHANCEABLE) {
+                setMessage(Localization.t("npc.not_enhanceable"));
+            } else if (preCheck == DepositNpc.ActionStatus.MAX_ENHANCED) {
+                setMessage(Localization.t("npc.max_enhanced"));
+            } else if (preCheck == DepositNpc.ActionStatus.ALREADY_DEPOSITED) {
+                setMessage(Localization.t("npc.already_deposited"));
+            } else {
+                setMessage(Localization.t("npc.empty_bag"));
+            }
+            sfx.playCancel();
+            return false;
+        }
+        DepositNpc.NpcKind npcKind = activeNpc.kind;
+        showNpcMenu = false;
+        activeNpc = null;
+        if (!beginPlayerAction()) {
+            return false;
+        }
+        DepositNpc.DepositResult res = depositNpcs.deposit(
+                npcKind, inventory, index, equippedWeapon, equippedArmor,
+                playerGold, floorNumber, ev, playRng);
+        if (res.status != DepositNpc.ActionStatus.OK) {
+            sfx.playCancel();
+            return false;
+        }
+        playerGold -= res.feePaid;
+        if (res.unequippedWeapon) {
+            equippedWeapon = null;
+        }
+        if (res.unequippedArmor) {
+            equippedArmor = null;
+        }
+        String msgKey = npcKind == DepositNpc.NpcKind.BLACKSMITH
+                ? "npc.deposited_blacksmith" : "npc.deposited_trader";
+        setMessage(Localization.t(msgKey, DepositNpc.formatItemName(res.order.depositedItem), res.feePaid));
+        sfx.playSelect();
+        recordEvent("npc_deposit");
+        turn++;
+        pendingTurnAction = TURN_ACTION_OTHER;
+        enemyTurn();
+        return true;
+    }
+
+    /** 再会した預かりNPCから完成品を受け取る（Issue #151）。 */
+    private boolean confirmNpcClaim() {
+        if (activeNpc == null || !activeNpc.returning) {
+            return false;
+        }
+        DepositNpc.NpcKind npcKind = activeNpc.kind;
+        DepositNpc.DepositOrder order = depositNpcs.getOrder(npcKind);
+        if (order == null) {
+            showNpcMenu = false;
+            activeNpc = null;
+            sfx.playCancel();
+            return false;
+        }
+        ShopMenu.PurchaseStatus fit = ShopMenu.checkInventoryFit(
+                inventory, order.resultItem.kind, order.resultItem.count, MAX_INVENTORY);
+        if (fit == ShopMenu.PurchaseStatus.MAX_CARRY) {
+            setMessage(Localization.t("npc.claim_max_carry"));
+            sfx.playCancel();
+            return false;
+        }
+        if (fit != ShopMenu.PurchaseStatus.OK) {
+            setMessage(Localization.t("npc.claim_inv_full"));
+            sfx.playCancel();
+            return false;
+        }
+        showNpcMenu = false;
+        activeNpc = null;
+        if (!beginPlayerAction()) {
+            return false;
+        }
+        DepositNpc.ClaimResult res = depositNpcs.claim(npcKind, inventory, MAX_INVENTORY);
+        if (res.status != DepositNpc.ActionStatus.OK) {
+            sfx.playCancel();
+            return false;
+        }
+        recordRecentActivity(res.receivedItem.kind, "picked");
+        if (npcKind == DepositNpc.NpcKind.BLACKSMITH) {
+            setMessage(Localization.t("npc.claimed_blacksmith",
+                    DepositNpc.formatItemName(res.receivedItem)));
+        } else {
+            setMessage(Localization.t("npc.claimed_trader",
+                    DepositNpc.formatItemName(res.receivedItem),
+                    res.order.formatTradeHistory()));
+        }
+        sfx.play(SoundEffects.Se.ITEM_GET);
+        recordEvent("npc_claim");
+        turn++;
+        pendingTurnAction = TURN_ACTION_OTHER;
+        enemyTurn();
+        return true;
+    }
+
     /**
      * 滑る床（2026-12-08実装）：今いるタイルが滑る床なら、指定した方向に
      * 滑り続ける。滑った1マスごとに1ターン進み、その間、敵も動く。
@@ -1712,8 +1901,8 @@ public class MallScreen implements Screen, InputProcessor {
                 && floor.slippery[playerX][playerY]) {
             int nx = playerX + dx;
             int ny = playerY + dy;
-            if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
-                    || floor.cartAt(nx, ny) != null) {
+            if (enemyAt(nx, ny) != null || depositNpcs.npcAt(nx, ny) != null
+                    || !floor.isWalkable(nx, ny) || floor.cartAt(nx, ny) != null) {
                 break;
             }
             playerX = nx;
@@ -3414,11 +3603,11 @@ public class MallScreen implements Screen, InputProcessor {
         int nx = playerX + dx;
         int ny = playerY + dy;
         playerFacing = directionOf(dx, dy);
-        if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
-                || floor.cartAt(nx, ny) != null) {
+        if (enemyAt(nx, ny) != null || depositNpcs.npcAt(nx, ny) != null
+                || !floor.isWalkable(nx, ny) || floor.cartAt(nx, ny) != null) {
             // タスク25／Issue #148：ダッシュが障害物やカートで止まったときも
-            // 対象に応じた衝突メッセージを1回だけ出す（敵の前で止まったときは出さない）。
-            if (!dashBumpShown && enemyAt(nx, ny) == null) {
+            // 対象に応じた衝突メッセージを1回だけ出す（敵・預かりNPCの前で止まったときは出さない）。
+            if (!dashBumpShown && enemyAt(nx, ny) == null && depositNpcs.npcAt(nx, ny) == null) {
                 String bumpKey = !floor.isWalkable(nx, ny)
                         ? floor.bumpMessageKeyAt(nx, ny) : "msg.bump_cart";
                 setMessage(Localization.t(bumpKey));
@@ -3645,7 +3834,7 @@ public class MallScreen implements Screen, InputProcessor {
      * （2026-12-13）。 */
     private void updateHeldInput(float delta) {
         if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu || showHelp
-                || showStairsConfirm || showShopMenu || showEncyclopedia) {
+                || showStairsConfirm || showShopMenu || showNpcMenu || showEncyclopedia) {
             dashBumpShown = false;
             dashDoneDx = 0;
             dashDoneDy = 0;
@@ -3807,7 +3996,7 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         if (gameOver || titleScreen || spriteDebug || showInventory
-                || debugMenu || showHelp || showStairsConfirm || showShopMenu || showEncyclopedia
+                || debugMenu || showHelp || showStairsConfirm || showShopMenu || showNpcMenu || showEncyclopedia
                 || isBHeld() || isYHeld() || isLHeld()) {
             bufferedMoves.clear();
             return;
@@ -3940,6 +4129,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (showShopMenu) {
             return "shop";
+        }
+        if (showNpcMenu) {
+            return "npc";
         }
         if (showInventory) {
             return "inventory";
@@ -4877,8 +5069,8 @@ public class MallScreen implements Screen, InputProcessor {
                 if (other != null && other != self) {
                     return false;
                 }
-                // ショッピングカートのあるマスには敵は入れない。
-                if (floor.cartAt(tx, ty) != null) {
+                // ショッピングカートや預かりNPCのあるマスには敵は入れない。
+                if (floor.cartAt(tx, ty) != null || depositNpcs.npcAt(tx, ty) != null) {
                     return false;
                 }
             }
@@ -5174,6 +5366,10 @@ public class MallScreen implements Screen, InputProcessor {
         selectedItem = 0;
         showShopMenu = false;
         selectedShopItem = 0;
+        depositNpcs.reset();
+        showNpcMenu = false;
+        activeNpc = null;
+        selectedNpcItem = 0;
         showEncyclopedia = false;
         lastAction = "";
         lastActionAccepted = false;
@@ -5221,7 +5417,7 @@ public class MallScreen implements Screen, InputProcessor {
             faceReserved = false;
             if (isDirectionKey(keycode) && !titleScreen && !gameOver
                     && !spriteDebug && !debugMenu && !showInventory
-                    && !showStairsConfirm && !showShopMenu && !showEncyclopedia) {
+                    && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia) {
                 int[] d = directionDelta(keycode);
                 changeFacing(d[0], d[1]);
                 return true;
@@ -5510,6 +5706,54 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
+        // 預かりNPCメニュー（リペア屋・トレード商、Issue #151）：
+        if (showNpcMenu) {
+            if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
+                    || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
+                    || keycode == Input.Keys.I || keycode == Input.Keys.BUTTON_START) {
+                showNpcMenu = false;
+                activeNpc = null;
+                sfx.playCancel();
+                recordLastAction("close_npc", true);
+                return true;
+            }
+            if (activeNpc != null && activeNpc.returning) {
+                if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                        || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
+                        || keycode == Input.Keys.DPAD_CENTER) {
+                    recordLastAction("npc_claim", confirmNpcClaim());
+                }
+                return true;
+            }
+            if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
+                boolean moved = moveNpcSelection(-1);
+                if (moved) {
+                    sfx.playSelect();
+                }
+                recordLastAction("npc_up", moved);
+                return true;
+            }
+            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
+                boolean moved = moveNpcSelection(1);
+                if (moved) {
+                    sfx.playSelect();
+                }
+                recordLastAction("npc_down", moved);
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                    || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
+                    || keycode == Input.Keys.DPAD_CENTER) {
+                recordLastAction("npc_deposit", confirmNpcDeposit(selectedNpcItem));
+                return true;
+            }
+            int index = numberKeyIndex(keycode);
+            if (index >= 0 && index < inventory.size()) {
+                selectedNpcItem = index;
+                recordLastAction("npc_deposit", confirmNpcDeposit(index));
+            }
+            return true;
+        }
         // ショップメニュー（自販機・フードコート注文機、Issue #149）：
         // 持ち物画面と同じ操作（上下／数字キーで選択、A／Enterで購入、B／Esc／Iで閉じる）。
         if (showShopMenu) {
@@ -5661,6 +5905,8 @@ public class MallScreen implements Screen, InputProcessor {
                 || keycode == Input.Keys.DPAD_CENTER) {
             if (onStairsTile()) {
                 recordLastAction("stairs_confirm_open", openStairsConfirm());
+            } else if (openNpcMenuInFront()) {
+                recordLastAction("npc_open", true);
             } else if (openShopMenu()) {
                 recordLastAction("shop_open", true);
             } else {
@@ -5864,6 +6110,8 @@ public class MallScreen implements Screen, InputProcessor {
     private void startGame() {
         titleScreen = false;
         showEncyclopedia = false;
+        showNpcMenu = false;
+        activeNpc = null;
         runTitle = encyclopedia.selectedTitle();
         playerGold = runTitle.bonusStartGold;
         playerHp = playerMaxHp();
@@ -6109,6 +6357,51 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("restart", true);
             return true;
         }
+        if (showNpcMenu) {
+            Vector3 v = new Vector3(screenX, screenY, 0);
+            viewport.unproject(v);
+            if (activeNpc != null && activeNpc.returning) {
+                DepositNpc.DepositOrder order = depositNpcs.getOrder(activeNpc.kind);
+                boolean hasHistory = order != null && !order.tradeHistory.isEmpty();
+                float[] g = overlayRenderer.npcMenuGeometry(hasHistory ? 4 : 2);
+                if (v.x < g[0] || v.x > g[0] + g[2] || v.y < g[1] - g[3] || v.y > g[1]) {
+                    showNpcMenu = false;
+                    activeNpc = null;
+                    sfx.playCancel();
+                    recordLastAction("close_npc", true);
+                    return true;
+                }
+                recordLastAction("npc_claim", confirmNpcClaim());
+                return true;
+            }
+            int visibleCount = Math.min(MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS, Math.max(1, inventory.size()));
+            float[] g = overlayRenderer.npcMenuGeometry(visibleCount);
+            if (v.x < g[0] || v.x > g[0] + g[2] || v.y < g[1] - g[3] || v.y > g[1]) {
+                showNpcMenu = false;
+                activeNpc = null;
+                sfx.playCancel();
+                recordLastAction("close_npc", true);
+                return true;
+            }
+            int start = MallOverlayRenderer.npcDepositWindowStart(selectedNpcItem, inventory.size());
+            int end = Math.min(inventory.size(), start + MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS);
+            for (int i = start; i < end; i++) {
+                int visIdx = i - start;
+                float baseline = g[1] - 26 - (4 + visIdx) * g[4];
+                float ry = baseline - 24;
+                if (v.y >= ry && v.y < ry + g[4]) {
+                    if (i == selectedNpcItem) {
+                        recordLastAction("npc_deposit", confirmNpcDeposit(selectedNpcItem));
+                    } else {
+                        selectedNpcItem = i;
+                        sfx.playSelect();
+                        recordLastAction("npc_select", true);
+                    }
+                    return true;
+                }
+            }
+            return true;
+        }
         if (showShopMenu) {
             Vector3 v = new Vector3(screenX, screenY, 0);
             viewport.unproject(v);
@@ -6235,9 +6528,11 @@ public class MallScreen implements Screen, InputProcessor {
             dy = 0;
         }
         if (dx == 0 && dy == 0) {
-            // 自分のマスをタップしたら、階段の上では確認ダイアログ、自販機／フードコートではショップを開く。
+            // 自分のマスをタップしたら、階段の上では確認ダイアログ、正面の預かりNPCや自販機／フードコートではメニューを開く。
             if (onStairsTile()) {
                 recordLastAction("stairs_confirm_open", openStairsConfirm());
+            } else if (openNpcMenuInFront()) {
+                recordLastAction("npc_open", true);
             } else if (openShopMenu()) {
                 recordLastAction("shop_open", true);
             } else {
@@ -6499,11 +6794,12 @@ public class MallScreen implements Screen, InputProcessor {
         batch.end();
 
         drawEnemyStatusLabels();
+        drawNpcLabels();
         drawHud();
         if (minimapMode != 0) {
             drawMinimap();
         }
-        if (!showInventory && !showStairsConfirm && !showShopMenu && !showEncyclopedia && !gameOver && !showHelp) {
+        if (!showInventory && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia && !gameOver && !showHelp) {
             overlayRenderer.drawCenterBanner(notificationBanner);
             overlayRenderer.drawStatusMessageBox(notificationBanner);
         }
@@ -6517,6 +6813,15 @@ public class MallScreen implements Screen, InputProcessor {
             overlayRenderer.drawShopMenu(activeShopKind, ShopMenu.entriesFor(activeShopKind),
                     selectedShopItem, floor != null ? floor.event : FloorEvent.NONE,
                     playerGold, inventory.size());
+        }
+        if (showNpcMenu && activeNpc != null) {
+            if (activeNpc.returning) {
+                overlayRenderer.drawNpcClaimMenu(depositNpcs.getOrder(activeNpc.kind));
+            } else {
+                overlayRenderer.drawNpcDepositMenu(activeNpc.kind, inventory,
+                        equippedWeapon, equippedArmor, selectedNpcItem,
+                        floor != null ? floor.event : FloorEvent.NONE, playerGold);
+            }
         }
         if (showEncyclopedia) {
             overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, true, runTitle);
@@ -6955,6 +7260,17 @@ public class MallScreen implements Screen, InputProcessor {
             for (ShopMenu.Entry entry : ShopMenu.entriesFor(activeShopKind)) {
                 opts.add(entry.label());
             }
+        } else if (showNpcMenu) {
+            if (activeNpc != null && activeNpc.returning) {
+                DepositNpc.DepositOrder order = depositNpcs.getOrder(activeNpc.kind);
+                if (order != null) {
+                    opts.add(DepositNpc.formatItemName(order.resultItem));
+                }
+            } else {
+                for (Item it : inventory) {
+                    opts.add(DepositNpc.formatItemName(it));
+                }
+            }
         } else if (showInventory && !inventory.isEmpty()) {
             for (Item it : inventory) {
                 opts.add(it.kind.label());
@@ -6979,6 +7295,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (showShopMenu) {
             return selectedShopItem;
+        }
+        if (showNpcMenu) {
+            return (activeNpc != null && activeNpc.returning) ? 0 : selectedNpcItem;
         }
         if (showInventory && !inventory.isEmpty()) {
             return Math.max(0, Math.min(selectedItem, inventory.size() - 1));
@@ -7566,6 +7885,25 @@ public class MallScreen implements Screen, InputProcessor {
             r.enemy = e;
             renderables.add(r);
         }
+        List<DepositNpc.FloorNpc> npcs = depositNpcs.floorNpcs();
+        for (int i = 0; i < npcs.size(); i++) {
+            DepositNpc.FloorNpc npc = npcs.get(i);
+            if (!floor.inBounds(npc.x, npc.y) || !floor.visited[npc.x][npc.y]) {
+                continue;
+            }
+            if (npc.x < rx0 || npc.x > rx1 || npc.y < ry0 || npc.y > ry1) {
+                continue;
+            }
+            Renderable r = obtainRenderable();
+            r.kind = Renderable.KIND_NPC;
+            r.footX = tileX(npc.x);
+            r.footY = tileY(npc.y);
+            r.x = npc.x;
+            r.y = npc.y;
+            r.id = i;
+            r.npc = npc;
+            renderables.add(r);
+        }
         Renderable p = obtainRenderable();
         p.kind = Renderable.KIND_PLAYER;
         p.footX = tileX(playerRx);
@@ -7598,6 +7936,9 @@ public class MallScreen implements Screen, InputProcessor {
                 break;
             case Renderable.KIND_ENEMY:
                 drawCharacter(r.enemy);
+                break;
+            case Renderable.KIND_NPC:
+                drawNpc(r.npc);
                 break;
             case Renderable.KIND_PLAYER:
             default:
@@ -7888,6 +8229,57 @@ public class MallScreen implements Screen, InputProcessor {
         sprites.drawCharacter(batch,
                 sprites.enemySpriteName(e.kind, e.facing, frame, e.isBoss),
                 px, py, height);
+    }
+
+    /** 預かりNPCを店員スプライト＋識別カラーで描画する（Issue #151）。 */
+    private void drawNpc(DepositNpc.FloorNpc npc) {
+        if (npc == null) {
+            return;
+        }
+        float px = tileX(npc.x);
+        float py = tileY(npc.y);
+        sprites.drawShadow(batch, px, py, TILE * 0.625f);
+        Enemy.Kind spriteKind = npc.kind == DepositNpc.NpcKind.BLACKSMITH
+                ? Enemy.Kind.CHARISMATIC_CLERK : Enemy.Kind.MEDDLESOME_CLERK;
+        batch.setColor(npc.kind.r, npc.kind.g, npc.kind.b, 1f);
+        sprites.drawCharacter(batch, sprites.enemySpriteName(spriteKind, 0, 0, false),
+                px, py, TILE);
+        batch.setColor(1f, 1f, 1f, 1f);
+    }
+
+    /** 預かりNPCの頭上ラベルを描画する（返却待ちのときは受取マーク付き、Issue #151）。 */
+    private void drawNpcLabels() {
+        List<DepositNpc.FloorNpc> npcs = depositNpcs.floorNpcs();
+        if (npcs.isEmpty()) {
+            return;
+        }
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        BitmapFont labelFont = Fonts.hudSmallFont;
+        for (int i = 0; i < npcs.size(); i++) {
+            DepositNpc.FloorNpc npc = npcs.get(i);
+            if (!floor.inBounds(npc.x, npc.y) || !floor.visited[npc.x][npc.y]) {
+                continue;
+            }
+            float px = tileX(npc.x);
+            float py = tileY(npc.y);
+            if (Math.abs(px - camera.position.x) > VIEW_W / 2f + 60
+                    || Math.abs(py - camera.position.y) > VIEW_H / 2f + 100) {
+                continue;
+            }
+            String text = npc.returning
+                    ? npc.kind.label() + " " + Localization.t("npc.tag_ready")
+                    : npc.kind.label();
+            layout.setText(labelFont, text);
+            if (npc.returning) {
+                labelFont.setColor(1f, 0.92f, 0.25f, 1f);
+            } else {
+                labelFont.setColor(npc.kind.r, npc.kind.g, npc.kind.b, 1f);
+            }
+            labelFont.draw(batch, text, px - layout.width / 2f, py + TILE + 22f);
+        }
+        labelFont.setColor(1f, 1f, 1f, 1f);
+        batch.end();
     }
 
     /** 敵の状態異常ラベル（2026-12-13決定）：スプライトの上に
@@ -8314,7 +8706,8 @@ public class MallScreen implements Screen, InputProcessor {
 
     private void drawMinimap() {
         overlayRenderer.drawMinimap(floor, minimapMode, minimapCell(),
-                playerX, playerY, enemies, minimapEnemyVisibility);
+                playerX, playerY, enemies, minimapEnemyVisibility,
+                depositNpcs.floorNpcs());
     }
 
     @Override
