@@ -307,6 +307,10 @@ public class MallScreen implements Screen, InputProcessor {
     int playerHp = PLAYER_BASE_MAX_HP;
     /** 主人公の状態異常（バフ・デバフ共通定義。2026-12-13決定）。敵と共通の仕組み。 */
     final StatusEffect.Holder playerStatus = new StatusEffect.Holder();
+    /** 中央フロア／施設オーバーレイと下部状態変化ボックスの状態（Issue #147）。 */
+    private final NotificationBanner notificationBanner = new NotificationBanner();
+    /** 現在プレイヤーが入っている施設（同一施設内での再通知を防ぐ、Issue #147）。 */
+    private FacilityPlacement currentFacility = null;
     /** 倍速時の敵ターン省略トグル（隔回で敵が行動しない＝2回行動）。 */
     private boolean playerHasteToggle = false;
     // ---- ドーパミンシステム（2026-12-13決定） ----
@@ -816,6 +820,7 @@ public class MallScreen implements Screen, InputProcessor {
         monsterHouseAnnounced = false;
         infoDeskAnnounced = false;
         toiletAnnounced = false;
+        currentFacility = facilityAt(playerX, playerY);
         monsterHouseMusic = false;
         // 前の階のメッセージが残らないようにする（プレイテスト#3・バグ2：
         // 階段で階が変わっても「壁だ。」などが表示されたままだった）。
@@ -831,7 +836,21 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (!titleScreen) {
             updateMusic();
+            showFloorBanner();
         }
+    }
+
+    /** フロア移動時の中央オーバーレイを表示する（Issue #147）。 */
+    private void showFloorBanner() {
+        if (floor == null) {
+            return;
+        }
+        String title = floorNumber + "F";
+        String subtitle = floor.type.label();
+        if (isBossFloor) {
+            subtitle += " / " + Localization.t("hud.boss_floor");
+        }
+        notificationBanner.showCenter(title, subtitle);
     }
 
     /** フロア開始時に出現する敵・アイテム・小物・ギミックのテクスチャを先読みする（Issue #87）。
@@ -1253,11 +1272,24 @@ public class MallScreen implements Screen, InputProcessor {
         recordEvent("status_applied");
     }
 
-    /** 状態異常を主人公に付ける。メッセージも出す。 */
+    /** 状態異常を主人公に付ける。メッセージと下部状態変化ボックスも出す（Issue #147）。 */
     private void applyStatusToPlayer(StatusEffect.Kind kind, int duration) {
         playerStatus.apply(kind, duration, false);
-        setMessage(Localization.t("msg.status_applied_player", kind.label()));
+        String msg = Localization.t("msg.status_applied_player", kind.label());
+        setMessage(msg);
+        notificationBanner.showStatusApplied(kind, msg);
         recordEvent("status_applied_player");
+    }
+
+    /** 攻撃・被弾で主人公の睡眠を解除し、ログと下部ボックスへ通知する（Issue #147）。 */
+    private void wakePlayerFromSleep() {
+        if (!playerStatus.has(StatusEffect.Kind.SLEEP)) {
+            return;
+        }
+        playerStatus.clear(StatusEffect.Kind.SLEEP);
+        String msg = Localization.t("msg.status_woke_player");
+        setMessage(msg);
+        notificationBanner.showStatusRecovered(msg);
     }
 
     /**
@@ -1891,10 +1923,10 @@ public class MallScreen implements Screen, InputProcessor {
         // 主人公が周囲にいればダメージ（踏んだ本人も含む）。
         if (!gameOver && chebyshev(playerX, playerY, mine.x, mine.y) <= 1) {
             playerHp -= damage;
-            if (playerStatus.has(StatusEffect.Kind.SLEEP)) {
-                playerStatus.clear(StatusEffect.Kind.SLEEP);
-            }
             setMessage(Localization.t("msg.gimmick_mine", damage));
+            if (playerHp > 0 && damage > 0) {
+                wakePlayerFromSleep();
+            }
             recordEvent("damaged");
             if (playerHp <= 0) {
                 playerHp = 0;
@@ -2727,6 +2759,12 @@ public class MallScreen implements Screen, InputProcessor {
      */
     private void checkFacilityEntry() {
         FacilityPlacement fp = facilityAt(playerX, playerY);
+        if (fp != currentFacility) {
+            currentFacility = fp;
+            if (fp != null) {
+                notificationBanner.showCenter(fp.kind.label(), fp.kind.description());
+            }
+        }
         if (fp == null) {
             return;
         }
@@ -4121,8 +4159,8 @@ public class MallScreen implements Screen, InputProcessor {
         if (attacks) {
             int damage = Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng);
             playerHp -= damage;
-            if (playerStatus.has(StatusEffect.Kind.SLEEP)) {
-                playerStatus.clear(StatusEffect.Kind.SLEEP);
+            if (playerHp > 0 && damage > 0) {
+                wakePlayerFromSleep();
             }
             recordEvent("damaged");
             flash(1f, 0.2f, 0.2f);
@@ -4198,8 +4236,8 @@ public class MallScreen implements Screen, InputProcessor {
             int damage = Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng);
             playerHp -= damage;
             // 睡眠は攻撃を受けると解ける（2026-12-13決定）。
-            if (playerStatus.has(StatusEffect.Kind.SLEEP)) {
-                playerStatus.clear(StatusEffect.Kind.SLEEP);
+            if (playerHp > 0 && damage > 0) {
+                wakePlayerFromSleep();
             }
             recordEvent("damaged");
             flash(1f, 0.2f, 0.2f);
@@ -4369,7 +4407,9 @@ public class MallScreen implements Screen, InputProcessor {
             }
         }
         for (StatusEffect.Kind expired : playerStatus.tick()) {
-            setMessage(Localization.t("msg.status_expired", expired.label()));
+            String msg = Localization.t("msg.status_expired", expired.label());
+            setMessage(msg);
+            notificationBanner.showStatusRecovered(msg);
         }
     }
 
@@ -4487,8 +4527,8 @@ public class MallScreen implements Screen, InputProcessor {
     private void throwMedal(Enemy clerk) {
         int damage = Enemy.calcDamage(clerk.attack, playerDefenseEffective(), playRng);
         playerHp -= damage;
-        if (playerHp > 0 && damage > 0 && playerStatus.has(StatusEffect.Kind.SLEEP)) {
-            playerStatus.clear(StatusEffect.Kind.SLEEP);
+        if (playerHp > 0 && damage > 0) {
+            wakePlayerFromSleep();
         }
         recordEvent("damaged");
         flash(1f, 0.2f, 0.2f);
@@ -4805,6 +4845,7 @@ public class MallScreen implements Screen, InputProcessor {
         playerHp = playerMaxHp();
         dopamine = DOPAMINE_INITIAL;
         playerStatus.clearAll();
+        notificationBanner.clearAll();
         playerHasteToggle = false;
         hpRegenProgress = 0f;
         dopamineLowWarnedStage = 0;
@@ -5372,6 +5413,7 @@ public class MallScreen implements Screen, InputProcessor {
         announcementTurn = turn;
         announcementIndex = 0;
         updateMusic();
+        showFloorBanner();
     }
 
     /** 言語を切り替え、フォントを作り直す（タイトル画面・スプライト確認画面の Y キー用）。 */
@@ -5738,6 +5780,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (defeatMoveGuardTimer > 0) {
             defeatMoveGuardTimer -= delta;
         }
+        notificationBanner.update(delta);
         updateParticles(delta);
         updatePickupEffects(delta);
         // 入力を先に処理してから補間を進める。逆順だと、そのフレームで
@@ -5889,6 +5932,10 @@ public class MallScreen implements Screen, InputProcessor {
         drawHud();
         if (minimapMode != 0) {
             drawMinimap();
+        }
+        if (!showInventory && !showStairsConfirm && !gameOver && !showHelp) {
+            overlayRenderer.drawCenterBanner(notificationBanner);
+            overlayRenderer.drawStatusMessageBox(notificationBanner);
         }
         if (showInventory) {
             drawInventory();
