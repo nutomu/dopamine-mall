@@ -188,6 +188,7 @@ public class EncyclopediaTest {
                 "enc.equipped",
                 "enc.locked",
                 "enc.title_locked_msg",
+                "enc.title_unlocked_msg",
                 "enc.title_equipped_msg",
                 "enc.title_cleared_msg",
                 "enc.title_next_run_note",
@@ -275,7 +276,20 @@ public class EncyclopediaTest {
 
         java.util.List<String> titleOpts = enc.menuOptionsForTab(1);
         assertEquals(Encyclopedia.Title.values().length, titleOpts.size());
-        assertEquals(Encyclopedia.Title.values()[0].label(), titleOpts.get(0));
+        assertEquals(Encyclopedia.Title.NONE.label(), titleOpts.get(0));
+        assertEquals("???", titleOpts.get(Encyclopedia.Title.MALL_EXPLORER.ordinal()));
+
+        boolean[] before = enc.titleUnlockSnapshot();
+        Enemy.Kind[] all = Enemy.Kind.values();
+        int needed20 = (int) Math.ceil(all.length * 0.20);
+        for (int i = 0; i < needed20; i++) {
+            enc.recordSeen(all[i]);
+        }
+        java.util.List<Encyclopedia.Title> newly = enc.newlyUnlockedSince(before);
+        assertTrue(newly.contains(Encyclopedia.Title.MALL_EXPLORER));
+        java.util.List<String> titleOptsAfter = enc.menuOptionsForTab(1);
+        assertEquals(Encyclopedia.Title.MALL_EXPLORER.label(),
+                titleOptsAfter.get(Encyclopedia.Title.MALL_EXPLORER.ordinal()));
 
         assertEquals(0, Encyclopedia.clampCursorForTab(0, -5));
         assertEquals(Enemy.Kind.values().length - 1, Encyclopedia.clampCursorForTab(0, 999));

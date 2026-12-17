@@ -270,9 +270,32 @@ public final class Encyclopedia {
         return true;
     }
 
+    /** 全称号の解放状態スナップショットを返す（解放通知の差分検出用、Issue #181）。 */
+    public boolean[] titleUnlockSnapshot() {
+        Title[] titles = Title.values();
+        boolean[] snap = new boolean[titles.length];
+        for (int i = 0; i < titles.length; i++) {
+            snap[i] = isTitleUnlocked(titles[i]);
+        }
+        return snap;
+    }
+
+    /** 指定スナップショット以降に新たに解放された称号一覧を返す（Issue #181）。 */
+    public List<Title> newlyUnlockedSince(boolean[] before) {
+        List<Title> unlocked = new ArrayList<Title>();
+        Title[] titles = Title.values();
+        for (int i = 0; i < titles.length; i++) {
+            boolean wasUnlocked = before != null && i < before.length && before[i];
+            if (!wasUnlocked && isTitleUnlocked(titles[i])) {
+                unlocked.add(titles[i]);
+            }
+        }
+        return unlocked;
+    }
+
     /**
      * 図鑑・称号オーバーレイの現在タブに対応するメニュー項目一覧（__gameState 公開用、Issue #166）。
-     * 未目撃の敵は画面表示どおり "???" とし、敵名が漏れないようにする。
+     * 未目撃の敵・未解放の称号は画面表示どおり "???" とし、内容が漏れないようにする（Issue #181）。
      */
     public List<String> menuOptionsForTab(int tab) {
         List<String> opts = new ArrayList<String>();
@@ -285,7 +308,8 @@ public final class Encyclopedia {
         } else {
             Title[] titles = Title.values();
             for (int i = 0; i < titles.length; i++) {
-                opts.add(titles[i].label());
+                Title t = titles[i];
+                opts.add(isTitleUnlocked(t) ? t.label() : "???");
             }
         }
         return opts;
