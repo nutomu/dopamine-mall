@@ -72,7 +72,6 @@ final class MallDebugRenderer {
         boolean lastActionAccepted;
         List<String> recentEvents;
         String message;
-        String announcement;
     }
 
     private final OrthographicCamera camera;
@@ -234,7 +233,6 @@ final class MallDebugRenderer {
         }
         overlayLines.add(sb.toString());
         overlayLines.add("msg: " + (s.message.isEmpty() ? "-" : s.message));
-        overlayLines.add("announce: " + (s.announcement.isEmpty() ? "-" : s.announcement));
 
         float topY = camera.position.y + MallScreen.VIEW_H / 2f;
         float leftX = camera.position.x - MallScreen.VIEW_W / 2f;

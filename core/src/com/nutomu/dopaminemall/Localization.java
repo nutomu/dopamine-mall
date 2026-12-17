@@ -263,16 +263,11 @@ public final class Localization {
         put("hud.recent_picked", "%s (picked up)", "%s（拾った）");
         put("hud.recent_used", "%s (used)", "%s（使用）");
         put("hud.recent_equipped", "%s (equipped)", "%s（装備）");
-        put("hud.controls", "CONTROLS", "操作");
-        put("hud.ctrl1", "A:OK  B:Dash", "A:決定 B:ダッシュ");
-        put("hud.ctrl2", "X:Attack Y:Face", "X:攻撃 Y:向き変更");
-        put("hud.ctrl3", "L/R:Diagonal", "L/R:斜め移動");
-        put("hud.ctrl4", "START:Items", "START:持ち物");
+        put("hud.start_menu", "START: Menu", "START: メニュー");
         put("hud.keys",
                 "[SPACE] MAP   [I]/[START] ITEMS   [S] WAIT   [QWE/ASD/ZXC] MOVE",
                 "[SPACE]マップ   [I]/[START]持ち物   [S]待機   [QWE/ASD/ZXC]移動");
         put("hud.boss_floor", "!! BOSS FLOOR !!", "！！ボスフロア！！");
-        put("hud.pa", "PA: ", "放送：");
         put("hud.music_on", "Music: ON", "音楽：オン");
         put("hud.music_off", "Music: OFF", "音楽：オフ");
 

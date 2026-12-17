@@ -37,9 +37,6 @@ final class MallHudRenderer {
         Item equippedArmor;
         int turn;
         int playerGold;
-        String announcement;
-        boolean showHelp;
-        List<String> messageLog;
         int minimapMode;
         int inventorySize;
         List<Item.Kind> recentActivityKinds;
@@ -91,10 +88,17 @@ final class MallHudRenderer {
         this.layout = layout;
     }
 
-    /** 右の闇に置くミニマップ（モード2）の1マスサイズ。右の闇の幅に収まるよう決める。 */
+    /** 右の闇に置くミニマップ（モード2）の1マスサイズ。空きスペースを活かして拡大表示する（Issue #176）。 */
+    static float minimapCell(int floorW, int floorH) {
+        float maxW = MallScreen.SIDE_W - 24f;
+        float maxH = 340f;
+        float byW = (float) Math.floor(maxW / Math.max(1, floorW));
+        float byH = (float) Math.floor(maxH / Math.max(1, floorH));
+        return Math.max(3f, Math.min(8f, Math.min(byW, byH)));
+    }
+
     static float minimapCell(int floorW) {
-        float rw = MallScreen.SIDE_W - 24;
-        return Math.min(6f, (float) Math.floor(rw / Math.max(1, floorW)));
+        return minimapCell(floorW, floorW);
     }
 
     private void addHudDivider(float x, float y, float w) {
@@ -421,49 +425,29 @@ final class MallHudRenderer {
         addHudDivider(lx, y, lw);
         y -= 16;
         // ターン・所持金（進行情報としてステータスと分ける）
+        // 常時放送欄と左HUDログは廃止し、下部2行メッセージへ移行（Issue #176）。
         hudFont.setColor(Color.GOLD);
         hudFont.draw(batch, Localization.t("hud.turn", s.turn)
                 + "  " + s.playerGold + " G", lx, y);
-        y -= 38;
-        addHudDivider(lx, y, lw);
-        y -= 16;
-        // 放送（青。メッセージログと分ける）
-        if (!s.announcement.isEmpty()) {
-            hudFont.setColor(0.45f, 0.8f, 1f, 1f);
-            y = drawWrapped(lx, lw, y,
-                    Localization.t("hud.pa") + s.announcement);
-        }
-        y -= 8;
-        addHudDivider(lx, y, lw);
-        y -= 16;
-        // メッセージログの直近3行（新しいものが一番上、白）。
-        // タスク49：ヘルプ表示中はログ行を描かない（ヘルプパネルからはみ出すため）。
-        if (!s.showHelp) {
-            hudFont.setColor(Color.WHITE);
-            for (int i = 0; i < s.messageLog.size(); i++) {
-                String logLine = s.messageLog.get(s.messageLog.size() - 1 - i);
-                y = drawWrapped(lx, lw, y, logLine);
-            }
-        }
 
-        // 右の闇：ミニマップ（drawMinimap）／持ち物・最近／操作ガイド。
+        // 右の闇：拡大ミニマップ（drawMinimap）／持ち物・最近（新しいものが上）／STARTガイド1行（Issue #176）。
         float ry;
         if (s.minimapMode == 2) {
             // ミニマップにラベルは付けない（2026-12-13指摘：被るため削除）。
-            ry = topY - 12 - s.floor.h * minimapCell(s.floor.w) - 34;
+            ry = topY - 12 - s.floor.h * minimapCell(s.floor.w, s.floor.h) - 38;
         } else {
             // ミニマップが右の闇にない（オフ／全体図）ときは右の闇の上端から置く。
             ry = topY - lineH;
         }
-        addHudDivider(rx, ry + 12, rw);
+        addHudDivider(rx, ry + 14, rw);
         hudFont.setColor(Color.WHITE);
         hudFont.draw(batch, Localization.t("inv.title", s.inventorySize, MallScreen.MAX_INVENTORY),
                 rx, ry);
-        ry -= lineH;
-        // 最近のアイテム4件（拾った／使用／装備）
+        ry -= lineH + 4f;
+        // 最近のアイテム4件（新しいものが上。拾った／使用／装備）
         hudFont.setColor(Color.LIGHT_GRAY);
         hudFont.draw(batch, Localization.t("hud.recent"), rx, ry);
-        ry -= lineH;
+        ry -= lineH + 2f;
         int shown = Math.min(4, s.recentActivityKinds.size());
         hudFont.setColor(Color.WHITE);
         for (int i = 0; i < shown; i++) {
@@ -473,25 +457,17 @@ final class MallHudRenderer {
                     : "hud.recent_used";
             ry = drawWrapped(rx, rw, ry, "・" + Localization.t(key,
                     s.recentActivityKinds.get(i).label()));
+            ry -= 2f;
         }
         if (shown == 0) {
             hudFont.setColor(Color.LIGHT_GRAY);
             hudFont.draw(batch, Localization.t("inv.empty"), rx, ry);
             ry -= lineH;
         }
-        ry -= 8;
-        addHudDivider(rx, ry, rw);
-        ry -= 16;
-        // 操作ガイド
-        hudFont.setColor(Color.WHITE);
-        hudFont.draw(batch, Localization.t("hud.controls"), rx, ry);
-        ry -= lineH;
-        hudFont.setColor(Color.LIGHT_GRAY);
-        ry = drawWrapped(rx, rw, ry, Localization.t("hud.ctrl1"));
-        ry = drawWrapped(rx, rw, ry, Localization.t("hud.ctrl2"));
-        ry = drawWrapped(rx, rw, ry, Localization.t("hud.ctrl3"));
-        ry = drawWrapped(rx, rw, ry, Localization.t("hud.ctrl4"));
-        hudFont.draw(batch, "Tab: " + Localization.t("help.title"), rx, ry);
+        // 操作ガイド常時表示は廃止し、初見発見性のため START: メニュー のみ右HUD下部に薄く残す（Issue #176）。
+        float hintY = Math.min(ry - 14f, bottomY + 26f);
+        hudFont.setColor(0.68f, 0.70f, 0.78f, 0.78f);
+        hudFont.draw(batch, Localization.t("hud.start_menu"), rx, hintY);
         batch.end();
 
         // 区切り線（B案）
