@@ -35,6 +35,7 @@ final class MallOverlayRenderer {
     private final float[] titleMenuGeom = new float[5];
     private final float[] inventoryGeom = new float[9];
     private final float[] stairsConfirmGeom = new float[5];
+    private final float[] shopMenuGeom = new float[5];
 
     MallOverlayRenderer(OrthographicCamera camera, SpriteBatch batch,
                         ShapeRenderer shapes, GlyphLayout layout) {
@@ -109,6 +110,21 @@ final class MallOverlayRenderer {
         inventoryGeom[7] = colW;
         inventoryGeom[8] = hintExtra;
         return inventoryGeom;
+    }
+
+    /** ショップメニューの矩形（描画とタップ判定で共通。Issue #149）。
+     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
+    float[] shopMenuGeometry(int entryCount) {
+        float panelW = 740f;
+        float lineH = 34f;
+        int rows = Math.max(1, entryCount) + 3;
+        float panelH = 30f + rows * lineH + 16f;
+        shopMenuGeom[0] = camera.position.x - panelW / 2f;
+        shopMenuGeom[1] = camera.position.y + panelH / 2f;
+        shopMenuGeom[2] = panelW;
+        shopMenuGeom[3] = panelH;
+        shopMenuGeom[4] = lineH;
+        return shopMenuGeom;
     }
 
     /** 階段確認パネルの矩形（描画とタップ判定で共通。Issue #21）。
@@ -389,6 +405,95 @@ final class MallOverlayRenderer {
             hudFont.draw(batch, Localization.t("inv.empty"), x0 + 16, ty);
         }
         batch.end();
+    }
+
+    /**
+     * ショップPhase1（自販機・フードコート注文機）のメニュー描画（Issue #149）。
+     * 既存の持ち物一覧パネルと同じ様式（暗背景・黄ハイライト・Fonts.hudFont）を流用する。
+     */
+    void drawShopMenu(ShopMenu.Kind kind, List<ShopMenu.Entry> entries,
+                      int selectedIndex, FloorEvent floorEvent,
+                      int playerGold, int inventorySize) {
+        float[] g = shopMenuGeometry(entries.size());
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float lineH = g[4];
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.85f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        if (!entries.isEmpty()) {
+            int sel = Math.max(0, Math.min(selectedIndex, entries.size() - 1));
+            float selBaseline = y0 - 26 - (3 + sel) * lineH;
+            shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
+            shapes.rect(x0 + 8, selBaseline - 24, panelW - 16, lineH);
+        }
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        BitmapFont hudFont = Fonts.hudFont;
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        float ty = y0 - 26;
+        hudFont.setColor(Color.YELLOW);
+        String title = kind.title()
+                + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
+        hudFont.draw(batch, title, x0 + 16, ty);
+        ty -= lineH;
+        hudFont.setColor(Color.GOLD);
+        hudFont.draw(batch, Localization.t("shop.header",
+                playerGold, inventorySize, MallScreen.MAX_INVENTORY), x0 + 16, ty);
+        ty -= lineH;
+        hudFont.setColor(Color.LIGHT_GRAY);
+        hudFont.draw(batch, Localization.t("shop.hint"), x0 + 16, ty);
+
+        for (int i = 0; i < entries.size(); i++) {
+            ty -= lineH;
+            ShopMenu.Entry entry = entries.get(i);
+            int price = entry.effectivePrice(floorEvent);
+            boolean canAfford = playerGold >= price;
+            String desc = shopEntryDescription(entry);
+            String prefix = (i == selectedIndex ? "> " : "  ")
+                    + (i + 1) + ". " + entry.symbol() + " " + entry.label() + "  -  " + desc;
+            if (!canAfford) {
+                hudFont.setColor(0.65f, 0.65f, 0.65f, 1f);
+            } else if (i == selectedIndex) {
+                hudFont.setColor(Color.YELLOW);
+            } else {
+                hudFont.setColor(Color.WHITE);
+            }
+            hudFont.draw(batch, prefix, x0 + 16, ty);
+
+            String priceText = price + " G";
+            layout.setText(hudFont, priceText);
+            hudFont.setColor(canAfford ? Color.GOLD : Color.SALMON);
+            hudFont.draw(batch, priceText, x0 + panelW - 20f - layout.width, ty);
+        }
+        hudFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    private static String shopEntryDescription(ShopMenu.Entry entry) {
+        if (entry.isMealService()) {
+            return Localization.t(entry.descKey);
+        }
+        Item.Kind k = entry.itemKind;
+        if (k == Item.Kind.POLISHING_AGENT) {
+            return Localization.t("inv.polish");
+        }
+        if (k.type == Item.Type.ARROW) {
+            return Localization.t("inv.arrow", k.throwRange);
+        }
+        String desc = Localization.t("inv.heal", k.heal);
+        if (k.dopamine > 0) {
+            desc += Localization.t("inv.dopamine", k.dopamine);
+        }
+        return desc;
     }
 
     /** 階段確認ダイアログ（2026-12-14決定）。持ち物一覧と同じ様式の
