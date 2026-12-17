@@ -592,8 +592,9 @@ public class Sprites {
 
     /** ちび動画歩行法の8フレーム歩行を持つ敵のスプライトキー。
      * 該当しない種類は null（従来の8方向1フレーム／1枚絵を使う）。
-     * アルバイト／社員は通常モブが正式採用の絵で、ボス（田中／幹部候補社員）は
-     * 専用絵がまだないため、田中は従来の仮絵、幹部候補は社員の絵を仮に使う。 */
+     * アルバイト／社員は通常モブが正式採用の絵で、田中・バイトリーダー・
+     * 副店長・店長はボス専用絵を持つ。幹部候補社員は専用絵がまだないため
+     * 社員の絵を仮に使う。 */
     public String enemyChibiKey(Enemy.Kind kind, boolean isBoss) {
         switch (kind) {
             case DOPAKID_MALE:
@@ -632,6 +633,12 @@ public class Sprites {
                 return "arcade_clerk";
             case EMPLOYEE:
                 return "employee";
+            case SHIFT_LEADER:
+                return "shift_leader";
+            case ASSISTANT_MANAGER:
+                return "assistant_manager";
+            case MANAGER:
+                return "manager";
             default:
                 return null;
         }
