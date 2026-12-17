@@ -5,54 +5,101 @@ import com.badlogic.gdx.audio.Sound;
 
 /**
  * 効果音（SE）管理。BGM とは別に、短い効果音を鳴らす。
- * - bump.ogg：壁にぶつかったときの「ドン」という音（タスク25）。
- * - levelup.wav：レベルアップの上昇アルペジオのジングル（手順4、2026-12-09）。
+ * 2026-12-17採用の19件（SE IDはダッシュボード／対応表の体系：
+ * SE＋上2桁=目的、下2桁=目的内連番）を android/assets/sounds/ の
+ * OGG で読み込む。旧 bump.ogg / levelup.wav は SE1508 / SE0701 に
+ * 差し替え済みのため削除した。
  * アセットが読めない環境でも例外を握りつぶし、無音でゲームを続ける。
- * ミュートは BGM と共通の N キーで切り替える（MallScreen が同期する）。
+ * ミュートは BGM と共通で切り替える（MallScreen が同期する）。
+ * プラットフォーム固有コードは持たず、core 共通で完結する。
  */
 public class SoundEffects {
-    /** 効果音の音量。BGM（0.35）より少し大きめに聞こえるよう設定。 */
+    /** 効果音の基準音量。BGM（0.35）より少し大きめに聞こえるよう設定。 */
     private static final float VOLUME = 0.6f;
 
-    private Sound bump;
-    private Sound levelup;
-    private boolean enabled = false;
+    /**
+     * 採用SE一覧。volumeFactor は波形測定（RMS）に基づく音量ならし係数。
+     * RMS -16dB を基準に、差の半分だけ補正し、最大±6dB・係数1.6までに
+     * 抑えた保守的な値（実聴での微調整前提）。
+     */
+    public enum Se {
+        SELECT("se0007_select.ogg", 1.00f),
+        CANCEL("se0107_cancel.ogg", 1.23f),
+        ATTACK("se0207_attack.ogg", 1.22f),
+        DAMAGE("se0301_damage.ogg", 0.57f),
+        STAIRS("se0409_stairs.ogg", 1.36f),
+        ITEM_GET("se0501_item_get.ogg", 0.84f),
+        ENEMY_DEFEAT("se0607_enemy_defeat.ogg", 1.58f),
+        LEVEL_UP("se0701_level_up.ogg", 0.78f),
+        ITEM_DRINK("se0801_item_drink.ogg", 0.90f),
+        ITEM_EAT("se0901_item_eat.ogg", 1.12f),
+        ITEM_THROW("se1009_item_throw.ogg", 1.60f),
+        EQUIP("se1109_equip.ogg", 1.50f),
+        SLIPPERY("se1209_slippery.ogg", 1.60f),
+        MINE("se1301_mine.ogg", 0.83f),
+        WARP("se1408_warp.ogg", 1.30f),
+        WALL_HIT("se1508_wall_hit.ogg", 1.04f),
+        DOPAMINE_WARNING("se1601_dopamine_warning.ogg", 0.77f),
+        GAME_OVER("se1701_game_over.ogg", 1.08f),
+        BOSS_APPEAR("se1801_boss_appear.ogg", 0.60f);
+
+        final String fileName;
+        final float volumeFactor;
+
+        Se(String fileName, float volumeFactor) {
+            this.fileName = fileName;
+            this.volumeFactor = volumeFactor;
+        }
+    }
+
+    private final Sound[] sounds = new Sound[Se.values().length];
     private boolean muted = false;
 
-    /** 効果音を読み込む。1つが読めなくても、もう一方は鳴るように個別に読み込む。 */
+    /** 効果音を読み込む。1つが読めなくても他は鳴るように個別に読み込む。 */
     public void load() {
-        try {
-            bump = Gdx.audio.newSound(Gdx.files.internal("sounds/bump.ogg"));
-        } catch (Exception e) {
-            Gdx.app.log("SoundEffects", "SE could not be loaded (bump): " + e.getMessage());
-            bump = null;
+        for (Se se : Se.values()) {
+            try {
+                sounds[se.ordinal()] = Gdx.audio.newSound(
+                        Gdx.files.internal("sounds/" + se.fileName));
+            } catch (Exception e) {
+                Gdx.app.log("SoundEffects",
+                        "SE could not be loaded (" + se.fileName + "): "
+                                + e.getMessage());
+                sounds[se.ordinal()] = null;
+            }
         }
-        try {
-            levelup = Gdx.audio.newSound(Gdx.files.internal("sounds/levelup.wav"));
-        } catch (Exception e) {
-            Gdx.app.log("SoundEffects", "SE could not be loaded (levelup): " + e.getMessage());
-            levelup = null;
-        }
-        enabled = bump != null || levelup != null;
     }
 
-    /** 壁にぶつかったときの音を鳴らす。 */
+    /** 指定した効果音を鳴らす。 */
+    public void play(Se se) {
+        Sound sound = sounds[se.ordinal()];
+        if (sound == null || muted) {
+            return;
+        }
+        sound.play(Math.min(1f, VOLUME * se.volumeFactor));
+    }
+
+    /** 選択音（メニュー移動・決定）。 */
+    public void playSelect() {
+        play(Se.SELECT);
+    }
+
+    /** キャンセル音（メニューを閉じる・戻る）。 */
+    public void playCancel() {
+        play(Se.CANCEL);
+    }
+
+    /** 壁にぶつかったときの音を鳴らす（SE1508）。 */
     public void playBump() {
-        if (!enabled || bump == null || muted) {
-            return;
-        }
-        bump.play(VOLUME);
+        play(Se.WALL_HIT);
     }
 
-    /** レベルアップのジングルを鳴らす（シレン式の上昇アルペジオ）。 */
+    /** レベルアップのジングルを鳴らす（SE0701）。 */
     public void playLevelUp() {
-        if (!enabled || levelup == null || muted) {
-            return;
-        }
-        levelup.play(VOLUME);
+        play(Se.LEVEL_UP);
     }
 
-    /** ミュート切替（デバッグメニューで BGM と同期する）。 */
+    /** ミュート切替（BGM と同期する）。 */
     public void setMuted(boolean muted) {
         this.muted = muted;
     }
@@ -62,11 +109,11 @@ public class SoundEffects {
     }
 
     public void dispose() {
-        if (bump != null) {
-            bump.dispose();
-        }
-        if (levelup != null) {
-            levelup.dispose();
+        for (int i = 0; i < sounds.length; i++) {
+            if (sounds[i] != null) {
+                sounds[i].dispose();
+                sounds[i] = null;
+            }
         }
     }
 }

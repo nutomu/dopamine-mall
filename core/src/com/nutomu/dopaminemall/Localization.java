@@ -281,7 +281,7 @@ public final class Localization {
         put("msg.equipped", "Equipped %s!", "%sを装備した！");
         // レベルアップ（手順4：2026-12-09決定の組み合わせ案）。
         // シレン・トルネコ式：最大HPの上昇分だけ回復（全回復はしない）。
-        // ジングル（sounds/levelup.wav）を鳴らす。既に満タンの場合は回復なしの文言。
+        // ジングル（SE0701）を鳴らす。既に満タンの場合は回復なしの文言。
         put("msg.level_up", "Level up! Lv %d! Recovered %d HP!",
                 "レベルアップ！Lv %d！HPが %d 回復した！");
         put("msg.level_up_full", "Level up! Lv %d!",
