@@ -25,6 +25,16 @@ final class MallOverlayRenderer {
         boolean isVisible(Enemy e);
     }
 
+    /** テキストの描画幅（px）を返すコールバック（省略判定のテスト容易化・GWT互換。Issue #188）。 */
+    interface TextWidthMeasurer {
+        float measure(String text);
+    }
+
+    /** 下部2行メッセージボックスの最大幅・左右余白・省略記号（Issue #176 / #188）。 */
+    static final float STATUS_BOX_MAX_W = 768f;
+    static final float STATUS_BOX_H_PADDING = 20f;
+    static final String ELLIPSIS = "…";
+
     /** タイトルメニュー選択中の文字色。 */
     private static final Color TITLE_SELECTED_COLOR = new Color(1f, 0.92f, 0.47f, 1f);
 
@@ -40,6 +50,11 @@ final class MallOverlayRenderer {
     private final float[] shopMenuGeom = new float[5];
     private final float[] npcMenuGeom = new float[5];
     private final float[] encyclopediaGeom = new float[5];
+
+    /** 下部2行メッセージボックスの省略結果キャッシュ（毎フレームの計測・文字列生成を避ける。Issue #188）。 */
+    private final String[] cachedStatusRaw = new String[NotificationBanner.MAX_BOTTOM_LINES];
+    private final String[] cachedStatusFitted = new String[NotificationBanner.MAX_BOTTOM_LINES];
+    private float cachedStatusMaxW = -1f;
 
     MallOverlayRenderer(OrthographicCamera camera, SpriteBatch batch,
                         ShapeRenderer shapes, GlyphLayout layout) {
@@ -1176,7 +1191,7 @@ final class MallOverlayRenderer {
         }
         BitmapFont boxFont = Fonts.hudFont;
         float dungeonW = MallScreen.VIEW_W - MallScreen.SIDE_W * 2f;
-        float boxW = Math.min(768f, dungeonW - 24f);
+        float boxW = Math.min(STATUS_BOX_MAX_W, dungeonW - 24f);
         float boxH = 68f;
         float cx = camera.position.x;
         float boxX = cx - boxW / 2f;
@@ -1203,10 +1218,11 @@ final class MallOverlayRenderer {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        float textX = boxX + 20f;
+        float textX = boxX + STATUS_BOX_H_PADDING;
+        float maxTextW = boxW - STATUS_BOX_H_PADDING * 2f;
         float lineHeight = boxFont.getCapHeight();
         if (lineCount == 1) {
-            String msg = banner.bottomLine(0);
+            String msg = fitStatusLine(0, boxFont, banner.bottomLine(0), maxTextW);
             float textY = boxY + boxH / 2f + lineHeight / 2f;
             drawShadowedMessageLine(boxFont, msg, textX, textY,
                     banner.bottomLineR(0), banner.bottomLineG(0), banner.bottomLineB(0), alpha);
@@ -1214,13 +1230,71 @@ final class MallOverlayRenderer {
             // 上段に1つ前のメッセージ、下段に最新メッセージ（行間・上下余白を確保）
             float topLineY = boxY + boxH - 12f;
             float bottomLineY = boxY + 12f + lineHeight;
-            drawShadowedMessageLine(boxFont, banner.bottomLine(0), textX, topLineY,
+            String topMsg = fitStatusLine(0, boxFont, banner.bottomLine(0), maxTextW);
+            String bottomMsg = fitStatusLine(1, boxFont, banner.bottomLine(1), maxTextW);
+            drawShadowedMessageLine(boxFont, topMsg, textX, topLineY,
                     banner.bottomLineR(0), banner.bottomLineG(0), banner.bottomLineB(0), 0.88f * alpha);
-            drawShadowedMessageLine(boxFont, banner.bottomLine(1), textX, bottomLineY,
+            drawShadowedMessageLine(boxFont, bottomMsg, textX, bottomLineY,
                     banner.bottomLineR(1), banner.bottomLineG(1), banner.bottomLineB(1), alpha);
         }
         boxFont.setColor(Color.WHITE);
         batch.end();
+    }
+
+    /**
+     * 文字列が {@code maxWidth} px を超える場合、末尾に省略記号（…）を付けて収まる最長文字列へ丸める（Issue #188）。
+     * 収まる文字列は元の参照をそのまま返す。
+     */
+    static String truncateToWidth(String text, float maxWidth, TextWidthMeasurer measurer) {
+        if (text == null || text.isEmpty() || maxWidth <= 0f) {
+            return text == null ? "" : text;
+        }
+        if (measurer.measure(text) <= maxWidth) {
+            return text;
+        }
+        if (measurer.measure(ELLIPSIS) > maxWidth) {
+            return "";
+        }
+        int lo = 0;
+        int hi = text.length();
+        while (lo < hi) {
+            int mid = (lo + hi + 1) / 2;
+            String candidate = text.substring(0, mid) + ELLIPSIS;
+            if (measurer.measure(candidate) <= maxWidth) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return lo == 0 ? ELLIPSIS : text.substring(0, lo) + ELLIPSIS;
+    }
+
+    private String fitStatusLine(int slot, final BitmapFont font, String raw, float maxWidth) {
+        if (raw == null) {
+            return "";
+        }
+        if (cachedStatusMaxW != maxWidth) {
+            cachedStatusMaxW = maxWidth;
+            for (int i = 0; i < cachedStatusRaw.length; i++) {
+                cachedStatusRaw[i] = null;
+                cachedStatusFitted[i] = null;
+            }
+        }
+        if (slot >= 0 && slot < cachedStatusRaw.length && raw.equals(cachedStatusRaw[slot])) {
+            return cachedStatusFitted[slot];
+        }
+        String fitted = truncateToWidth(raw, maxWidth, new TextWidthMeasurer() {
+            @Override
+            public float measure(String s) {
+                layout.setText(font, s);
+                return layout.width;
+            }
+        });
+        if (slot >= 0 && slot < cachedStatusRaw.length) {
+            cachedStatusRaw[slot] = raw;
+            cachedStatusFitted[slot] = fitted;
+        }
+        return fitted;
     }
 
     private void drawShadowedMessageLine(BitmapFont font, String text, float x, float y,
