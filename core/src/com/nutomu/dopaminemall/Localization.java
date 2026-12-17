@@ -447,9 +447,9 @@ public final class Localization {
                 "ショッピングカートを押した！");
         put("msg.cart_blocked",
                 "The shopping cart will not budge. Push again or attack to smash it.",
-                "ショッピングカートは動かない。もう一度押すか攻撃で壊せる。");
+                "ショッピングカートは動かない。もう一度押すか攻撃でこわせる。");
         put("msg.cart_destroy", "You smashed the shopping cart!",
-                "ショッピングカートをぶち壊した！");
+                "ショッピングカートをぶちこわした！");
         put("msg.inv_max_carry", "You cannot carry more %s.",
                 "%sはこれ以上持てない。");
         put("msg.no_consumable", "No consumable item.", "使うアイテムがない。");
