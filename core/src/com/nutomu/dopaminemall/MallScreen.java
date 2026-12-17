@@ -564,6 +564,8 @@ public class MallScreen implements Screen, InputProcessor {
     private int selectedShopItem = 0;
     /** 図鑑基盤＋称号（3段階登録・達成率称号・小さなバフ、Issue #150）。 */
     final Encyclopedia encyclopedia = new Encyclopedia();
+    /** このラン開始時に確定した称号（ラン途中の切り替えで最大HPが増減しないようにする）。 */
+    Encyclopedia.Title runTitle = Encyclopedia.Title.NONE;
     private boolean showEncyclopedia = false;
     private int encyclopediaTab = 0;
     private int encyclopediaCursor = 0;
@@ -766,6 +768,7 @@ public class MallScreen implements Screen, InputProcessor {
         sfx.load();
         loadUserPreferences();
         encyclopedia.loadFromPreferences();
+        runTitle = encyclopedia.selectedTitle();
         playerHp = playerMaxHp();
         // タイトル画面は無音（2026-12-16決定）。開始時に下層BGMが鳴り出す。
         buildVersion = loadBuildVersion();
@@ -1040,7 +1043,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 現在のレベルでの最大HP（50＋3×(レベル−1)）。 */
     int playerMaxHp() {
-        return GameRules.playerMaxHp(playerLevel) + encyclopedia.selectedTitle().bonusMaxHp;
+        return GameRules.playerMaxHp(playerLevel) + runTitle.bonusMaxHp;
     }
 
     /** ドーパミン100%超えの補正率（%）。 */
@@ -5052,10 +5055,10 @@ public class MallScreen implements Screen, InputProcessor {
         turn = 0;
         playerLevel = 1;
         playerExp = 0;
-        Encyclopedia.Title activeTitle = encyclopedia.selectedTitle();
-        playerGold = activeTitle.bonusStartGold;
+        runTitle = encyclopedia.selectedTitle();
+        playerGold = runTitle.bonusStartGold;
         playerHp = playerMaxHp();
-        dopamine = Math.min(DOPAMINE_MAX, DOPAMINE_INITIAL + activeTitle.bonusStartDopamine);
+        dopamine = Math.min(DOPAMINE_MAX, DOPAMINE_INITIAL + runTitle.bonusStartDopamine);
         playerStatus.clearAll();
         notificationBanner.clearAll();
         playerHasteToggle = false;
@@ -5737,7 +5740,10 @@ public class MallScreen implements Screen, InputProcessor {
         Encyclopedia.Title chosen = titles[index];
         if (encyclopedia.selectTitle(chosen)) {
             encyclopedia.saveToPreferences();
-            playerHp = Math.min(playerHp, playerMaxHp());
+            if (titleScreen) {
+                runTitle = chosen;
+                playerHp = playerMaxHp();
+            }
             sfx.playSelect();
             if (!titleScreen) {
                 setMessage(chosen == Encyclopedia.Title.NONE
@@ -5758,10 +5764,10 @@ public class MallScreen implements Screen, InputProcessor {
     private void startGame() {
         titleScreen = false;
         showEncyclopedia = false;
-        Encyclopedia.Title activeTitle = encyclopedia.selectedTitle();
-        playerGold = activeTitle.bonusStartGold;
+        runTitle = encyclopedia.selectedTitle();
+        playerGold = runTitle.bonusStartGold;
         playerHp = playerMaxHp();
-        dopamine = Math.min(DOPAMINE_MAX, DOPAMINE_INITIAL + activeTitle.bonusStartDopamine);
+        dopamine = Math.min(DOPAMINE_MAX, DOPAMINE_INITIAL + runTitle.bonusStartDopamine);
         clearMessage();
         // タスク50：1階の放送を現在の言語で作り直す。放送はコンストラクタの
         // loadFloorWithSeed() で起動時言語で一度だけ決まっており、タイトル画面で
@@ -6217,7 +6223,7 @@ public class MallScreen implements Screen, InputProcessor {
                 drawDebugMenu();
             }
             if (showEncyclopedia) {
-                overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor);
+                overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, false, runTitle);
             }
             if (showHelp) {
                 drawHelp();
@@ -6410,7 +6416,7 @@ public class MallScreen implements Screen, InputProcessor {
                     playerGold, inventory.size());
         }
         if (showEncyclopedia) {
-            overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor);
+            overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, true, runTitle);
         }
         if (gameOver) {
             drawGameOver();
