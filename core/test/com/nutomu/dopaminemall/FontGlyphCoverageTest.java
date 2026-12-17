@@ -204,18 +204,28 @@ public class FontGlyphCoverageTest {
     public void cartMessagesHaveNoMissingGlyphs() throws IOException {
         File root = resolveRepoRoot();
         String[] keys = {"msg.cart_blocked", "msg.cart_destroy"};
-        for (String fontRelPath : FONT_FILES) {
-            Set<Character> glyphs = loadFontGlyphs(new File(root, fontRelPath));
-            for (String key : keys) {
-                String text = Localization.t(key);
-                for (int i = 0; i < text.length(); i++) {
-                    char ch = text.charAt(i);
-                    if (ch > 127) {
-                        assertTrue(fontRelPath + " missing '" + ch + "' in " + key + ": " + text,
-                                glyphs.contains(ch));
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            for (String fontRelPath : FONT_FILES) {
+                Set<Character> glyphs = loadFontGlyphs(new File(root, fontRelPath));
+                for (String key : keys) {
+                    String text = Localization.t(key);
+                    boolean hasNonAscii = false;
+                    for (int i = 0; i < text.length(); i++) {
+                        char ch = text.charAt(i);
+                        if (ch > 127) {
+                            hasNonAscii = true;
+                            assertTrue(fontRelPath + " missing '" + ch + "' in " + key + ": " + text,
+                                    glyphs.contains(ch));
+                        }
                     }
+                    assertTrue("Expected Japanese text with non-ASCII characters for " + key
+                            + " but got: " + text, hasNonAscii);
                 }
             }
+        } finally {
+            Localization.setLanguage(prev);
         }
     }
 }

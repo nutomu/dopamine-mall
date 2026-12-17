@@ -611,6 +611,9 @@ public final class Localization {
     /** 言語を設定し、Preferences に保存する。 */
     public static void setLanguage(Language language) {
         current = language;
+        if (Gdx.app == null) {
+            return;
+        }
         try {
             Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
             prefs.putString(PREFS_KEY_LANGUAGE,

@@ -260,4 +260,27 @@ public class EncyclopediaTest {
         }
         return set;
     }
+
+    @Test
+    public void menuOptionsForTabMasksUnseenEnemiesAndListsTitles() {
+        Encyclopedia enc = new Encyclopedia();
+        Enemy.Kind first = Enemy.Kind.values()[0];
+        Enemy.Kind second = Enemy.Kind.values()[1];
+        enc.recordSeen(first);
+
+        java.util.List<String> recordOpts = enc.menuOptionsForTab(0);
+        assertEquals(Enemy.Kind.values().length, recordOpts.size());
+        assertEquals(first.label(), recordOpts.get(0));
+        assertEquals("???", recordOpts.get(1));
+
+        java.util.List<String> titleOpts = enc.menuOptionsForTab(1);
+        assertEquals(Encyclopedia.Title.values().length, titleOpts.size());
+        assertEquals(Encyclopedia.Title.values()[0].label(), titleOpts.get(0));
+
+        assertEquals(0, Encyclopedia.clampCursorForTab(0, -5));
+        assertEquals(Enemy.Kind.values().length - 1, Encyclopedia.clampCursorForTab(0, 999));
+        assertEquals(0, Encyclopedia.clampCursorForTab(1, -1));
+        assertEquals(Encyclopedia.Title.values().length - 1, Encyclopedia.clampCursorForTab(1, 999));
+        assertEquals(second.ordinal(), Encyclopedia.clampCursorForTab(0, second.ordinal()));
+    }
 }
