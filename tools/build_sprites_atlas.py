@@ -43,6 +43,9 @@ CHIBI_ENEMY_KEYS = [
     "nuisance_streamer",
     "arcade_clerk",
     "employee",
+    "shift_leader",
+    "assistant_manager",
+    "manager",
 ]
 
 LEGACY_DIR_ENEMY_KEYS = [
