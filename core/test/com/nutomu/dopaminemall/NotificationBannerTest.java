@@ -6,7 +6,9 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStreamReader;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -201,6 +203,91 @@ public class NotificationBannerTest {
             return direct;
         }
         return new File("..", relPath);
+    }
+
+    @Test
+    public void truncateToWidthLeavesShortTextUnchangedAndEllipsizesOverflow() {
+        // 1文字=10px の簡易計測器で境界挙動を検証（Issue #188）
+        MallOverlayRenderer.TextWidthMeasurer fixed10 = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                return text.length() * 10f;
+            }
+        };
+        assertEquals("ABCDE", MallOverlayRenderer.truncateToWidth("ABCDE", 50f, fixed10));
+        assertEquals("ABCD…", MallOverlayRenderer.truncateToWidth("ABCDEF", 50f, fixed10));
+        assertEquals("…", MallOverlayRenderer.truncateToWidth("ABCDEF", 10f, fixed10));
+        assertEquals("", MallOverlayRenderer.truncateToWidth("ABCDEF", 5f, fixed10));
+        assertEquals("", MallOverlayRenderer.truncateToWidth("", 50f, fixed10));
+        assertEquals("", MallOverlayRenderer.truncateToWidth(null, 50f, fixed10));
+    }
+
+    @Test
+    public void saleAnnouncementFitsAndLongMessagesTruncateWithinStatusBox() throws Exception {
+        File fnt24 = resolveAssetFile("android/assets/fonts/font24.fnt");
+        if (!fnt24.exists()) {
+            return;
+        }
+        final Map<Character, Integer> advances = loadGlyphAdvances(fnt24);
+        MallOverlayRenderer.TextWidthMeasurer fntMeasurer = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                float w = 0f;
+                for (int i = 0; i < text.length(); i++) {
+                    Integer adv = advances.get(text.charAt(i));
+                    w += adv != null ? adv : 24f;
+                }
+                return w;
+            }
+        };
+        float maxTextW = MallOverlayRenderer.STATUS_BOX_MAX_W
+                - MallOverlayRenderer.STATUS_BOX_H_PADDING * 2f;
+
+        // セール告知文（3桁階層含む）が省略なしで728px枠内に収まること
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            String saleJa = Localization.t("announce.event_sale", 100);
+            assertTrue("JA sale announcement should fit in " + maxTextW + "px, actual="
+                    + fntMeasurer.measure(saleJa), fntMeasurer.measure(saleJa) <= maxTextW);
+            assertEquals(saleJa, MallOverlayRenderer.truncateToWidth(saleJa, maxTextW, fntMeasurer));
+
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            String saleEn = Localization.t("announce.event_sale", 100);
+            assertTrue("EN sale announcement should fit in " + maxTextW + "px, actual="
+                    + fntMeasurer.measure(saleEn), fntMeasurer.measure(saleEn) <= maxTextW);
+            assertEquals(saleEn, MallOverlayRenderer.truncateToWidth(saleEn, maxTextW, fntMeasurer));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+
+        // 名前入りで728pxを超える長文は末尾「…」付きで728px以内に収まること
+        String longMsg = "盗まれた プロテクター+3、ダンベル+3、エネルギードリンク、高級スイーツ を取り返した！";
+        assertTrue(fntMeasurer.measure(longMsg) > maxTextW);
+        String truncated = MallOverlayRenderer.truncateToWidth(longMsg, maxTextW, fntMeasurer);
+        assertTrue("Truncated text should end with ellipsis: " + truncated,
+                truncated.endsWith(MallOverlayRenderer.ELLIPSIS));
+        assertTrue("Truncated width should fit in " + maxTextW + "px, actual="
+                + fntMeasurer.measure(truncated), fntMeasurer.measure(truncated) <= maxTextW);
+    }
+
+    private static Map<Character, Integer> loadGlyphAdvances(File fntFile) throws Exception {
+        Map<Character, Integer> advances = new HashMap<Character, Integer>();
+        Pattern p = Pattern.compile("char id=(\\d+).*?xadvance=(-?\\d+)");
+        BufferedReader br = new BufferedReader(
+                new InputStreamReader(new FileInputStream(fntFile), "UTF-8"));
+        try {
+            String line;
+            while ((line = br.readLine()) != null) {
+                Matcher m = p.matcher(line);
+                if (m.find()) {
+                    advances.put((char) Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)));
+                }
+            }
+        } finally {
+            br.close();
+        }
+        return advances;
     }
 
     private static Set<Character> loadGlyphs(File fntFile) throws Exception {
