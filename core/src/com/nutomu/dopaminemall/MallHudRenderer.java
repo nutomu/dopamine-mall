@@ -409,11 +409,13 @@ final class MallHudRenderer {
         y = drawWrapped(lx, lw, y, Localization.t("hud.level", s.playerLevel)
                 + " " + Localization.t("hud.atk") + " " + s.playerAttack
                 + " " + Localization.t("hud.def") + " " + s.playerDefense);
-        // 武器・防具（長い名前は折り返す）
+        // 武器・防具は最初から2行に分ける（1行だと変な位置で折り返すため。
+        // 2026-12-17 にゅーいち指摘）。長い名前は各行で折り返す。
         y = drawWrapped(lx, lw, y,
                 Localization.t("hud.wpn") + ":"
-                        + (s.equippedWeapon != null ? s.equippedWeapon.kind.label() : "-")
-                        + " " + Localization.t("hud.arm") + ":"
+                        + (s.equippedWeapon != null ? s.equippedWeapon.kind.label() : "-"));
+        y = drawWrapped(lx, lw, y,
+                Localization.t("hud.arm") + ":"
                         + (s.equippedArmor != null ? s.equippedArmor.kind.label() : "-"));
         y -= 8;
         addHudDivider(lx, y, lw);
