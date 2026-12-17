@@ -294,6 +294,8 @@ public final class Localization {
         // 盗む敵（万引き犯・スリ）が主人公のアイテムを盗んだとき。
         put("msg.stolen", "%s stole your %s!",
                 "%sに%sを盗まれた！");
+        put("msg.thief_warped", "%s vanished somewhere with the stolen item!",
+                "%sは盗んだアイテムを持ってどこかへ逃げた！");
         // モブ4体の特殊な動き（2026-12-08実装。仮の値でゆるめに実装）。
         // サボる店員：高確率でターンをスキップする。
         put("msg.slacking_skip", "%s is slacking off.",

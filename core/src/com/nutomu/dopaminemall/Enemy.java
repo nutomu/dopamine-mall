@@ -340,6 +340,10 @@ public class Enemy {
     public final boolean strong;
     /** 盗んだアイテム（盗む敵のみ。倒されると全てその場に落として返す）。 */
     public final List<Item> stolenItems = new ArrayList<Item>();
+    /** 盗み成功後の逃走モード中かどうか（Issue #180）。ワープ後に false へ戻る。 */
+    public boolean fleeing = false;
+    /** 現在の逃走モードに入ってからの経過ターン数（Issue #180）。 */
+    public int fleeTurns = 0;
     /** 状態異常（バフ・デバフ共通定義。2026-12-13決定）。主人公と共通の仕組み。 */
     public final StatusEffect.Holder status = new StatusEffect.Holder();
     /** 吸着床にハマっている段階（2026-12-13決定）。0=ハマっていない。
@@ -699,6 +703,28 @@ public class Enemy {
     /** アイテムを盗む敵かどうか（万引き犯・スリ）。 */
     public boolean isThief() {
         return kind == Kind.SHOPLIFTER || kind == Kind.PICKPOCKET;
+    }
+
+    /** 盗品を所持しているか（Issue #180）。 */
+    public boolean hasStolenItems() {
+        return !stolenItems.isEmpty();
+    }
+
+    /** 盗品を抱えて逃走モード中の盗み敵か（Issue #180）。 */
+    public boolean isFleeingThief() {
+        return isThief() && hasStolenItems() && fleeing;
+    }
+
+    /** 逃走モードを開始する（Issue #180）。 */
+    public void startFleeing() {
+        fleeing = true;
+        fleeTurns = 0;
+    }
+
+    /** 逃走モードを終了して通常行動へ戻す（Issue #180）。 */
+    public void stopFleeing() {
+        fleeing = false;
+        fleeTurns = 0;
     }
 
     /**
