@@ -20,6 +20,27 @@ public class FloorGenerator {
      * - 1〜2階：テナント／スーパー中心。
      * - 3階以上：テナント／スーパー均等寄り。
      */
+    /** 通常階でのフロアイベント発生率（Issue #152：10〜15%の中央値として 12%）。 */
+    private static final double NORMAL_FLOOR_EVENT_CHANCE = 0.12;
+
+    /**
+     * フロアごとの特別イベントを決定論的に抽選する（Issue #152）。
+     * 1F（導入階）およびボス階では競合防止のため {@link FloorEvent#NONE} とする。
+     * 非ボスかつ 5 の倍数階では確定で {@link FloorEvent#SALE}、それ以外の通常階では
+     * {@link #NORMAL_FLOOR_EVENT_CHANCE} の確率で {@link FloorEvent#SALE} を発生させる。
+     */
+    public static FloorEvent selectEvent(int floorNumber, long seed) {
+        if (floorNumber <= 1 || Enemy.isBossFloor(floorNumber)) {
+            return FloorEvent.NONE;
+        }
+        if (floorNumber % 5 == 0) {
+            return FloorEvent.SALE;
+        }
+        Random eventRng = new Random(seed * 0x9E3779B97F4A7C15L ^ (floorNumber * 0x517CC1B727220A95L));
+        return eventRng.nextDouble() < NORMAL_FLOOR_EVENT_CHANCE
+                ? FloorEvent.SALE : FloorEvent.NONE;
+    }
+
     public static FloorType selectType(int floorNumber, Random random) {
         if (random.nextDouble() < 0.08) {
             return FloorType.EVENT;
@@ -139,6 +160,7 @@ public class FloorGenerator {
         placeFacilities(floor, seed);
         placeGimmicks(floor, floorNumber, seed);
         placeCarts(floor, seed);
+        floor.event = selectEvent(floorNumber, seed);
         return floor;
     }
 
@@ -769,11 +791,17 @@ public class FloorGenerator {
         if (random.nextDouble() < 0.10) {
             spawnMonsterHouse(floor, floorNumber, enemies, random);
         }
+        // モンスターハウス成立時はフロアイベントと競合させない（Issue #152）。
+        if (floor.hasMonsterHouse) {
+            floor.event = FloorEvent.NONE;
+        }
         int houseCount = enemies.size();
         // 通常の敵の数：階数によらないランダムな密度（4〜6体）。
         // 旧式は 4 + (階数-1) + 0〜2 で、89Fでは92〜94体になっていた。
         // 密度は階数でほとんど変わらない（Q16・2026-12-03決定）。
-        int count = 4 + random.nextInt(3);
+        FloorEvent event = floor.event != null ? floor.event : FloorEvent.NONE;
+        int baseCount = 4 + random.nextInt(3);
+        int count = (int) Math.round(baseCount * event.enemyCountMultiplier);
         int tries = 0;
         while (enemies.size() < houseCount + count && tries < 500) {
             tries++;
@@ -781,7 +809,8 @@ public class FloorGenerator {
             if (pos == null) {
                 break;
             }
-            enemies.add(Enemy.spawnMob(Enemy.pickKind(floorNumber, random), pos[0], pos[1], floorNumber, random));
+            enemies.add(Enemy.spawnMob(Enemy.pickKind(floorNumber, random),
+                    pos[0], pos[1], floorNumber, random, event.strongMobChanceMultiplier));
         }
         // ボスフロア：その階のボスを1体配置する（Q14・Q19決定のボス階）。
         // ボス部屋（2026-12-13決定）がある階では部屋の奥に配置する。
@@ -957,8 +986,9 @@ public class FloorGenerator {
         // floor.seed から派生させる（同じ seed なら同じ配置が再現される）。
         Random random = new Random(floor.seed + 2);
         List<Item> items = new ArrayList<Item>();
-        // アイテムの数：階数によらないランダムな密度（4〜6個）。
-        int count = 4 + random.nextInt(3);
+        // アイテムの数：階数によらないランダムな密度（4〜6個）。セール時は倍率適用（Issue #152）。
+        FloorEvent event = floor.event != null ? floor.event : FloorEvent.NONE;
+        int count = (int) Math.round((4 + random.nextInt(3)) * event.itemCountMultiplier);
         int tries = 0;
         while (items.size() < count && tries < 500) {
             tries++;

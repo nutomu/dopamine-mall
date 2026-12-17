@@ -453,6 +453,9 @@ public final class Localization {
         put("over.retry", "PRESS ENTER TO RETRY", "エンターキーでもう一度");
 
         put("announce.welcome", "Welcome to %dF!", "%d階へようこそ！");
+        put("announce.event_sale",
+                "Time Sale on %dF! Extra items and excited crowds!",
+                "ピンポンパンポーン！%d階でタイムセール開催中！商品も客も増量中です！");
     }
 
     private Localization() {

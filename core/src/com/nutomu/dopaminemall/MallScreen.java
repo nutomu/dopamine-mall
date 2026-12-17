@@ -822,7 +822,7 @@ public class MallScreen implements Screen, InputProcessor {
         clearMessage();
         updateVisibility();
         // 店内放送：階を上がったときは特別な放送を流す。
-        announcement = Announcements.welcome(floorNumber);
+        announcement = Announcements.welcome(floorNumber, floor.event);
         announcementTurn = turn;
         announcementIndex = 0;
         // 2階以降はフロアアップのきらめきを散らす。
@@ -5368,7 +5368,7 @@ public class MallScreen implements Screen, InputProcessor {
         // タスク50：1階の放送を現在の言語で作り直す。放送はコンストラクタの
         // loadFloorWithSeed() で起動時言語で一度だけ決まっており、タイトル画面で
         // Y キーで言語を切り替えても作り直されないため、ここで再設定する。
-        announcement = Announcements.welcome(floorNumber);
+        announcement = Announcements.welcome(floorNumber, floor != null ? floor.event : FloorEvent.NONE);
         announcementTurn = turn;
         announcementIndex = 0;
         updateMusic();

@@ -706,7 +706,16 @@ public class Enemy {
      * ボスはここでは作らない（ボスフロアで別途生成する）。
      */
     public static Enemy spawnMob(Kind kind, int x, int y, int floorNumber, Random random) {
-        boolean strong = random.nextDouble() < STRONG_CHANCE;
+        return spawnMob(kind, x, y, floorNumber, random, 1.0);
+    }
+
+    /**
+     * 通常モブを生成する。フロアイベント（セール等）による強モブ率倍率を指定できる（Issue #152）。
+     */
+    public static Enemy spawnMob(Kind kind, int x, int y, int floorNumber, Random random,
+                                 double strongChanceMultiplier) {
+        double chance = Math.min(1.0, STRONG_CHANCE * strongChanceMultiplier);
+        boolean strong = random.nextDouble() < chance;
         return new Enemy(kind, x, y, floorNumber, BossRank.NONE, strong);
     }
 

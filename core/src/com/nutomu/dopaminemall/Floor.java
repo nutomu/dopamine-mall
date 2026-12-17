@@ -17,6 +17,8 @@ public class Floor {
     }
 
     public final FloorType type;
+    /** フロアごとの特別イベント（Issue #152。通常は NONE）。 */
+    public FloorEvent event = FloorEvent.NONE;
     public final int w;
     public final int h;
     public final Tile[][] tiles;
