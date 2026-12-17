@@ -5608,10 +5608,7 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (showHelp) {
-            if (keycode == Input.Keys.TAB || keycode == Input.Keys.N
-                    || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
-                    || keycode == Input.Keys.BUTTON_B
-                    || keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.MENU) {
+            if (keycode == Input.Keys.TAB || isStartMenuCommonCloseKey(keycode)) {
                 showHelp = false;
                 sfx.playCancel();
                 recordLastAction("close_help", true);
@@ -5726,9 +5723,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // 図鑑・称号オーバーレイ（タイトル画面・ダンジョン内共通、Issue #150）。
         if (showEncyclopedia) {
-            if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
-                    || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
-                    || keycode == Input.Keys.K || keycode == Input.Keys.BUTTON_START) {
+            if (keycode == Input.Keys.K || isStartMenuCommonCloseKey(keycode)) {
                 showEncyclopedia = false;
                 sfx.playCancel();
                 recordLastAction("close_encyclopedia", true);
@@ -5823,10 +5818,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // ログ履歴画面が開いているとき（Issue #177）：上下でスクロール、左右/L1/R1でタブ切替。
         if (showLog) {
-            if (keycode == Input.Keys.L || keycode == Input.Keys.N
-                    || keycode == Input.Keys.BUTTON_B
-                    || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
-                    || keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.MENU) {
+            if (keycode == Input.Keys.L || isStartMenuCommonCloseKey(keycode)) {
                 showLog = false;
                 sfx.playCancel();
                 recordLastAction("close_log", true);
@@ -5889,10 +5881,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 持ち物一覧が開いているとき：開閉・項目移動はターンを消費しない。
         // 数字キーでの直接選択も残す（キーボード操作）。
         if (showInventory) {
-            if (keycode == Input.Keys.I || keycode == Input.Keys.N
-                    || keycode == Input.Keys.BUTTON_B
-                    || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
-                    || keycode == Input.Keys.BUTTON_START) {
+            if (keycode == Input.Keys.I || isStartMenuCommonCloseKey(keycode)) {
                 showInventory = false;
                 sfx.playCancel();
                 recordLastAction("close_inventory", true);
@@ -6257,9 +6246,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             case Input.Keys.SPACE:
             case Input.Keys.BUTTON_SELECT:
-                minimapMode = (minimapMode + 1) % 3;
-                saveMinimapModePreference();
-                recordLastAction("toggle_minimap", true);
+                toggleMinimapMode();
                 return true;
             case Input.Keys.I:
             case Input.Keys.BUTTON_START:
@@ -6372,10 +6359,41 @@ public class MallScreen implements Screen, InputProcessor {
         recordLastAction("menu_tab", true);
     }
 
+    /** Startメニュー各タブ（持ち物・ログ・図鑑・ヘルプ）に共通の閉じるキーかどうか（Issue #191）。 */
+    static boolean isStartMenuCommonCloseKey(int keycode) {
+        return keycode == Input.Keys.N
+                || keycode == Input.Keys.BACK
+                || keycode == Input.Keys.ESCAPE
+                || keycode == Input.Keys.BUTTON_B
+                || keycode == Input.Keys.BUTTON_START
+                || keycode == Input.Keys.MENU;
+    }
+
+    /** ミニマップ表示モードを切り替えるキー（Select／Space）かどうか（Issue #191）。 */
+    static boolean isMinimapToggleKey(int keycode) {
+        return keycode == Input.Keys.SPACE || keycode == Input.Keys.BUTTON_SELECT;
+    }
+
+    /** ミニマップ表示モード（0:OFF / 1:小 / 2:大）の次の値を返す（Issue #191）。 */
+    static int nextMinimapMode(int currentMode) {
+        return (currentMode + 1) % 3;
+    }
+
+    /** ミニマップ表示モードを 3 段階（OFF→小→大）で切り替え、設定を保存する（Issue #177 / #191）。 */
+    private void toggleMinimapMode() {
+        minimapMode = nextMinimapMode(minimapMode);
+        saveMinimapModePreference();
+        recordLastAction("toggle_minimap", true);
+    }
+
     /**
-     * Startメニュー表示中の共通キー（L1/R1・Fire TVリモコン早戻し/早送り・直接ショートカット）を処理する（Issue #177）。
+     * Startメニュー表示中の共通キー（ミニマップ切替・L1/R1・Fire TVリモコン早戻し/早送り・直接ショートカット）を処理する（Issue #177 / #191）。
      */
     private boolean handleStartMenuSharedKey(int keycode) {
+        if (isMinimapToggleKey(keycode)) {
+            toggleMinimapMode();
+            return true;
+        }
         if (keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y
                 || keycode == Input.Keys.MEDIA_REWIND) {
             switchStartMenuTab(-1);

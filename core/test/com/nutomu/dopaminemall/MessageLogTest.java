@@ -1,5 +1,6 @@
 package com.nutomu.dopaminemall;
 
+import com.badlogic.gdx.Input;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -89,5 +90,30 @@ public class MessageLogTest {
                 MallOverlayRenderer.cycleStartMenuTab(MallOverlayRenderer.TAB_HELP, 1));
         assertEquals(MallOverlayRenderer.TAB_HELP,
                 MallOverlayRenderer.cycleStartMenuTab(MallOverlayRenderer.TAB_ITEMS, -1));
+    }
+
+    @Test
+    public void startMenuCommonCloseKeyIncludesMenuAndStart() {
+        assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.MENU));
+        assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.BUTTON_START));
+        assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.BUTTON_B));
+        assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.ESCAPE));
+        assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.BACK));
+        assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.N));
+        assertFalse(MallScreen.isStartMenuCommonCloseKey(Input.Keys.SPACE));
+        assertFalse(MallScreen.isStartMenuCommonCloseKey(Input.Keys.BUTTON_SELECT));
+        assertFalse(MallScreen.isStartMenuCommonCloseKey(Input.Keys.ENTER));
+    }
+
+    @Test
+    public void minimapToggleKeyAndModeCycleAreConsistent() {
+        assertTrue(MallScreen.isMinimapToggleKey(Input.Keys.BUTTON_SELECT));
+        assertTrue(MallScreen.isMinimapToggleKey(Input.Keys.SPACE));
+        assertFalse(MallScreen.isMinimapToggleKey(Input.Keys.MENU));
+        assertFalse(MallScreen.isMinimapToggleKey(Input.Keys.BUTTON_START));
+
+        assertEquals(1, MallScreen.nextMinimapMode(0));
+        assertEquals(2, MallScreen.nextMinimapMode(1));
+        assertEquals(0, MallScreen.nextMinimapMode(2));
     }
 }
