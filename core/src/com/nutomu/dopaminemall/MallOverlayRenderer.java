@@ -134,7 +134,7 @@ final class MallOverlayRenderer {
      * 図鑑・称号の統合オーバーレイ描画（タブ切替、Issue #150）。
      * tab == 0: ずかん（3段階登録＋詳細表示）、tab == 1: 称号（達成率解放＋装備切替）。
      */
-    void drawEncyclopedia(Encyclopedia enc, int tab, int cursor) {
+    void drawEncyclopedia(Encyclopedia enc, int tab, int cursor, boolean inDungeon, Encyclopedia.Title runTitle) {
         float[] g = encyclopediaGeometry();
         float x0 = g[0];
         float y0 = g[1];
@@ -248,6 +248,12 @@ final class MallOverlayRenderer {
                 hudFont.draw(batch, (sel ? "> " : "  ") + statusTag + t.label()
                         + "  -  " + t.buffLabel() + " (" + t.conditionLabel() + ")",
                         x0 + 16, ty);
+            }
+            if (inDungeon) {
+                ty -= lineH * 1.4f;
+                boolean pendingChange = enc.selectedTitle() != runTitle;
+                hudFont.setColor(pendingChange ? Color.GOLD : Color.LIGHT_GRAY);
+                hudFont.draw(batch, Localization.t("enc.title_next_run_note"), x0 + 16, ty);
             }
         }
         hudFont.setColor(Color.WHITE);
