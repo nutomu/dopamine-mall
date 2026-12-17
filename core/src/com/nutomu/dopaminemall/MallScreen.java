@@ -527,9 +527,9 @@ public class MallScreen implements Screen, InputProcessor {
     private int dashLastDx = 0;
     private int dashLastDy = 0;
     private boolean titleScreen = true;
-    /** タイトル画面のメニュー項目数（ゲーム開始／操作説明／言語切り替え、2026-12-13）。 */
-    private static final int TITLE_MENU_COUNT = 3;
-    /** タイトル画面のメニュー選択（0=ゲーム開始、1=操作説明、2=言語切り替え）。 */
+    /** タイトル画面のメニュー項目数（ゲーム開始／ずかん・称号／操作説明／言語切り替え、Issue #150）。 */
+    private static final int TITLE_MENU_COUNT = 4;
+    /** タイトル画面のメニュー選択（0=ゲーム開始、1=ずかん・称号、2=操作説明、3=言語切り替え）。 */
     private int titleMenuIndex = 0;
     /** スプライト確認デバッグモード（デバッグメニューまたは F1 キーから開く）。 */
     private boolean spriteDebug = false;
@@ -562,6 +562,11 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean showShopMenu = false;
     private ShopMenu.Kind activeShopKind = ShopMenu.Kind.VENDING;
     private int selectedShopItem = 0;
+    /** 図鑑基盤＋称号（3段階登録・達成率称号・小さなバフ、Issue #150）。 */
+    final Encyclopedia encyclopedia = new Encyclopedia();
+    private boolean showEncyclopedia = false;
+    private int encyclopediaTab = 0;
+    private int encyclopediaCursor = 0;
     /** 階段確認の選択（0=はい、1=いいえ）。開くたびに「はい」に戻す。 */
     private int stairsConfirmIndex = 0;
     /** デバッグメニュー（隠しコマンド：コナミコマンドで開く。テスト用）。
@@ -760,6 +765,8 @@ public class MallScreen implements Screen, InputProcessor {
         music.load();
         sfx.load();
         loadUserPreferences();
+        encyclopedia.loadFromPreferences();
+        playerHp = playerMaxHp();
         // タイトル画面は無音（2026-12-16決定）。開始時に下層BGMが鳴り出す。
         buildVersion = loadBuildVersion();
         Gdx.input.setInputProcessor(this);
@@ -807,6 +814,7 @@ public class MallScreen implements Screen, InputProcessor {
         bufferedMoveCooldown = 0f;
         showStairsConfirm = false;
         showShopMenu = false;
+        showEncyclopedia = false;
         defeatMoveGuardTimer = 0f;
         attackLungeTimer = 0f;
         slashTimer = 0f;
@@ -1032,7 +1040,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 現在のレベルでの最大HP（50＋3×(レベル−1)）。 */
     int playerMaxHp() {
-        return GameRules.playerMaxHp(playerLevel);
+        return GameRules.playerMaxHp(playerLevel) + encyclopedia.selectedTitle().bonusMaxHp;
     }
 
     /** ドーパミン100%超えの補正率（%）。 */
@@ -1216,6 +1224,19 @@ public class MallScreen implements Screen, InputProcessor {
                         }
                     }
                 }
+            }
+        }
+        // 図鑑①目撃登録（視界内に入った敵を全階層共通で永続記録、Issue #150）。
+        if (enemies != null && !enemies.isEmpty()) {
+            boolean seenChanged = false;
+            for (int i = 0; i < enemies.size(); i++) {
+                Enemy e = enemies.get(i);
+                if (enemyVisible(e) && encyclopedia.recordSeen(e.kind)) {
+                    seenChanged = true;
+                }
+            }
+            if (seenChanged) {
+                encyclopedia.saveToPreferences();
             }
         }
     }
@@ -2744,6 +2765,8 @@ public class MallScreen implements Screen, InputProcessor {
         addDopamine(target.isBoss ? DOPAMINE_PER_BOSS_KILL : DOPAMINE_PER_KILL);
         spawnDeathParticles(target);
         enemies.remove(target);
+        boolean detailUnlocked = encyclopedia.recordDefeat(target.kind, playRng);
+        encyclopedia.saveToPreferences();
         if (target.isBoss) {
             // ボスを倒すと良いアイテムをその場に落とす。
             Item.Kind[] loot = {Item.Kind.FRYING_PAN, Item.Kind.JACKET, Item.Kind.SWEETS};
@@ -2766,6 +2789,9 @@ public class MallScreen implements Screen, InputProcessor {
                 monsterHouseMusic = false;
                 updateMusic();
             }
+        }
+        if (detailUnlocked) {
+            setMessage(Localization.t("enc.detail_unlocked", target.kind.label()));
         }
         // 経験値を得る（手順4：2026-12-09決定の組み合わせ案）。
         // 敵1体で 5＋階、ボスは×5。レベルアップしたら最大HPの上昇分だけ回復（シレン・トルネコ式）。
@@ -3611,7 +3637,7 @@ public class MallScreen implements Screen, InputProcessor {
      * （2026-12-13）。 */
     private void updateHeldInput(float delta) {
         if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu || showHelp
-                || showStairsConfirm || showShopMenu) {
+                || showStairsConfirm || showShopMenu || showEncyclopedia) {
             dashBumpShown = false;
             dashDoneDx = 0;
             dashDoneDy = 0;
@@ -3773,7 +3799,7 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         if (gameOver || titleScreen || spriteDebug || showInventory
-                || debugMenu || showHelp || showStairsConfirm || showShopMenu
+                || debugMenu || showHelp || showStairsConfirm || showShopMenu || showEncyclopedia
                 || isBHeld() || isYHeld() || isLHeld()) {
             bufferedMoves.clear();
             return;
@@ -3900,6 +3926,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (showStairsConfirm) {
             return "stairs_confirm";
+        }
+        if (showEncyclopedia) {
+            return "encyclopedia";
         }
         if (showShopMenu) {
             return "shop";
@@ -5023,9 +5052,10 @@ public class MallScreen implements Screen, InputProcessor {
         turn = 0;
         playerLevel = 1;
         playerExp = 0;
-        playerGold = 0;
+        Encyclopedia.Title activeTitle = encyclopedia.selectedTitle();
+        playerGold = activeTitle.bonusStartGold;
         playerHp = playerMaxHp();
-        dopamine = DOPAMINE_INITIAL;
+        dopamine = Math.min(DOPAMINE_MAX, DOPAMINE_INITIAL + activeTitle.bonusStartDopamine);
         playerStatus.clearAll();
         notificationBanner.clearAll();
         playerHasteToggle = false;
@@ -5041,6 +5071,7 @@ public class MallScreen implements Screen, InputProcessor {
         selectedItem = 0;
         showShopMenu = false;
         selectedShopItem = 0;
+        showEncyclopedia = false;
         lastAction = "";
         lastActionAccepted = false;
         recentEvents.clear();
@@ -5087,7 +5118,7 @@ public class MallScreen implements Screen, InputProcessor {
             faceReserved = false;
             if (isDirectionKey(keycode) && !titleScreen && !gameOver
                     && !spriteDebug && !debugMenu && !showInventory
-                    && !showStairsConfirm && !showShopMenu) {
+                    && !showStairsConfirm && !showShopMenu && !showEncyclopedia) {
                 int[] d = directionDelta(keycode);
                 changeFacing(d[0], d[1]);
                 return true;
@@ -5221,9 +5252,48 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // タイトル画面：メニューはゲーム開始／操作説明／言語切り替えの3項目。
+        // 図鑑・称号オーバーレイ（タイトル画面・ダンジョン内共通、Issue #150）。
+        if (showEncyclopedia) {
+            if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
+                    || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
+                    || keycode == Input.Keys.K || keycode == Input.Keys.BUTTON_START) {
+                showEncyclopedia = false;
+                sfx.playCancel();
+                recordLastAction("close_encyclopedia", true);
+                return true;
+            }
+            if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A
+                    || keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
+                encyclopediaTab = 1 - encyclopediaTab;
+                encyclopediaCursor = 0;
+                sfx.playSelect();
+                recordLastAction("encyclopedia_tab", true);
+                return true;
+            }
+            if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
+                moveEncyclopediaCursor(-1);
+                sfx.playSelect();
+                recordLastAction("encyclopedia_up", true);
+                return true;
+            }
+            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
+                moveEncyclopediaCursor(1);
+                sfx.playSelect();
+                recordLastAction("encyclopedia_down", true);
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                    || keycode == Input.Keys.DPAD_CENTER
+                    || keycode == Input.Keys.CENTER || keycode == Input.Keys.ENTER) {
+                if (encyclopediaTab == 1) {
+                    equipEncyclopediaTitle(encyclopediaCursor);
+                }
+                return true;
+            }
+            return true;
+        }
+        // タイトル画面：メニューはゲーム開始／ずかん・称号／操作説明／言語切り替えの4項目。
         // 上下で選択、決定（A/B）で実行。F1キーで直接スプライト確認を開く。
-        // （2026-12-13 メニュー3項目化）
         if (titleScreen) {
             if (keycode == Input.Keys.Y) {
                 toggleLanguage();
@@ -5256,6 +5326,8 @@ public class MallScreen implements Screen, InputProcessor {
                 if (titleMenuIndex == 0) {
                     startGame();
                 } else if (titleMenuIndex == 1) {
+                    openEncyclopedia();
+                } else if (titleMenuIndex == 2) {
                     showHelp = true;
                 } else {
                     toggleLanguage();
@@ -5493,6 +5565,13 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
+        // Kキーで図鑑・称号オーバーレイを開く（Issue #150。ターン消費なし）。
+        if (keycode == Input.Keys.K) {
+            openEncyclopedia();
+            sfx.playSelect();
+            recordLastAction("open_encyclopedia", true);
+            return true;
+        }
         // Vキーで向いている方向に瞬間移動ダッシュする（N＋方向のエイリアス）。
         // 同じ dash を呼ぶので、停止条件もターン消費も同じ。
         // （2026-12-08 キーボード配置変更：B＋方向 → N＋方向）
@@ -5632,9 +5711,57 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** 図鑑・称号オーバーレイを開く（Issue #150）。 */
+    private void openEncyclopedia() {
+        showEncyclopedia = true;
+        encyclopediaTab = 0;
+        encyclopediaCursor = 0;
+    }
+
+    private void moveEncyclopediaCursor(int delta) {
+        int size = encyclopediaTab == 0
+                ? Enemy.Kind.values().length
+                : Encyclopedia.Title.values().length;
+        if (size <= 0) {
+            encyclopediaCursor = 0;
+            return;
+        }
+        encyclopediaCursor = (encyclopediaCursor + delta + size) % size;
+    }
+
+    private void equipEncyclopediaTitle(int index) {
+        Encyclopedia.Title[] titles = Encyclopedia.Title.values();
+        if (index < 0 || index >= titles.length) {
+            return;
+        }
+        Encyclopedia.Title chosen = titles[index];
+        if (encyclopedia.selectTitle(chosen)) {
+            encyclopedia.saveToPreferences();
+            playerHp = Math.min(playerHp, playerMaxHp());
+            sfx.playSelect();
+            if (!titleScreen) {
+                setMessage(chosen == Encyclopedia.Title.NONE
+                        ? Localization.t("enc.title_cleared_msg")
+                        : Localization.t("enc.title_equipped_msg", chosen.label()));
+            }
+            recordLastAction("encyclopedia_equip", true);
+        } else {
+            sfx.playCancel();
+            if (!titleScreen) {
+                setMessage(Localization.t("enc.title_locked_msg"));
+            }
+            recordLastAction("encyclopedia_equip", false);
+        }
+    }
+
     /** タイトル画面からゲームを開始する（ダンジョンの BGM に切り替わる）。 */
     private void startGame() {
         titleScreen = false;
+        showEncyclopedia = false;
+        Encyclopedia.Title activeTitle = encyclopedia.selectedTitle();
+        playerGold = activeTitle.bonusStartGold;
+        playerHp = playerMaxHp();
+        dopamine = Math.min(DOPAMINE_MAX, DOPAMINE_INITIAL + activeTitle.bonusStartDopamine);
         clearMessage();
         // タスク50：1階の放送を現在の言語で作り直す。放送はコンストラクタの
         // loadFloorWithSeed() で起動時言語で一度だけ決まっており、タイトル画面で
@@ -5781,8 +5908,62 @@ public class MallScreen implements Screen, InputProcessor {
         if (spriteDebug || debugMenu) {
             return true;
         }
-        // タイトル画面：メニュー3項目（ゲームスタート／操作説明／言語切り替え）の
-        // 該当行タップで選択・実行する（Issue #30）。
+        // 図鑑・称号オーバーレイのタップ処理（タイトル・ダンジョン共通、Issue #150）。
+        if (showEncyclopedia) {
+            Vector3 v = new Vector3(screenX, screenY, 0);
+            viewport.unproject(v);
+            float[] g = overlayRenderer.encyclopediaGeometry();
+            float x0 = g[0];
+            float y0 = g[1];
+            float panelW = g[2];
+            float panelH = g[3];
+            float lineH = g[4];
+            if (v.x < x0 || v.x > x0 + panelW || v.y < y0 - panelH || v.y > y0) {
+                showEncyclopedia = false;
+                sfx.playCancel();
+                recordLastAction("close_encyclopedia", true);
+                return true;
+            }
+            // ヘッダ行タップでタブ切替
+            if (v.y >= y0 - 26 - lineH) {
+                encyclopediaTab = 1 - encyclopediaTab;
+                encyclopediaCursor = 0;
+                sfx.playSelect();
+                recordLastAction("encyclopedia_tab", true);
+                return true;
+            }
+            int listSize = encyclopediaTab == 0
+                    ? Enemy.Kind.values().length
+                    : Encyclopedia.Title.values().length;
+            int windowStart = 0;
+            if (encyclopediaTab == 0 && listSize > MallOverlayRenderer.ENCYCLOPEDIA_VISIBLE_ROWS) {
+                int clamped = Math.max(0, Math.min(encyclopediaCursor, listSize - 1));
+                windowStart = Math.max(0, Math.min(
+                        clamped - MallOverlayRenderer.ENCYCLOPEDIA_VISIBLE_ROWS / 2,
+                        listSize - MallOverlayRenderer.ENCYCLOPEDIA_VISIBLE_ROWS));
+            }
+            int visibleCount = encyclopediaTab == 0
+                    ? Math.min(MallOverlayRenderer.ENCYCLOPEDIA_VISIBLE_ROWS, listSize - windowStart)
+                    : listSize;
+            for (int r = 0; r < visibleCount; r++) {
+                float baseline = y0 - 26 - (3 + r) * lineH;
+                float ry = baseline - 21;
+                if (v.y >= ry && v.y < ry + lineH) {
+                    int idx = windowStart + r;
+                    if (encyclopediaTab == 1 && idx == encyclopediaCursor) {
+                        equipEncyclopediaTitle(idx);
+                    } else {
+                        encyclopediaCursor = idx;
+                        sfx.playSelect();
+                        recordLastAction("encyclopedia_select", true);
+                    }
+                    return true;
+                }
+            }
+            return true;
+        }
+        // タイトル画面：メニュー4項目（ゲーム開始／ずかん・称号／操作説明／言語切り替え）の
+        // 該当行タップで選択・実行する（Issue #30・Issue #150）。
         if (titleScreen) {
             Vector3 v = new Vector3(screenX, screenY, 0);
             viewport.unproject(v);
@@ -5795,12 +5976,14 @@ public class MallScreen implements Screen, InputProcessor {
             if (v.x >= panelX && v.x <= panelX + panelW
                     && v.y >= panelY && v.y <= panelY + panelH) {
                 for (int i = 0; i < TITLE_MENU_COUNT; i++) {
-                    float centerY = panelY + panelH / 2f + (1 - i) * rowStep;
-                    if (v.y >= centerY - rowStep / 2f && v.y < centerY + rowStep / 2f) {
+                    float rowTop = panelY + panelH - 18f - i * rowStep;
+                    if (v.y >= rowTop - rowStep && v.y < rowTop) {
                         titleMenuIndex = i;
                         if (i == 0) {
                             startGame();
                         } else if (i == 1) {
+                            openEncyclopedia();
+                        } else if (i == 2) {
                             showHelp = true;
                         } else {
                             toggleLanguage();
@@ -6033,6 +6216,9 @@ public class MallScreen implements Screen, InputProcessor {
             if (debugMenu) {
                 drawDebugMenu();
             }
+            if (showEncyclopedia) {
+                overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor);
+            }
             if (showHelp) {
                 drawHelp();
             }
@@ -6208,7 +6394,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (minimapMode != 0) {
             drawMinimap();
         }
-        if (!showInventory && !showStairsConfirm && !showShopMenu && !gameOver && !showHelp) {
+        if (!showInventory && !showStairsConfirm && !showShopMenu && !showEncyclopedia && !gameOver && !showHelp) {
             overlayRenderer.drawCenterBanner(notificationBanner);
             overlayRenderer.drawStatusMessageBox(notificationBanner);
         }
@@ -6222,6 +6408,9 @@ public class MallScreen implements Screen, InputProcessor {
             overlayRenderer.drawShopMenu(activeShopKind, ShopMenu.entriesFor(activeShopKind),
                     selectedShopItem, floor != null ? floor.event : FloorEvent.NONE,
                     playerGold, inventory.size());
+        }
+        if (showEncyclopedia) {
+            overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor);
         }
         if (gameOver) {
             drawGameOver();
@@ -6647,6 +6836,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (titleScreen && !spriteDebug) {
             opts.add(Localization.t("title.menu_start"));
+            opts.add(Localization.t("title.menu_encyclopedia"));
             opts.add(Localization.t("title.menu_help"));
             opts.add(Localization.t("title.menu_language"));
         } else if (showStairsConfirm) {

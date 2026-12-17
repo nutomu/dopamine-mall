@@ -36,6 +36,7 @@ final class MallOverlayRenderer {
     private final float[] inventoryGeom = new float[9];
     private final float[] stairsConfirmGeom = new float[5];
     private final float[] shopMenuGeom = new float[5];
+    private final float[] encyclopediaGeom = new float[5];
 
     MallOverlayRenderer(OrthographicCamera camera, SpriteBatch batch,
                         ShapeRenderer shapes, GlyphLayout layout) {
@@ -51,9 +52,9 @@ final class MallOverlayRenderer {
         float left = camera.position.x - MallScreen.VIEW_W / 2f;
         float bottom = camera.position.y - MallScreen.VIEW_H / 2f;
         titleMenuGeom[0] = left + 40f;
-        titleMenuGeom[1] = bottom + 40f;
-        titleMenuGeom[2] = 340f;
-        titleMenuGeom[3] = 195f;
+        titleMenuGeom[1] = bottom + 30f;
+        titleMenuGeom[2] = 360f;
+        titleMenuGeom[3] = 244f;
         titleMenuGeom[4] = 52f;
         return titleMenuGeom;
     }
@@ -110,6 +111,147 @@ final class MallOverlayRenderer {
         inventoryGeom[7] = colW;
         inventoryGeom[8] = hintExtra;
         return inventoryGeom;
+    }
+
+    /** 図鑑・称号パネルの矩形（描画とタップ判定で共通。Issue #150）。
+     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
+    static final int ENCYCLOPEDIA_VISIBLE_ROWS = 10;
+
+    float[] encyclopediaGeometry() {
+        float panelW = 860f;
+        float lineH = 30f;
+        // ヘッダ3行＋一覧10行＋詳細2行＋余白
+        float panelH = 30f + 16f * lineH + 16f;
+        encyclopediaGeom[0] = camera.position.x - panelW / 2f;
+        encyclopediaGeom[1] = camera.position.y + panelH / 2f;
+        encyclopediaGeom[2] = panelW;
+        encyclopediaGeom[3] = panelH;
+        encyclopediaGeom[4] = lineH;
+        return encyclopediaGeom;
+    }
+
+    /**
+     * 図鑑・称号の統合オーバーレイ描画（タブ切替、Issue #150）。
+     * tab == 0: ずかん（3段階登録＋詳細表示）、tab == 1: 称号（達成率解放＋装備切替）。
+     */
+    void drawEncyclopedia(Encyclopedia enc, int tab, int cursor) {
+        float[] g = encyclopediaGeometry();
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float lineH = g[4];
+
+        Enemy.Kind[] kinds = Enemy.Kind.values();
+        Encyclopedia.Title[] titles = Encyclopedia.Title.values();
+        int listSize = tab == 0 ? kinds.length : titles.length;
+        int clampedCursor = listSize > 0 ? Math.max(0, Math.min(cursor, listSize - 1)) : 0;
+        int windowStart = 0;
+        if (tab == 0 && listSize > ENCYCLOPEDIA_VISIBLE_ROWS) {
+            windowStart = Math.max(0, Math.min(
+                    clampedCursor - ENCYCLOPEDIA_VISIBLE_ROWS / 2,
+                    listSize - ENCYCLOPEDIA_VISIBLE_ROWS));
+        }
+        int visibleRow = clampedCursor - windowStart;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0f, 0f, 0f, 0.88f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        if (listSize > 0) {
+            float selBaseline = y0 - 26 - (3 + visibleRow) * lineH;
+            shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
+            shapes.rect(x0 + 8, selBaseline - 21, panelW - 16, lineH);
+        }
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        BitmapFont hudFont = Fonts.hudFont;
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        float ty = y0 - 26;
+        String tab0 = (tab == 0 ? "[" : " ") + Localization.t("enc.tab_records") + (tab == 0 ? "]" : " ");
+        String tab1 = (tab == 1 ? "[" : " ") + Localization.t("enc.tab_titles") + (tab == 1 ? "]" : " ");
+        hudFont.setColor(Color.YELLOW);
+        hudFont.draw(batch, Localization.t("enc.title") + "    " + tab0 + "  " + tab1, x0 + 16, ty);
+        ty -= lineH;
+        hudFont.setColor(Color.GOLD);
+        hudFont.draw(batch, Localization.t("enc.progress",
+                enc.seenPercent(), enc.defeatedPercent(), enc.masteredPercent()), x0 + 16, ty);
+        ty -= lineH;
+        hudFont.setColor(Color.LIGHT_GRAY);
+        hudFont.draw(batch, Localization.t("enc.hint"), x0 + 16, ty);
+
+        if (tab == 0) {
+            int end = Math.min(kinds.length, windowStart + ENCYCLOPEDIA_VISIBLE_ROWS);
+            for (int i = windowStart; i < end; i++) {
+                ty -= lineH;
+                Enemy.Kind k = kinds[i];
+                Encyclopedia.Stage st = enc.stageOf(k);
+                String tag = st == Encyclopedia.Stage.MASTERED ? "[3]"
+                        : st == Encyclopedia.Stage.DEFEATED ? "[2]"
+                        : st == Encyclopedia.Stage.SEEN ? "[1]" : "[?]";
+                String name = st == Encyclopedia.Stage.UNSEEN ? "???" : k.label();
+                String extra = st.code >= Encyclopedia.Stage.DEFEATED.code
+                        ? "  (" + enc.defeatsOf(k) + ")" : "";
+                boolean sel = (i == clampedCursor);
+                if (st == Encyclopedia.Stage.UNSEEN) {
+                    hudFont.setColor(sel ? Color.YELLOW : Color.GRAY);
+                } else if (st == Encyclopedia.Stage.MASTERED) {
+                    hudFont.setColor(sel ? Color.YELLOW : Color.CYAN);
+                } else {
+                    hudFont.setColor(sel ? Color.YELLOW : Color.WHITE);
+                }
+                hudFont.draw(batch, (sel ? "> " : "  ") + tag + " " + name + extra, x0 + 16, ty);
+            }
+            Enemy.Kind selKind = kinds[clampedCursor];
+            Encyclopedia.Stage st = enc.stageOf(selKind);
+            float detailY = y0 - 26 - (3 + ENCYCLOPEDIA_VISIBLE_ROWS + 1) * lineH;
+            hudFont.setColor(Color.WHITE);
+            if (st == Encyclopedia.Stage.UNSEEN) {
+                hudFont.draw(batch, Localization.t("enc.unseen"), x0 + 16, detailY);
+            } else if (st == Encyclopedia.Stage.SEEN) {
+                hudFont.draw(batch, Localization.t("enc.floor_range",
+                        selKind.minFloor, selKind.maxFloor), x0 + 16, detailY);
+                hudFont.setColor(Color.LIGHT_GRAY);
+                hudFont.draw(batch, Localization.t("enc.seen_hint"), x0 + 16, detailY - lineH);
+            } else {
+                int baseHp = (int) Math.floor(selKind.hpIntercept + selKind.hpSlope * selKind.minFloor);
+                int baseAtk = (int) Math.floor(selKind.atkIntercept + selKind.atkSlope * selKind.minFloor);
+                hudFont.draw(batch, Localization.t("enc.floor_range", selKind.minFloor, selKind.maxFloor)
+                        + "  " + Localization.t("enc.stats", enc.defeatsOf(selKind), baseHp, baseAtk),
+                        x0 + 16, detailY);
+                hudFont.setColor(st == Encyclopedia.Stage.MASTERED ? Color.CYAN : Color.LIGHT_GRAY);
+                hudFont.draw(batch, Localization.t(st == Encyclopedia.Stage.MASTERED
+                        ? "enc.mastered_detail" : "enc.defeat_hint"), x0 + 16, detailY - lineH);
+            }
+        } else {
+            for (int i = 0; i < titles.length; i++) {
+                ty -= lineH;
+                Encyclopedia.Title t = titles[i];
+                boolean unlocked = enc.isTitleUnlocked(t);
+                boolean equipped = enc.selectedTitle() == t;
+                boolean sel = (i == clampedCursor);
+                String statusTag = equipped ? Localization.t("enc.equipped") + " "
+                        : !unlocked ? Localization.t("enc.locked") + " " : "";
+                if (!unlocked) {
+                    hudFont.setColor(sel ? Color.SALMON : Color.GRAY);
+                } else if (sel) {
+                    hudFont.setColor(Color.YELLOW);
+                } else if (equipped) {
+                    hudFont.setColor(Color.CYAN);
+                } else {
+                    hudFont.setColor(Color.WHITE);
+                }
+                hudFont.draw(batch, (sel ? "> " : "  ") + statusTag + t.label()
+                        + "  -  " + t.buffLabel() + " (" + t.conditionLabel() + ")",
+                        x0 + 16, ty);
+            }
+        }
+        hudFont.setColor(Color.WHITE);
+        batch.end();
     }
 
     /** ショップメニューの矩形（描画とタップ判定で共通。Issue #149）。
@@ -251,15 +393,16 @@ final class MallOverlayRenderer {
         batch.begin();
         String[] items = {
             Localization.t("title.menu_start"),
+            Localization.t("title.menu_encyclopedia"),
             Localization.t("title.menu_help"),
             Localization.t("title.menu_language"),
         };
         for (int i = 0; i < items.length; i++) {
             font.setColor(i == titleMenuIndex
                     ? TITLE_SELECTED_COLOR : Color.WHITE);
-            float y = panelY + panelH / 2f + (1 - i) * rowStep + 11f;
+            float y = panelY + panelH - 36f - i * rowStep;
             font.draw(batch, (i == titleMenuIndex ? "> " : "   ") + items[i],
-                    panelX + 50f, y);
+                    panelX + 36f, y);
         }
         // build情報（ハッシュ＋日時）とマスターシード：右下端、黒、小さく。
         // シードはこのプレイの世界線の識別子（?seed= で再現できる）。
