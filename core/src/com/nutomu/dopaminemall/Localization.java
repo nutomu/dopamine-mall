@@ -53,8 +53,19 @@ public final class Localization {
         put("enc.tab_titles", "Titles", "称号");
         put("enc.progress", "Seen %d%%  Defeated %d%%  Details %d%%",
                 "目撃 %d%%  撃破 %d%%  詳細 %d%%");
-        put("enc.hint", "Left/Right: Tab / Up/Down: Select / A,Enter: Equip / B,Esc: Close",
-                "左右でタブ切替 / 上下で選択 / A・Enterで決定 / B・Escで閉じる");
+        put("enc.hint", "Left/Right, X: Sub-tab / Up/Down: Select / A,Enter: Equip / B,Esc: Close",
+                "左右・Xでサブタブ / 上下で選択 / A・Enterで決定 / B・Escで閉じる");
+        // Startメニュー集約タブ・ログ履歴画面（Issue #177）
+        put("menu.tab_items", "Items", "持ち物");
+        put("menu.tab_log", "Log", "ログ");
+        put("menu.tab_encyclopedia", "Records", "ずかん・称号");
+        put("menu.tab_help", "Help", "ヘルプ");
+        put("menu.tab_hint", "L1/R1: Tab  /  Select: Minimap",
+                "L1・R1: タブ切替  /  Select: ミニマップ");
+        put("log.title", "MESSAGE LOG  (%d/%d)", "ログ履歴  （%d/%d）");
+        put("log.hint", "Up/Down: Scroll / L1,R1,Left,Right: Tab / B,Esc: Close",
+                "上下: スクロール / L1・R1・左右: タブ切替 / B・Esc: 閉じる");
+        put("log.empty", "(no log entries yet)", "（まだログがありません）");
         put("enc.unseen", "Undiscovered", "未発見");
         put("enc.floor_range", "Floors: %dF-%dF", "出現: %dF〜%dF");
         put("enc.seen_hint", "Defeat once to reveal stats.", "倒すとステータス目安が判明");
@@ -146,11 +157,11 @@ public final class Localization {
                 "Number keys 1-5: weapon / staff / dart / other / recent",
                 "数字キー1〜5：武器／杖／ダーツ／その他／最近の切り替え");
         put("help.inventory",
-                "Inventory: I  (or START), up to 24 items",
-                "持ち物：I（または START）、最大24個");
+                "Menu (Items/Log/Records/Help): START / I  (L1/R1: tabs)",
+                "メニュー（持ち物・ログ・ずかん・ヘルプ）：START／I（L1・R1で切替）");
         put("help.minimap",
-                "Minimap: SPACE (Full / Corner / Off)",
-                "ミニマップ：Space（全体図／角／OFF）");
+                "Minimap: SPACE / SELECT (Full / Corner / Off)",
+                "ミニマップ：Space／Select（全体図／角／OFF）");
         put("help.wait",
                 "Wait: S / .  (1 turn)",
                 "待機：S／.（1ターン待つ）");

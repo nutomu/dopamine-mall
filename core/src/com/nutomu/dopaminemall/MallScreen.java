@@ -172,7 +172,7 @@ public class MallScreen implements Screen, InputProcessor {
      * ダンジョン幅は 8*102=816、左右に各232pxの闇が残る。 */
     static final int SIDE_W = (VIEW_W - DUNGEON_COLS * TILE) / 2;
     /** メッセージログに残す最大件数（Q28(b)）。HUD に 3 行表示する。 */
-    static final int MESSAGE_LOG_MAX = 3;
+    static final int MESSAGE_LOG_MAX = MessageLog.DEFAULT_CAPACITY;
     /** 視界の広さ（プレイヤーから歩いて何マス先まで「行った場所」にするか）。 */
     static final int SIGHT = 8;
 
@@ -425,9 +425,13 @@ public class MallScreen implements Screen, InputProcessor {
     boolean gameOver = false;
     /** HUD 付近に表示する1行メッセージ（攻撃した／されたときなど）。 */
     String message = "";
-    /** 直近のメッセージ履歴（最大 MESSAGE_LOG_MAX 件。Q28(b)：HUD に 3 行表示する）。
-     * setMessage() で message と一緒に更新する。階が変わるときは clearMessage() で消す。 */
-    private List<String> messageLog = new ArrayList<String>();
+    /** メッセージ履歴リングバッファ（最大 MESSAGE_LOG_MAX 件。Issue #177：ログタブで時系列閲覧）。
+     * 階遷移では保持し、新規ラン開始・リスタート時のみクリアする。 */
+    private final MessageLog messageLog = new MessageLog(MESSAGE_LOG_MAX);
+    /** ログ履歴タブを開いているか（Issue #177）。 */
+    private boolean showLog = false;
+    /** ログ履歴画面の先頭表示インデックス（0 = 最古）。開いた瞬間に最下端へ自動スクロールする。 */
+    private int logScrollTop = 0;
 
     /** アイテム（M4）。 */
     static final int MAX_INVENTORY = 24;
@@ -828,6 +832,7 @@ public class MallScreen implements Screen, InputProcessor {
         showNpcMenu = false;
         activeNpc = null;
         showEncyclopedia = false;
+        showLog = false;
         defeatMoveGuardTimer = 0f;
         attackLungeTimer = 0f;
         slashTimer = 0f;
@@ -849,9 +854,8 @@ public class MallScreen implements Screen, InputProcessor {
         toiletAnnounced = false;
         currentFacility = facilityAt(playerX, playerY);
         monsterHouseMusic = false;
-        // 前の階のメッセージが残らないようにする（プレイテスト#3・バグ2：
-        // 階段で階が変わっても「壁だ。」などが表示されたままだった）。
-        clearMessage();
+        // 前の階の下部バナーが残らないようにする（ログ履歴自体はフロアを跨いで保持。Issue #177）。
+        clearBannerMessage();
         updateVisibility();
         // フロアイベント告知（セール等）は色変え重要メッセージとして下部2行＋ログへ流す（Issue #176）。
         if (!titleScreen && floor.event == FloorEvent.SALE) {
@@ -3852,7 +3856,7 @@ public class MallScreen implements Screen, InputProcessor {
      * うえで、にゅーいちが押しっぱなし移動を前提に指摘したため変更
      * （2026-12-13）。 */
     private void updateHeldInput(float delta) {
-        if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu || showHelp
+        if (gameOver || titleScreen || spriteDebug || showInventory || showLog || debugMenu || showHelp
                 || showStairsConfirm || showShopMenu || showNpcMenu || showEncyclopedia || storyManager.isShowing()) {
             dashBumpShown = false;
             dashDoneDx = 0;
@@ -4015,7 +4019,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (bufferedMoves.isEmpty()) {
             return;
         }
-        if (gameOver || titleScreen || spriteDebug || showInventory
+        if (gameOver || titleScreen || spriteDebug || showInventory || showLog
                 || debugMenu || showHelp || showStairsConfirm || showShopMenu || showNpcMenu || showEncyclopedia
                 || storyManager.isShowing()
                 || isBHeld() || isYHeld() || isLHeld()) {
@@ -4103,17 +4107,20 @@ public class MallScreen implements Screen, InputProcessor {
                 NotificationBanner.IMPORTANT_G, NotificationBanner.IMPORTANT_B);
     }
 
-    /** 色指定でメッセージ履歴と下部2行メッセージボックスを同時更新する（Issue #176）。 */
+    /** 色指定でメッセージ履歴と下部2行メッセージボックスを同時更新する（Issue #176 / #177）。 */
     private void setMessage(String text, float r, float g, float b) {
         message = text;
-        messageLog.add(text);
-        while (messageLog.size() > MESSAGE_LOG_MAX) {
-            messageLog.remove(0);
-        }
+        messageLog.add(floorNumber, text, r, g, b);
         notificationBanner.showStatus(text, r, g, b);
     }
 
-    /** メッセージと履歴を消す（階が変わるとき・リスタート・ゲーム開始時）。 */
+    /** 下部バナー表示中のメッセージのみ消す（階遷移時。ログ履歴は保持する。Issue #177）。 */
+    private void clearBannerMessage() {
+        message = "";
+        notificationBanner.clearStatus();
+    }
+
+    /** メッセージと履歴をすべて消す（新規ラン開始・リスタート時）。 */
     private void clearMessage() {
         message = "";
         messageLog.clear();
@@ -4177,6 +4184,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (showNpcMenu) {
             return "npc";
+        }
+        if (showLog) {
+            return "log";
         }
         if (showInventory) {
             return "inventory";
@@ -5493,6 +5503,8 @@ public class MallScreen implements Screen, InputProcessor {
         equippedWeapon = null;
         equippedArmor = null;
         showInventory = false;
+        showLog = false;
+        logScrollTop = 0;
         selectedItem = 0;
         showShopMenu = false;
         selectedShopItem = 0;
@@ -5546,7 +5558,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (faceReserved) {
             faceReserved = false;
             if (isDirectionKey(keycode) && !titleScreen && !gameOver
-                    && !spriteDebug && !debugMenu && !showInventory
+                    && !spriteDebug && !debugMenu && !showInventory && !showLog
                     && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia) {
                 int[] d = directionDelta(keycode);
                 changeFacing(d[0], d[1]);
@@ -5591,13 +5603,29 @@ public class MallScreen implements Screen, InputProcessor {
         // ターンは消費しない。タイトル画面・ダンジョン内・ゲームオーバー・
         // デバッグ画面のどこでも開ける。
         // （2026-12-08 キーボード配置変更：H キー → Tab キー、閉じる B キー → N キー）
+        // ダンジョン内でStartメニュー（持ち物/ログ/図鑑/ヘルプ）が開いているときの共通タブ切替（Issue #177）。
+        if (isStartMenuOpen() && handleStartMenuSharedKey(keycode)) {
+            return true;
+        }
         if (showHelp) {
             if (keycode == Input.Keys.TAB || keycode == Input.Keys.N
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
-                    || keycode == Input.Keys.BUTTON_B) {
+                    || keycode == Input.Keys.BUTTON_B
+                    || keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.MENU) {
                 showHelp = false;
                 sfx.playCancel();
                 recordLastAction("close_help", true);
+                return true;
+            }
+            if (!titleScreen && !gameOver && !debugMenu && !spriteDebug) {
+                if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
+                    switchStartMenuTab(-1);
+                    return true;
+                }
+                if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
+                    switchStartMenuTab(1);
+                    return true;
+                }
             }
             return true;
         }
@@ -5707,7 +5735,8 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A
-                    || keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
+                    || keycode == Input.Keys.RIGHT || keycode == Input.Keys.D
+                    || keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.J) {
                 encyclopediaTab = 1 - encyclopediaTab;
                 encyclopediaCursor = 0;
                 sfx.playSelect();
@@ -5788,6 +5817,71 @@ public class MallScreen implements Screen, InputProcessor {
                 restart();
                 sfx.playSelect();
                 recordLastAction("restart", true);
+                return true;
+            }
+            return true;
+        }
+        // ログ履歴画面が開いているとき（Issue #177）：上下でスクロール、左右/L1/R1でタブ切替。
+        if (showLog) {
+            if (keycode == Input.Keys.L || keycode == Input.Keys.N
+                    || keycode == Input.Keys.BUTTON_B
+                    || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
+                    || keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.MENU) {
+                showLog = false;
+                sfx.playCancel();
+                recordLastAction("close_log", true);
+                return true;
+            }
+            if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
+                int next = MessageLog.clampScrollTop(logScrollTop - 1,
+                        messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
+                boolean moved = next != logScrollTop;
+                logScrollTop = next;
+                if (moved) {
+                    sfx.playSelect();
+                }
+                recordLastAction("log_up", moved);
+                return true;
+            }
+            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
+                int next = MessageLog.clampScrollTop(logScrollTop + 1,
+                        messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
+                boolean moved = next != logScrollTop;
+                logScrollTop = next;
+                if (moved) {
+                    sfx.playSelect();
+                }
+                recordLastAction("log_down", moved);
+                return true;
+            }
+            if (keycode == Input.Keys.PAGE_UP) {
+                int next = MessageLog.clampScrollTop(logScrollTop - 6,
+                        messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
+                boolean moved = next != logScrollTop;
+                logScrollTop = next;
+                if (moved) {
+                    sfx.playSelect();
+                }
+                recordLastAction("log_page_up", moved);
+                return true;
+            }
+            if (keycode == Input.Keys.PAGE_DOWN) {
+                int next = MessageLog.clampScrollTop(logScrollTop + 6,
+                        messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
+                boolean moved = next != logScrollTop;
+                logScrollTop = next;
+                if (moved) {
+                    sfx.playSelect();
+                }
+                recordLastAction("log_page_down", moved);
+                return true;
+            }
+            if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
+                switchStartMenuTab(-1);
+                return true;
+            }
+            if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
+                switchStartMenuTab(1);
                 return true;
             }
             return true;
@@ -6061,9 +6155,16 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // Kキーで図鑑・称号オーバーレイを開く（Issue #150。ターン消費なし）。
         if (keycode == Input.Keys.K) {
-            openEncyclopedia();
+            openStartMenuTab(MallOverlayRenderer.TAB_ENCYCLOPEDIA);
             sfx.playSelect();
             recordLastAction("open_encyclopedia", true);
+            return true;
+        }
+        // Lキーでログ履歴タブを直接開く（Issue #177。ターン消費なし）。
+        if (keycode == Input.Keys.L) {
+            openStartMenuTab(MallOverlayRenderer.TAB_LOG);
+            sfx.playSelect();
+            recordLastAction("open_log", true);
             return true;
         }
         // Vキーで向いている方向に瞬間移動ダッシュする（N＋方向のエイリアス）。
@@ -6155,13 +6256,15 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("wait", waitTurn());
                 return true;
             case Input.Keys.SPACE:
+            case Input.Keys.BUTTON_SELECT:
                 minimapMode = (minimapMode + 1) % 3;
                 saveMinimapModePreference();
                 recordLastAction("toggle_minimap", true);
                 return true;
             case Input.Keys.I:
             case Input.Keys.BUTTON_START:
-                showInventory = true;
+            case Input.Keys.MENU:
+                openStartMenuTab(MallOverlayRenderer.TAB_ITEMS);
                 selectedItem = 0;
                 sfx.playSelect();
                 recordLastAction("open_inventory", true);
@@ -6212,6 +6315,104 @@ public class MallScreen implements Screen, InputProcessor {
         encyclopediaCursor = 0;
     }
 
+    /** ダンジョン内でStartメニュー集約タブのいずれかが開いているか（Issue #177）。 */
+    private boolean isStartMenuOpen() {
+        return !titleScreen && !gameOver && !debugMenu && !spriteDebug
+                && (showInventory || showLog || showEncyclopedia || showHelp);
+    }
+
+    /** 現在開いているStartメニュータブ番号（0..3、閉じていれば -1。Issue #177）。 */
+    private int activeStartMenuTab() {
+        if (showInventory) {
+            return MallOverlayRenderer.TAB_ITEMS;
+        }
+        if (showLog) {
+            return MallOverlayRenderer.TAB_LOG;
+        }
+        if (showEncyclopedia) {
+            return MallOverlayRenderer.TAB_ENCYCLOPEDIA;
+        }
+        if (showHelp) {
+            return MallOverlayRenderer.TAB_HELP;
+        }
+        return -1;
+    }
+
+    /** 指定したStartメニュータブを開く（ログタブ時は最下端へ自動スクロール。Issue #177）。 */
+    private void openStartMenuTab(int tab) {
+        showInventory = false;
+        showLog = false;
+        showEncyclopedia = false;
+        showHelp = false;
+        switch (tab) {
+            case MallOverlayRenderer.TAB_LOG:
+                showLog = true;
+                logScrollTop = MessageLog.bottomScrollTop(
+                        messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
+                break;
+            case MallOverlayRenderer.TAB_ENCYCLOPEDIA:
+                openEncyclopedia();
+                break;
+            case MallOverlayRenderer.TAB_HELP:
+                showHelp = true;
+                break;
+            case MallOverlayRenderer.TAB_ITEMS:
+            default:
+                showInventory = true;
+                clampSelectedItem();
+                break;
+        }
+    }
+
+    /** Startメニュータブを相対移動する（Issue #177）。 */
+    private void switchStartMenuTab(int delta) {
+        int next = MallOverlayRenderer.cycleStartMenuTab(activeStartMenuTab(), delta);
+        openStartMenuTab(next);
+        sfx.playSelect();
+        recordLastAction("menu_tab", true);
+    }
+
+    /**
+     * Startメニュー表示中の共通キー（L1/R1・Fire TVリモコン早戻し/早送り・直接ショートカット）を処理する（Issue #177）。
+     */
+    private boolean handleStartMenuSharedKey(int keycode) {
+        if (keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y
+                || keycode == Input.Keys.MEDIA_REWIND) {
+            switchStartMenuTab(-1);
+            return true;
+        }
+        if (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U
+                || keycode == Input.Keys.MEDIA_FAST_FORWARD) {
+            switchStartMenuTab(1);
+            return true;
+        }
+        if (keycode == Input.Keys.I && !showInventory) {
+            openStartMenuTab(MallOverlayRenderer.TAB_ITEMS);
+            sfx.playSelect();
+            recordLastAction("open_inventory", true);
+            return true;
+        }
+        if (keycode == Input.Keys.L && !showLog) {
+            openStartMenuTab(MallOverlayRenderer.TAB_LOG);
+            sfx.playSelect();
+            recordLastAction("open_log", true);
+            return true;
+        }
+        if (keycode == Input.Keys.K && !showEncyclopedia) {
+            openStartMenuTab(MallOverlayRenderer.TAB_ENCYCLOPEDIA);
+            sfx.playSelect();
+            recordLastAction("open_encyclopedia", true);
+            return true;
+        }
+        if (keycode == Input.Keys.TAB && !showHelp) {
+            openStartMenuTab(MallOverlayRenderer.TAB_HELP);
+            sfx.playSelect();
+            recordLastAction("open_help", true);
+            return true;
+        }
+        return false;
+    }
+
     private void moveEncyclopediaCursor(int delta) {
         int size = encyclopediaTab == 0
                 ? Enemy.Kind.values().length
@@ -6255,6 +6456,7 @@ public class MallScreen implements Screen, InputProcessor {
     private void startGame() {
         titleScreen = false;
         showEncyclopedia = false;
+        showLog = false;
         showNpcMenu = false;
         activeNpc = null;
         runTitle = encyclopedia.selectedTitle();
@@ -6393,11 +6595,47 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public boolean touchDown(int screenX, int screenY, int pointer, int button) {
+        // Startメニュー上部タブバーのタップでタブを直接切り替える（Issue #177）。
+        if (isStartMenuOpen()) {
+            Vector3 tv = new Vector3(screenX, screenY, 0);
+            viewport.unproject(tv);
+            int tappedTab = overlayRenderer.hitTestStartMenuTab(tv.x, tv.y);
+            if (tappedTab >= 0) {
+                if (tappedTab != activeStartMenuTab()) {
+                    openStartMenuTab(tappedTab);
+                    sfx.playSelect();
+                    recordLastAction("menu_tab", true);
+                }
+                return true;
+            }
+        }
         // ヘルプ表示中は画面タップで閉じる（タイトル画面・ダンジョン内共通）。
         if (showHelp) {
             showHelp = false;
             sfx.playCancel();
             recordLastAction("close_help", true);
+            return true;
+        }
+        // ログ履歴画面のタップ処理（枠外で閉じる、上半分/下半分タップでスクロール。Issue #177）。
+        if (showLog) {
+            Vector3 lv = new Vector3(screenX, screenY, 0);
+            viewport.unproject(lv);
+            float[] lg = overlayRenderer.logHistoryGeometry();
+            if (lv.x < lg[0] || lv.x > lg[0] + lg[2] || lv.y < lg[1] - lg[3] || lv.y > lg[1]) {
+                showLog = false;
+                sfx.playCancel();
+                recordLastAction("close_log", true);
+                return true;
+            }
+            float midY = lg[1] - lg[3] / 2f;
+            int delta = lv.y >= midY ? -3 : 3;
+            int next = MessageLog.clampScrollTop(logScrollTop + delta,
+                    messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
+            if (next != logScrollTop) {
+                logScrollTop = next;
+                sfx.playSelect();
+                recordLastAction(delta < 0 ? "log_up" : "log_down", true);
+            }
             return true;
         }
         // ストーリー表示中は画面タップで即閉じる（Issue #169）。
@@ -6949,12 +7187,15 @@ public class MallScreen implements Screen, InputProcessor {
         if (minimapMode != 0) {
             drawMinimap();
         }
-        if (!showInventory && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia && !storyManager.isShowing() && !gameOver && !showHelp) {
+        if (!showInventory && !showLog && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia && !storyManager.isShowing() && !gameOver && !showHelp) {
             overlayRenderer.drawCenterBanner(notificationBanner);
             overlayRenderer.drawStatusMessageBox(notificationBanner);
         }
         if (showInventory) {
             drawInventory();
+        }
+        if (showLog) {
+            overlayRenderer.drawLogHistory(messageLog, logScrollTop);
         }
         if (showStairsConfirm) {
             drawStairsConfirm();
@@ -7003,7 +7244,10 @@ public class MallScreen implements Screen, InputProcessor {
             drawDebugMenu();
         }
         if (showHelp) {
-            drawHelp();
+            overlayRenderer.drawHelp(isStartMenuOpen());
+        }
+        if (isStartMenuOpen()) {
+            overlayRenderer.drawStartMenuTabBar(activeStartMenuTab());
         }
     }
 
@@ -7076,6 +7320,7 @@ public class MallScreen implements Screen, InputProcessor {
         h = (h ^ (equippedWeapon != null ? equippedWeapon.kind.ordinal() + 1 : 0)) * 1099511628211L;
         h = (h ^ (equippedArmor != null ? equippedArmor.kind.ordinal() + 1 : 0)) * 1099511628211L;
         h = (h ^ (showInventory ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ (showLog ? (logScrollTop + 1L) : 0L)) * 1099511628211L;
         h = (h ^ (showHelp ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showStairsConfirm ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showEncyclopedia ? (encyclopediaTab + 1L) : 0L)) * 1099511628211L;
@@ -7140,6 +7385,8 @@ public class MallScreen implements Screen, InputProcessor {
         s.equippedWeapon = equippedWeapon;
         s.equippedArmor = equippedArmor;
         s.showInventory = showInventory;
+        s.showLog = showLog;
+        s.logCount = messageLog.size();
         s.showHelp = showHelp;
         s.showStairsConfirm = showStairsConfirm;
         s.bossRoomActivated = bossRoomActivated;
@@ -7395,7 +7642,7 @@ public class MallScreen implements Screen, InputProcessor {
     private java.util.List<String> currentMenuOptions() {
         java.util.List<String> opts = new java.util.ArrayList<String>();
         // subScreenName() と優先順位を揃える（help / debug / debugmenu / gameover / encyclopedia / title ...）。
-        if (showHelp || spriteDebug) {
+        if (showHelp || showLog || spriteDebug) {
             return opts;
         }
         if (debugMenu) {
@@ -7442,7 +7689,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 現在開いているメニューで選んでいる位置（一覧サイズでクランプ）。メニューがなければ -1。 */
     private int currentMenuFocus() {
-        if (showHelp || spriteDebug) {
+        if (showHelp || showLog || spriteDebug) {
             return -1;
         }
         if (debugMenu) {
