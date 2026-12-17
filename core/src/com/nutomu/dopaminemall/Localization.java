@@ -66,6 +66,7 @@ public final class Localization {
         put("enc.equipped", "[EQUIPPED]", "［装備中］");
         put("enc.locked", "[LOCKED]", "［未解放］");
         put("enc.title_locked_msg", "Title is not unlocked yet.", "まだ解放されていない。");
+        put("enc.title_unlocked_msg", "Unlocked title: %s!", "称号を解放した：%s！");
         put("enc.title_equipped_msg", "Equipped title: %s (takes effect next run)",
                 "称号を変更した：%s（次回ランから反映）");
         put("enc.title_cleared_msg", "Cleared title (takes effect next run).",

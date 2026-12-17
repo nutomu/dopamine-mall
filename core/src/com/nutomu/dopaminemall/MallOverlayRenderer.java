@@ -179,11 +179,8 @@ final class MallOverlayRenderer {
         String tab1 = (tab == 1 ? "[" : " ") + Localization.t("enc.tab_titles") + (tab == 1 ? "]" : " ");
         hudFont.setColor(Color.YELLOW);
         hudFont.draw(batch, Localization.t("enc.title") + "    " + tab0 + "  " + tab1, x0 + 16, ty);
-        ty -= lineH;
-        hudFont.setColor(Color.GOLD);
-        hudFont.draw(batch, Localization.t("enc.progress",
-                enc.seenPercent(), enc.defeatedPercent(), enc.masteredPercent()), x0 + 16, ty);
-        ty -= lineH;
+        // 達成率（%）は表示せず、余白として空ける（Issue #181）。
+        ty -= lineH * 2f;
         hudFont.setColor(Color.LIGHT_GRAY);
         hudFont.draw(batch, Localization.t("enc.hint"), x0 + 16, ty);
 
@@ -237,20 +234,23 @@ final class MallOverlayRenderer {
                 boolean unlocked = enc.isTitleUnlocked(t);
                 boolean equipped = enc.selectedTitle() == t;
                 boolean sel = (i == clampedCursor);
-                String statusTag = equipped ? Localization.t("enc.equipped") + " "
-                        : !unlocked ? Localization.t("enc.locked") + " " : "";
                 if (!unlocked) {
-                    hudFont.setColor(sel ? Color.SALMON : Color.GRAY);
-                } else if (sel) {
-                    hudFont.setColor(Color.YELLOW);
-                } else if (equipped) {
-                    hudFont.setColor(Color.CYAN);
+                    // 未解放時は称号名・条件・バフをすべて伏せ、図鑑タブの未発見と揃える（Issue #181）。
+                    hudFont.setColor(sel ? Color.YELLOW : Color.GRAY);
+                    hudFont.draw(batch, (sel ? "> " : "  ") + "[?] ???", x0 + 16, ty);
                 } else {
-                    hudFont.setColor(Color.WHITE);
+                    String statusTag = equipped ? Localization.t("enc.equipped") + " " : "";
+                    if (sel) {
+                        hudFont.setColor(Color.YELLOW);
+                    } else if (equipped) {
+                        hudFont.setColor(Color.CYAN);
+                    } else {
+                        hudFont.setColor(Color.WHITE);
+                    }
+                    hudFont.draw(batch, (sel ? "> " : "  ") + statusTag + t.label()
+                            + "  -  " + t.buffLabel() + " (" + t.conditionLabel() + ")",
+                            x0 + 16, ty);
                 }
-                hudFont.draw(batch, (sel ? "> " : "  ") + statusTag + t.label()
-                        + "  -  " + t.buffLabel() + " (" + t.conditionLabel() + ")",
-                        x0 + 16, ty);
             }
             if (inDungeon) {
                 ty -= lineH * 1.4f;
