@@ -46,6 +46,49 @@ public final class Localization {
         put("title.menu_language",
                 "LANGUAGE",
                 "言語切り替え");
+        put("title.menu_encyclopedia", "Records & Titles", "ずかん・称号");
+        // 図鑑・称号画面（Issue #150）。
+        put("enc.title", "RECORDS & TITLES", "ずかん・称号");
+        put("enc.tab_records", "Records", "ずかん");
+        put("enc.tab_titles", "Titles", "称号");
+        put("enc.progress", "Seen %d%%  Defeated %d%%  Details %d%%",
+                "目撃 %d%%  撃破 %d%%  詳細 %d%%");
+        put("enc.hint", "Left/Right: Tab / Up/Down: Select / A,Enter: Equip / B,Esc: Close",
+                "左右でタブ切替 / 上下で選択 / A・Enterで決定 / B・Escで閉じる");
+        put("enc.unseen", "Undiscovered", "未発見");
+        put("enc.floor_range", "Floors: %dF-%dF", "出現: %dF〜%dF");
+        put("enc.seen_hint", "Defeat once to reveal stats.", "倒すとステータス目安が判明");
+        put("enc.stats", "Defeats: %d  Base HP: %d  ATK: %d",
+                "撃破数: %d  基準HP: %d  攻撃: %d");
+        put("enc.defeat_hint", "Defeat more to unlock full details.", "さらに撃破すると詳細が判明");
+        put("enc.mastered_detail", "Full details unlocked!", "詳細解明済み（全データ公開）");
+        put("enc.detail_unlocked", "%s: full details unlocked!", "%sのずかんの詳細が解明された！");
+        put("enc.equipped", "[EQUIPPED]", "［装備中］");
+        put("enc.locked", "[LOCKED]", "［未解放］");
+        put("enc.title_locked_msg", "Title is not unlocked yet.", "まだ解放されていない。");
+        put("enc.title_equipped_msg", "Equipped title: %s", "称号を変更した：%s");
+        put("enc.title_cleared_msg", "Cleared title.", "称号を外した。");
+        put("title.none", "No Title", "称号なし");
+        put("title.none_cond", "Always available", "常時選択可");
+        put("title.none_buff", "No buff", "バフなし");
+        put("title.explorer", "Mall Explorer", "モール探索者");
+        put("title.explorer_cond", "Seen 20%", "目撃率20%で解放");
+        put("title.explorer_buff", "Start Gold +10G", "初期所持金+10G");
+        put("title.guide", "Mall Guide", "モール案内人");
+        put("title.guide_cond", "Seen 50%", "目撃率50%で解放");
+        put("title.guide_buff", "Start Gold +20G", "初期所持金+20G");
+        put("title.regular", "Mall Regular", "モール常連");
+        put("title.regular_cond", "Defeated 20%", "撃破率20%で解放");
+        put("title.regular_buff", "Max HP +2", "最大HP+2");
+        put("title.fighter", "Mall Fighter", "モール強者");
+        put("title.fighter_cond", "Defeated 50%", "撃破率50%で解放");
+        put("title.fighter_buff", "Max HP +3", "最大HP+3");
+        put("title.connoisseur", "Mall Analyst", "モール解明者");
+        put("title.connoisseur_cond", "Details 15%", "詳細率15%で解放");
+        put("title.connoisseur_buff", "Start DP +10%", "初期DP+10%");
+        put("title.master", "Mall Master", "モール支配人");
+        put("title.master_cond", "Details 50%", "詳細率50%で解放");
+        put("title.master_buff", "Max HP +2 / Gold +15G", "最大HP+2・初期所持金+15G");
         put("title.menu_hint",
                 "Enter: confirm  N: cancel  Tab: help",
                 "エンター：決定  N：キャンセル  Tab：操作説明");
