@@ -559,6 +559,75 @@ public final class Localization {
         put("announce.event_sale",
                 "Time Sale on %dF! Extra items and excited crowds!",
                 "ピンポンパンポーン！%d階でタイムセール開催中！商品も客も増量中です！");
+
+        // ストーリー表示（Issue #169：仮テキスト。文章は後から差し替えやすいようキー管理）
+        put("story.hint", "Press any button / click to continue",
+                "ボタン・クリックで進む");
+        put("story.intro.title", "INTO THE DOPAMINE MALL",
+                "ドーパミン・モールへ");
+        put("story.intro.body",
+                "An endless shopping mall glowing with neon. Keep your dopamine up and climb to the top.",
+                "ネオンが光る巨大なモール。ドーパミンを保ちながら、最上階をめざして進もう。");
+        put("story.boss_part_timer.title", "PART-TIMER TANAKA DEFEATED",
+                "アルバイト 田中 撃破");
+        put("story.boss_part_timer.body",
+                "The first floor boss is down. Deeper floors and tougher staff await ahead.",
+                "最初のボスをたおした。この先にはさらに強い店員たちが待っている。");
+        put("story.boss_shift_leader.title", "SHIFT LEADER DEFEATED",
+                "バイトリーダー 撃破");
+        put("story.boss_shift_leader.body",
+                "You broke through the shift leader's line. The mall's upper floors grow busier.",
+                "バイトリーダーを突破した。モールの空気はさらに変わっていく。");
+        put("story.boss_employee.title", "EXECUTIVE CANDIDATE DEFEATED",
+                "幹部候補社員 撃破");
+        put("story.boss_employee.body",
+                "A core staff member falls. Management is starting to notice your climb.",
+                "幹部候補社員を退けた。上の階の管理側もこちらに気づき始めている。");
+        put("story.boss_assistant_manager.title", "ASSISTANT MANAGER DEFEATED",
+                "副店長 撃破");
+        put("story.boss_assistant_manager.body",
+                "The assistant manager stepped aside. The manager's office is just ahead.",
+                "副店長をたおした。店長の待つフロアはもう目の前だ。");
+        put("story.boss_manager.title", "MANAGER DEFEATED",
+                "店長 撃破");
+        put("story.boss_manager.body",
+                "You defeated the mall manager. Beyond this floor lies a wilder, deeper zone.",
+                "店長を打ちたおした。しかしモールの奥には、さらに異様な階層が広がっている。");
+        put("story.boss_mad_part_timer.title", "MAD PART-TIMER DEFEATED",
+                "狂乱バイト 撃破");
+        put("story.boss_mad_part_timer.body",
+                "Even the frenzied staff could not stop you. Keep pushing upward.",
+                "狂乱したバイトを退けた。立ち止まらず上へ進もう。");
+        put("story.boss_mad_shift_leader.title", "MAD SHIFT LEADER DEFEATED",
+                "狂乱バイトリーダー 撃破");
+        put("story.boss_mad_shift_leader.body",
+                "The frenzied leader is down. The mall's rules are breaking down further.",
+                "狂乱バイトリーダーをたおした。モールの空気はいっそう激しくなっている。");
+        put("story.boss_mad_employee.title", "MAD EMPLOYEE DEFEATED",
+                "狂乱社員 撃破");
+        put("story.boss_mad_employee.body",
+                "You cleared another frenzied barrier. Only the highest ranks remain.",
+                "狂乱社員を突破した。残るは上層の奥のみ。");
+        put("story.boss_mad_assistant_manager.title", "MAD ASSISTANT MANAGER DEFEATED",
+                "狂乱副店長 撃破");
+        put("story.boss_mad_assistant_manager.body",
+                "The frenzied assistant manager fell. The mad manager awaits at the next peak.",
+                "狂乱副店長を退けた。その先で狂乱店長が待っている。");
+        put("story.boss_mad_manager.title", "MAD MANAGER DEFEATED",
+                "狂乱店長 撃破");
+        put("story.boss_mad_manager.body",
+                "The mad manager is defeated. Above the mall, a surreal upper realm opens.",
+                "狂乱店長を打ちたおした。モールのさらに上、人知を超えた領域が開ける。");
+        put("story.boss_angel.title", "ANGEL DEFEATED",
+                "天使 撃破");
+        put("story.boss_angel.body",
+                "You overcame the golden angel. The final guardian waits at the summit.",
+                "金色の天使を退けた。最上階には最後の番人が待っている。");
+        put("story.boss_archangel.title", "ARCHANGEL DEFEATED",
+                "大天使 撃破");
+        put("story.boss_archangel.body",
+                "The archangel has fallen. You stand victorious at the summit of the Dopamine Mall.",
+                "大天使をたおした。あなたはドーパミン・モールの頂点に立った。");
     }
 
     private Localization() {

@@ -33,6 +33,7 @@ public class Sprites {
     private final Map<String, Texture> cache = new HashMap<String, Texture>();
     /** キャラクター・アイテム・小物用リージョンのキャッシュ（アトラス検索を毎フレーム行わないため）。 */
     private final Map<String, TextureRegion> regionCache = new HashMap<String, TextureRegion>();
+    private final Map<String, Texture> optionalSplashCache = new HashMap<String, Texture>();
 
     /** norm.json の1スプライト分の実測値。 */
     public static class Norm {
@@ -881,6 +882,42 @@ public class Sprites {
         }
     }
 
+    /**
+     * ストーリー表示用のスプラッシュ画像を遅延読み込みする（Issue #169）。
+     * 画像ファイルが未配置の場合は null をキャッシュして返す（例外を投げない）。
+     */
+    public Texture loadOptionalSplash(String path) {
+        if (path == null || path.isEmpty()) {
+            return null;
+        }
+        if (optionalSplashCache.containsKey(path)) {
+            return optionalSplashCache.get(path);
+        }
+        Texture loaded = null;
+        try {
+            if (Gdx.files != null && Gdx.files.internal(path).exists()) {
+                loaded = loadPath(path);
+            }
+        } catch (Exception ignored) {
+            loaded = null;
+        }
+        optionalSplashCache.put(path, loaded);
+        return loaded;
+    }
+
+    /** ストーリー表示フォールバック用の正面敵スプライトを返す（未存在時は null）。 */
+    public TextureRegion enemyPortrait(Enemy.Kind kind, boolean isBoss) {
+        if (kind == null) {
+            return null;
+        }
+        try {
+            String name = enemySpriteName(kind, 0, 0, isBoss);
+            return name != null ? cachedRegion(name) : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     public void dispose() {
         tilesAtlas.dispose();
         charactersAtlas.dispose();
@@ -891,5 +928,6 @@ public class Sprites {
         all.clear();
         cache.clear();
         regionCache.clear();
+        optionalSplashCache.clear();
     }
 }
