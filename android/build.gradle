@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply from: rootProject.file('gradle/asset-excludes.gradle')
 
 android {
     namespace 'com.nutomu.dopaminemall'
@@ -30,7 +31,8 @@ android {
             java.srcDirs = ['src']
             resources.srcDirs = ['src']
             res.srcDirs = ['res']
-            assets.srcDirs = ['assets']
+            // アトラス統合済み・未使用アセットを除外した出力ディレクトリを APK に同梱する（Issue #144）。
+            assets.srcDirs = [layout.buildDirectory.dir('generated/filteredAssets')]
             jniLibs.srcDirs = ['libs']
         }
     }
@@ -76,4 +78,19 @@ tasks.whenTaskAdded { packageTask ->
     if (packageTask.name.contains("package")) {
         packageTask.dependsOn 'copyAndroidNatives'
     }
+}
+
+// android/assets からアトラス統合済み・未使用ファイルを除外してビルド用ディレクトリへ同期する（Issue #144）。
+// Web 版（DopamineAssetFilter）および Desktop 版（:desktop:dist）と gradle/asset-excludes.gradle を共有する。
+tasks.register('syncFilteredAssets', Sync) {
+    from(file('assets')) {
+        exclude project.ext.packedAssetExcludes
+    }
+    into layout.buildDirectory.dir('generated/filteredAssets')
+}
+
+tasks.matching {
+    it.name == 'preBuild' || (it.name.startsWith('merge') && it.name.endsWith('Assets'))
+}.configureEach {
+    dependsOn 'syncFilteredAssets'
 }
