@@ -558,6 +558,10 @@ public class MallScreen implements Screen, InputProcessor {
      * エスカレーターの上でAボタンを押すと開く。開いている間は
      * 選択・決定・キャンセル以外の入力を受け付けず、ターンは消費しない。 */
     private boolean showStairsConfirm = false;
+    /** ショップメニュー（自販機・フードコート注文機、Issue #149）。 */
+    private boolean showShopMenu = false;
+    private ShopMenu.Kind activeShopKind = ShopMenu.Kind.VENDING;
+    private int selectedShopItem = 0;
     /** 階段確認の選択（0=はい、1=いいえ）。開くたびに「はい」に戻す。 */
     private int stairsConfirmIndex = 0;
     /** デバッグメニュー（隠しコマンド：コナミコマンドで開く。テスト用）。
@@ -802,6 +806,7 @@ public class MallScreen implements Screen, InputProcessor {
         pickupEffects.clear();
         bufferedMoveCooldown = 0f;
         showStairsConfirm = false;
+        showShopMenu = false;
         defeatMoveGuardTimer = 0f;
         attackLungeTimer = 0f;
         slashTimer = 0f;
@@ -920,6 +925,46 @@ public class MallScreen implements Screen, InputProcessor {
                 continue;
             }
             props.add(new Prop(x, y, kinds[(int) (random.nextDouble() * kinds.length)]));
+        }
+        // ショップPhase1（Issue #149）：フードコート部屋には注文機（VENDING表現）を1台配置し、
+        // 下層（1〜50F）でも自販機が最低1台は見つかるようにする。
+        if (floor.facilities != null) {
+            for (FacilityPlacement fp : floor.facilities) {
+                if (fp.kind == Facility.FOOD_COURT) {
+                    placeShopPropInRoom(fp);
+                }
+            }
+        }
+        if (floorNumber <= 50 && !props.isEmpty()) {
+            boolean hasVending = false;
+            for (Prop p : props) {
+                if (p.kind == Sprites.Prop.VENDING) {
+                    hasVending = true;
+                    break;
+                }
+            }
+            if (!hasVending) {
+                Prop first = props.get(0);
+                props.set(0, new Prop(first.x, first.y, Sprites.Prop.VENDING));
+            }
+        }
+    }
+
+    /** フードコート施設内の空き床タイルに注文機（自販機スプライト）を1台配置する（Issue #149）。 */
+    private void placeShopPropInRoom(FacilityPlacement fp) {
+        for (int y = fp.y0; y <= fp.y1; y++) {
+            for (int x = fp.x0; x <= fp.x1; x++) {
+                if (floor.tiles[x][y] == Floor.Tile.FLOOR
+                        && (x != floor.startX || y != floor.startY)
+                        && (x != floor.escX || y != floor.escY)
+                        && (x != floor.stairX || y != floor.stairY)
+                        && enemyAt(x, y) == null && itemAt(x, y) == null
+                        && propAt(x, y) == null && floor.gimmickAt(x, y) == null
+                        && floor.cartAt(x, y) == null) {
+                    props.add(new Prop(x, y, Sprites.Prop.VENDING));
+                    return;
+                }
+            }
         }
     }
 
@@ -1497,6 +1542,128 @@ public class MallScreen implements Screen, InputProcessor {
         addDopamine(DOPAMINE_PER_FLOOR);
         floorNumber++;
         loadFloor();
+    }
+
+    /** 現在地または向き先に利用可能なショップ（自販機／フードコート注文機）があれば種別を返す（Issue #149）。 */
+    private ShopMenu.Kind activeShopKindAtPlayer() {
+        FacilityPlacement fp = facilityAt(playerX, playerY);
+        if (fp != null && fp.kind == Facility.FOOD_COURT) {
+            return ShopMenu.Kind.FOOD_COURT;
+        }
+        Prop here = propAt(playerX, playerY);
+        if (here != null && here.kind == Sprites.Prop.VENDING) {
+            return ShopMenu.Kind.VENDING;
+        }
+        int fx = playerX + DIR_DXY[playerFacing][0];
+        int fy = playerY + DIR_DXY[playerFacing][1];
+        if (floor.inBounds(fx, fy)) {
+            Prop front = propAt(fx, fy);
+            if (front != null && front.kind == Sprites.Prop.VENDING) {
+                FacilityPlacement ffp = facilityAt(fx, fy);
+                return (ffp != null && ffp.kind == Facility.FOOD_COURT)
+                        ? ShopMenu.Kind.FOOD_COURT : ShopMenu.Kind.VENDING;
+            }
+        }
+        return null;
+    }
+
+    /** ショップメニューを開く（ターンは消費しない、Issue #149）。 */
+    private boolean openShopMenu() {
+        if (gameOver) {
+            return false;
+        }
+        ShopMenu.Kind kind = activeShopKindAtPlayer();
+        if (kind == null) {
+            return false;
+        }
+        if (playerStatus.incapacitated()) {
+            bufferedMoves.clear();
+            beginPlayerAction();
+            return false;
+        }
+        activeShopKind = kind;
+        selectedShopItem = 0;
+        showShopMenu = true;
+        sfx.playSelect();
+        bufferedMoves.clear();
+        return true;
+    }
+
+    /** ショップメニューのカーソルを上下に動かす。 */
+    private boolean moveShopSelection(int delta) {
+        java.util.List<ShopMenu.Entry> entries = ShopMenu.entriesFor(activeShopKind);
+        if (entries.isEmpty()) {
+            return false;
+        }
+        selectedShopItem = (selectedShopItem + delta + entries.size()) % entries.size();
+        return true;
+    }
+
+    /**
+     * ショップメニューから指定番号の商品を購入する（Issue #149）。
+     * 所持金不足・持ち物満杯・満タン時は購入せず理由を表示し、ターンを消費しない。
+     * 購入成功時は所持金を差し引き、持ち物反映または回復を行って1ターン進める。
+     */
+    private boolean buyShopItem(int index) {
+        java.util.List<ShopMenu.Entry> entries = ShopMenu.entriesFor(activeShopKind);
+        if (index < 0 || index >= entries.size()) {
+            return false;
+        }
+        ShopMenu.Entry entry = entries.get(index);
+        FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
+        ShopMenu.PurchaseStatus status = ShopMenu.validatePurchase(
+                entry, ev, playerGold, inventory, MAX_INVENTORY,
+                playerHp, playerMaxHp(), dopamine, DOPAMINE_MAX);
+        if (status == ShopMenu.PurchaseStatus.INSUFFICIENT_GOLD) {
+            setMessage(Localization.t("shop.no_gold"));
+            sfx.playCancel();
+            return false;
+        }
+        if (status == ShopMenu.PurchaseStatus.INVENTORY_FULL) {
+            setMessage(Localization.t("shop.inv_full"));
+            sfx.playCancel();
+            return false;
+        }
+        if (status == ShopMenu.PurchaseStatus.MAX_CARRY) {
+            setMessage(Localization.t("shop.max_carry"));
+            sfx.playCancel();
+            return false;
+        }
+        if (status == ShopMenu.PurchaseStatus.ALREADY_FULL) {
+            setMessage(Localization.t("shop.already_full"));
+            sfx.playCancel();
+            return false;
+        }
+
+        int price = entry.effectivePrice(ev);
+        playerGold -= price;
+        if (entry.isMealService()) {
+            if (entry.healFull) {
+                playerHp = playerMaxHp();
+            } else {
+                playerHp = Math.min(playerMaxHp(), playerHp + entry.healHp);
+            }
+            if (entry.restoreDp > 0f) {
+                addDopamine(entry.restoreDp);
+            }
+            setMessage(Localization.t(entry.logKey, price));
+            sfx.play(SoundEffects.Se.ITEM_EAT);
+            recordEvent("shop_meal");
+        } else {
+            Item bought = new Item(entry.itemKind, playerX, playerY, entry.count);
+            Item.addToInventory(inventory, bought, MAX_INVENTORY);
+            recordRecentActivity(entry.itemKind, "picked");
+            setMessage(Localization.t("shop.bought", entry.label(), price));
+            sfx.play(SoundEffects.Se.ITEM_GET);
+            recordEvent("shop_buy");
+        }
+        showShopMenu = false;
+        if (beginPlayerAction()) {
+            turn++;
+            pendingTurnAction = TURN_ACTION_OTHER;
+            enemyTurn();
+        }
+        return true;
     }
 
     /**
@@ -2766,7 +2933,17 @@ public class MallScreen implements Screen, InputProcessor {
             }
         }
         if (fp == null) {
+            Prop p = propAt(playerX, playerY);
+            if (p != null && p.kind == Sprites.Prop.VENDING) {
+                setMessage(Localization.t("shop.vending_hint"));
+            }
             return;
+        }
+        if (fp.kind == Facility.FOOD_COURT) {
+            Prop p = propAt(playerX, playerY);
+            if (p != null && p.kind == Sprites.Prop.VENDING) {
+                setMessage(Localization.t("shop.food_court_hint"));
+            }
         }
         if (fp.kind == Facility.INFO_DESK && !infoDeskAnnounced) {
             infoDeskAnnounced = true;
@@ -3434,7 +3611,7 @@ public class MallScreen implements Screen, InputProcessor {
      * （2026-12-13）。 */
     private void updateHeldInput(float delta) {
         if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu || showHelp
-                || showStairsConfirm) {
+                || showStairsConfirm || showShopMenu) {
             dashBumpShown = false;
             dashDoneDx = 0;
             dashDoneDy = 0;
@@ -3596,7 +3773,7 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         if (gameOver || titleScreen || spriteDebug || showInventory
-                || debugMenu || showHelp || showStairsConfirm
+                || debugMenu || showHelp || showStairsConfirm || showShopMenu
                 || isBHeld() || isYHeld() || isLHeld()) {
             bufferedMoves.clear();
             return;
@@ -3723,6 +3900,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (showStairsConfirm) {
             return "stairs_confirm";
+        }
+        if (showShopMenu) {
+            return "shop";
         }
         if (showInventory) {
             return "inventory";
@@ -4859,6 +5039,8 @@ public class MallScreen implements Screen, InputProcessor {
         equippedArmor = null;
         showInventory = false;
         selectedItem = 0;
+        showShopMenu = false;
+        selectedShopItem = 0;
         lastAction = "";
         lastActionAccepted = false;
         recentEvents.clear();
@@ -4905,7 +5087,7 @@ public class MallScreen implements Screen, InputProcessor {
             faceReserved = false;
             if (isDirectionKey(keycode) && !titleScreen && !gameOver
                     && !spriteDebug && !debugMenu && !showInventory
-                    && !showStairsConfirm) {
+                    && !showStairsConfirm && !showShopMenu) {
                 int[] d = directionDelta(keycode);
                 changeFacing(d[0], d[1]);
                 return true;
@@ -5153,6 +5335,46 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
+        // ショップメニュー（自販機・フードコート注文機、Issue #149）：
+        // 持ち物画面と同じ操作（上下／数字キーで選択、A／Enterで購入、B／Esc／Iで閉じる）。
+        if (showShopMenu) {
+            if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
+                    || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
+                    || keycode == Input.Keys.I || keycode == Input.Keys.BUTTON_START) {
+                showShopMenu = false;
+                sfx.playCancel();
+                recordLastAction("close_shop", true);
+                return true;
+            }
+            if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
+                boolean moved = moveShopSelection(-1);
+                if (moved) {
+                    sfx.playSelect();
+                }
+                recordLastAction("shop_up", moved);
+                return true;
+            }
+            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
+                boolean moved = moveShopSelection(1);
+                if (moved) {
+                    sfx.playSelect();
+                }
+                recordLastAction("shop_down", moved);
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                    || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
+                    || keycode == Input.Keys.DPAD_CENTER) {
+                recordLastAction("shop_buy", buyShopItem(selectedShopItem));
+                return true;
+            }
+            int index = numberKeyIndex(keycode);
+            if (index >= 0 && index < ShopMenu.entriesFor(activeShopKind).size()) {
+                selectedShopItem = index;
+                recordLastAction("shop_buy", buyShopItem(index));
+            }
+            return true;
+        }
         // 階段確認ダイアログ（2026-12-14決定）：上下・左右で選択、
         // Aボタン（M／Enter）で決定、Bボタン（N／Esc）でキャンセル。
         // 開いている間は他の入力を通さず、ターンは消費しない。
@@ -5262,7 +5484,13 @@ public class MallScreen implements Screen, InputProcessor {
         if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                 || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
                 || keycode == Input.Keys.DPAD_CENTER) {
-            recordLastAction("stairs_confirm_open", openStairsConfirm());
+            if (onStairsTile()) {
+                recordLastAction("stairs_confirm_open", openStairsConfirm());
+            } else if (openShopMenu()) {
+                recordLastAction("shop_open", true);
+            } else {
+                recordLastAction("stairs_confirm_open", false);
+            }
             return true;
         }
         // Vキーで向いている方向に瞬間移動ダッシュする（N＋方向のエイリアス）。
@@ -5592,6 +5820,39 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("restart", true);
             return true;
         }
+        if (showShopMenu) {
+            Vector3 v = new Vector3(screenX, screenY, 0);
+            viewport.unproject(v);
+            java.util.List<ShopMenu.Entry> entries = ShopMenu.entriesFor(activeShopKind);
+            float[] g = overlayRenderer.shopMenuGeometry(entries.size());
+            float x0 = g[0];
+            float y0 = g[1];
+            float panelW = g[2];
+            float panelH = g[3];
+            float lineH = g[4];
+            if (v.x < x0 || v.x > x0 + panelW
+                    || v.y < y0 - panelH || v.y > y0) {
+                showShopMenu = false;
+                sfx.playCancel();
+                recordLastAction("close_shop", true);
+                return true;
+            }
+            for (int i = 0; i < entries.size(); i++) {
+                float baseline = y0 - 26 - (3 + i) * lineH;
+                float ry = baseline - 24;
+                if (v.y >= ry && v.y < ry + lineH) {
+                    if (i == selectedShopItem) {
+                        recordLastAction("shop_buy", buyShopItem(selectedShopItem));
+                    } else {
+                        selectedShopItem = i;
+                        sfx.playSelect();
+                        recordLastAction("shop_select", true);
+                    }
+                    return true;
+                }
+            }
+            return true;
+        }
         if (showStairsConfirm) {
             // 階段確認中はタップで選択・キャンセルできる（Issue #21）。
             // 「はい」「いいえ」の行タップで決定、パネル外タップでキャンセル。
@@ -5685,8 +5946,14 @@ public class MallScreen implements Screen, InputProcessor {
             dy = 0;
         }
         if (dx == 0 && dy == 0) {
-            // 自分のマスをタップしたら、階段の上では確認ダイアログを開く。
-            recordLastAction("stairs_confirm_open", openStairsConfirm());
+            // 自分のマスをタップしたら、階段の上では確認ダイアログ、自販機／フードコートではショップを開く。
+            if (onStairsTile()) {
+                recordLastAction("stairs_confirm_open", openStairsConfirm());
+            } else if (openShopMenu()) {
+                recordLastAction("shop_open", true);
+            } else {
+                recordLastAction("stairs_confirm_open", false);
+            }
             return true;
         }
         recordLastAction("move:" + dirName(dx, dy), requestMove(dx, dy));
@@ -5941,7 +6208,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (minimapMode != 0) {
             drawMinimap();
         }
-        if (!showInventory && !showStairsConfirm && !gameOver && !showHelp) {
+        if (!showInventory && !showStairsConfirm && !showShopMenu && !gameOver && !showHelp) {
             overlayRenderer.drawCenterBanner(notificationBanner);
             overlayRenderer.drawStatusMessageBox(notificationBanner);
         }
@@ -5950,6 +6217,11 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (showStairsConfirm) {
             drawStairsConfirm();
+        }
+        if (showShopMenu) {
+            overlayRenderer.drawShopMenu(activeShopKind, ShopMenu.entriesFor(activeShopKind),
+                    selectedShopItem, floor != null ? floor.event : FloorEvent.NONE,
+                    playerGold, inventory.size());
         }
         if (gameOver) {
             drawGameOver();
@@ -6380,6 +6652,10 @@ public class MallScreen implements Screen, InputProcessor {
         } else if (showStairsConfirm) {
             opts.add(Localization.t("stairs.yes"));
             opts.add(Localization.t("stairs.no"));
+        } else if (showShopMenu) {
+            for (ShopMenu.Entry entry : ShopMenu.entriesFor(activeShopKind)) {
+                opts.add(entry.label());
+            }
         } else if (showInventory && !inventory.isEmpty()) {
             for (Item it : inventory) {
                 opts.add(it.kind.label());
@@ -6401,6 +6677,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (showStairsConfirm) {
             return stairsConfirmIndex;
+        }
+        if (showShopMenu) {
+            return selectedShopItem;
         }
         if (showInventory && !inventory.isEmpty()) {
             return Math.max(0, Math.min(selectedItem, inventory.size() - 1));

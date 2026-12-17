@@ -327,6 +327,26 @@ public final class Localization {
                 "次の階へ進みますか?");
         put("stairs.yes", "Yes", "はい");
         put("stairs.no", "No", "いいえ");
+        // ショップPhase1（自販機・フードコート注文機、Issue #149）。
+        put("shop.vending_title", "VENDING MACHINE", "自動販売機");
+        put("shop.food_court_title", "FOOD COURT KIOSK", "フードコート注文機");
+        put("shop.sale_tag", " [SALE 20% OFF]", " ［タイムセール20%OFF］");
+        put("shop.header", "Gold: %d G    Bag: %d/%d", "所持金: %d G    持ち物: %d/%d");
+        put("shop.hint", "Up/Down or 1-5: Select / A,Enter: Buy / B,Esc: Close",
+                "上下・数字で選択 / A・Enterで買う / B・Escで閉じる");
+        put("shop.meal_full", "Set Meal", "定食");
+        put("shop.meal_full_desc", "Full HP + DP+40", "その場で食事（HP全回復・DP+40）");
+        put("shop.meal_light", "Light Snack", "軽食");
+        put("shop.meal_light_desc", "HP+30 + DP+25", "その場で軽食（HP+30・DP+25）");
+        put("shop.bought", "Bought %s! (-%d G)", "%sを買った！（-%d G）");
+        put("shop.ate_full", "Ate a set meal and recovered! (-%d G)", "定食を食べて回復した！（-%d G）");
+        put("shop.ate_light", "Ate a light snack and recovered! (-%d G)", "軽食を食べて回復した！（-%d G）");
+        put("shop.no_gold", "Not enough gold!", "お金が足りない！");
+        put("shop.inv_full", "Bag is full!", "持ち物がいっぱいで買えない！");
+        put("shop.max_carry", "Cannot carry any more!", "これ以上持てない！");
+        put("shop.already_full", "HP and DP are already full.", "HPもDPも満タンだ。");
+        put("shop.vending_hint", "A vending machine (A/Enter to buy).", "自販機がある（A/Enterで買える）");
+        put("shop.food_court_hint", "Food court kiosk (A/Enter to buy).", "フードコートで食事や買い物ができる（A/Enter）");
         put("msg.info_desk", "Info desk: the stairs are %s, about %d tiles away.",
                 "案内所：階段は%sの方、約%dマス先にあるよ。");
         put("msg.toilet", "A toilet. Nothing special happens here.",
