@@ -415,7 +415,7 @@ public final class Localization {
         put("npc.claim_deposited", "Left on %dF: %s", "%dFであずけた品：%s");
         put("npc.claim_result", "Ready to receive: %s", "受取アイテム：%s");
         put("npc.claim_history_label", "Trade history:", "わらしべ交換履歴：");
-        put("npc.claim_action", "> Receive %s", "> %sを受け取る");
+        put("npc.claim_action", "Receive %s", "%sを受け取る");
         put("npc.tag_ready", "READY!", "受取!");
         put("npc.tag_equipped", " [E]", " ［装備中］");
         put("npc.tag_max", " [MAX]", " ［最大］");
