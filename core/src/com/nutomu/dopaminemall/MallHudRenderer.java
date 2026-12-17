@@ -59,6 +59,19 @@ final class MallHudRenderer {
     private final float[] hudDividers = new float[8 * 3];
     private int hudDividerCount = 0;
 
+    /** HUD 状態異常アイコンバッジのレイアウト再利用バッファ（Issue #147）。 */
+    private static final int MAX_STATUS_BADGES = StatusEffect.Kind.values().length;
+    private static final float STATUS_BADGE_H = 20f;
+    private static final float STATUS_BADGE_PAD_X = 6f;
+    private static final float STATUS_BADGE_GAP_X = 5f;
+    private static final float STATUS_BADGE_GAP_Y = 4f;
+    private final StatusEffect.Kind[] statusBadgeKinds = new StatusEffect.Kind[MAX_STATUS_BADGES];
+    private final String[] statusBadgeLabels = new String[MAX_STATUS_BADGES];
+    private final float[] statusBadgeX = new float[MAX_STATUS_BADGES];
+    private final float[] statusBadgeY = new float[MAX_STATUS_BADGES];
+    private final float[] statusBadgeW = new float[MAX_STATUS_BADGES];
+    private int statusBadgeCount = 0;
+
     /** drawWrapped() の毎フレーム O(L^2) 計測・String 生成を防ぐ軽量キャッシュ（Issue #146）。 */
     private final WrapCache wrapCache = new WrapCache();
     private BitmapFont activeWrapFont;
@@ -253,6 +266,36 @@ final class MallHudRenderer {
         // DPバー全体が最大200%で、中央が100%。
         float dopamineRatio = Math.max(0f, Math.min(1f, s.dopamine / MallScreen.DOPAMINE_MAX));
 
+        // 継続中の状態異常を HUD アイコンバッジとしてレイアウト計算（Issue #147）。
+        statusBadgeCount = 0;
+        if (s.playerStatus != null && s.playerStatus.any()) {
+            BitmapFont badgeFont = Fonts.hudSmallFont;
+            float curX = lx;
+            float curY = dpRowY - lineH;
+            StatusEffect.Kind[] kinds = StatusEffect.Kind.values();
+            for (int i = 0; i < kinds.length; i++) {
+                StatusEffect.Kind kind = kinds[i];
+                int rem = s.playerStatus.remaining(kind);
+                if (rem <= 0) {
+                    continue;
+                }
+                String label = kind.label() + rem;
+                layout.setText(badgeFont, label);
+                float bw = layout.width + STATUS_BADGE_PAD_X * 2f;
+                if (curX > lx && curX + bw > lx + lw) {
+                    curX = lx;
+                    curY -= (STATUS_BADGE_H + STATUS_BADGE_GAP_Y);
+                }
+                statusBadgeKinds[statusBadgeCount] = kind;
+                statusBadgeLabels[statusBadgeCount] = label;
+                statusBadgeX[statusBadgeCount] = curX;
+                statusBadgeY[statusBadgeCount] = curY;
+                statusBadgeW[statusBadgeCount] = bw;
+                statusBadgeCount++;
+                curX += bw + STATUS_BADGE_GAP_X;
+            }
+        }
+
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
@@ -291,6 +334,18 @@ final class MallHudRenderer {
         // 100%の目盛り（バー中央の白い線）。
         shapes.setColor(1f, 1f, 1f, 0.8f);
         shapes.rect(barX + barW / 2f, dpRowY - 12, 1.5f, barH);
+        // 状態異常の HUD アイコンバッジ背景＋枠線（Issue #147）。
+        for (int i = 0; i < statusBadgeCount; i++) {
+            float[] border = NotificationBanner.statusBorderColor(statusBadgeKinds[i]);
+            float[] bg = NotificationBanner.statusBgColor(statusBadgeKinds[i]);
+            float bx = statusBadgeX[i];
+            float by = statusBadgeY[i] - STATUS_BADGE_H + 4f;
+            float bw = statusBadgeW[i];
+            shapes.setColor(border[0], border[1], border[2], 0.95f);
+            shapes.rect(bx, by, bw, STATUS_BADGE_H);
+            shapes.setColor(bg[0], bg[1], bg[2], 0.92f);
+            shapes.rect(bx + 1.5f, by + 1.5f, bw - 3f, STATUS_BADGE_H - 3f);
+        }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
@@ -340,10 +395,14 @@ final class MallHudRenderer {
         }
         hudFont.draw(batch, (int) Math.round(s.dopamine) + "%", barX + barW + 8, y);
         y -= lineH;
-        // 状態異常（2026-12-13決定）：付いているときだけDPの下に表示する。
-        if (s.playerStatus.any()) {
-            hudFont.setColor(1f, 0.85f, 0.4f, 1f);
-            y = drawWrapped(lx, lw, y, s.playerStatus.summary());
+        // 状態異常（Issue #147）：継続中の状態異常を色分け HUD アイコンバッジで常時表示する。
+        if (statusBadgeCount > 0) {
+            hudFont.setColor(Color.WHITE);
+            for (int i = 0; i < statusBadgeCount; i++) {
+                hudFont.draw(batch, statusBadgeLabels[i],
+                        statusBadgeX[i] + STATUS_BADGE_PAD_X, statusBadgeY[i]);
+            }
+            y = statusBadgeY[statusBadgeCount - 1] - (STATUS_BADGE_H + 6f);
         }
         // Lv・攻撃・防御を1行（DP警告色・状態異常色を引き継がないよう白へ戻す）
         hudFont.setColor(Color.WHITE);

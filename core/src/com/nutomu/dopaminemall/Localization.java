@@ -389,6 +389,7 @@ public final class Localization {
         put("msg.status_expired", "%s wore off.", "%sが切れた。");
         put("msg.status_expired_enemy", "%s is no longer %s.", "%sの%sが切れた。");
         put("msg.status_woke", "%s woke up!", "%sは目を覚ました！");
+        put("msg.status_woke_player", "You woke up!", "目を覚ました！");
         put("msg.status_poison", "%s takes %d poison dmg!", "%sは毒で %d ダメージ！");
         put("msg.status_poison_player", "Poison! %d dmg!", "毒で %d ダメージ！");
         put("msg.status_cannot_act", "You can't move!", "動けない！");

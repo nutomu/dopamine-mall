@@ -609,6 +609,130 @@ final class MallOverlayRenderer {
         Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
+    /**
+     * フロア移動・施設入室時の中央オーバーレイ表示（Issue #147、トルネコ風）。
+     * 入力をブロックせず、1〜1.5秒でフェードアウトする。
+     */
+    void drawCenterBanner(NotificationBanner banner) {
+        if (banner == null || !banner.isCenterActive()) {
+            return;
+        }
+        float alpha = banner.centerAlpha();
+        if (alpha <= 0.001f) {
+            return;
+        }
+        String title = banner.centerTitle();
+        String subtitle = banner.centerSubtitle();
+        boolean hasSubtitle = subtitle != null && !subtitle.isEmpty();
+
+        float cx = camera.position.x;
+        float cy = camera.position.y + 36f;
+        float bandW = MallScreen.VIEW_W - MallScreen.SIDE_W * 2f;
+        float bandH = hasSubtitle ? 108f : 74f;
+        float bandX = cx - bandW / 2f;
+        float bandY = cy - bandH / 2f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0.04f, 0.04f, 0.08f, 0.74f * alpha);
+        shapes.rect(bandX, bandY, bandW, bandH);
+        shapes.setColor(1f, 0.86f, 0.42f, 0.85f * alpha);
+        shapes.rect(bandX, bandY + bandH - 2f, bandW, 2f);
+        shapes.rect(bandX, bandY, bandW, 2f);
+        shapes.setColor(1f, 0.92f, 0.65f, 0.30f * alpha);
+        shapes.rect(bandX, bandY + bandH - 6f, bandW, 1f);
+        shapes.rect(bandX, bandY + 5f, bandW, 1f);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        BitmapFont titleFont = Fonts.font;
+        BitmapFont subFont = Fonts.hudFont;
+        float origScaleX = titleFont.getData().scaleX;
+        float origScaleY = titleFont.getData().scaleY;
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        try {
+            titleFont.getData().setScale(origScaleX * 1.25f, origScaleY * 1.25f);
+            layout.setText(titleFont, title);
+            float titleX = cx - layout.width / 2f;
+            float titleY = hasSubtitle
+                    ? cy + layout.height * 0.65f + 12f
+                    : cy + layout.height / 2f;
+            titleFont.setColor(0f, 0f, 0f, 0.78f * alpha);
+            titleFont.draw(batch, title, titleX + 2f, titleY - 2f);
+            titleFont.setColor(1f, 0.96f, 0.80f, alpha);
+            titleFont.draw(batch, title, titleX, titleY);
+        } finally {
+            titleFont.getData().setScale(origScaleX, origScaleY);
+            titleFont.setColor(Color.WHITE);
+        }
+        if (hasSubtitle) {
+            layout.setText(subFont, subtitle);
+            float subX = cx - layout.width / 2f;
+            float subY = cy - 14f;
+            subFont.setColor(0f, 0f, 0f, 0.75f * alpha);
+            subFont.draw(batch, subtitle, subX + 1.5f, subY - 1.5f);
+            subFont.setColor(0.92f, 0.94f, 0.98f, alpha);
+            subFont.draw(batch, subtitle, subX, subY);
+            subFont.setColor(Color.WHITE);
+        }
+        batch.end();
+    }
+
+    /**
+     * 重要な状態変化（状態異常の発生・回復）を表示する下部メッセージボックス（Issue #147）。
+     * 入力をブロックせず、一定時間で自動フェードアウトする。
+     */
+    void drawStatusMessageBox(NotificationBanner banner) {
+        if (banner == null || !banner.isStatusActive()) {
+            return;
+        }
+        float alpha = banner.statusAlpha();
+        if (alpha <= 0.001f) {
+            return;
+        }
+        String msg = banner.statusMessage();
+        BitmapFont boxFont = Fonts.hudFont;
+        layout.setText(boxFont, msg);
+        float maxBoxW = MallScreen.VIEW_W - MallScreen.SIDE_W * 2f - 40f;
+        float boxW = Math.max(320f, Math.min(maxBoxW, layout.width + 64f));
+        float boxH = 48f;
+        float cx = camera.position.x;
+        float boxX = cx - boxW / 2f;
+        float boxY = camera.position.y - MallScreen.VIEW_H / 2f + 20f;
+        float ar = banner.statusAccentR();
+        float ag = banner.statusAccentG();
+        float ab = banner.statusAccentB();
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0.05f, 0.06f, 0.10f, 0.84f * alpha);
+        shapes.rect(boxX, boxY, boxW, boxH);
+        shapes.setColor(ar, ag, ab, 0.72f * alpha);
+        shapes.rect(boxX, boxY + boxH - 1.5f, boxW, 1.5f);
+        shapes.rect(boxX, boxY, boxW, 1.5f);
+        shapes.rect(boxX + boxW - 1.5f, boxY, 1.5f, boxH);
+        shapes.setColor(ar, ag, ab, 0.95f * alpha);
+        shapes.rect(boxX, boxY, 6f, boxH);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        float textX = cx - layout.width / 2f + 3f;
+        float textY = boxY + boxH / 2f + layout.height / 2f;
+        boxFont.setColor(0f, 0f, 0f, 0.78f * alpha);
+        boxFont.draw(batch, msg, textX + 1.5f, textY - 1.5f);
+        boxFont.setColor(1f, 1f, 1f, alpha);
+        boxFont.draw(batch, msg, textX, textY);
+        boxFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
     private void drawCentered(BitmapFont f, String text, float cx, float y) {
         layout.setText(f, text);
         f.draw(batch, text, cx - layout.width / 2f, y);

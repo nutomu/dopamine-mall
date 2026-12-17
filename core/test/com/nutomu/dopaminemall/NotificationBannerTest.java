@@ -1,0 +1,190 @@
+package com.nutomu.dopaminemall;
+
+import org.junit.Test;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Issue #147（中央オーバーレイ表示・下部状態変化ボックス・HUD状態アイコン・
+ * 施設1行説明および日本語グリフ収録）の単体テスト。
+ */
+public class NotificationBannerTest {
+
+    @Test
+    public void centerBannerLifecycleAndFade() {
+        NotificationBanner banner = new NotificationBanner();
+        assertFalse(banner.isCenterActive());
+        assertEquals(0f, banner.centerAlpha(), 0.0001f);
+
+        banner.showCenter("3F", "テナントフロア");
+        assertTrue(banner.isCenterActive());
+        assertEquals("3F", banner.centerTitle());
+        assertEquals("テナントフロア", banner.centerSubtitle());
+        assertEquals(0f, banner.centerAlpha(), 0.0001f);
+
+        // フェードイン途中
+        banner.update(NotificationBanner.CENTER_FADE_IN * 0.5f);
+        assertEquals(0.5f, banner.centerAlpha(), 0.02f);
+
+        // ホールド区間は完全不透明
+        banner.update(0.20f);
+        assertEquals(1f, banner.centerAlpha(), 0.0001f);
+
+        // フェードアウト区間へ進める
+        for (int i = 0; i < 4; i++) {
+            banner.update(0.20f);
+        }
+        float fadeAlpha = banner.centerAlpha();
+        assertTrue("fadeAlpha should be in (0, 1): " + fadeAlpha,
+                fadeAlpha > 0f && fadeAlpha < 1f);
+
+        // 1.4秒経過で自動消去
+        for (int i = 0; i < 4; i++) {
+            banner.update(0.20f);
+        }
+        assertFalse(banner.isCenterActive());
+        assertEquals(0f, banner.centerAlpha(), 0.0001f);
+    }
+
+    @Test
+    public void statusMessageBoxAppliedAndRecovered() {
+        NotificationBanner banner = new NotificationBanner();
+        assertFalse(banner.isStatusActive());
+
+        banner.showStatusApplied(StatusEffect.Kind.POISON, "毒になった！");
+        assertTrue(banner.isStatusActive());
+        assertEquals("毒になった！", banner.statusMessage());
+        float[] poisonBorder = NotificationBanner.statusBorderColor(StatusEffect.Kind.POISON);
+        assertEquals(poisonBorder[0], banner.statusAccentR(), 0.0001f);
+        assertEquals(poisonBorder[1], banner.statusAccentG(), 0.0001f);
+        assertEquals(poisonBorder[2], banner.statusAccentB(), 0.0001f);
+
+        banner.update(0.25f);
+        assertEquals(1f, banner.statusAlpha(), 0.0001f);
+
+        // 回復通知で上書きされ、タイマーがリセットされる
+        banner.showStatusRecovered("毒が切れた。");
+        assertTrue(banner.isStatusActive());
+        assertEquals("毒が切れた。", banner.statusMessage());
+        assertEquals(NotificationBanner.RECOVERY_G, banner.statusAccentG(), 0.0001f);
+
+        for (int i = 0; i < 10; i++) {
+            banner.update(0.25f);
+        }
+        assertFalse(banner.isStatusActive());
+        assertEquals(0f, banner.statusAlpha(), 0.0001f);
+    }
+
+    @Test
+    public void ignoresInvalidDeltaAndEmptyText() {
+        NotificationBanner banner = new NotificationBanner();
+        banner.showCenter("", "ignored");
+        assertFalse(banner.isCenterActive());
+        banner.showStatus(null, 1f, 1f, 1f);
+        assertFalse(banner.isStatusActive());
+
+        banner.showCenter("1F", "テナントフロア");
+        banner.update(-1f);
+        banner.update(0f);
+        assertTrue(banner.isCenterActive());
+        // 異常に大きい delta（タブ切替等）でも1フレームで即消去されないようクランプされる
+        banner.update(10f);
+        assertTrue(banner.isCenterActive());
+        banner.clearAll();
+        assertFalse(banner.isCenterActive());
+        assertFalse(banner.isStatusActive());
+    }
+
+    @Test
+    public void everyStatusKindHasValidColors() {
+        for (StatusEffect.Kind kind : StatusEffect.Kind.values()) {
+            float[] bg = NotificationBanner.statusBgColor(kind);
+            float[] border = NotificationBanner.statusBorderColor(kind);
+            assertEquals(3, bg.length);
+            assertEquals(3, border.length);
+            for (int i = 0; i < 3; i++) {
+                assertTrue(bg[i] >= 0f && bg[i] <= 1f);
+                assertTrue(border[i] >= 0f && border[i] <= 1f);
+            }
+        }
+    }
+
+    @Test
+    public void allFacilitiesHaveNonEmptyDescriptions() {
+        for (Facility facility : Facility.values()) {
+            assertFalse(facility.japaneseDescription.isEmpty());
+            assertFalse(facility.englishDescription.isEmpty());
+            assertFalse(facility.description().isEmpty());
+        }
+    }
+
+    @Test
+    public void allNewJapaneseUiStringsExistInBitmapFonts() throws Exception {
+        String[] fontFiles = {
+            "android/assets/fonts/font32.fnt",
+            "android/assets/fonts/font24.fnt",
+            "android/assets/fonts/font16.fnt",
+        };
+        StringBuilder allText = new StringBuilder();
+        for (Facility f : Facility.values()) {
+            allText.append(f.japaneseName).append(f.japaneseDescription);
+        }
+        for (FloorType ft : FloorType.values()) {
+            allText.append(ft.japaneseName);
+        }
+        for (StatusEffect.Kind k : StatusEffect.Kind.values()) {
+            allText.append(k.japaneseName);
+        }
+        allText.append("目を覚ました！").append("0123456789F/");
+
+        for (String relPath : fontFiles) {
+            File file = resolveAssetFile(relPath);
+            if (!file.exists()) {
+                continue;
+            }
+            Set<Character> glyphs = loadGlyphs(file);
+            for (int i = 0; i < allText.length(); i++) {
+                char c = allText.charAt(i);
+                assertTrue("Missing glyph '" + c + "' in " + relPath, glyphs.contains(c));
+            }
+        }
+    }
+
+    private static File resolveAssetFile(String relPath) {
+        File direct = new File(relPath);
+        if (direct.exists()) {
+            return direct;
+        }
+        return new File("..", relPath);
+    }
+
+    private static Set<Character> loadGlyphs(File fntFile) throws Exception {
+        Set<Character> chars = new HashSet<Character>();
+        Pattern p = Pattern.compile("char id=(\\d+)");
+        BufferedReader br = new BufferedReader(
+                new InputStreamReader(new FileInputStream(fntFile), "UTF-8"));
+        try {
+            String line;
+            while ((line = br.readLine()) != null) {
+                Matcher m = p.matcher(line);
+                if (m.find()) {
+                    chars.add((char) Integer.parseInt(m.group(1)));
+                }
+            }
+        } finally {
+            br.close();
+        }
+        return chars;
+    }
+}
