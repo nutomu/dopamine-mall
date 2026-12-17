@@ -190,6 +190,7 @@ public class EncyclopediaTest {
                 "enc.title_locked_msg",
                 "enc.title_equipped_msg",
                 "enc.title_cleared_msg",
+                "enc.title_next_run_note",
                 "title.none",
                 "title.none_cond",
                 "title.none_buff",
