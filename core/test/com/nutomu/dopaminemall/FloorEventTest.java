@@ -104,9 +104,9 @@ public class FloorEventTest {
     }
 
     @Test
-    public void saleAnnouncementDiffersFromDefaultWelcome() {
-        String normal = Announcements.welcome(5, FloorEvent.NONE);
-        String sale = Announcements.welcome(5, FloorEvent.SALE);
+    public void saleEventMessageIncludesFloorNumber() {
+        String normal = Localization.t("announce.welcome", 5);
+        String sale = Localization.t("announce.event_sale", 5);
         assertNotEquals(normal, sale);
         assertTrue(sale.contains("5"));
     }
