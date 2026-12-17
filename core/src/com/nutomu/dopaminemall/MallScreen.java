@@ -1252,6 +1252,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 図鑑①目撃登録（視界内に入った敵を全階層共通で永続記録、Issue #150）。
         if (enemies != null && !enemies.isEmpty()) {
             boolean seenChanged = false;
+            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
             for (int i = 0; i < enemies.size(); i++) {
                 Enemy e = enemies.get(i);
                 if (enemyVisible(e) && encyclopedia.recordSeen(e.kind)) {
@@ -1260,6 +1261,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             if (seenChanged) {
                 encyclopedia.saveToPreferences();
+                notifyNewlyUnlockedTitles(titlesBefore);
             }
         }
     }
@@ -2966,14 +2968,26 @@ public class MallScreen implements Screen, InputProcessor {
      * 敵を倒したときの後処理（死亡演出・ドロップ・モンスターハウス音楽・ボス報酬）。
      * attackEnemyAt と throwDartAt から共通で使う。
      */
+    /** 新規解放された称号をメッセージと下部通知バナーで強調通知する（Issue #181）。 */
+    private void notifyNewlyUnlockedTitles(boolean[] titlesBefore) {
+        List<Encyclopedia.Title> unlocked = encyclopedia.newlyUnlockedSince(titlesBefore);
+        for (int i = 0; i < unlocked.size(); i++) {
+            String msg = Localization.t("enc.title_unlocked_msg", unlocked.get(i).label());
+            setMessage(msg);
+            notificationBanner.showStatus(msg, 1.0f, 0.85f, 0.25f);
+        }
+    }
+
     private void onEnemyDefeated(Enemy target, int damage) {
         sfx.play(SoundEffects.Se.ENEMY_DEFEAT);
         // 敵を倒すとドーパミン回復（2026-12-13決定。ボスは多め）。
         addDopamine(target.isBoss ? DOPAMINE_PER_BOSS_KILL : DOPAMINE_PER_KILL);
         spawnDeathParticles(target);
         enemies.remove(target);
+        boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
         boolean detailUnlocked = encyclopedia.recordDefeat(target.kind, playRng);
         encyclopedia.saveToPreferences();
+        notifyNewlyUnlockedTitles(titlesBefore);
         if (target.isBoss) {
             // ボスを倒すと良いアイテムをその場に落とす。
             Item.Kind[] loot = {Item.Kind.FRYING_PAN, Item.Kind.JACKET, Item.Kind.SWEETS};
