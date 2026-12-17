@@ -620,11 +620,7 @@ public class MallScreen implements Screen, InputProcessor {
     private int debugKindIndex = 0;
     /** デバッグモードのアニメーション用タイマー（歩行・武器使用の再生に使う）。 */
     private float debugTime = 0f;
-    /** 店内放送：20ターンごとにフロアタイプの文言を切り替える。 */
-    private static final int ANNOUNCE_EVERY_TURNS = 20;
-    private String announcement = "";
-    private int announcementIndex = 0;
-    private int announcementTurn = 0;
+    // 20ターンごとの定型フレーバー放送・常時放送欄は廃止（Issue #176）。
     /** モンスターハウスに入ったあとボス曲を流しているかどうか。 */
     private boolean monsterHouseMusic = false;
     /** 演出用パーティクル（きらめき・撃破時の破片・霧）。 */
@@ -857,10 +853,10 @@ public class MallScreen implements Screen, InputProcessor {
         // 階段で階が変わっても「壁だ。」などが表示されたままだった）。
         clearMessage();
         updateVisibility();
-        // 店内放送：階を上がったときは特別な放送を流す。
-        announcement = Announcements.welcome(floorNumber, floor.event);
-        announcementTurn = turn;
-        announcementIndex = 0;
+        // フロアイベント告知（セール等）は色変え重要メッセージとして下部2行＋ログへ流す（Issue #176）。
+        if (!titleScreen && floor.event == FloorEvent.SALE) {
+            setImportantMessage(Localization.t("announce.event_sale", floorNumber));
+        }
         // 2階以降はフロアアップのきらめきを散らす。
         if (floorNumber > 1) {
             spawnSparkles();
@@ -1362,24 +1358,22 @@ public class MallScreen implements Screen, InputProcessor {
         recordEvent("status_applied");
     }
 
-    /** 状態異常を主人公に付ける。メッセージと下部状態変化ボックスも出す（Issue #147）。 */
+    /** 状態異常を主人公に付ける。ログと下部2行ボックス（状態色）へ通知する（Issue #147 / #176）。 */
     private void applyStatusToPlayer(StatusEffect.Kind kind, int duration) {
         playerStatus.apply(kind, duration, false);
         String msg = Localization.t("msg.status_applied_player", kind.label());
-        setMessage(msg);
-        notificationBanner.showStatusApplied(kind, msg);
+        float[] accent = NotificationBanner.statusBorderColor(kind);
+        setMessage(msg, accent[0], accent[1], accent[2]);
         recordEvent("status_applied_player");
     }
 
-    /** 攻撃・被弾で主人公の睡眠を解除し、ログと下部ボックスへ通知する（Issue #147）。 */
+    /** 攻撃・被弾で主人公の睡眠を解除し、ログと下部2行ボックス（緑）へ通知する（Issue #147 / #176）。 */
     private void wakePlayerFromSleep() {
         if (!playerStatus.has(StatusEffect.Kind.SLEEP)) {
             return;
         }
         playerStatus.clear(StatusEffect.Kind.SLEEP);
-        String msg = Localization.t("msg.status_woke_player");
-        setMessage(msg);
-        notificationBanner.showStatusRecovered(msg);
+        setRecoveryMessage(Localization.t("msg.status_woke_player"));
     }
 
     /**
@@ -2051,11 +2045,11 @@ public class MallScreen implements Screen, InputProcessor {
                 recordEvent("gimmick_spin");
                 return false;
             case HEAL:
-                setMessage(Localization.t("msg.gimmick_heal"));
+                setRecoveryMessage(Localization.t("msg.gimmick_heal"));
                 recordEvent("gimmick_heal");
                 return false;
             case DP:
-                setMessage(Localization.t("msg.gimmick_dp"));
+                setRecoveryMessage(Localization.t("msg.gimmick_dp"));
                 recordEvent("gimmick_dp");
                 return false;
             case SWITCH:
@@ -2385,12 +2379,12 @@ public class MallScreen implements Screen, InputProcessor {
                 int heal = Math.max(1, (int) Math.round(
                         playerMaxHp() * SWITCH_HEAL_FRACTION));
                 playerHp = Math.min(playerMaxHp(), playerHp + heal);
-                setMessage(Localization.t("msg.gimmick_switch_heal"));
+                setRecoveryMessage(Localization.t("msg.gimmick_switch_heal"));
                 break;
             }
             case DP:
                 addDopamine(SWITCH_DP_GAIN);
-                setMessage(Localization.t("msg.gimmick_switch_dp"));
+                setRecoveryMessage(Localization.t("msg.gimmick_switch_dp"));
                 break;
             case MINE:
             default:
@@ -2963,20 +2957,18 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** 新規解放された称号をログと下部2行ボックス（金色）で強調通知する（Issue #181 / #176）。 */
+    private void notifyNewlyUnlockedTitles(boolean[] titlesBefore) {
+        List<Encyclopedia.Title> unlocked = encyclopedia.newlyUnlockedSince(titlesBefore);
+        for (int i = 0; i < unlocked.size(); i++) {
+            setImportantMessage(Localization.t("enc.title_unlocked_msg", unlocked.get(i).label()));
+        }
+    }
+
     /**
      * 敵を倒したときの後処理（死亡演出・ドロップ・モンスターハウス音楽・ボス報酬）。
      * attackEnemyAt と throwDartAt から共通で使う。
      */
-    /** 新規解放された称号をメッセージと下部通知バナーで強調通知する（Issue #181）。 */
-    private void notifyNewlyUnlockedTitles(boolean[] titlesBefore) {
-        List<Encyclopedia.Title> unlocked = encyclopedia.newlyUnlockedSince(titlesBefore);
-        for (int i = 0; i < unlocked.size(); i++) {
-            String msg = Localization.t("enc.title_unlocked_msg", unlocked.get(i).label());
-            setMessage(msg);
-            notificationBanner.showStatus(msg, 1.0f, 0.85f, 0.25f);
-        }
-    }
-
     private void onEnemyDefeated(Enemy target, int damage) {
         sfx.play(SoundEffects.Se.ENEMY_DEFEAT);
         // 敵を倒すとドーパミン回復（2026-12-13決定。ボスは多め）。
@@ -3349,11 +3341,11 @@ public class MallScreen implements Screen, InputProcessor {
             inventory.remove(index);
             recordRecentActivity(it.kind, "used");
             if (it.effectiveDopamine() > 0) {
-                setMessage(Localization.t("msg.used_dopamine", it.kind.label(),
+                setRecoveryMessage(Localization.t("msg.used_dopamine", it.kind.label(),
                         playerHp - before,
                         (int) Math.round(dopamine - dopamineBefore)));
             } else {
-                setMessage(Localization.t("msg.used", it.kind.label(), playerHp - before));
+                setRecoveryMessage(Localization.t("msg.used", it.kind.label(), playerHp - before));
             }
             recordEvent("used");
             // 正面アクション（2026-12-13承認）：ドリンクは飲む、
@@ -4095,17 +4087,37 @@ public class MallScreen implements Screen, InputProcessor {
      * （最大 MESSAGE_LOG_MAX 件、古いものから捨てる）。HUD には履歴の
      * 直近 3 行を出す。message への直接代入は使わず、こちらを使うこと。 */
     private void setMessage(String text) {
+        setMessage(text, NotificationBanner.NORMAL_R,
+                NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B);
+    }
+
+    /** 回復・状態解除メッセージ（緑）をログと下部2行ボックスへ出力する（Issue #176）。 */
+    private void setRecoveryMessage(String text) {
+        setMessage(text, NotificationBanner.RECOVERY_R,
+                NotificationBanner.RECOVERY_G, NotificationBanner.RECOVERY_B);
+    }
+
+    /** セール等の重要放送・称号解放メッセージ（金／黄）をログと下部2行ボックスへ出力する（Issue #176）。 */
+    private void setImportantMessage(String text) {
+        setMessage(text, NotificationBanner.IMPORTANT_R,
+                NotificationBanner.IMPORTANT_G, NotificationBanner.IMPORTANT_B);
+    }
+
+    /** 色指定でメッセージ履歴と下部2行メッセージボックスを同時更新する（Issue #176）。 */
+    private void setMessage(String text, float r, float g, float b) {
         message = text;
         messageLog.add(text);
         while (messageLog.size() > MESSAGE_LOG_MAX) {
             messageLog.remove(0);
         }
+        notificationBanner.showStatus(text, r, g, b);
     }
 
     /** メッセージと履歴を消す（階が変わるとき・リスタート・ゲーム開始時）。 */
     private void clearMessage() {
         message = "";
         messageLog.clear();
+        notificationBanner.clearStatus();
     }
 
     /** 方向 (dx, dy) の名前（lastAction 用）。 */
@@ -4455,7 +4467,6 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return;
         }
-        updateAnnouncement();
         // 倍速（2026-12-13決定）：主人公が2回行動できるよう、
         // 敵ターンを隔回で省略する（ターン終了処理は毎回行う）。
         if (playerStatus.has(StatusEffect.Kind.HASTE)) {
@@ -4860,9 +4871,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
         }
         for (StatusEffect.Kind expired : playerStatus.tick()) {
-            String msg = Localization.t("msg.status_expired", expired.label());
-            setMessage(msg);
-            notificationBanner.showStatusRecovered(msg);
+            setRecoveryMessage(Localization.t("msg.status_expired", expired.label()));
         }
     }
 
@@ -5207,16 +5216,6 @@ public class MallScreen implements Screen, InputProcessor {
             }
         }
         return true;
-    }
-
-    /** 店内放送：20ターンごとにフロアタイプの文言を切り替える。 */
-    private void updateAnnouncement() {
-        if (turn - announcementTurn >= ANNOUNCE_EVERY_TURNS) {
-            String[] lines = Announcements.linesFor(floor.type);
-            announcementIndex = (announcementIndex + 1) % lines.length;
-            announcement = lines[announcementIndex];
-            announcementTurn = turn;
-        }
     }
 
     /** 攻撃・被弾時の画面フラッシュを設定する。 */
@@ -6263,12 +6262,9 @@ public class MallScreen implements Screen, InputProcessor {
         playerHp = playerMaxHp();
         dopamine = Math.min(DOPAMINE_MAX, DOPAMINE_INITIAL + runTitle.bonusStartDopamine);
         clearMessage();
-        // タスク50：1階の放送を現在の言語で作り直す。放送はコンストラクタの
-        // loadFloorWithSeed() で起動時言語で一度だけ決まっており、タイトル画面で
-        // Y キーで言語を切り替えても作り直されないため、ここで再設定する。
-        announcement = Announcements.welcome(floorNumber, floor != null ? floor.event : FloorEvent.NONE);
-        announcementTurn = turn;
-        announcementIndex = 0;
+        if (floor != null && floor.event == FloorEvent.SALE) {
+            setImportantMessage(Localization.t("announce.event_sale", floorNumber));
+        }
         storyManager.triggerGameStart();
         updateMusic();
         showFloorBanner();
@@ -7086,7 +7082,6 @@ public class MallScreen implements Screen, InputProcessor {
         h = (h ^ (storyManager.isShowing() ? (storyManager.activeEvent().ordinal() + 1L) : 0L)) * 1099511628211L;
         h = (h ^ (bossRoomActivated ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (message != null ? message.hashCode() : 0)) * 1099511628211L;
-        h = (h ^ (announcement != null ? announcement.hashCode() : 0)) * 1099511628211L;
         h = (h ^ (debugAttackOverride != null ? debugAttackOverride.intValue() + 1 : 0)) * 1099511628211L;
         h = (h ^ (debugDefenseOverride != null ? debugDefenseOverride.intValue() + 1 : 0)) * 1099511628211L;
         return h;
@@ -7149,7 +7144,7 @@ public class MallScreen implements Screen, InputProcessor {
         s.showStairsConfirm = showStairsConfirm;
         s.bossRoomActivated = bossRoomActivated;
         s.message = message;
-        s.announcement = announcement;
+        s.announcement = "";
         DopamineMallGame.publishGameState(gameStateSerializer.serialize(s));
     }
 
@@ -7391,7 +7386,6 @@ public class MallScreen implements Screen, InputProcessor {
         s.lastActionAccepted = lastActionAccepted;
         s.recentEvents = recentEvents;
         s.message = message;
-        s.announcement = announcement;
         debugRenderer.drawStateOverlay(s);
     }
 
@@ -8823,7 +8817,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 右の闇に置くミニマップ（モード2）の1マスサイズ。 */
     private float minimapCell() {
-        return MallHudRenderer.minimapCell(floor.w);
+        return MallHudRenderer.minimapCell(floor.w, floor.h);
     }
 
     /** 左右の闇にUIを描く（MallHudRenderer へ委譲）。 */
@@ -8843,9 +8837,6 @@ public class MallScreen implements Screen, InputProcessor {
         s.equippedArmor = equippedArmor;
         s.turn = turn;
         s.playerGold = playerGold;
-        s.announcement = announcement;
-        s.showHelp = showHelp;
-        s.messageLog = messageLog;
         s.minimapMode = minimapMode;
         s.inventorySize = inventory.size();
         s.recentActivityKinds = recentActivityKinds;

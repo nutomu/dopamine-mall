@@ -1161,26 +1161,26 @@ final class MallOverlayRenderer {
     }
 
     /**
-     * 重要な状態変化（状態異常の発生・回復）を表示する下部メッセージボックス（Issue #147）。
-     * 入力をブロックせず、一定時間で自動フェードアウトする。
+     * 画面下部の2行メッセージボックス（通常メッセージ・状態変化・回復・重要放送を一本化、Issue #176）。
+     * ダンジョン幅 816px 内に収まる 768×68px・最下部寄り（bottom+8px）・半透明背景で
+     * 南側タイルが透けて見える視認性を保ち、操作を止めずに自動フェードアウトする。
      */
     void drawStatusMessageBox(NotificationBanner banner) {
         if (banner == null || !banner.isStatusActive()) {
             return;
         }
         float alpha = banner.statusAlpha();
-        if (alpha <= 0.001f) {
+        int lineCount = banner.bottomLineCount();
+        if (alpha <= 0.001f || lineCount <= 0) {
             return;
         }
-        String msg = banner.statusMessage();
         BitmapFont boxFont = Fonts.hudFont;
-        layout.setText(boxFont, msg);
-        float maxBoxW = MallScreen.VIEW_W - MallScreen.SIDE_W * 2f - 40f;
-        float boxW = Math.max(320f, Math.min(maxBoxW, layout.width + 64f));
-        float boxH = 48f;
+        float dungeonW = MallScreen.VIEW_W - MallScreen.SIDE_W * 2f;
+        float boxW = Math.min(768f, dungeonW - 24f);
+        float boxH = 68f;
         float cx = camera.position.x;
         float boxX = cx - boxW / 2f;
-        float boxY = camera.position.y - MallScreen.VIEW_H / 2f + 20f;
+        float boxY = camera.position.y - MallScreen.VIEW_H / 2f + 8f;
         float ar = banner.statusAccentR();
         float ag = banner.statusAccentG();
         float ab = banner.statusAccentB();
@@ -1189,27 +1189,46 @@ final class MallOverlayRenderer {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.05f, 0.06f, 0.10f, 0.84f * alpha);
+        // 南側タイルの敵・アイテムが透けて見える半透明背景（alpha 0.68）
+        shapes.setColor(0.04f, 0.05f, 0.09f, 0.68f * alpha);
         shapes.rect(boxX, boxY, boxW, boxH);
-        shapes.setColor(ar, ag, ab, 0.72f * alpha);
+        shapes.setColor(ar, ag, ab, 0.55f * alpha);
         shapes.rect(boxX, boxY + boxH - 1.5f, boxW, 1.5f);
         shapes.rect(boxX, boxY, boxW, 1.5f);
         shapes.rect(boxX + boxW - 1.5f, boxY, 1.5f, boxH);
-        shapes.setColor(ar, ag, ab, 0.95f * alpha);
-        shapes.rect(boxX, boxY, 6f, boxH);
+        shapes.setColor(ar, ag, ab, 0.92f * alpha);
+        shapes.rect(boxX, boxY, 5f, boxH);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        float textX = cx - layout.width / 2f + 3f;
-        float textY = boxY + boxH / 2f + layout.height / 2f;
-        boxFont.setColor(0f, 0f, 0f, 0.78f * alpha);
-        boxFont.draw(batch, msg, textX + 1.5f, textY - 1.5f);
-        boxFont.setColor(1f, 1f, 1f, alpha);
-        boxFont.draw(batch, msg, textX, textY);
+        float textX = boxX + 20f;
+        float lineHeight = boxFont.getCapHeight();
+        if (lineCount == 1) {
+            String msg = banner.bottomLine(0);
+            float textY = boxY + boxH / 2f + lineHeight / 2f;
+            drawShadowedMessageLine(boxFont, msg, textX, textY,
+                    banner.bottomLineR(0), banner.bottomLineG(0), banner.bottomLineB(0), alpha);
+        } else {
+            // 上段に1つ前のメッセージ、下段に最新メッセージ（行間・上下余白を確保）
+            float topLineY = boxY + boxH - 12f;
+            float bottomLineY = boxY + 12f + lineHeight;
+            drawShadowedMessageLine(boxFont, banner.bottomLine(0), textX, topLineY,
+                    banner.bottomLineR(0), banner.bottomLineG(0), banner.bottomLineB(0), 0.88f * alpha);
+            drawShadowedMessageLine(boxFont, banner.bottomLine(1), textX, bottomLineY,
+                    banner.bottomLineR(1), banner.bottomLineG(1), banner.bottomLineB(1), alpha);
+        }
         boxFont.setColor(Color.WHITE);
         batch.end();
+    }
+
+    private void drawShadowedMessageLine(BitmapFont font, String text, float x, float y,
+                                         float r, float g, float b, float alpha) {
+        font.setColor(0f, 0f, 0f, 0.82f * alpha);
+        font.draw(batch, text, x + 1.5f, y - 1.5f);
+        font.setColor(r, g, b, alpha);
+        font.draw(batch, text, x, y);
     }
 
     /**

@@ -79,11 +79,45 @@ public class NotificationBannerTest {
         assertEquals("毒が切れた。", banner.statusMessage());
         assertEquals(NotificationBanner.RECOVERY_G, banner.statusAccentG(), 0.0001f);
 
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 12; i++) {
             banner.update(0.25f);
         }
         assertFalse(banner.isStatusActive());
         assertEquals(0f, banner.statusAlpha(), 0.0001f);
+    }
+
+    @Test
+    public void bottomMessageBoxKeepsLatestTwoLinesWithColorsAndResetsTimer() {
+        NotificationBanner banner = new NotificationBanner();
+        banner.showNormal("1行目");
+        assertEquals(1, banner.bottomLineCount());
+        assertEquals("1行目", banner.bottomLine(0));
+        assertEquals(NotificationBanner.NORMAL_R, banner.bottomLineR(0), 0.0001f);
+
+        banner.update(1.5f);
+        banner.showImportant("タイムセール開催中！");
+        assertEquals(2, banner.bottomLineCount());
+        assertEquals("1行目", banner.bottomLine(0));
+        assertEquals("タイムセール開催中！", banner.bottomLine(1));
+        assertEquals(NotificationBanner.IMPORTANT_G, banner.bottomLineG(1), 0.0001f);
+
+        // 3件目で最古行が押し出される
+        banner.showStatusRecovered("HPが20回復した！");
+        assertEquals(2, banner.bottomLineCount());
+        assertEquals("タイムセール開催中！", banner.bottomLine(0));
+        assertEquals("HPが20回復した！", banner.bottomLine(1));
+        assertEquals(NotificationBanner.RECOVERY_G, banner.bottomLineG(1), 0.0001f);
+
+        // フェードアウト後に新着が来たら古い行を引き継がず1行目から開始する
+        for (int i = 0; i < 12; i++) {
+            banner.update(0.25f);
+        }
+        assertFalse(banner.isStatusActive());
+        assertEquals(0, banner.bottomLineCount());
+
+        banner.showNormal("新しいメッセージ");
+        assertEquals(1, banner.bottomLineCount());
+        assertEquals("新しいメッセージ", banner.bottomLine(0));
     }
 
     @Test
