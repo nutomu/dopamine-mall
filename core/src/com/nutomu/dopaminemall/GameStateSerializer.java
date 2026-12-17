@@ -153,6 +153,8 @@ final class GameStateSerializer {
                 sb.append(",\"attack\":").append(e.attack);
                 sb.append(",\"isBoss\":").append(e.isBoss);
                 sb.append(",\"fast\":").append(e.isFast());
+                sb.append(",\"fleeing\":").append(e.fleeing);
+                sb.append(",\"stolenCount\":").append(e.stolenItems.size());
                 sb.append(",\"bossFluctuationPercent\":").append(fmt1((float) (e.bossFluctuation * 100)));
                 sb.append(",\"strong\":").append(e.strong);
                 sb.append(",\"stuckStage\":").append(e.stuckStage);
