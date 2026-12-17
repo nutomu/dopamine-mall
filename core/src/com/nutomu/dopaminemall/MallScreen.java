@@ -733,6 +733,8 @@ public class MallScreen implements Screen, InputProcessor {
     private static final float PICKUP_MAX_WAIT = 0.25f;
     private static final float PICKUP_ANIM_DURATION = 0.30f;
     private final List<PickupEffect> pickupEffects = new ArrayList<PickupEffect>();
+    /** 地雷爆発の3x3範囲フラッシュ演出（Issue #160）。 */
+    private final MineExplosionEffect mineExplosions = new MineExplosionEffect();
     /** 攻撃・被弾時の画面フラッシュ（0 になると消える）。 */
     private float flashTimer = 0f;
     private float flashR, flashG, flashB;
@@ -811,6 +813,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 階が変わったら連打の溜めは持ち越さない（Issue #15）。
         bufferedMoves.clear();
         pickupEffects.clear();
+        mineExplosions.clear();
         bufferedMoveCooldown = 0f;
         showStairsConfirm = false;
         showShopMenu = false;
@@ -2076,6 +2079,8 @@ public class MallScreen implements Screen, InputProcessor {
         recordEvent("gimmick_mine");
         sfx.play(SoundEffects.Se.MINE);
         flash(1f, 0.5f, 0.2f);
+        spawnMineExplosionParticles(mine.x, mine.y);
+        mineExplosions.trigger(mine.x, mine.y);
         // 周囲の敵にダメージ（倒れたら通常の撃破処理で経験値・DP・ドロップ）。
         for (Enemy e : new ArrayList<Enemy>(enemies)) {
             if (!enemies.contains(e)) {
@@ -4932,6 +4937,101 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** 地雷爆発時の炎・煙パーティクルを発生させる（Issue #160）。 */
+    private void spawnMineExplosionParticles(int mx, int my) {
+        // 炎・火花パーティクル：爆発中心から周囲8マス方向へ勢いよく飛び散る
+        for (int i = 0; i < 18; i++) {
+            Particle p = new Particle();
+            p.x = mx + (float) (Math.random() * 0.4 - 0.2);
+            p.y = my + (float) (Math.random() * 0.4 - 0.2);
+            double angle = Math.random() * Math.PI * 2;
+            double speed = 1.6 + Math.random() * 2.8;
+            p.vx = (float) (Math.cos(angle) * speed);
+            p.vy = (float) (Math.sin(angle) * speed);
+            p.maxLife = p.life = 0.28f + (float) Math.random() * 0.24f;
+            p.size = 3.5f + (float) Math.random() * 4.5f;
+            int tone = i % 3;
+            if (tone == 0) {
+                p.r = 1.0f;
+                p.g = 0.94f;
+                p.b = 0.45f;
+            } else if (tone == 1) {
+                p.r = 1.0f;
+                p.g = 0.52f;
+                p.b = 0.10f;
+            } else {
+                p.r = 0.95f;
+                p.g = 0.24f;
+                p.b = 0.06f;
+            }
+            p.alpha = 0.95f;
+            particles.add(p);
+        }
+        // 煙パーティクル：やや遅れて上方向へ漂いながら消える
+        for (int i = 0; i < 10; i++) {
+            Particle p = new Particle();
+            p.x = mx + (float) (Math.random() * 0.7 - 0.35);
+            p.y = my + (float) (Math.random() * 0.7 - 0.35);
+            p.vx = (float) (Math.random() * 1.4 - 0.7);
+            p.vy = -(float) (0.35 + Math.random() * 0.95);
+            p.maxLife = p.life = 0.55f + (float) Math.random() * 0.40f;
+            p.size = 6.5f + (float) Math.random() * 5.5f;
+            float shade = 0.26f + (float) Math.random() * 0.20f;
+            p.r = shade + 0.06f;
+            p.g = shade + 0.02f;
+            p.b = shade;
+            p.alpha = 0.62f;
+            particles.add(p);
+        }
+    }
+
+    /** 地雷爆発の3x3被害範囲フラッシュと衝撃波を描く（ShapeRenderer.Filled 中に呼ぶ）。 */
+    private void drawMineExplosions() {
+        if (mineExplosions.isEmpty()) {
+            return;
+        }
+        int rad = MineExplosionEffect.BLAST_RADIUS;
+        for (MineExplosionEffect.BlastFlash fx : mineExplosions.activeFlashes()) {
+            for (int dy = -rad; dy <= rad; dy++) {
+                for (int dx = -rad; dx <= rad; dx++) {
+                    int tx = fx.centerX + dx;
+                    int ty = fx.centerY + dy;
+                    if (!floor.inBounds(tx, ty)) {
+                        continue;
+                    }
+                    boolean isCenter = (dx == 0 && dy == 0);
+                    if (!isCenter && floor.tiles[tx][ty] == Floor.Tile.WALL) {
+                        continue;
+                    }
+                    float a = fx.tileAlpha(isCenter);
+                    if (a <= 0.005f) {
+                        continue;
+                    }
+                    float pad = isCenter ? 1f : 2f;
+                    if (isCenter) {
+                        shapes.setColor(1f, 0.78f, 0.22f, a);
+                    } else {
+                        shapes.setColor(1f, 0.36f, 0.08f, a);
+                    }
+                    shapes.rect(tileX(tx) - TILE / 2f + pad, tileY(ty) - TILE / 2f + pad,
+                            TILE - pad * 2f, TILE - pad * 2f);
+                }
+            }
+            float cx = tileX(fx.centerX);
+            float cy = tileY(fx.centerY);
+            float shockAlpha = fx.remainingRatio() * 0.30f;
+            if (shockAlpha > 0.005f) {
+                shapes.setColor(1f, 0.55f, 0.12f, shockAlpha);
+                shapes.circle(cx, cy, fx.shockwaveRadiusTiles() * TILE);
+            }
+            float coreAlpha = fx.coreAlpha();
+            if (coreAlpha > 0.005f) {
+                shapes.setColor(1f, 0.96f, 0.65f, coreAlpha);
+                shapes.circle(cx, cy, (0.28f + 0.32f * fx.progress()) * TILE);
+            }
+        }
+    }
+
     /** パーティクルを1フレーム分進める。 */
     private void updateParticles(float delta) {
         for (int i = particles.size() - 1; i >= 0; i--) {
@@ -6237,6 +6337,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         notificationBanner.update(delta);
         updateParticles(delta);
+        mineExplosions.update(delta);
         updatePickupEffects(delta);
         // 入力を先に処理してから補間を進める。逆順だと、そのフレームで
         // 出した一歩が次のフレームまで描画に現れず、1マスごとに
@@ -6361,6 +6462,8 @@ public class MallScreen implements Screen, InputProcessor {
         // Q28(a)：敵のHPバー（ダメージを受けた敵のみ、スプライトのすぐ上に描く）
         drawGiantPartMarkers();
         drawEnemyHpBars();
+        // 地雷爆発の3x3範囲フラッシュ（Issue #160）
+        drawMineExplosions();
         // パーティクル（きらめき・撃破時の破片。霧はテクスチャ付きなので後で描く）
         for (Particle p : particles) {
             if (p.tex != null) {
