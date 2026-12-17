@@ -10,6 +10,8 @@ import java.util.Set;
  * Web（HTML5 / GWT）版向けの配信アセットフィルタ（Issue #106）。
  * GWT の Preloader は assets.txt に含まれる全ファイルを起動前に HTTP 取得するため、
  * 実行時に使用しない素材やアトラス統合済みの元 PNG を除外して通信回数と容量を削減する。
+ * Android APK・Desktop JAR でも同一基準を gradle/asset-excludes.gradle で適用しているため、
+ * 除外対象を変更する際はあわせて同期すること（Issue #144）。
  */
 public class DopamineAssetFilter extends DefaultAssetFilter {
     /** sprites2d/tiles.atlas に全ファイルが統合済みのサブディレクトリ。 */

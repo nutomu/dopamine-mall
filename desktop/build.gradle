@@ -1,4 +1,5 @@
 apply plugin: 'java-library'
+apply from: rootProject.file('gradle/asset-excludes.gradle')
 
 sourceCompatibility = 1.8
 targetCompatibility = 1.8
@@ -29,8 +30,10 @@ tasks.register('dist', Jar) {
     from {
         configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
     }
-    // libGDX のアセット（android/assets）を jar のルートに含める。
-    // Gdx.files.internal("music/title.wav") などがデスクトップ版でも読める。
-    from(project(":android").file("assets"))
+    // libGDX のアセット（android/assets）から、アトラス統合済み・未使用ファイルを除外して
+    // jar のルートに含める（Issue #144。Web 版 DopamineAssetFilter と同方針）。
+    from(project(":android").file("assets")) {
+        exclude project.ext.packedAssetExcludes
+    }
     with jar
 }
