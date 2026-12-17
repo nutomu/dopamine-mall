@@ -553,10 +553,9 @@ public final class Localization {
         put("over.reached", "You reached %dF  /  TURN %d", "%d階まで到達  /  ターン %d");
         put("over.retry", "PRESS ENTER TO RETRY", "エンターキーでもう一度");
 
-        put("announce.welcome", "Welcome to %dF!", "%d階へようこそ！");
         put("announce.event_sale",
                 "Time Sale on %dF! Extra items and excited crowds!",
-                "ピンポンパンポーン！%d階でタイムセール開催中！商品も客も増量中です！");
+                "ピンポンパンポーン！%d階タイムセール中！商品も客も増量！");
 
         // ストーリー表示（Issue #169：仮テキスト。文章は後から差し替えやすいようキー管理）
         put("story.hint", "Press any button / click to continue",

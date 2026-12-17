@@ -4083,9 +4083,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** メッセージを表示する（Q28(b)）。message に代入しつつ履歴にも残す
-     * （最大 MESSAGE_LOG_MAX 件、古いものから捨てる）。HUD には履歴の
-     * 直近 3 行を出す。message への直接代入は使わず、こちらを使うこと。 */
+    /** メッセージを表示する（Q28(b) / Issue #176）。message に代入しつつ履歴にも残し
+     * （最大 MESSAGE_LOG_MAX 件、古いものから捨てる）、下部2行メッセージボックスにも表示する。
+     * message への直接代入は使わず、こちらを使うこと。 */
     private void setMessage(String text) {
         setMessage(text, NotificationBanner.NORMAL_R,
                 NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B);

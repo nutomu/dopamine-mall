@@ -5,7 +5,7 @@ import org.junit.Test;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -105,9 +105,8 @@ public class FloorEventTest {
 
     @Test
     public void saleEventMessageIncludesFloorNumber() {
-        String normal = Localization.t("announce.welcome", 5);
         String sale = Localization.t("announce.event_sale", 5);
-        assertNotEquals(normal, sale);
         assertTrue(sale.contains("5"));
+        assertFalse(sale.isEmpty());
     }
 }
