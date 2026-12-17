@@ -53,6 +53,105 @@ final class MallOverlayRenderer {
 
     /** タイトルメニュー選択中の文字色。 */
     private static final Color TITLE_SELECTED_COLOR = new Color(1f, 0.92f, 0.47f, 1f);
+    /** メニュー区切り線の色（情報階層と選択肢を分ける。Issue #182）。 */
+    private static final Color MENU_DIVIDER_COLOR = new Color(0.45f, 0.55f, 0.72f, 0.45f);
+    /** メニュー共通の左右余白と▶カーソル領域幅（固定X座標で行頭ずれを防止。Issue #182）。 */
+    static final float MENU_PAD_X = 20f;
+    static final float MENU_CURSOR_SIZE = 11f;
+    static final float MENU_CURSOR_GUTTER = 22f;
+    static final float MENU_TEXT_X_OFFSET = MENU_PAD_X + MENU_CURSOR_GUTTER;
+
+    /** 選択行の左側に「▶」三角形カーソルを描く（フォント未収録でも全プラットフォームで均一表示。Issue #182）。 */
+    private void drawSelectionCursor(float x, float centerY, float size, Color color) {
+        shapes.setColor(color);
+        float halfH = size * 0.52f;
+        shapes.triangle(x, centerY + halfH, x, centerY - halfH, x + size, centerY);
+    }
+
+    /** パネル内の水平区切り線を描く（Issue #182）。 */
+    private void drawDivider(float x0, float panelW, float y) {
+        shapes.setColor(MENU_DIVIDER_COLOR);
+        shapes.rect(x0 + 16f, y, panelW - 32f, 1.5f);
+    }
+
+    /** 持ち物リスト行の表示テキスト（トルネコ式：アイテム名・強化値・個数・装備マークのみ。記号・効果説明は含めない。Issue #182）。 */
+    static String formatInventoryRowLabel(Item item, boolean equipped) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(item.kind.label());
+        if (item.enhanceLevel > 0) {
+            sb.append('+').append(item.enhanceLevel);
+        }
+        if (item.count > 1) {
+            sb.append(" x").append(item.count);
+        }
+        if (equipped) {
+            sb.append(Localization.t("npc.tag_equipped"));
+        }
+        return sb.toString();
+    }
+
+    /** 持ち物下部説明エリア1行目（選択中アイテムの効果・割引シール情報。Issue #182）。 */
+    static String formatInventoryEffectLine(Item it) {
+        String desc;
+        if (it.kind.percentDamageItem) {
+            desc = Localization.t("inv.percent", (int) Math.round(it.kind.percentDamage()));
+        } else if (it.kind.fixedDamageItem) {
+            desc = Localization.t("inv.fixed", it.kind.fixedDamage());
+        } else if (it.kind.statusKind != null) {
+            desc = Localization.t(it.kind.statusSelf
+                            ? "inv.status_self" : "inv.status_throw",
+                    it.kind.statusKind.label(), it.kind.statusDuration);
+        } else if (it.kind.type == Item.Type.CONSUMABLE) {
+            if (it.kind == Item.Kind.POLISHING_AGENT) {
+                desc = Localization.t("inv.polish");
+            } else {
+                desc = Localization.t("inv.heal", it.effectiveHeal());
+                if (it.effectiveDopamine() > 0) {
+                    desc += Localization.t("inv.dopamine", it.effectiveDopamine());
+                }
+            }
+        } else if (it.kind.type == Item.Type.WEAPON) {
+            desc = Localization.t("inv.atk", it.effectiveAttackBonus());
+            if (it.kind.specialWeapon) {
+                desc += Localization.t("inv.special",
+                        (int) Math.round(it.kind.procChance() * 100),
+                        it.kind.procFixedDamage());
+            }
+        } else if (it.kind.type == Item.Type.ARROW) {
+            desc = Localization.t("inv.arrow", it.kind.throwRange);
+        } else {
+            desc = Localization.t("inv.def", it.effectiveDefenseBonus());
+        }
+        if (it.discounted) {
+            desc += Localization.t("inv.sticker");
+        }
+        return desc;
+    }
+
+    /** 持ち物下部説明エリア2行目（レアリティ表示を説明側へ移動。Issue #182）。 */
+    static String formatInventoryMetaLine(Item it) {
+        return Localization.t("inv.rarity", it.kind.rarityLabel(), it.kind.rarity).trim();
+    }
+
+    static float inventoryRowBaseline(float y0, float lineH, int row) {
+        return y0 - 108f - row * lineH;
+    }
+
+    static float encyclopediaRowBaseline(float y0, float lineH, int row) {
+        return y0 - 84f - row * lineH;
+    }
+
+    static float shopMenuRowBaseline(float y0, float lineH, int row) {
+        return y0 - 108f - row * lineH;
+    }
+
+    static float npcDepositRowBaseline(float y0, float lineH, int visIdx) {
+        return y0 - 134f - visIdx * lineH;
+    }
+
+    static float stairsConfirmRowBaseline(float y0, float lineH, int row) {
+        return y0 - 86f - row * lineH;
+    }
 
     private final OrthographicCamera camera;
     private final SpriteBatch batch;
@@ -122,30 +221,31 @@ final class MallOverlayRenderer {
         return selectedItem - itemRows;
     }
 
-    /** 持ち物一覧パネルの矩形とレイアウト情報（描画とタップ判定で共通。Issue #30）。
-     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高, 列数, 列あたり行数, 列幅, ヒント追加行数}。 */
+    /** 持ち物一覧パネルの矩形とレイアウト情報（描画とタップ判定で共通。Issue #30 / #182）。
+     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高, 列数, 列あたり行数, 列幅, 予備(0)}。 */
     float[] inventoryGeometry(int inventorySize) {
         float cx = camera.position.x;
         float cy = camera.position.y;
-        float lineH = 30f;
+        float lineH = 34f;
         // 持ち物上限24個（Issue #76）：11個以上は2列表示（最大12行×2列）にして画面に収める。
         int columns = inventoryColumns(inventorySize);
         int itemRows = inventoryItemRows(inventorySize);
-        float panelW = columns == 2 ? 980f : 700f;
+        // トルネコ式（名前のみ一覧＋下部説明）により2列でも860px（タブバー幅と統一）に余裕で収まる（Issue #182）。
+        float panelW = columns == 2 ? 860f : 680f;
         float colW = (panelW - 32f) / columns;
-        String hint2 = Localization.t("inv.hint2");
-        int hintExtra = hint2.isEmpty() ? 0 : 1;
-        int rows = itemRows + 4 + hintExtra;
-        float panelH = 30f + rows * lineH + 16f;
+        // ヘッダ(タイトル+装備+区切り) 104px + アイテム行 + 下部説明2行(区切り含む) 86px
+        float panelH = 104f + itemRows * lineH + 86f;
+        float topLimit = cy + MallScreen.VIEW_H / 2f - 58f;
+        float y0 = Math.min(cy + panelH / 2f - 14f, topLimit);
         inventoryGeom[0] = cx - panelW / 2f;
-        inventoryGeom[1] = cy + panelH / 2f;
+        inventoryGeom[1] = y0;
         inventoryGeom[2] = panelW;
         inventoryGeom[3] = panelH;
         inventoryGeom[4] = lineH;
         inventoryGeom[5] = columns;
         inventoryGeom[6] = itemRows;
         inventoryGeom[7] = colW;
-        inventoryGeom[8] = hintExtra;
+        inventoryGeom[8] = 0f;
         return inventoryGeom;
     }
 
@@ -155,11 +255,11 @@ final class MallOverlayRenderer {
 
     float[] encyclopediaGeometry() {
         float panelW = 860f;
-        float lineH = 30f;
-        // ヘッダ3行＋一覧10行＋詳細2行＋余白
-        float panelH = 30f + 16f * lineH + 16f;
+        float lineH = 34f;
+        // ヘッダ(64px)＋一覧10行(340px)＋区切り・詳細2行(96px)＝500px（Issue #182）
+        float panelH = 84f + ENCYCLOPEDIA_VISIBLE_ROWS * lineH + 92f;
         encyclopediaGeom[0] = camera.position.x - panelW / 2f;
-        encyclopediaGeom[1] = camera.position.y + panelH / 2f;
+        encyclopediaGeom[1] = camera.position.y + panelH / 2f - 14f;
         encyclopediaGeom[2] = panelW;
         encyclopediaGeom[3] = panelH;
         encyclopediaGeom[4] = lineH;
@@ -167,7 +267,7 @@ final class MallOverlayRenderer {
     }
 
     /**
-     * 図鑑・称号の統合オーバーレイ描画（タブ切替、Issue #150）。
+     * 図鑑・称号の統合オーバーレイ描画（タブ切替、Issue #150 / #182）。
      * tab == 0: ずかん（3段階登録＋詳細表示）、tab == 1: 称号（達成率解放＋装備切替）。
      */
     void drawEncyclopedia(Encyclopedia enc, int tab, int cursor, boolean inDungeon, Encyclopedia.Title runTitle) {
@@ -189,38 +289,46 @@ final class MallOverlayRenderer {
                     listSize - ENCYCLOPEDIA_VISIBLE_ROWS));
         }
         int visibleRow = clampedCursor - windowStart;
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        float detailDividerY = encyclopediaRowBaseline(y0, lineH, ENCYCLOPEDIA_VISIBLE_ROWS) + 8f;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.88f);
+        shapes.setColor(0.03f, 0.04f, 0.08f, 0.90f);
         shapes.rect(x0, y0 - panelH, panelW, panelH);
+        shapes.setColor(MENU_DIVIDER_COLOR);
+        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
+        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        drawDivider(x0, panelW, y0 - 58f);
+        if (tab == 0 || inDungeon) {
+            drawDivider(x0, panelW, detailDividerY);
+        }
         if (listSize > 0) {
-            float selBaseline = y0 - 26 - (3 + visibleRow) * lineH;
-            shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
-            shapes.rect(x0 + 8, selBaseline - 21, panelW - 16, lineH);
+            float selBaseline = encyclopediaRowBaseline(y0, lineH, visibleRow);
+            shapes.setColor(1f, 0.85f, 0.2f, 0.22f);
+            shapes.rect(x0 + 12f, selBaseline - 23f, panelW - 24f, lineH);
+            drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+                    MENU_CURSOR_SIZE, Color.YELLOW);
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        BitmapFont hudFont = Fonts.hudFont;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        float ty = y0 - 26;
+        float ty = y0 - 24f;
         String tab0 = (tab == 0 ? "[" : " ") + Localization.t("enc.tab_records") + (tab == 0 ? "]" : " ");
         String tab1 = (tab == 1 ? "[" : " ") + Localization.t("enc.tab_titles") + (tab == 1 ? "]" : " ");
         hudFont.setColor(Color.YELLOW);
-        hudFont.draw(batch, Localization.t("enc.title") + "    " + tab0 + "  " + tab1, x0 + 16, ty);
-        // 達成率（%）は表示せず、余白として空ける（Issue #181）。
-        ty -= lineH * 2f;
-        hudFont.setColor(Color.LIGHT_GRAY);
-        hudFont.draw(batch, Localization.t("enc.hint"), x0 + 16, ty);
+        hudFont.draw(batch, Localization.t("enc.title") + "    " + tab0 + "  " + tab1, x0 + MENU_PAD_X, ty);
+        float textX = x0 + MENU_TEXT_X_OFFSET;
 
         if (tab == 0) {
             int end = Math.min(kinds.length, windowStart + ENCYCLOPEDIA_VISIBLE_ROWS);
             for (int i = windowStart; i < end; i++) {
-                ty -= lineH;
+                float rowY = encyclopediaRowBaseline(y0, lineH, i - windowStart);
                 Enemy.Kind k = kinds[i];
                 Encyclopedia.Stage st = enc.stageOf(k);
                 String tag = st == Encyclopedia.Stage.MASTERED ? "[3]"
@@ -237,32 +345,32 @@ final class MallOverlayRenderer {
                 } else {
                     hudFont.setColor(sel ? Color.YELLOW : Color.WHITE);
                 }
-                hudFont.draw(batch, (sel ? "> " : "  ") + tag + " " + name + extra, x0 + 16, ty);
+                hudFont.draw(batch, tag + " " + name + extra, textX, rowY);
             }
             Enemy.Kind selKind = kinds[clampedCursor];
             Encyclopedia.Stage st = enc.stageOf(selKind);
-            float detailY = y0 - 26 - (3 + ENCYCLOPEDIA_VISIBLE_ROWS + 1) * lineH;
-            hudFont.setColor(Color.WHITE);
+            float detailY = detailDividerY - 16f;
+            smallFont.setColor(0.95f, 0.97f, 1f, 1f);
             if (st == Encyclopedia.Stage.UNSEEN) {
-                hudFont.draw(batch, Localization.t("enc.unseen"), x0 + 16, detailY);
+                smallFont.draw(batch, Localization.t("enc.unseen"), x0 + MENU_PAD_X, detailY);
             } else if (st == Encyclopedia.Stage.SEEN) {
-                hudFont.draw(batch, Localization.t("enc.floor_range",
-                        selKind.minFloor, selKind.maxFloor), x0 + 16, detailY);
-                hudFont.setColor(Color.LIGHT_GRAY);
-                hudFont.draw(batch, Localization.t("enc.seen_hint"), x0 + 16, detailY - lineH);
+                smallFont.draw(batch, Localization.t("enc.floor_range",
+                        selKind.minFloor, selKind.maxFloor), x0 + MENU_PAD_X, detailY);
+                smallFont.setColor(0.72f, 0.78f, 0.88f, 0.95f);
+                smallFont.draw(batch, Localization.t("enc.seen_hint"), x0 + MENU_PAD_X, detailY - 26f);
             } else {
                 int baseHp = (int) Math.floor(selKind.hpIntercept + selKind.hpSlope * selKind.minFloor);
                 int baseAtk = (int) Math.floor(selKind.atkIntercept + selKind.atkSlope * selKind.minFloor);
-                hudFont.draw(batch, Localization.t("enc.floor_range", selKind.minFloor, selKind.maxFloor)
+                smallFont.draw(batch, Localization.t("enc.floor_range", selKind.minFloor, selKind.maxFloor)
                         + "  " + Localization.t("enc.stats", enc.defeatsOf(selKind), baseHp, baseAtk),
-                        x0 + 16, detailY);
-                hudFont.setColor(st == Encyclopedia.Stage.MASTERED ? Color.CYAN : Color.LIGHT_GRAY);
-                hudFont.draw(batch, Localization.t(st == Encyclopedia.Stage.MASTERED
-                        ? "enc.mastered_detail" : "enc.defeat_hint"), x0 + 16, detailY - lineH);
+                        x0 + MENU_PAD_X, detailY);
+                smallFont.setColor(st == Encyclopedia.Stage.MASTERED ? Color.CYAN : Color.LIGHT_GRAY);
+                smallFont.draw(batch, Localization.t(st == Encyclopedia.Stage.MASTERED
+                        ? "enc.mastered_detail" : "enc.defeat_hint"), x0 + MENU_PAD_X, detailY - 26f);
             }
         } else {
             for (int i = 0; i < titles.length; i++) {
-                ty -= lineH;
+                float rowY = encyclopediaRowBaseline(y0, lineH, i);
                 Encyclopedia.Title t = titles[i];
                 boolean unlocked = enc.isTitleUnlocked(t);
                 boolean equipped = enc.selectedTitle() == t;
@@ -270,7 +378,7 @@ final class MallOverlayRenderer {
                 if (!unlocked) {
                     // 未解放時は称号名・条件・バフをすべて伏せ、図鑑タブの未発見と揃える（Issue #181）。
                     hudFont.setColor(sel ? Color.YELLOW : Color.GRAY);
-                    hudFont.draw(batch, (sel ? "> " : "  ") + "[?] ???", x0 + 16, ty);
+                    hudFont.draw(batch, "[?] ???", textX, rowY);
                 } else {
                     String statusTag = equipped ? Localization.t("enc.equipped") + " " : "";
                     if (sel) {
@@ -280,29 +388,29 @@ final class MallOverlayRenderer {
                     } else {
                         hudFont.setColor(Color.WHITE);
                     }
-                    hudFont.draw(batch, (sel ? "> " : "  ") + statusTag + t.label()
+                    hudFont.draw(batch, statusTag + t.label()
                             + "  -  " + t.buffLabel() + " (" + t.conditionLabel() + ")",
-                            x0 + 16, ty);
+                            textX, rowY);
                 }
             }
             if (inDungeon) {
-                ty -= lineH * 1.4f;
                 boolean pendingChange = enc.selectedTitle() != runTitle;
-                hudFont.setColor(pendingChange ? Color.GOLD : Color.LIGHT_GRAY);
-                hudFont.draw(batch, Localization.t("enc.title_next_run_note"), x0 + 16, ty);
+                smallFont.setColor(pendingChange ? Color.GOLD : Color.LIGHT_GRAY);
+                smallFont.draw(batch, Localization.t("enc.title_next_run_note"),
+                        x0 + MENU_PAD_X, detailDividerY - 18f);
             }
         }
         hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
         batch.end();
     }
 
-    /** ショップメニューの矩形（描画とタップ判定で共通。Issue #149）。
+    /** ショップメニューの矩形（描画とタップ判定で共通。Issue #149 / #182）。
      * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
     float[] shopMenuGeometry(int entryCount) {
-        float panelW = 740f;
-        float lineH = 34f;
-        int rows = Math.max(1, entryCount) + 3;
-        float panelH = 30f + rows * lineH + 16f;
+        float panelW = 760f;
+        float lineH = 36f;
+        float panelH = 104f + Math.max(1, entryCount) * lineH + 22f;
         shopMenuGeom[0] = camera.position.x - panelW / 2f;
         shopMenuGeom[1] = camera.position.y + panelH / 2f;
         shopMenuGeom[2] = panelW;
@@ -311,12 +419,12 @@ final class MallOverlayRenderer {
         return shopMenuGeom;
     }
 
-    /** 階段確認パネルの矩形（描画とタップ判定で共通。Issue #21）。
+    /** 階段確認パネルの矩形（描画とタップ判定で共通。Issue #21 / #182）。
      * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
     float[] stairsConfirmGeometry() {
         float panelW = 520f;
-        float lineH = 34f;
-        float panelH = 30f + 3f * lineH + 16f;
+        float lineH = 38f;
+        float panelH = 82f + 2f * lineH + 22f;
         stairsConfirmGeom[0] = camera.position.x - panelW / 2f;
         stairsConfirmGeom[1] = camera.position.y + panelH / 2f;
         stairsConfirmGeom[2] = panelW;
@@ -451,9 +559,10 @@ final class MallOverlayRenderer {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         shapes.setColor(0.03f, 0.04f, 0.08f, 0.88f);
         shapes.rect(x0, y0 - panelH, panelW, panelH);
-        shapes.setColor(0.45f, 0.55f, 0.72f, 0.45f);
+        shapes.setColor(MENU_DIVIDER_COLOR);
         shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
         shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        drawDivider(x0, panelW, y0 - 58f);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
@@ -477,9 +586,7 @@ final class MallOverlayRenderer {
             rowFont.draw(batch, range, x0 + panelW - 24f - layout.width, ty - 2f);
         }
 
-        ty -= lineH;
-        rowFont.setColor(0.72f, 0.76f, 0.84f, 0.95f);
-        rowFont.draw(batch, Localization.t("log.hint"), x0 + 24f, ty);
+        ty -= lineH + 6f;
 
         if (total == 0) {
             ty -= lineH * 1.5f;
@@ -627,16 +734,21 @@ final class MallOverlayRenderer {
         float panelW = tg[2];
         float panelH = tg[3];
         float rowStep = tg[4];
+        BitmapFont font = Fonts.font;
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         shapes.setColor(0f, 0f, 0f, 0.43f);
         shapes.rect(panelX, panelY, panelW, panelH);
+        if (titleMenuIndex >= 0 && titleMenuIndex < 4) {
+            float selY = panelY + panelH - 36f - titleMenuIndex * rowStep;
+            drawSelectionCursor(panelX + 26f, selY - font.getCapHeight() * 0.5f,
+                    14f, TITLE_SELECTED_COLOR);
+        }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        BitmapFont font = Fonts.font;
         batch.begin();
         String[] items = {
             Localization.t("title.menu_start"),
@@ -648,8 +760,7 @@ final class MallOverlayRenderer {
             font.setColor(i == titleMenuIndex
                     ? TITLE_SELECTED_COLOR : Color.WHITE);
             float y = panelY + panelH - 36f - i * rowStep;
-            font.draw(batch, (i == titleMenuIndex ? "> " : "   ") + items[i],
-                    panelX + 36f, y);
+            font.draw(batch, items[i], panelX + 52f, y);
         }
         // build情報（ハッシュ＋日時）とマスターシード：右下端、黒、小さく。
         // シードはこのプレイの世界線の識別子（?seed= で再現できる）。
@@ -666,7 +777,7 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
-    /** 持ち物一覧：オーバーレイ表示。数字キーやタップで選んで使う／装備する。 */
+    /** 持ち物一覧：トルネコ式のオーバーレイ表示（一覧は名前・個数・装備のみ、説明とレアリティは下部2行。Issue #182）。 */
     void drawInventory(List<Item> inventory, int selectedItem,
                        Item equippedWeapon, Item equippedArmor) {
         float[] ig = inventoryGeometry(inventory.size());
@@ -678,124 +789,114 @@ final class MallOverlayRenderer {
         int columns = (int) ig[5];
         int itemRows = (int) ig[6];
         float colW = ig[7];
-        // 日本語ではキー案内が2行になるため、その分だけ行数を増やす。
-        String hint1 = Localization.t("inv.hint1");
-        String hint2 = Localization.t("inv.hint2");
+
+        BitmapFont hudFont = Fonts.hudFont;
+        final BitmapFont smallFont = Fonts.hudSmallFont;
+        float topDividerY = y0 - 84f;
+        float descDividerY = inventoryRowBaseline(y0, lineH, itemRows) + 8f;
+        int clampedSel = inventory.isEmpty() ? -1 : Math.max(0, Math.min(selectedItem, inventory.size() - 1));
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.85f);
+        shapes.setColor(0.03f, 0.04f, 0.08f, 0.90f);
         shapes.rect(x0, y0 - panelH, panelW, panelH);
-        // 選んでいる項目のハイライト（項目行の背景を薄い黄色にする）。
-        if (!inventory.isEmpty()) {
-            int selCol = columns == 2 && selectedItem >= itemRows ? 1 : 0;
-            int selRow = selCol == 1 ? selectedItem - itemRows : selectedItem;
-            float selBaseline = y0 - 26 - (3 + (hint2.isEmpty() ? 0 : 1) + selRow) * lineH;
-            shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
-            shapes.rect(x0 + 8 + selCol * colW, selBaseline - 21, colW - 8, lineH);
+        shapes.setColor(MENU_DIVIDER_COLOR);
+        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
+        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        drawDivider(x0, panelW, topDividerY);
+        drawDivider(x0, panelW, descDividerY);
+        if (clampedSel >= 0) {
+            int selCol = columns == 2 && clampedSel >= itemRows ? 1 : 0;
+            int selRow = selCol == 1 ? clampedSel - itemRows : clampedSel;
+            float selBaseline = inventoryRowBaseline(y0, lineH, selRow);
+            float colStartX = x0 + 12f + selCol * colW;
+            shapes.setColor(1f, 0.85f, 0.2f, 0.22f);
+            shapes.rect(colStartX, selBaseline - 23f, colW - 8f, lineH);
+            drawSelectionCursor(x0 + MENU_PAD_X + selCol * colW,
+                    selBaseline - hudFont.getCapHeight() * 0.5f,
+                    MENU_CURSOR_SIZE, Color.YELLOW);
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        BitmapFont hudFont = Fonts.hudFont;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        float ty = y0 - 26;
+        // 情報階層（ヘッダ）：タイトル＋現在装備
         hudFont.setColor(Color.YELLOW);
         hudFont.draw(batch, Localization.t("inv.title", inventory.size(), MallScreen.MAX_INVENTORY),
-                x0 + 16, ty);
-        ty -= lineH;
-        hudFont.setColor(Color.WHITE);
+                x0 + MENU_PAD_X, y0 - 24f);
+        smallFont.setColor(0.76f, 0.84f, 0.94f, 0.96f);
         String wpn = equippedWeapon != null
                 ? equippedWeapon.kind.label()
                 + (equippedWeapon.enhanceLevel > 0 ? "+" + equippedWeapon.enhanceLevel : "")
-                + " ("
-                + Localization.t("inv.atk", equippedWeapon.effectiveAttackBonus()) + ")"
+                + " (" + Localization.t("inv.atk", equippedWeapon.effectiveAttackBonus()) + ")"
                 + (equippedWeapon.discounted ? Localization.t("inv.sticker") : "")
                 : "-";
         String arm = equippedArmor != null
                 ? equippedArmor.kind.label()
                 + (equippedArmor.enhanceLevel > 0 ? "+" + equippedArmor.enhanceLevel : "")
-                + " ("
-                + Localization.t("inv.def", equippedArmor.effectiveDefenseBonus()) + ")"
+                + " (" + Localization.t("inv.def", equippedArmor.effectiveDefenseBonus()) + ")"
                 + (equippedArmor.discounted ? Localization.t("inv.sticker") : "")
                 : "-";
-        hudFont.draw(batch, Localization.t("hud.wpn") + ": " + wpn
+        smallFont.draw(batch, Localization.t("hud.wpn") + ": " + wpn
                         + "    " + Localization.t("hud.arm") + ": " + arm,
-                x0 + 16, ty);
-        ty -= lineH;
-        hudFont.setColor(Color.LIGHT_GRAY);
-        hudFont.draw(batch, hint1, x0 + 16, ty);
-        if (!hint2.isEmpty()) {
-            ty -= lineH;
-            hudFont.draw(batch, hint2, x0 + 16, ty);
-        }
-        float itemsTopY = ty;
+                x0 + MENU_PAD_X, y0 - 56f);
+
+        // 選択肢階層（アイテム一覧）：固定X座標で名前・強化・個数・装備マークのみ表示
+        final BitmapFont listFont = hudFont;
+        TextWidthMeasurer listMeasurer = new TextWidthMeasurer() {
+            @Override
+            public float measure(String s) {
+                layout.setText(listFont, s);
+                return layout.width;
+            }
+        };
+        float maxColTextW = colW - MENU_CURSOR_GUTTER - 24f;
         for (int i = 0; i < inventory.size(); i++) {
             int col = columns == 2 && i >= itemRows ? 1 : 0;
             int row = col == 1 ? i - itemRows : i;
-            ty = itemsTopY - (row + 1) * lineH;
-            float itemX = x0 + 16 + col * colW;
+            float rowY = inventoryRowBaseline(y0, lineH, row);
+            float textX = x0 + MENU_TEXT_X_OFFSET + col * colW;
             Item it = inventory.get(i);
-            String desc;
-            if (it.kind.percentDamageItem) {
-                desc = Localization.t("inv.percent",
-                        (int) Math.round(it.kind.percentDamage()));
-            } else if (it.kind.fixedDamageItem) {
-                desc = Localization.t("inv.fixed", it.kind.fixedDamage());
-            } else if (it.kind.statusKind != null) {
-                desc = Localization.t(it.kind.statusSelf
-                                ? "inv.status_self" : "inv.status_throw",
-                        it.kind.statusKind.label(), it.kind.statusDuration);
-            } else if (it.kind.type == Item.Type.CONSUMABLE) {
-                if (it.kind == Item.Kind.POLISHING_AGENT) {
-                    desc = Localization.t("inv.polish");
-                } else {
-                    desc = Localization.t("inv.heal", it.effectiveHeal());
-                    if (it.effectiveDopamine() > 0) {
-                        desc += Localization.t("inv.dopamine", it.effectiveDopamine());
-                    }
-                }
-            } else if (it.kind.type == Item.Type.WEAPON) {
-                desc = Localization.t("inv.atk", it.effectiveAttackBonus());
-                if (it.kind.specialWeapon) {
-                    desc += Localization.t("inv.special",
-                            (int) Math.round(it.kind.procChance() * 100),
-                            it.kind.procFixedDamage());
-                }
-            } else if (it.kind.type == Item.Type.ARROW) {
-                desc = Localization.t("inv.arrow", it.kind.throwRange);
-            } else {
-                desc = Localization.t("inv.def", it.effectiveDefenseBonus());
-            }
-            // レアリティ区分ラベルと R 値を表示する（2026-12-13決定）。
-            desc += Localization.t("inv.rarity", it.kind.rarityLabel(), it.kind.rarity);
-            // 割引シール付きは実効値で表示し、目印を付ける。
-            if (it.discounted) {
-                desc += Localization.t("inv.sticker");
-            }
-            String itemLabel = it.kind.label()
-                    + (it.enhanceLevel > 0 ? "+" + it.enhanceLevel : "")
-                    + (it.count > 1 ? " x" + it.count : "");
-            if (i == selectedItem) {
+            boolean equipped = (it == equippedWeapon || it == equippedArmor);
+            String rowText = truncateToWidth(formatInventoryRowLabel(it, equipped), maxColTextW, listMeasurer);
+            if (i == clampedSel) {
                 hudFont.setColor(Color.YELLOW);
-                hudFont.draw(batch, "> " + (i + 1) + ". " + it.kind.symbol + " "
-                                + itemLabel + "  -  " + desc,
-                        itemX, ty);
+            } else if (equipped) {
+                hudFont.setColor(Color.CYAN);
             } else {
                 hudFont.setColor(Color.WHITE);
-                hudFont.draw(batch, "  " + (i + 1) + ". " + it.kind.symbol + " "
-                                + itemLabel + "  -  " + desc,
-                        itemX, ty);
             }
+            hudFont.draw(batch, rowText, textX, rowY);
         }
         if (inventory.isEmpty()) {
-            ty = itemsTopY - lineH;
             hudFont.setColor(Color.LIGHT_GRAY);
-            hudFont.draw(batch, Localization.t("inv.empty"), x0 + 16, ty);
+            hudFont.draw(batch, Localization.t("inv.empty"),
+                    x0 + MENU_TEXT_X_OFFSET, inventoryRowBaseline(y0, lineH, 0));
         }
+
+        // 情報階層（下部説明エリア）：選択中アイテムの効果とレアリティを1〜2行で表示
+        if (clampedSel >= 0) {
+            Item selIt = inventory.get(clampedSel);
+            float descMaxW = panelW - MENU_PAD_X * 2f;
+            TextWidthMeasurer smallMeasurer = new TextWidthMeasurer() {
+                @Override
+                public float measure(String s) {
+                    layout.setText(smallFont, s);
+                    return layout.width;
+                }
+            };
+            String effectLine = truncateToWidth(formatInventoryEffectLine(selIt), descMaxW, smallMeasurer);
+            String metaLine = truncateToWidth(formatInventoryMetaLine(selIt), descMaxW, smallMeasurer);
+            smallFont.setColor(0.95f, 0.97f, 1f, 1f);
+            smallFont.draw(batch, effectLine, x0 + MENU_PAD_X, descDividerY - 16f);
+            smallFont.setColor(0.70f, 0.78f, 0.88f, 0.95f);
+            smallFont.draw(batch, metaLine, x0 + MENU_PAD_X, descDividerY - 42f);
+        }
+        hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
         batch.end();
     }
 
@@ -813,45 +914,48 @@ final class MallOverlayRenderer {
         float panelH = g[3];
         float lineH = g[4];
 
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.85f);
+        shapes.setColor(0.03f, 0.04f, 0.08f, 0.90f);
         shapes.rect(x0, y0 - panelH, panelW, panelH);
+        shapes.setColor(MENU_DIVIDER_COLOR);
+        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
+        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        drawDivider(x0, panelW, y0 - 82f);
         if (!entries.isEmpty()) {
             int sel = Math.max(0, Math.min(selectedIndex, entries.size() - 1));
-            float selBaseline = y0 - 26 - (3 + sel) * lineH;
-            shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
-            shapes.rect(x0 + 8, selBaseline - 24, panelW - 16, lineH);
+            float selBaseline = shopMenuRowBaseline(y0, lineH, sel);
+            shapes.setColor(1f, 0.85f, 0.2f, 0.22f);
+            shapes.rect(x0 + 12f, selBaseline - 25f, panelW - 24f, lineH);
+            drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+                    MENU_CURSOR_SIZE, Color.YELLOW);
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        BitmapFont hudFont = Fonts.hudFont;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        float ty = y0 - 26;
         hudFont.setColor(Color.YELLOW);
         String title = kind.title()
                 + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
-        hudFont.draw(batch, title, x0 + 16, ty);
-        ty -= lineH;
-        hudFont.setColor(Color.GOLD);
-        hudFont.draw(batch, Localization.t("shop.header",
-                playerGold, inventorySize, MallScreen.MAX_INVENTORY), x0 + 16, ty);
-        ty -= lineH;
-        hudFont.setColor(Color.LIGHT_GRAY);
-        hudFont.draw(batch, Localization.t("shop.hint"), x0 + 16, ty);
+        hudFont.draw(batch, title, x0 + MENU_PAD_X, y0 - 24f);
+        smallFont.setColor(Color.GOLD);
+        smallFont.draw(batch, Localization.t("shop.header",
+                playerGold, inventorySize, MallScreen.MAX_INVENTORY), x0 + MENU_PAD_X, y0 - 56f);
 
+        float textX = x0 + MENU_TEXT_X_OFFSET;
         for (int i = 0; i < entries.size(); i++) {
-            ty -= lineH;
+            float rowY = shopMenuRowBaseline(y0, lineH, i);
             ShopMenu.Entry entry = entries.get(i);
             int price = entry.effectivePrice(floorEvent);
             boolean canAfford = playerGold >= price;
             String desc = shopEntryDescription(entry);
-            String prefix = (i == selectedIndex ? "> " : "  ")
-                    + (i + 1) + ". " + entry.symbol() + " " + entry.label() + "  -  " + desc;
+            String rowText = entry.label() + "  -  " + desc;
             if (!canAfford) {
                 hudFont.setColor(0.65f, 0.65f, 0.65f, 1f);
             } else if (i == selectedIndex) {
@@ -859,14 +963,15 @@ final class MallOverlayRenderer {
             } else {
                 hudFont.setColor(Color.WHITE);
             }
-            hudFont.draw(batch, prefix, x0 + 16, ty);
+            hudFont.draw(batch, rowText, textX, rowY);
 
             String priceText = price + " G";
             layout.setText(hudFont, priceText);
             hudFont.setColor(canAfford ? Color.GOLD : Color.SALMON);
-            hudFont.draw(batch, priceText, x0 + panelW - 20f - layout.width, ty);
+            hudFont.draw(batch, priceText, x0 + panelW - MENU_PAD_X - layout.width, rowY);
         }
         hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
         batch.end();
     }
 
@@ -890,13 +995,12 @@ final class MallOverlayRenderer {
         return start;
     }
 
-    /** 預かりNPCメニューの矩形（描画とタップ判定で共通。Issue #151）。
+    /** 預かりNPCメニューの矩形（描画とタップ判定で共通。Issue #151 / #182）。
      * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
     float[] npcMenuGeometry(int bodyRows) {
         float panelW = 780f;
         float lineH = 34f;
-        int rows = Math.max(1, bodyRows) + 4;
-        float panelH = 30f + rows * lineH + 16f;
+        float panelH = 130f + Math.max(1, bodyRows) * lineH + 22f;
         npcMenuGeom[0] = camera.position.x - panelW / 2f;
         npcMenuGeom[1] = camera.position.y + panelH / 2f;
         npcMenuGeom[2] = panelW;
@@ -905,7 +1009,7 @@ final class MallOverlayRenderer {
         return npcMenuGeom;
     }
 
-    /** 預かりNPCの預け入れメニュー描画（Issue #151）。 */
+    /** 預かりNPCの預け入れメニュー描画（Issue #151 / #182）。 */
     void drawNpcDepositMenu(DepositNpc.NpcKind kind, List<Item> inventory,
                             Item equippedWeapon, Item equippedArmor,
                             int selectedIndex, FloorEvent floorEvent,
@@ -920,52 +1024,53 @@ final class MallOverlayRenderer {
 
         int start = npcDepositWindowStart(selectedIndex, inventory.size());
         int fee = kind.effectiveFee(floorEvent);
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.86f);
+        shapes.setColor(0.03f, 0.04f, 0.08f, 0.90f);
         shapes.rect(x0, y0 - panelH, panelW, panelH);
+        shapes.setColor(MENU_DIVIDER_COLOR);
+        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
+        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        drawDivider(x0, panelW, y0 - 108f);
         if (!inventory.isEmpty()) {
             int sel = Math.max(0, Math.min(selectedIndex, inventory.size() - 1));
             int visIdx = sel - start;
             if (visIdx >= 0 && visIdx < visibleCount) {
-                float selBaseline = y0 - 26 - (4 + visIdx) * lineH;
+                float selBaseline = npcDepositRowBaseline(y0, lineH, visIdx);
                 shapes.setColor(kind.r, kind.g, kind.b, 0.25f);
-                shapes.rect(x0 + 8, selBaseline - 24, panelW - 16, lineH);
+                shapes.rect(x0 + 12f, selBaseline - 23f, panelW - 24f, lineH);
+                drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+                        MENU_CURSOR_SIZE, Color.YELLOW);
             }
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        BitmapFont hudFont = Fonts.hudFont;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        float ty = y0 - 26;
         hudFont.setColor(kind.r, kind.g, kind.b, 1f);
         String title = kind.label()
                 + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
-        hudFont.draw(batch, title, x0 + 16, ty);
-        ty -= lineH;
-        hudFont.setColor(Color.WHITE);
-        hudFont.draw(batch, kind.description(), x0 + 16, ty);
-        ty -= lineH;
-        hudFont.setColor(playerGold >= fee ? Color.GOLD : Color.SALMON);
-        hudFont.draw(batch, Localization.t("npc.header",
-                playerGold, fee, inventory.size(), MallScreen.MAX_INVENTORY), x0 + 16, ty);
-        ty -= lineH;
-        hudFont.setColor(Color.LIGHT_GRAY);
-        hudFont.draw(batch, Localization.t("npc.deposit_hint"), x0 + 16, ty);
+        hudFont.draw(batch, title, x0 + MENU_PAD_X, y0 - 24f);
+        smallFont.setColor(0.90f, 0.92f, 0.96f, 1f);
+        smallFont.draw(batch, kind.description(), x0 + MENU_PAD_X, y0 - 56f);
+        smallFont.setColor(playerGold >= fee ? Color.GOLD : Color.SALMON);
+        smallFont.draw(batch, Localization.t("npc.header",
+                playerGold, fee, inventory.size(), MallScreen.MAX_INVENTORY), x0 + MENU_PAD_X, y0 - 82f);
 
+        float textX = x0 + MENU_TEXT_X_OFFSET;
         if (inventory.isEmpty()) {
-            ty -= lineH;
             hudFont.setColor(Color.LIGHT_GRAY);
-            hudFont.draw(batch, Localization.t("npc.empty_bag"), x0 + 16, ty);
+            hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, npcDepositRowBaseline(y0, lineH, 0));
         } else {
             int end = Math.min(inventory.size(), start + NPC_DEPOSIT_MAX_ROWS);
             for (int i = start; i < end; i++) {
-                ty -= lineH;
+                float rowY = npcDepositRowBaseline(y0, lineH, i - start);
                 Item it = inventory.get(i);
                 boolean selected = (i == selectedIndex);
                 boolean equipped = (it == equippedWeapon || it == equippedArmor);
@@ -974,8 +1079,6 @@ final class MallOverlayRenderer {
                         : DepositNpc.ActionStatus.OK;
                 boolean selectable = (elig == DepositNpc.ActionStatus.OK && playerGold >= fee);
                 StringBuilder line = new StringBuilder();
-                line.append(selected ? "> " : "  ");
-                line.append(i + 1).append(". ").append(it.kind.symbol).append(' ');
                 line.append(DepositNpc.formatItemName(it));
                 if (equipped) {
                     line.append(Localization.t("npc.tag_equipped"));
@@ -992,14 +1095,15 @@ final class MallOverlayRenderer {
                 } else {
                     hudFont.setColor(Color.WHITE);
                 }
-                hudFont.draw(batch, line.toString(), x0 + 16, ty);
+                hudFont.draw(batch, line.toString(), textX, rowY);
             }
         }
         hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
         batch.end();
     }
 
-    /** 預かりNPCの受取メニュー描画（トレード商のわらしべ交換履歴を含む、Issue #151）。 */
+    /** 預かりNPCの受取メニュー描画（トレード商のわらしべ交換履歴を含む、Issue #151 / #182）。 */
     void drawNpcClaimMenu(DepositNpc.DepositOrder order) {
         boolean hasHistory = order != null && !order.tradeHistory.isEmpty();
         int bodyRows = hasHistory ? 4 : 2;
@@ -1011,48 +1115,50 @@ final class MallOverlayRenderer {
         float lineH = g[4];
 
         DepositNpc.NpcKind kind = order != null ? order.npcKind : DepositNpc.NpcKind.BLACKSMITH;
+        BitmapFont hudFont = Fonts.hudFont;
+        float actionBaseline = y0 - 82f - (hasHistory ? 4 : 2) * lineH;
+
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.88f);
+        shapes.setColor(0.03f, 0.04f, 0.08f, 0.90f);
         shapes.rect(x0, y0 - panelH, panelW, panelH);
-        float actionBaseline = y0 - 26 - (hasHistory ? 6 : 4) * lineH;
+        shapes.setColor(MENU_DIVIDER_COLOR);
+        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
+        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        drawDivider(x0, panelW, y0 - 58f);
         shapes.setColor(kind.r, kind.g, kind.b, 0.28f);
-        shapes.rect(x0 + 8, actionBaseline - 24, panelW - 16, lineH);
+        shapes.rect(x0 + 12f, actionBaseline - 23f, panelW - 24f, lineH);
+        drawSelectionCursor(x0 + MENU_PAD_X, actionBaseline - hudFont.getCapHeight() * 0.5f,
+                MENU_CURSOR_SIZE, Color.YELLOW);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        BitmapFont hudFont = Fonts.hudFont;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        float ty = y0 - 26;
         hudFont.setColor(kind.r, kind.g, kind.b, 1f);
-        hudFont.draw(batch, Localization.t("npc.claim_title", kind.label()), x0 + 16, ty);
-        ty -= lineH;
-        hudFont.setColor(Color.LIGHT_GRAY);
-        hudFont.draw(batch, Localization.t("npc.claim_hint"), x0 + 16, ty);
+        hudFont.draw(batch, Localization.t("npc.claim_title", kind.label()), x0 + MENU_PAD_X, y0 - 24f);
         if (order != null) {
-            ty -= lineH;
+            float ty = y0 - 82f;
             hudFont.setColor(Color.WHITE);
             hudFont.draw(batch, Localization.t("npc.claim_deposited",
-                    order.depositFloor, DepositNpc.formatItemName(order.depositedItem)), x0 + 16, ty);
+                    order.depositFloor, DepositNpc.formatItemName(order.depositedItem)), x0 + MENU_PAD_X, ty);
             if (hasHistory) {
                 ty -= lineH;
                 hudFont.setColor(0.65f, 0.95f, 0.85f, 1f);
-                hudFont.draw(batch, Localization.t("npc.claim_history_label"), x0 + 16, ty);
+                hudFont.draw(batch, Localization.t("npc.claim_history_label"), x0 + MENU_PAD_X, ty);
                 ty -= lineH;
                 hudFont.setColor(Color.WHITE);
-                hudFont.draw(batch, "  " + order.formatTradeHistory(), x0 + 16, ty);
+                hudFont.draw(batch, "  " + order.formatTradeHistory(), x0 + MENU_PAD_X, ty);
             }
             ty -= lineH;
             hudFont.setColor(Color.GOLD);
             hudFont.draw(batch, Localization.t("npc.claim_result",
-                    DepositNpc.formatItemName(order.resultItem)), x0 + 16, ty);
-            ty -= lineH;
+                    DepositNpc.formatItemName(order.resultItem)), x0 + MENU_PAD_X, ty);
             hudFont.setColor(Color.YELLOW);
             hudFont.draw(batch, Localization.t("npc.claim_action",
-                    DepositNpc.formatItemName(order.resultItem)), x0 + 16, ty);
+                    DepositNpc.formatItemName(order.resultItem)), x0 + MENU_TEXT_X_OFFSET, actionBaseline);
         }
         hudFont.setColor(Color.WHITE);
         batch.end();
@@ -1086,37 +1192,40 @@ final class MallOverlayRenderer {
         float panelH = g[3];
         float lineH = g[4];
 
+        BitmapFont hudFont = Fonts.hudFont;
+        float selBaseline = stairsConfirmRowBaseline(y0, lineH, stairsConfirmIndex);
+
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.85f);
+        shapes.setColor(0.03f, 0.04f, 0.08f, 0.90f);
         shapes.rect(x0, y0 - panelH, panelW, panelH);
-        // 選んでいる項目のハイライト（持ち物一覧と同じ薄い黄色）。
-        float selBaseline = y0 - 26 - (1 + stairsConfirmIndex) * lineH;
-        shapes.setColor(1f, 0.85f, 0.2f, 0.25f);
-        shapes.rect(x0 + 8, selBaseline - 24, panelW - 16, lineH);
+        shapes.setColor(MENU_DIVIDER_COLOR);
+        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
+        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        drawDivider(x0, panelW, y0 - 58f);
+        // 選んでいる項目のハイライト＋▶カーソル（Issue #182）。
+        shapes.setColor(1f, 0.85f, 0.2f, 0.22f);
+        shapes.rect(x0 + 12f, selBaseline - 25f, panelW - 24f, lineH);
+        drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+                MENU_CURSOR_SIZE, Color.YELLOW);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        BitmapFont hudFont = Fonts.hudFont;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        float ty = y0 - 26;
         hudFont.setColor(Color.WHITE);
-        hudFont.draw(batch, Localization.t("stairs.confirm"), x0 + 16, ty);
+        hudFont.draw(batch, Localization.t("stairs.confirm"), x0 + MENU_PAD_X, y0 - 24f);
         String[] options = {Localization.t("stairs.yes"),
                 Localization.t("stairs.no")};
+        float textX = x0 + MENU_TEXT_X_OFFSET;
         for (int i = 0; i < options.length; i++) {
-            ty -= lineH;
-            if (i == stairsConfirmIndex) {
-                hudFont.setColor(Color.YELLOW);
-                hudFont.draw(batch, "> " + options[i], x0 + 16, ty);
-            } else {
-                hudFont.setColor(Color.WHITE);
-                hudFont.draw(batch, "  " + options[i], x0 + 16, ty);
-            }
+            float rowY = stairsConfirmRowBaseline(y0, lineH, i);
+            hudFont.setColor(i == stairsConfirmIndex ? Color.YELLOW : Color.WHITE);
+            hudFont.draw(batch, options[i], textX, rowY);
         }
+        hudFont.setColor(Color.WHITE);
         batch.end();
     }
 
