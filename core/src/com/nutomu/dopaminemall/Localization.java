@@ -394,6 +394,34 @@ public final class Localization {
         put("shop.already_full", "HP and DP are already full.", "HPもDPも満タンだ。");
         put("shop.vending_hint", "A vending machine (A/Enter to buy).", "自販機がある（A/Enterで買える）");
         put("shop.food_court_hint", "Food court kiosk (A/Enter to buy).", "フードコートで食事や買い物ができる（A/Enter）");
+        // 預かりNPC（リペア屋・トレード商、Issue #151）。
+        put("npc.blacksmith_name", "REPAIR SHOP", "リペア屋");
+        put("npc.trader_name", "TRADER", "トレード商");
+        put("npc.blacksmith_desc", "Leave 1 weapon/armor to enhance +1 (returns in 3-5F).", "武器・防具を1つあずけて+1強化（3-5階後）");
+        put("npc.trader_desc", "Leave 1 item for a 3-step warashibe trade (returns in 3-5F).", "アイテムを1つあずけてわらしべ交換（3-5階後）");
+        put("npc.header", "Gold: %d G    Fee: %d G    Bag: %d/%d", "所持金: %d G    費用: %d G    持ち物: %d/%d");
+        put("npc.deposit_hint", "Up/Down or 1-9: Select / A,Enter: Leave / B,Esc: Close", "上下・数字で選択 / A・Enterであずける / B・Escで閉じる");
+        put("npc.claim_title", "%s [READY]", "%s ［受取］");
+        put("npc.claim_hint", "A,Enter: Receive item / B,Esc: Close", "A・Enterで受け取る / B・Escで閉じる");
+        put("npc.claim_deposited", "Left on %dF: %s", "%dFであずけた品：%s");
+        put("npc.claim_result", "Ready to receive: %s", "受取アイテム：%s");
+        put("npc.claim_history_label", "Trade history:", "わらしべ交換履歴：");
+        put("npc.claim_action", "> Receive %s", "> %sを受け取る");
+        put("npc.tag_ready", "READY!", "受取!");
+        put("npc.tag_equipped", " [E]", " ［装備中］");
+        put("npc.tag_max", " [MAX]", " ［最大］");
+        put("npc.tag_invalid", " [N/A]", " ［対象外］");
+        put("npc.empty_bag", "You have no items to leave.", "あずけられる持ち物がない。");
+        put("npc.no_gold", "Not enough gold for the fee!", "費用のお金が足りない！");
+        put("npc.not_enhanceable", "Repair Shop only enhances weapons and armor.", "リペア屋は武器と防具だけ強化できる。");
+        put("npc.max_enhanced", "That equipment is already at max enhancement (+3).", "その装備はもう最大強化（+3）だ。");
+        put("npc.already_deposited", "Already holding an item for you.", "すでにあずけ中だ。");
+        put("npc.deposited_blacksmith", "Left %s at Repair Shop (-%d G). Meet again in 3-5F!", "リペア屋に%sをあずけた（-%d G）。3-5階後でまた！");
+        put("npc.deposited_trader", "Left %s with Trader (-%d G). Meet again in 3-5F!", "トレード商に%sをあずけた（-%d G）。3-5階後でまた！");
+        put("npc.claimed_blacksmith", "Received enhanced %s from Repair Shop!", "リペア屋から強化された%sを受け取った！");
+        put("npc.claimed_trader", "Received %s from Trader! (%s)", "トレード商から%sを受け取った！（%s）");
+        put("npc.claim_inv_full", "Bag is full! Make room and talk again.", "持ち物がいっぱい！整理してまた話しかけて。");
+        put("npc.claim_max_carry", "Carry limit reached! Make room and talk again.", "所持上限だ！整理してまた話しかけて。");
         put("msg.info_desk", "Info desk: the stairs are %s, about %d tiles away.",
                 "案内所：階段は%sの方、約%dマス先にあるよ。");
         put("msg.toilet", "A toilet. Nothing special happens here.",

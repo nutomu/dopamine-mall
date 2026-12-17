@@ -1,0 +1,551 @@
+package com.nutomu.dopaminemall;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * 預かりNPC（鍛冶＝リペア屋／貿易商＝トレード商）の純粋ロジック（Issue #151）。
+ * <ul>
+ *   <li>1ラン内完結（ラン開始・リスタート時に {@link #reset()} で全リセット）。</li>
+ *   <li>アイテムを預けると 3〜5 階後（均等抽選）に必ず再会できる。</li>
+ *   <li>リペア屋：武器・防具を1つ預けて +1 強化（最大 {@link Item#MAX_ENHANCE}）。</li>
+ *   <li>トレード商：任意のアイテム1個を預けてわらしべ長者式に3段階交換し、交換履歴を保持。</li>
+ *   <li>受取時に持ち物満杯・所持上限に達している場合はアイテムを失わずNPCが保持し続ける。</li>
+ * </ul>
+ * OpenGL 非依存・GWT 互換で単体テスト可能。
+ */
+public final class DepositNpc {
+
+    /** 再会までの最小階数オフセット（3階後）。 */
+    public static final int MIN_RETURN_OFFSET = 3;
+    /** 再会階数オフセットの幅（3, 4, 5 の3通りを均等抽選）。 */
+    public static final int RETURN_OFFSET_RANGE = 3;
+    /** 未預け時の通常フロア出現率（各NPC種別ごと）。 */
+    public static final double NORMAL_SPAWN_CHANCE = 0.25;
+    /** わらしべ交換のステップ数（初期アイテム → 1 → 2 → 最終 の3回交換）。 */
+    public static final int WARASHIBE_STEPS = 3;
+
+    /** 預かりNPCの種類。 */
+    public enum NpcKind {
+        /** 鍛冶NPC（モール風名称：リペア屋）。 */
+        BLACKSMITH("npc.blacksmith_name", "npc.blacksmith_desc", 10, 1.0f, 0.78f, 0.45f),
+        /** 貿易商NPC（モール風名称：トレード商）。 */
+        TRADER("npc.trader_name", "npc.trader_desc", 5, 0.45f, 0.95f, 0.78f);
+
+        public final String nameKey;
+        public final String descKey;
+        public final int baseFee;
+        public final float r;
+        public final float g;
+        public final float b;
+
+        NpcKind(String nameKey, String descKey, int baseFee, float r, float g, float b) {
+            this.nameKey = nameKey;
+            this.descKey = descKey;
+            this.baseFee = baseFee;
+            this.r = r;
+            this.g = g;
+            this.b = b;
+        }
+
+        public String label() {
+            return Localization.t(nameKey);
+        }
+
+        public String description() {
+            return Localization.t(descKey);
+        }
+
+        /** フロアイベント（タイムセール20%オフ）を考慮した実効費用（G）。 */
+        public int effectiveFee(FloorEvent event) {
+            if (event == FloorEvent.SALE) {
+                return Math.max(1, (baseFee * 4) / 5);
+            }
+            return baseFee;
+        }
+    }
+
+    /** 預け入れ・受取の判定結果。 */
+    public enum ActionStatus {
+        OK,
+        INSUFFICIENT_GOLD,
+        ALREADY_DEPOSITED,
+        NOT_ENHANCEABLE,
+        MAX_ENHANCED,
+        INVENTORY_FULL,
+        MAX_CARRY,
+        NO_ORDER,
+        INVALID_ITEM
+    }
+
+    /** 1ラン内でNPCに預けている依頼データ。 */
+    public static final class DepositOrder {
+        public final NpcKind npcKind;
+        public final Item depositedItem;
+        public final int depositFloor;
+        public final int returnFloor;
+        public final int fee;
+        public final Item resultItem;
+        public final List<Item.Kind> tradeHistory;
+
+        public DepositOrder(NpcKind npcKind, Item depositedItem, int depositFloor,
+                            int returnFloor, int fee, Item resultItem,
+                            List<Item.Kind> tradeHistory) {
+            this.npcKind = npcKind;
+            this.depositedItem = depositedItem;
+            this.depositFloor = depositFloor;
+            this.returnFloor = returnFloor;
+            this.fee = fee;
+            this.resultItem = resultItem;
+            this.tradeHistory = tradeHistory == null
+                    ? Collections.<Item.Kind>emptyList()
+                    : Collections.unmodifiableList(new ArrayList<Item.Kind>(tradeHistory));
+        }
+
+        /** わらしべ交換履歴の整形文字列（例：「ドリンク → おにぎり → スイーツ → フライパン」）。 */
+        public String formatTradeHistory() {
+            if (tradeHistory.isEmpty()) {
+                return "";
+            }
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < tradeHistory.size(); i++) {
+                if (i > 0) {
+                    sb.append(" → ");
+                }
+                sb.append(tradeHistory.get(i).label());
+            }
+            return sb.toString();
+        }
+    }
+
+    /** 現在のフロアに配置されているNPC実体。 */
+    public static final class FloorNpc {
+        public final NpcKind kind;
+        public final int x;
+        public final int y;
+        /** true のとき預かり品の返却待ち（再会状態）。 */
+        public final boolean returning;
+
+        public FloorNpc(NpcKind kind, int x, int y, boolean returning) {
+            this.kind = kind;
+            this.x = x;
+            this.y = y;
+            this.returning = returning;
+        }
+    }
+
+    /** 預け入れ実行の結果。 */
+    public static final class DepositResult {
+        public final ActionStatus status;
+        public final DepositOrder order;
+        public final boolean unequippedWeapon;
+        public final boolean unequippedArmor;
+        public final int feePaid;
+
+        DepositResult(ActionStatus status, DepositOrder order,
+                      boolean unequippedWeapon, boolean unequippedArmor, int feePaid) {
+            this.status = status;
+            this.order = order;
+            this.unequippedWeapon = unequippedWeapon;
+            this.unequippedArmor = unequippedArmor;
+            this.feePaid = feePaid;
+        }
+
+        static DepositResult error(ActionStatus status) {
+            return new DepositResult(status, null, false, false, 0);
+        }
+    }
+
+    /** 受取実行の結果。 */
+    public static final class ClaimResult {
+        public final ActionStatus status;
+        public final DepositOrder order;
+        public final Item receivedItem;
+
+        ClaimResult(ActionStatus status, DepositOrder order, Item receivedItem) {
+            this.status = status;
+            this.order = order;
+            this.receivedItem = receivedItem;
+        }
+
+        static ClaimResult error(ActionStatus status, DepositOrder order) {
+            return new ClaimResult(status, order, null);
+        }
+    }
+
+    private final Map<NpcKind, DepositOrder> pendingOrders =
+            new EnumMap<NpcKind, DepositOrder>(NpcKind.class);
+    private final List<FloorNpc> floorNpcs = new ArrayList<FloorNpc>();
+
+    /** ラン開始・リスタート時に全預かり状態とフロア配置をリセットする。 */
+    public void reset() {
+        pendingOrders.clear();
+        floorNpcs.clear();
+    }
+
+    /** 指定NPCに現在預けている依頼（なければ null）。 */
+    public DepositOrder getOrder(NpcKind kind) {
+        return kind == null ? null : pendingOrders.get(kind);
+    }
+
+    /** いずれかのNPCにアイテムを預け中かどうか。 */
+    public boolean hasAnyOrder() {
+        return !pendingOrders.isEmpty();
+    }
+
+    /** 現在のフロアに配置されているNPC一覧（変更不可）。 */
+    public List<FloorNpc> floorNpcs() {
+        return Collections.unmodifiableList(floorNpcs);
+    }
+
+    /** 指定座標にいるNPCを返す（いなければ null）。 */
+    public FloorNpc npcAt(int x, int y) {
+        for (int i = 0; i < floorNpcs.size(); i++) {
+            FloorNpc npc = floorNpcs.get(i);
+            if (npc.x == x && npc.y == y) {
+                return npc;
+            }
+        }
+        return null;
+    }
+
+    /** 指定アイテムがリペア屋で強化対象となるか（武器・防具かつ未最大強化）。 */
+    public static ActionStatus checkBlacksmithEligibility(Item item) {
+        if (item == null) {
+            return ActionStatus.INVALID_ITEM;
+        }
+        if (item.kind.type != Item.Type.WEAPON && item.kind.type != Item.Type.ARMOR) {
+            return ActionStatus.NOT_ENHANCEABLE;
+        }
+        if (item.enhanceLevel >= Item.MAX_ENHANCE) {
+            return ActionStatus.MAX_ENHANCED;
+        }
+        return ActionStatus.OK;
+    }
+
+    /** 預け入れ可否を事前判定する（持ち物や所持金は変更しない）。 */
+    public ActionStatus canDeposit(NpcKind kind, Item item, int playerGold, FloorEvent event) {
+        if (kind == null || item == null || item.count <= 0) {
+            return ActionStatus.INVALID_ITEM;
+        }
+        if (pendingOrders.containsKey(kind)) {
+            return ActionStatus.ALREADY_DEPOSITED;
+        }
+        if (kind == NpcKind.BLACKSMITH) {
+            ActionStatus elig = checkBlacksmithEligibility(item);
+            if (elig != ActionStatus.OK) {
+                return elig;
+            }
+        }
+        int fee = kind.effectiveFee(event);
+        if (playerGold < fee) {
+            return ActionStatus.INSUFFICIENT_GOLD;
+        }
+        return ActionStatus.OK;
+    }
+
+    /**
+     * 持ち物の指定インデックスのアイテムを1個預ける。
+     * <ul>
+     *   <li>束アイテム（count &gt; 1）は1個だけ預け、残りの束を持ち物に残す。</li>
+     *   <li>装備中の武器・防具を預けた場合は結果フラグ（unequippedWeapon/Armor）で通知する。</li>
+     *   <li>再会階数は {@code floorNumber + 3..5} を均等抽選する。</li>
+     * </ul>
+     */
+    public DepositResult deposit(NpcKind kind, List<Item> inventory, int inventoryIndex,
+                                 Item equippedWeapon, Item equippedArmor,
+                                 int playerGold, int floorNumber, FloorEvent event, Random rng) {
+        if (inventory == null || inventoryIndex < 0 || inventoryIndex >= inventory.size()) {
+            return DepositResult.error(ActionStatus.INVALID_ITEM);
+        }
+        Item target = inventory.get(inventoryIndex);
+        ActionStatus check = canDeposit(kind, target, playerGold, event);
+        if (check != ActionStatus.OK) {
+            return DepositResult.error(check);
+        }
+
+        int fee = kind.effectiveFee(event);
+        Item depositedSnapshot = copySingleUnit(target);
+        boolean unequippedWeapon = false;
+        boolean unequippedArmor = false;
+        if (target.count > 1) {
+            target.count--;
+        } else {
+            inventory.remove(inventoryIndex);
+            if (target == equippedWeapon) {
+                unequippedWeapon = true;
+            }
+            if (target == equippedArmor) {
+                unequippedArmor = true;
+            }
+        }
+
+        int offset = MIN_RETURN_OFFSET + rng.nextInt(RETURN_OFFSET_RANGE);
+        int returnFloor = floorNumber + offset;
+        Item resultItem;
+        List<Item.Kind> history;
+        if (kind == NpcKind.BLACKSMITH) {
+            resultItem = copySingleUnit(depositedSnapshot);
+            resultItem.enhanceLevel = Math.min(Item.MAX_ENHANCE, depositedSnapshot.enhanceLevel + 1);
+            history = Collections.emptyList();
+        } else {
+            history = generateWarashibeChain(depositedSnapshot.kind, returnFloor, rng);
+            Item.Kind finalKind = history.get(history.size() - 1);
+            resultItem = new Item(finalKind, 0, 0, 1);
+        }
+
+        DepositOrder order = new DepositOrder(kind, depositedSnapshot, floorNumber,
+                returnFloor, fee, resultItem, history);
+        pendingOrders.put(kind, order);
+        removeFloorNpc(kind);
+        return new DepositResult(ActionStatus.OK, order, unequippedWeapon, unequippedArmor, fee);
+    }
+
+    /**
+     * 再会したNPCから完成品を受け取る。
+     * 持ち物満杯または所持上限（maxCarry）に達している場合は注文とNPCを保持したまま失敗を返す。
+     */
+    public ClaimResult claim(NpcKind kind, List<Item> inventory, int maxInventory) {
+        DepositOrder order = pendingOrders.get(kind);
+        if (order == null) {
+            return ClaimResult.error(ActionStatus.NO_ORDER, null);
+        }
+        ShopMenu.PurchaseStatus fit = ShopMenu.checkInventoryFit(
+                inventory, order.resultItem.kind, order.resultItem.count, maxInventory);
+        if (fit == ShopMenu.PurchaseStatus.MAX_CARRY) {
+            return ClaimResult.error(ActionStatus.MAX_CARRY, order);
+        }
+        if (fit != ShopMenu.PurchaseStatus.OK) {
+            return ClaimResult.error(ActionStatus.INVENTORY_FULL, order);
+        }
+
+        Item received = copySingleUnit(order.resultItem);
+        received.count = order.resultItem.count;
+        Item.AddResult addRes = Item.addToInventory(inventory, received, maxInventory);
+        if (addRes != Item.AddResult.ADDED_ALL) {
+            return ClaimResult.error(ActionStatus.INVENTORY_FULL, order);
+        }
+        pendingOrders.remove(kind);
+        removeFloorNpc(kind);
+        return new ClaimResult(ActionStatus.OK, order, copySingleUnit(order.resultItem));
+    }
+
+    /**
+     * 現在フロアに預かりNPCを配置する。
+     * <ul>
+     *   <li>{@code floorNumber >= order.returnFloor} の預かり依頼があるNPCは必ず配置（再会保証）。</li>
+     *   <li>未預けのNPCは非ボス階で {@link #NORMAL_SPAWN_CHANCE} の確率で出現。</li>
+     * </ul>
+     */
+    public void spawnForFloor(Floor floor, int floorNumber, boolean isBossFloor,
+                              List<Enemy> enemies, List<Item> items,
+                              List<int[]> extraBlocked, Random rng) {
+        floorNpcs.clear();
+        if (floor == null || rng == null) {
+            return;
+        }
+        NpcKind[] kinds = NpcKind.values();
+        for (int i = 0; i < kinds.length; i++) {
+            NpcKind kind = kinds[i];
+            DepositOrder order = pendingOrders.get(kind);
+            if (order != null) {
+                if (floorNumber >= order.returnFloor) {
+                    int[] pos = pickSpawnTile(floor, enemies, items, extraBlocked, rng, true);
+                    if (pos != null) {
+                        floorNpcs.add(new FloorNpc(kind, pos[0], pos[1], true));
+                    }
+                }
+            } else if (!isBossFloor) {
+                if (rng.nextDouble() < NORMAL_SPAWN_CHANCE) {
+                    int[] pos = pickSpawnTile(floor, enemies, items, extraBlocked, rng, false);
+                    if (pos != null) {
+                        floorNpcs.add(new FloorNpc(kind, pos[0], pos[1], false));
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * わらしべ長者式の交換履歴（初期アイテム＋3回の交換＝計4種）を生成する。
+     * 返却階のレアリティ上限（+12のゆとり）の範囲で、重複を避けつつ段階的にレアリティが上がるよう抽選する。
+     */
+    public static List<Item.Kind> generateWarashibeChain(Item.Kind startKind, int returnFloor, Random rng) {
+        List<Item.Kind> chain = new ArrayList<Item.Kind>(WARASHIBE_STEPS + 1);
+        Item.Kind current = startKind != null ? startKind : Item.Kind.DRINK;
+        chain.add(current);
+
+        int maxRarityCap = Math.min(100, (int) Math.round(Item.rarityCapForFloor(Math.max(1, returnFloor))) + 12);
+        Item.Kind[] all = Item.Kind.values();
+
+        for (int step = 1; step <= WARASHIBE_STEPS; step++) {
+            int stepCeiling = Math.min(100, Math.max(current.rarity + 15,
+                    current.rarity + ((maxRarityCap - current.rarity) * step) / WARASHIBE_STEPS + 8));
+            stepCeiling = Math.min(maxRarityCap, Math.max(stepCeiling, current.rarity));
+
+            // 1. 現在よりレアリティが高い未登場アイテムを優先
+            List<Item.Kind> strictHigher = new ArrayList<Item.Kind>();
+            // 2. 現在以上のレアリティの未登場アイテム
+            List<Item.Kind> nonDecreasing = new ArrayList<Item.Kind>();
+            // 3. キャップ内の任意の未登場アイテム（高レア品預け時のフォールバック）
+            List<Item.Kind> anyDistinct = new ArrayList<Item.Kind>();
+
+            for (int i = 0; i < all.length; i++) {
+                Item.Kind candidate = all[i];
+                if (chain.contains(candidate)) {
+                    continue;
+                }
+                if (candidate.rarity > current.rarity && candidate.rarity <= stepCeiling) {
+                    strictHigher.add(candidate);
+                }
+                if (candidate.rarity >= current.rarity && candidate.rarity <= Math.max(maxRarityCap, current.rarity)) {
+                    nonDecreasing.add(candidate);
+                }
+                if (candidate.rarity <= Math.max(maxRarityCap, current.rarity)) {
+                    anyDistinct.add(candidate);
+                }
+            }
+
+            List<Item.Kind> pool;
+            if (!strictHigher.isEmpty()) {
+                pool = strictHigher;
+            } else if (!nonDecreasing.isEmpty()) {
+                pool = nonDecreasing;
+            } else if (!anyDistinct.isEmpty()) {
+                pool = anyDistinct;
+            } else {
+                // 万一全種が対象外なら開始種別以外の任意アイテム
+                pool = new ArrayList<Item.Kind>();
+                for (int i = 0; i < all.length; i++) {
+                    if (!chain.contains(all[i])) {
+                        pool.add(all[i]);
+                    }
+                }
+            }
+
+            Item.Kind next = pool.isEmpty() ? current : pool.get(rng.nextInt(pool.size()));
+            chain.add(next);
+            current = next;
+        }
+        return chain;
+    }
+
+    /** アイテム表示名（強化値＋割引シール付き）。 */
+    public static String formatItemName(Item item) {
+        if (item == null) {
+            return "-";
+        }
+        String name = item.kind.label();
+        if (item.enhanceLevel > 0) {
+            name += "+" + item.enhanceLevel;
+        }
+        if (item.count > 1) {
+            name += " x" + item.count;
+        }
+        if (item.discounted) {
+            name += Localization.t("inv.sticker");
+        }
+        return name;
+    }
+
+    private void removeFloorNpc(NpcKind kind) {
+        for (int i = floorNpcs.size() - 1; i >= 0; i--) {
+            if (floorNpcs.get(i).kind == kind) {
+                floorNpcs.remove(i);
+            }
+        }
+    }
+
+    private static Item copySingleUnit(Item src) {
+        Item copy = new Item(src.kind, 0, 0, 1);
+        copy.discounted = src.discounted;
+        copy.enhanceLevel = src.enhanceLevel;
+        return copy;
+    }
+
+    private int[] pickSpawnTile(Floor floor, List<Enemy> enemies, List<Item> items,
+                                List<int[]> extraBlocked, Random rng, boolean guarantee) {
+        List<int[]> preferred = new ArrayList<int[]>();
+        List<int[]> fallback = new ArrayList<int[]>();
+        for (int x = 1; x < floor.w - 1; x++) {
+            for (int y = 1; y < floor.h - 1; y++) {
+                if (!floor.isWalkable(x, y)) {
+                    continue;
+                }
+                if (x == floor.startX && y == floor.startY) {
+                    continue;
+                }
+                if (floor.tiles[x][y] == Floor.Tile.STAIRS || floor.tiles[x][y] == Floor.Tile.ESCALATOR) {
+                    continue;
+                }
+                if (npcAt(x, y) != null) {
+                    continue;
+                }
+                if (isOccupied(x, y, floor, enemies, items, extraBlocked)) {
+                    continue;
+                }
+                if (floor.gimmickAt(x, y) == null && !floor.slippery[x][y] && !floor.doors[x][y]) {
+                    preferred.add(new int[]{x, y});
+                } else {
+                    fallback.add(new int[]{x, y});
+                }
+            }
+        }
+        if (!preferred.isEmpty()) {
+            return preferred.get(rng.nextInt(preferred.size()));
+        }
+        if (!fallback.isEmpty()) {
+            return fallback.get(rng.nextInt(fallback.size()));
+        }
+        if (!guarantee) {
+            return null;
+        }
+        // 再会保証の最終フォールバック：開始位置以外の通行可能マスならどこでも配置
+        for (int x = 1; x < floor.w - 1; x++) {
+            for (int y = 1; y < floor.h - 1; y++) {
+                if (floor.isWalkable(x, y) && (x != floor.startX || y != floor.startY)
+                        && npcAt(x, y) == null) {
+                    return new int[]{x, y};
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isOccupied(int x, int y, Floor floor,
+                                      List<Enemy> enemies, List<Item> items,
+                                      List<int[]> extraBlocked) {
+        if (floor.cartAt(x, y) != null) {
+            return true;
+        }
+        if (enemies != null) {
+            for (int i = 0; i < enemies.size(); i++) {
+                Enemy e = enemies.get(i);
+                if (e.occupies(x, y)) {
+                    return true;
+                }
+            }
+        }
+        if (items != null) {
+            for (int i = 0; i < items.size(); i++) {
+                Item it = items.get(i);
+                if (it.x == x && it.y == y) {
+                    return true;
+                }
+            }
+        }
+        if (extraBlocked != null) {
+            for (int i = 0; i < extraBlocked.size(); i++) {
+                int[] p = extraBlocked.get(i);
+                if (p != null && p.length >= 2 && p[0] == x && p[1] == y) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+}
