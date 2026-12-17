@@ -1045,18 +1045,28 @@ final class MallOverlayRenderer {
         shapes.rect(px - 1f, py - 1f, cell + 2f, cell + 2f);
 
         for (Enemy e : enemies) {
-            if (!visibility.isVisible(e)) {
+            boolean stolenHighlight = e.isThief() && e.hasStolenItems();
+            if (!stolenHighlight && !visibility.isVisible(e)) {
                 continue;
             }
-            if (e.isBoss) {
-                shapes.setColor(1f, 0.85f, 0.2f, markerAlpha);
+            float ex = ox + e.x * cell;
+            float ey = oy + (floor.h - e.y - e.tileHeight()) * cell;
+            if (stolenHighlight) {
+                // 盗品所持中の盗み敵は視界外でも専用色（赤橙枠＋明るい金色）で表示する（Issue #180）。
+                shapes.setColor(1f, 0.3f, 0.1f, markerAlpha);
+                shapes.rect(ex - 2f, ey - 2f, cell + 3f, cell + 3f);
+                shapes.setColor(1f, 0.92f, 0.15f, markerAlpha);
+                shapes.rect(ex - 1f, ey - 1f, cell + 1f, cell + 1f);
             } else {
-                shapes.setColor(1f, 0.25f, 0.25f, markerAlpha);
+                if (e.isBoss) {
+                    shapes.setColor(1f, 0.85f, 0.2f, markerAlpha);
+                } else {
+                    shapes.setColor(1f, 0.25f, 0.25f, markerAlpha);
+                }
+                // 巨大ボスは2×2分を塗る。
+                shapes.rect(ex - 1, ey - 1,
+                        cell * e.tileWidth() + 1, cell * e.tileHeight() + 1);
             }
-            // 巨大ボスは2×2分を塗る。
-            shapes.rect(ox + e.x * cell - 1,
-                    oy + (floor.h - e.y - e.tileHeight()) * cell - 1,
-                    cell * e.tileWidth() + 1, cell * e.tileHeight() + 1);
         }
         if (floorNpcs != null) {
             for (int i = 0; i < floorNpcs.size(); i++) {

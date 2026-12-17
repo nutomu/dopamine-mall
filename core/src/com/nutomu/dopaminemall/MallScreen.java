@@ -406,7 +406,6 @@ public class MallScreen implements Screen, InputProcessor {
     /** 盗む敵（万引き犯・スリ）が攻撃時にアイテムを盗む確率。 */
     private static final double STEAL_CHANCE = 0.5;
     /** 盗む敵が持ち歩ける盗品の上限（持ち物をごっそり奪われないための歯止め）。 */
-    private static final int MAX_STOLEN = 3;
     /** モブ4体の特殊な動き（2026-12-08実装。仮の値でゆるめに実装）。
      * サボる店員がターンをスキップする確率。 */
     private static final double SLACK_SKIP_CHANCE = 0.6;
@@ -4494,6 +4493,15 @@ public class MallScreen implements Screen, InputProcessor {
                     && !tryEscapeAdhesiveEnemy(e)) {
                 continue;
             }
+            if (ThiefFleeLogic.shouldResumeFleeing(e, floor, playerX, playerY, SIGHT)) {
+                // ワープ後に通常行動へ戻っていた盗品所持中の盗み敵は、
+                // 主人公を視認したら再び逃走モードへ入る（Issue #180）。
+                e.startFleeing();
+            }
+            if (e.isFleeingThief()) {
+                fleeingThiefTurn(e);
+                continue;
+            }
             if (e.isFast()) {
                 // 速い敵（Issue #9）は専用の行動処理（2歩移動・攻撃1回）。
                 fastEnemyTurn(e);
@@ -5057,12 +5065,99 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
+     * 盗品所持中の盗み敵の逃走ターン（Issue #180）。
+     * 既存の速い敵と同じ2歩/ターン（鈍足時は1歩、倍速時は+1歩）で主人公から離れ、
+     * 逃走終了時にワープ条件を満たせば遠い通常部屋へワープして通常行動に戻る。
+     */
+    private void fleeingThiefTurn(Enemy e) {
+        boolean confused = e.status.has(StatusEffect.Kind.CONFUSION);
+        boolean haste = e.status.has(StatusEffect.Kind.HASTE);
+        int steps = e.status.has(StatusEffect.Kind.SLOW) ? 1 : 2;
+        if (haste) {
+            steps += 1;
+        }
+        e.fleeTurns++;
+        for (int s = 0; s < steps; s++) {
+            if (gameOver || !enemies.contains(e) || !e.isAlive() || e.stuckStage > 0) {
+                break;
+            }
+            boolean mayContinue = confused
+                    ? confusedEnemyAct(e, false)
+                    : stepFleeingThief(e);
+            if (!mayContinue) {
+                break;
+            }
+        }
+        if (!gameOver && enemies.contains(e) && e.isAlive()
+                && ThiefFleeLogic.shouldWarpAfterFleeTurn(e, floor, playerX, playerY, SIGHT)) {
+            tryWarpFleeingThief(e);
+        }
+    }
+
+    /** 逃走中の盗み敵を主人公から離れる方向へ1歩動かす（Issue #180）。 */
+    private boolean stepFleeingThief(final Enemy e) {
+        int[] step = ThiefFleeLogic.chooseFleeStep(e, playerX, playerY, DIR_DXY,
+                new ThiefFleeLogic.TilePredicate() {
+                    @Override
+                    public boolean test(int x, int y) {
+                        return canEnemyMoveTo(e, x, y);
+                    }
+                });
+        if (step == null) {
+            return false;
+        }
+        int dx = step[0];
+        int dy = step[1];
+        e.x += dx;
+        e.y += dy;
+        e.facing = directionOf(dx, dy);
+        if (!processEnemyGimmickOnEnter(e, dx, dy)
+                && e.isAlive() && enemies.contains(e)
+                && enemyOnSlippery(e)) {
+            slideEnemy(e, dx, dy);
+        }
+        return e.isAlive() && enemies.contains(e) && e.stuckStage == 0;
+    }
+
+    /** 逃走中の盗み敵を遠い通常部屋（なければ通路）へワープさせて通常行動へ戻す（Issue #180）。 */
+    private void tryWarpFleeingThief(final Enemy e) {
+        boolean wasVisible = ThiefFleeLogic.isInPlayerSight(
+                floor, playerX, playerY, e.x, e.y, SIGHT);
+        int[] dest = ThiefFleeLogic.findWarpDestination(
+                floor, playerX, playerY, SIGHT, playRng,
+                new ThiefFleeLogic.TilePredicate() {
+                    @Override
+                    public boolean test(int x, int y) {
+                        return !(x == e.x && y == e.y)
+                                && canEnemyMoveTo(e, x, y)
+                                && floor.cartAt(x, y) == null
+                                && depositNpcs.npcAt(x, y) == null;
+                    }
+                });
+        if (dest == null) {
+            return;
+        }
+        e.x = dest[0];
+        e.y = dest[1];
+        e.rx = e.x;
+        e.ry = e.y;
+        e.vx = 0f;
+        e.vy = 0f;
+        e.stopFleeing();
+        if (wasVisible) {
+            setMessage(Localization.t("msg.thief_warped", e.label()));
+        }
+        recordEvent("thief_warp");
+    }
+
+    /**
      * 盗む敵（万引き犯・スリ）の盗みを試みる。攻撃が当たった直後に呼ぶ。
-     * 確率で持ち物（装備中を除く）から1つ盗み、その敵が持ち歩く。
+     * 盗品未所持のときのみ、確率で持ち物（装備中を除く）から1枠まるごと盗み、
+     * 直後に逃走モードへ移行する（Issue #180）。
      * 盗品はその敵を倒すと必ず落として返す（アイテムドロップの仕様）。
      */
     private void trySteal(Enemy thief) {
-        if (inventory.isEmpty() || thief.stolenItems.size() >= MAX_STOLEN) {
+        if (inventory.isEmpty() || thief.hasStolenItems()) {
             return;
         }
         if (playRng.nextDouble() >= STEAL_CHANCE) {
@@ -5071,6 +5166,7 @@ public class MallScreen implements Screen, InputProcessor {
         int index = playRng.nextInt(inventory.size());
         Item stolen = inventory.remove(index);
         thief.stolenItems.add(stolen);
+        thief.startFleeing();
         setMessage(Localization.t("msg.stolen", thief.label(), stolen.kind.label()));
         recordEvent("stolen");
     }
