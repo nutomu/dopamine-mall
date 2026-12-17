@@ -310,6 +310,13 @@ public final class Localization {
                 "Press a direction to change facing.",
                 "向きを変更する方向を押してね");
         put("msg.wall_bump", "It's a wall.", "壁だ。");
+        put("msg.bump_shelf", "A display shelf blocks the way.", "商品棚があって通れない。");
+        put("msg.bump_machine", "An arcade machine blocks the way.", "ゲーム機があって通れない。");
+        put("msg.bump_table", "A table blocks the way.", "テーブルがあって通れない。");
+        put("msg.bump_counter", "A counter blocks the way.", "カウンターがあって通れない。");
+        put("msg.bump_stage", "A stage blocks the way.", "ステージがあって通れない。");
+        put("msg.bump_seat", "Seats block the way.", "座席があって通れない。");
+        put("msg.bump_cart", "A shopping cart is in the way.", "ショッピングカートが止まっている。");
         // 階段確認（2026-12-14決定、シレン方式）：乗っただけでは移動せず、
         // Aボタンで確認ダイアログを出す。全角？はフォント未収録のため半角。
         put("msg.stairs_hint",

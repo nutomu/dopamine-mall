@@ -16,6 +16,38 @@ public class Floor {
         }
     }
 
+    /** 障害物タイルごとの衝突メッセージキーを返す（Issue #148）。 */
+    public static String bumpMessageKey(Tile tile) {
+        if (tile == null) {
+            return "msg.wall_bump";
+        }
+        switch (tile) {
+            case SHELF:
+                return "msg.bump_shelf";
+            case MACHINE:
+                return "msg.bump_machine";
+            case TABLE:
+                return "msg.bump_table";
+            case COUNTER:
+                return "msg.bump_counter";
+            case STAGE:
+                return "msg.bump_stage";
+            case SEAT:
+                return "msg.bump_seat";
+            case WALL:
+            default:
+                return "msg.wall_bump";
+        }
+    }
+
+    /** 指定座標の障害物に対応する衝突メッセージキーを返す（範囲外は壁扱い、Issue #148）。 */
+    public String bumpMessageKeyAt(int x, int y) {
+        if (x < 0 || x >= w || y < 0 || y >= h) {
+            return "msg.wall_bump";
+        }
+        return bumpMessageKey(tiles[x][y]);
+    }
+
     public final FloorType type;
     /** フロアごとの特別イベント（Issue #152。通常は NONE）。 */
     public FloorEvent event = FloorEvent.NONE;

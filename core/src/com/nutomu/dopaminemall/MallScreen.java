@@ -1298,7 +1298,7 @@ public class MallScreen implements Screen, InputProcessor {
                 } else if (!floor.isWalkable(preNx, preNy)) {
                     blockedCartTarget = null;
                     playerFacing = directionOf(dx, dy);
-                    setMessage(Localization.t("msg.wall_bump"));
+                    setMessage(Localization.t(floor.bumpMessageKeyAt(preNx, preNy)));
                     sfx.playBump();
                     return false;
                 } else {
@@ -1363,8 +1363,8 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (!floor.isWalkable(nx, ny)) {
-            // タスク25：壁にぶつかったら分かる反応を付ける（メッセージ＋効果音）。
-            setMessage(Localization.t("msg.wall_bump"));
+            // タスク25／Issue #148：障害物の種類ごとに衝突メッセージを出し分ける。
+            setMessage(Localization.t(floor.bumpMessageKeyAt(nx, ny)));
             sfx.playBump();
             if (confused) {
                 turn++;
@@ -3167,10 +3167,12 @@ public class MallScreen implements Screen, InputProcessor {
         playerFacing = directionOf(dx, dy);
         if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
                 || floor.cartAt(nx, ny) != null) {
-            // タスク25：ダッシュが壁で止まったときも1回だけ反応を出す
-            // （Bを押しっぱなしにしても連打しないよう dashBumpShown で抑える）。
-            if (!dashBumpShown) {
-                setMessage(Localization.t("msg.wall_bump"));
+            // タスク25／Issue #148：ダッシュが障害物やカートで止まったときも
+            // 対象に応じた衝突メッセージを1回だけ出す（敵の前で止まったときは出さない）。
+            if (!dashBumpShown && enemyAt(nx, ny) == null) {
+                String bumpKey = !floor.isWalkable(nx, ny)
+                        ? floor.bumpMessageKeyAt(nx, ny) : "msg.bump_cart";
+                setMessage(Localization.t(bumpKey));
                 sfx.playBump();
                 dashBumpShown = true;
             }
@@ -5799,6 +5801,12 @@ public class MallScreen implements Screen, InputProcessor {
                 drawFloorWallShadow(x, y);
             }
         }
+        batch.end();
+        // (a3) 出入口の目印と壁／床の境界ライン（Issue #148）。
+        // オブジェクトより下に描くことで、プレイヤーや敵の足元を遮らず視認性を高める。
+        drawFloorVisualGuides(x0, x1, y0, y1);
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
         // (b) オブジェクトパス：カメラ表示範囲内のみ集めてソートして描く（Issue #85）。
         collectRenderables(x0, x1, y0, y1);
         java.util.Collections.sort(renderables, RENDERABLE_ORDER);
@@ -6535,9 +6543,9 @@ public class MallScreen implements Screen, InputProcessor {
         // 敵・アイテム等の表示は visited で別途制御する）。
         if (t == Floor.Tile.FLOOR) {
             // フロアタイプごとにわずかに色調を変える
-            // タスク44：ドアのタイルは金色の敷居色で目立たせる
-            // （探索済みのドアのみ。未探索の入口は通常の床色）。
-            float[] c = floor.doors[x][y] && floor.visited[x][y]
+            // タスク44／Issue #148：ドアのタイルは金色の敷居色で目立たせる
+            // （廊下側にあるため未入室の部屋の暗闇表示とは干渉しない）。
+            float[] c = floor.doors[x][y]
                     ? DOOR_FLOOR_TINT : floorTint();
             batch.setColor(c[0], c[1], c[2], 1f);
             batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
@@ -6545,6 +6553,75 @@ public class MallScreen implements Screen, InputProcessor {
         } else {
             batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
         }
+    }
+
+    /**
+     * 出入口の目印（敷居ライン＋中央アクセント）と、壁／床の境界ラインを描く（Issue #148）。
+     * 未入室の部屋（isInUnenteredRoom）は対象外とし、現行の暗闇表示と干渉しないようにする。
+     */
+    private void drawFloorVisualGuides(int x0, int x1, int y0, int y1) {
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        float half = TILE / 2f;
+        float edge = 2.5f;
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                Floor.Tile t = floor.tiles[x][y];
+                if (!t.isWalkable() || floor.isInUnenteredRoom(x, y)) {
+                    continue;
+                }
+                float px = tileX(x);
+                float py = tileY(y);
+                float left = px - half;
+                float bottom = py - half;
+
+                // 1. 壁に面する床タイルの辺へ細い暗色境界ラインを引き、壁／床の境目を明瞭にする。
+                shapes.setColor(0.05f, 0.06f, 0.14f, 0.52f);
+                if (isWallOrOutside(x, y - 1)) {
+                    shapes.rect(left, py + half - edge, TILE, edge);
+                }
+                if (isWallOrOutside(x, y + 1)) {
+                    shapes.rect(left, bottom, TILE, edge);
+                }
+                if (isWallOrOutside(x - 1, y)) {
+                    shapes.rect(left, bottom, edge, TILE);
+                }
+                if (isWallOrOutside(x + 1, y)) {
+                    shapes.rect(px + half - edge, bottom, edge, TILE);
+                }
+
+                // 2. 出入口の目印：金色マット＋敷居バー＋中央ひし形アクセント。
+                if (floor.doors[x][y]) {
+                    boolean verticalPassage = isWallOrOutside(x - 1, y) && isWallOrOutside(x + 1, y);
+                    shapes.setColor(1f, 0.86f, 0.36f, 0.28f);
+                    shapes.rect(left + 4f, bottom + 4f, TILE - 8f, TILE - 8f);
+                    shapes.setColor(1f, 0.92f, 0.52f, 0.85f);
+                    if (verticalPassage) {
+                        shapes.rect(left + 6f, py + half - 5f, TILE - 12f, 3f);
+                        shapes.rect(left + 6f, bottom + 2f, TILE - 12f, 3f);
+                    } else {
+                        shapes.rect(left + 2f, bottom + 6f, 3f, TILE - 12f);
+                        shapes.rect(px + half - 5f, bottom + 6f, 3f, TILE - 12f);
+                    }
+                    // 中央アクセント（小さな金色マーカー）
+                    shapes.setColor(1f, 0.96f, 0.72f, 0.90f);
+                    float m = 5f;
+                    shapes.triangle(px, py + m, px + m, py, px, py - m);
+                    shapes.triangle(px, py + m, px, py - m, px - m, py);
+                }
+            }
+        }
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    private boolean isWallOrOutside(int x, int y) {
+        if (x < 0 || x >= floor.w || y < 0 || y >= floor.h) {
+            return true;
+        }
+        return floor.tiles[x][y] == Floor.Tile.WALL;
     }
 
     /** 滑る床の光沢オーバーレイ（床本体パスと分けてバッチ切替を減らす）。 */
@@ -6959,8 +7036,11 @@ public class MallScreen implements Screen, InputProcessor {
      * 壁は未入室の部屋でも明るく描く（shade は常に1.0）。 */
     private void drawWall(int x, int y, float px, float py) {
         if (floor.tiles[x][y] == Floor.Tile.WALL) {
+            // 壁／床の視認性差（Issue #148）：壁本体をわずかに落ち着いた寒色寄りにして床と分離する。
+            batch.setColor(0.84f, 0.85f, 0.92f, 1f);
             batch.draw(sprites.wallAutoTexture(wallAutoMask(x, y)),
                     px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
+            batch.setColor(Color.WHITE);
         }
         ensureWallDeco();
         int kind = wallDecoKind[x][y];
