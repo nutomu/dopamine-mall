@@ -569,6 +569,8 @@ public class MallScreen implements Screen, InputProcessor {
     private int selectedNpcItem = 0;
     /** 図鑑基盤＋称号（3段階登録・達成率称号・小さなバフ、Issue #150）。 */
     final Encyclopedia encyclopedia = new Encyclopedia();
+    /** 最小限のストーリー表示・既読管理（Issue #169）。 */
+    final StoryManager storyManager = new StoryManager();
     /** このラン開始時に確定した称号（ラン途中の切り替えで最大HPが増減しないようにする）。 */
     Encyclopedia.Title runTitle = Encyclopedia.Title.NONE;
     private boolean showEncyclopedia = false;
@@ -777,6 +779,7 @@ public class MallScreen implements Screen, InputProcessor {
         sfx.load();
         loadUserPreferences();
         encyclopedia.loadFromPreferences();
+        storyManager.loadFromPreferences();
         runTitle = encyclopedia.selectedTitle();
         playerHp = playerMaxHp();
         // タイトル画面は無音（2026-12-16決定）。開始時に下層BGMが鳴り出す。
@@ -2979,6 +2982,7 @@ public class MallScreen implements Screen, InputProcessor {
             setMessage(Localization.t("msg.defeated_boss",
                     target.label(), drop.label()));
             recordEvent("defeated_boss");
+            storyManager.triggerBossDefeated(target.kind);
             updateMusic();
         } else {
             // Q28(a)：倒したときもダメージを表示する（msg.defeated_with_damage）。
@@ -3844,7 +3848,7 @@ public class MallScreen implements Screen, InputProcessor {
      * （2026-12-13）。 */
     private void updateHeldInput(float delta) {
         if (gameOver || titleScreen || spriteDebug || showInventory || debugMenu || showHelp
-                || showStairsConfirm || showShopMenu || showNpcMenu || showEncyclopedia) {
+                || showStairsConfirm || showShopMenu || showNpcMenu || showEncyclopedia || storyManager.isShowing()) {
             dashBumpShown = false;
             dashDoneDx = 0;
             dashDoneDy = 0;
@@ -4008,6 +4012,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (gameOver || titleScreen || spriteDebug || showInventory
                 || debugMenu || showHelp || showStairsConfirm || showShopMenu || showNpcMenu || showEncyclopedia
+                || storyManager.isShowing()
                 || isBHeld() || isYHeld() || isLHeld()) {
             bufferedMoves.clear();
             return;
@@ -4135,6 +4140,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (titleScreen) {
             return "title";
+        }
+        if (storyManager.isShowing()) {
+            return "story";
         }
         if (showStairsConfirm) {
             return "stairs_confirm";
@@ -5484,6 +5492,21 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
+        if (storyManager.isShowing()) {
+            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.BUTTON_B
+                    || keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.BUTTON_Y
+                    || keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.BUTTON_SELECT
+                    || keycode == Input.Keys.ENTER || keycode == Input.Keys.SPACE
+                    || keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK
+                    || keycode == Input.Keys.DPAD_CENTER
+                    || keycode == Input.Keys.M || keycode == Input.Keys.N
+                    || keycode == Input.Keys.Z || keycode == Input.Keys.X) {
+                storyManager.dismiss();
+                sfx.playSelect();
+                recordLastAction("close_story", true);
+            }
+            return true;
+        }
         if (keycode == Input.Keys.TAB) {
             showHelp = true;
             sfx.playSelect();
@@ -6136,6 +6159,7 @@ public class MallScreen implements Screen, InputProcessor {
         announcement = Announcements.welcome(floorNumber, floor != null ? floor.event : FloorEvent.NONE);
         announcementTurn = turn;
         announcementIndex = 0;
+        storyManager.triggerGameStart();
         updateMusic();
         showFloorBanner();
     }
@@ -6268,6 +6292,13 @@ public class MallScreen implements Screen, InputProcessor {
             showHelp = false;
             sfx.playCancel();
             recordLastAction("close_help", true);
+            return true;
+        }
+        // ストーリー表示中は画面タップで即閉じる（Issue #169）。
+        if (storyManager.isShowing()) {
+            storyManager.dismiss();
+            sfx.playSelect();
+            recordLastAction("close_story", true);
             return true;
         }
         // デバッグメニュー／スプライト確認画面の表示中は、背後（タイトル画面／
@@ -6812,7 +6843,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (minimapMode != 0) {
             drawMinimap();
         }
-        if (!showInventory && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia && !gameOver && !showHelp) {
+        if (!showInventory && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia && !storyManager.isShowing() && !gameOver && !showHelp) {
             overlayRenderer.drawCenterBanner(notificationBanner);
             overlayRenderer.drawStatusMessageBox(notificationBanner);
         }
@@ -6838,6 +6869,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (showEncyclopedia) {
             overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, true, runTitle);
+        }
+        if (storyManager.isShowing()) {
+            overlayRenderer.drawStory(storyManager.activeEvent(), sprites);
         }
         if (gameOver) {
             drawGameOver();
@@ -6939,6 +6973,7 @@ public class MallScreen implements Screen, InputProcessor {
         h = (h ^ (showHelp ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showStairsConfirm ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showEncyclopedia ? (encyclopediaTab + 1L) : 0L)) * 1099511628211L;
+        h = (h ^ (storyManager.isShowing() ? (storyManager.activeEvent().ordinal() + 1L) : 0L)) * 1099511628211L;
         h = (h ^ (bossRoomActivated ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (message != null ? message.hashCode() : 0)) * 1099511628211L;
         h = (h ^ (announcement != null ? announcement.hashCode() : 0)) * 1099511628211L;
@@ -7273,6 +7308,8 @@ public class MallScreen implements Screen, InputProcessor {
             opts.add(Localization.t("title.menu_encyclopedia"));
             opts.add(Localization.t("title.menu_help"));
             opts.add(Localization.t("title.menu_language"));
+        } else if (storyManager.isShowing()) {
+            return opts;
         } else if (showStairsConfirm) {
             opts.add(Localization.t("stairs.yes"));
             opts.add(Localization.t("stairs.no"));
@@ -7316,6 +7353,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (titleScreen) {
             return Math.max(0, Math.min(titleMenuIndex, TITLE_MENU_COUNT - 1));
+        }
+        if (storyManager.isShowing()) {
+            return -1;
         }
         if (showStairsConfirm) {
             return Math.max(0, Math.min(stairsConfirmIndex, 1));
