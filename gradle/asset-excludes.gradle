@@ -1,0 +1,156 @@
+// Android APK・Desktop JAR 向けの配信アセット除外リスト（Issue #144）。
+// Web 版（html/src/com/nutomu/dopaminemall/gwt/DopamineAssetFilter.java）と
+// 同一の除外基準を維持し、TextureAtlas へ統合済みの元 PNG や実行時未使用ファイルを
+// パッケージに含めないことで APK / fat JAR の容量を削減する。
+//
+// 方針：
+// - 未パックの新規 PNG・SE（sounds/）・BGM（music/）・スプラッシュ（splash/）等を
+//   誤って除外しないよう、「統合済み・未使用と確定したもの」だけを明示的に列挙する。
+// - DopamineAssetFilter.java の除外対象を更新する際は、本ファイルもあわせて同期すること。
+
+def packedTileDirs = [
+    'sprites2d/wall_auto/**',
+    'sprites2d/wall_deco/**',
+    'sprites2d/wall_decal/**',
+]
+
+// sprites2d/characters.atlas に全方向・全歩行フレームが統合済みのちび歩行キャラキー
+def packedChibiPrefixes = [
+    'hero_',
+    'dopakid_male_',
+    'dopakid_female_',
+    'part_timer_',
+    'part_timer_tanaka_',
+    'guard_young_',
+    'guard_old_',
+    'voyeur_',
+    'groper_',
+    'pickpocket_',
+    'complainer_',
+    'shoplifter_',
+    'charismatic_clerk_',
+    'discount_clerk_',
+    'slacking_clerk_',
+    'meddlesome_clerk_',
+    'cleaner_',
+    'nuisance_streamer_',
+    'arcade_clerk_',
+    'employee_',
+]
+
+// sprites2d/characters.atlas に 8 方向＋基本絵が統合済みの従来敵キー
+def packedLegacyDirEnemies = [
+    'customer',
+    'clerk',
+    'guard',
+    'bear',
+    'dog',
+    'angel',
+]
+
+// sprites2d/ 直下でアトラス（tiles / characters / world）に統合済みの個別 PNG 名（拡張子除く）
+def packedSingleSprites = [
+    // tiles.atlas: 床・ギミック（15）
+    'floor_mall_a',
+    'floor_mall_b',
+    'floor_wood_a',
+    'floor_wood_b',
+    'floor_carpet_a',
+    'floor_carpet_b',
+    'gimmick_slippery',
+    'gimmick_adhesive',
+    'gimmick_mine',
+    'gimmick_spin',
+    'gimmick_heal',
+    'gimmick_dp',
+    'gimmick_pitfall',
+    'gimmick_launch',
+    'gimmick_warp',
+    // characters.atlas: 従来 1 枚絵敵（8）
+    'rabbit',
+    'monkey',
+    'tsuchinoko',
+    'yeti',
+    'lion',
+    'manager',
+    'giant_bear',
+    'archangel',
+    // world.atlas: 家具・施設（9）
+    'bookshelf',
+    'shelf',
+    'counter',
+    'table',
+    'arcade',
+    'escalator',
+    'stairs',
+    'stage',
+    'bench',
+    // world.atlas: エフェクト（3）
+    'fog',
+    'slash',
+    'hitstar',
+    // world.atlas: 小物（8）
+    'lantern',
+    'plant',
+    'vending',
+    'trash',
+    'cart',
+    'sign',
+    'lamp',
+    'coins',
+    // world.atlas: アイテム（24）
+    'drink',
+    'onigiri',
+    'cake',
+    'umbrella',
+    'pan',
+    'apron',
+    'jacket',
+    'buzzer',
+    'tear_spray',
+    'bear_spray',
+    'aroma',
+    'tape',
+    'caffeine',
+    'sparkler',
+    'firework',
+    'big_firework',
+    'cracker',
+    'firecracker',
+    'firecracker_bundle',
+    'stun_gun',
+    'marble',
+    'battery',
+    'golf_ball',
+    'bowling_ball',
+]
+
+def excludes = []
+excludes.addAll(packedTileDirs)
+// フォント生成元の TTF・ライセンス文書・未使用の 20px ビットマップフォント
+excludes.addAll([
+    '**/*.ttf',
+    'fonts/OFL.txt',
+    'fonts/font20.fnt',
+    'fonts/font20.png',
+    // 旧タイトル BGM（タイトル画面は無音に決定、実行時は参照されない）
+    'music/title.ogg',
+    // スプライト生成ツール用メタデータ（実行時は参照されない）
+    'sprites2d/manifest.json',
+    // 実行時に参照されない敵の *_idle.png
+    'sprites2d/*_idle.png',
+])
+packedChibiPrefixes.each { prefix ->
+    excludes.add("sprites2d/${prefix}*.png")
+}
+packedLegacyDirEnemies.each { legacy ->
+    excludes.add("sprites2d/${legacy}.png")
+    (0..7).each { dir ->
+        excludes.add("sprites2d/${legacy}_${dir}.png")
+    }
+}
+packedSingleSprites.each { stem ->
+    excludes.add("sprites2d/${stem}.png")
+}
+
+ext.packedAssetExcludes = excludes.asImmutable()
