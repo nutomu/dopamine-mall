@@ -7509,24 +7509,8 @@ public class MallScreen implements Screen, InputProcessor {
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        // 霧のテクスチャパーティクル（オーバーレイの上に薄く漂わせる）
-        batch.setProjectionMatrix(camera.combined);
-        batch.begin();
-        for (Particle p : particles) {
-            if (p.tex == null) {
-                continue;
-            }
-            float alpha = Math.max(0f, p.life / p.maxLife) * p.alpha;
-            float w = p.texW;
-            float h = w * p.tex.getRegionHeight() / (float) p.tex.getRegionWidth();
-            batch.setColor(1f, 1f, 1f, alpha);
-            batch.draw(p.tex, tileX(p.x) - w / 2f, tileY(p.y) - h / 2f, w, h);
-        }
-        batch.setColor(1f, 1f, 1f, 1f);
-        batch.end();
-
-        drawEnemyStatusLabels();
-        drawNpcLabels();
+        // 霧テクスチャパーティクル・敵状態異常ラベル・NPCラベルを同一ワールド座標バッチへ統合（Issue #216）。
+        drawWorldOverlaySpritesAndLabels();
         drawHud();
         if (minimapMode != 0) {
             drawMinimap();
@@ -9018,15 +9002,51 @@ public class MallScreen implements Screen, InputProcessor {
         batch.setColor(1f, 1f, 1f, 1f);
     }
 
-    /** 預かりNPCの頭上ラベルを描画する（返却待ちのときは受取マーク付き、Issue #151）。 */
-    private void drawNpcLabels() {
+    /**
+     * ワールド座標系の後半オーバーレイ描画（霧テクスチャパーティクル → 敵の状態異常ラベル → NPCラベル）を
+     * 単一の SpriteBatch.begin()/end() に統合し、描画対象が0件のフレームでは begin() 自体を省略する（Issue #216）。
+     */
+    private void drawWorldOverlaySpritesAndLabels() {
+        boolean batchStarted = false;
+        // 1. 霧のテクスチャパーティクル（オーバーレイの上に薄く漂わせる）
+        boolean drewFog = false;
+        for (int i = 0; i < particles.size(); i++) {
+            Particle p = particles.get(i);
+            if (p.tex == null) {
+                continue;
+            }
+            if (!batchStarted) {
+                batch.setProjectionMatrix(camera.combined);
+                batch.begin();
+                batchStarted = true;
+            }
+            float alpha = Math.max(0f, p.life / p.maxLife) * p.alpha;
+            float w = p.texW;
+            float h = w * p.tex.getRegionHeight() / (float) p.tex.getRegionWidth();
+            batch.setColor(1f, 1f, 1f, alpha);
+            batch.draw(p.tex, tileX(p.x) - w / 2f, tileY(p.y) - h / 2f, w, h);
+            drewFog = true;
+        }
+        if (drewFog) {
+            batch.setColor(1f, 1f, 1f, 1f);
+        }
+        // 2. 敵の状態異常ラベル
+        batchStarted = drawEnemyStatusLabels(batchStarted);
+        // 3. 預かりNPCの頭上ラベル
+        batchStarted = drawNpcLabels(batchStarted);
+        if (batchStarted) {
+            batch.end();
+        }
+    }
+
+    /** 預かりNPCの頭上ラベルを描画する（返却待ちのときは受取マーク付き、Issue #151 / #216）。 */
+    private boolean drawNpcLabels(boolean batchStarted) {
         List<DepositNpc.FloorNpc> npcs = depositNpcs.floorNpcs();
         if (npcs.isEmpty()) {
-            return;
+            return batchStarted;
         }
-        batch.setProjectionMatrix(camera.combined);
-        batch.begin();
         BitmapFont labelFont = Fonts.hudSmallFont;
+        boolean drewAny = false;
         for (int i = 0; i < npcs.size(); i++) {
             DepositNpc.FloorNpc npc = npcs.get(i);
             if (!floor.inBounds(npc.x, npc.y) || !floor.visited[npc.x][npc.y]) {
@@ -9038,6 +9058,11 @@ public class MallScreen implements Screen, InputProcessor {
                     || Math.abs(py - camera.position.y) > VIEW_H / 2f + 100) {
                 continue;
             }
+            if (!batchStarted) {
+                batch.setProjectionMatrix(camera.combined);
+                batch.begin();
+                batchStarted = true;
+            }
             String text = npc.returning
                     ? npc.kind.label() + " " + Localization.t("npc.tag_ready")
                     : npc.kind.label();
@@ -9048,18 +9073,21 @@ public class MallScreen implements Screen, InputProcessor {
                 labelFont.setColor(npc.kind.r, npc.kind.g, npc.kind.b, 1f);
             }
             labelFont.draw(batch, text, px - layout.width / 2f, py + TILE + 22f);
+            drewAny = true;
         }
-        labelFont.setColor(1f, 1f, 1f, 1f);
-        batch.end();
+        if (drewAny) {
+            labelFont.setColor(1f, 1f, 1f, 1f);
+        }
+        return batchStarted;
     }
 
     /** 敵の状態異常ラベル（2026-12-13決定）：スプライトの上に
-     * 「睡眠3」等の残りターン付き表示を描く。未踏タイルの敵は描かない。 */
-    private void drawEnemyStatusLabels() {
-        batch.setProjectionMatrix(camera.combined);
-        batch.begin();
+     * 「睡眠3」等の残りターン付き表示を描く。未踏タイルの敵は描かない（Issue #216）。 */
+    private boolean drawEnemyStatusLabels(boolean batchStarted) {
         BitmapFont hudFont = Fonts.hudSmallFont;
-        for (Enemy e : enemies) {
+        boolean drewAny = false;
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
             if (!e.status.any() || !enemyVisible(e)) {
                 continue;
             }
@@ -9069,6 +9097,11 @@ public class MallScreen implements Screen, InputProcessor {
                     || Math.abs(py - camera.position.y) > VIEW_H / 2f + 100) {
                 continue;
             }
+            if (!batchStarted) {
+                batch.setProjectionMatrix(camera.combined);
+                batch.begin();
+                batchStarted = true;
+            }
             float height = e.isGiant() ? TILE * 2.2f
                     : e.isBoss ? TILE * 1.4f : TILE;
             String text = e.status.summary();
@@ -9076,9 +9109,12 @@ public class MallScreen implements Screen, InputProcessor {
             hudFont.setColor(1f, 0.85f, 0.4f, 1f);
             hudFont.draw(batch, text, px - layout.width / 2f,
                     py + height + 22f);
+            drewAny = true;
         }
-        hudFont.setColor(1f, 1f, 1f, 1f);
-        batch.end();
+        if (drewAny) {
+            hudFont.setColor(1f, 1f, 1f, 1f);
+        }
+        return batchStarted;
     }
 
     /** 巨大ボスの部位マーカー（2026-12-13決定、仮描画）：足元の各マスを
