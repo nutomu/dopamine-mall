@@ -269,4 +269,28 @@ public class CustomShopTest {
         assertEquals(CustomShop.Status.OK, res.status);
         assertEquals(Item.MIN_ENHANCE, base.enhanceLevel);
     }
+
+    @Test
+    public void baseRowSelectableIncludesRepairOnlyDegradedEquipment() {
+        Item degraded = new Item(Item.Kind.UMBRELLA, 0, 0);
+        degraded.enhanceLevel = -2; // 修理費 300円（セール 240円）、魔改造費 500円
+
+        // 所持1個のみでも修理費が足りれば操作可能（グレーアウトしない）
+        assertTrue(CustomShop.isBaseRowSelectable(degraded, 1, 300, FloorEvent.NONE));
+        assertFalse(CustomShop.isBaseRowSelectable(degraded, 1, 250, FloorEvent.NONE));
+        assertTrue(CustomShop.isBaseRowSelectable(degraded, 1, 240, FloorEvent.SALE));
+
+        // 所持2個以上でも魔改造費不足・修理費充足なら操作可能
+        assertTrue(CustomShop.isBaseRowSelectable(degraded, 2, 300, FloorEvent.NONE));
+
+        // 強化値0の通常装備は魔改造条件のみ
+        Item clean = new Item(Item.Kind.UMBRELLA, 0, 0);
+        assertFalse(CustomShop.isBaseRowSelectable(clean, 1, 1000, FloorEvent.NONE));
+        assertFalse(CustomShop.isBaseRowSelectable(clean, 2, 499, FloorEvent.NONE));
+        assertTrue(CustomShop.isBaseRowSelectable(clean, 2, 500, FloorEvent.NONE));
+
+        // 消耗品は常に不可
+        Item drink = new Item(Item.Kind.DRINK, 0, 0);
+        assertFalse(CustomShop.isBaseRowSelectable(drink, 2, 2000, FloorEvent.NONE));
+    }
 }
