@@ -1185,6 +1185,7 @@ final class MallOverlayRenderer {
                             Item equippedWeapon, Item equippedArmor,
                             int step, int baseIndex, int materialIndex,
                             int selectedIndex, int effectChoiceIndex,
+                            boolean replaceCombo,
                             FloorEvent floorEvent, int playerGold) {
         DepositNpc.NpcKind kind = DepositNpc.NpcKind.BLACKSMITH;
         BitmapFont hudFont = Fonts.hudFont;
@@ -1250,6 +1251,24 @@ final class MallOverlayRenderer {
             smallFont.setColor(0.75f, 0.88f, 1.0f, 1f);
             smallFont.draw(batch, Localization.t("custom.choice_hint"),
                     x0 + MENU_PAD_X, npcDepositRowBaseline(y0, lineH, 0));
+            if (prev.candidateComboEffect != null) {
+                String comboLine;
+                if (prev.canChooseComboKeepOrReplace) {
+                    comboLine = replaceCombo
+                            ? Localization.t("custom.preview_combo_replace",
+                                    prev.candidateComboEffect.label(), prev.candidateComboRatePercent,
+                                    prev.existingComboEffect.label(), prev.existingComboRatePercent)
+                            : Localization.t("custom.preview_combo_keep",
+                                    prev.existingComboEffect.label(), prev.existingComboRatePercent,
+                                    prev.candidateComboEffect.label(), prev.candidateComboRatePercent);
+                } else {
+                    comboLine = Localization.t("custom.preview_combo",
+                            prev.candidateComboEffect.label(), prev.candidateComboRatePercent);
+                }
+                smallFont.setColor(0.95f, 0.85f, 0.45f, 1f);
+                smallFont.draw(batch, comboLine,
+                        x0 + MENU_PAD_X, npcDepositRowBaseline(y0, lineH, 1));
+            }
             hudFont.setColor(Color.WHITE);
             for (int i = 0; i < prev.effectChoices.size(); i++) {
                 float rowY = npcDepositRowBaseline(y0, lineH, i + 2);

@@ -201,6 +201,7 @@ final class GameStateSerializer {
                 if (it.comboBonusPercent > 0) {
                     sb.append(",\"comboBonus\":").append(it.comboBonusPercent);
                 }
+                appendComboEffect(sb, it);
                 sb.append('}');
             }
         }
@@ -327,6 +328,19 @@ final class GameStateSerializer {
         if (item.comboBonusPercent > 0) {
             sb.append(",\"comboBonus\":").append(item.comboBonusPercent);
         }
+        appendComboEffect(sb, item);
+        sb.append('}');
+    }
+
+    /** 魔改造の組み合わせ効果を JSON フィールドとして追加する（Issue #201）。 */
+    static void appendComboEffect(StringBuilder sb, Item item) {
+        if (item == null || item.comboEffect == null || item.comboEffect.kind == null) {
+            return;
+        }
+        sb.append(",\"comboEffect\":{\"kind\":");
+        appendJsonString(sb, item.comboEffect.kind.name());
+        sb.append(",\"materialRarity\":").append(item.comboEffect.materialRarity);
+        sb.append(",\"ratePercent\":").append(item.comboEffect.displayRatePercent(item.comboBonusPercent));
         sb.append('}');
     }
 
