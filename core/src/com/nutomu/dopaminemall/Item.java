@@ -379,6 +379,8 @@ public class Item {
     public final List<ItemEffect> effects = new ArrayList<ItemEffect>();
     /** カスタム屋の強化上限超過で変換された組み合わせ効果発生率ボーナス（%、+5%/点・上限+15%、Issue #200）。 */
     public int comboBonusPercent = 0;
+    /** 魔改造の組み合わせ効果専用1枠（転移効果2枠とは独立、Issue #201）。未付与なら null。 */
+    public ComboEffect comboEffect = null;
 
     public Item(Kind kind, int x, int y) {
         this(kind, x, y, 1);
