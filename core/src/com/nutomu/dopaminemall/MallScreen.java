@@ -530,9 +530,9 @@ public class MallScreen implements Screen, InputProcessor {
     private int dashLastDx = 0;
     private int dashLastDy = 0;
     private boolean titleScreen = true;
-    /** タイトル画面のメニュー項目数（ゲーム開始／ずかん・称号／操作説明／言語切り替え、Issue #150）。 */
+    /** タイトル画面のメニュー項目数（ゲーム開始／図鑑・称号／操作説明／言語切り替え、Issue #150）。 */
     private static final int TITLE_MENU_COUNT = 4;
-    /** タイトル画面のメニュー選択（0=ゲーム開始、1=ずかん・称号、2=操作説明、3=言語切り替え）。 */
+    /** タイトル画面のメニュー選択（0=ゲーム開始、1=図鑑・称号、2=操作説明、3=言語切り替え）。 */
     private int titleMenuIndex = 0;
     /** スプライト確認デバッグモード（デバッグメニューまたは F1 キーから開く）。 */
     private boolean spriteDebug = false;
@@ -2798,8 +2798,10 @@ public class MallScreen implements Screen, InputProcessor {
             recordEvent("double_attack");
         }
         // 武器の組み合わせ効果（Issue #201）：1発以上命中した攻撃アクションで1ターン最大1回判定。
+        // 発動メッセージは通常攻撃・撃破メッセージで上書きされないよう後段で表示する（PR #207指摘①）。
+        String[] weaponComboMsg = new String[1];
         if (outcome.landedHits > 0) {
-            damage += applyWeaponComboEffect(target, partMult, damage);
+            damage += applyWeaponComboEffect(target, partMult, damage, weaponComboMsg);
         }
         // ボス戦DP獲得（2026-12-13決定）：攻撃が当たるたびに昂る。
         if (target.isBoss && damage > 0) {
@@ -2858,6 +2860,9 @@ public class MallScreen implements Screen, InputProcessor {
                 holdMoveBlocked = false;
             }
             onEnemyDefeated(target, damage);
+        }
+        if (weaponComboMsg[0] != null) {
+            setMessage(weaponComboMsg[0]);
         }
         if (endTurn) {
             turn++;
@@ -5394,7 +5399,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 武器の組み合わせ効果（Issue #201）を攻撃アクション末尾で1回だけ判定・適用する。
      * @return 追加で敵へ与えたダメージ量
      */
-    private int applyWeaponComboEffect(Enemy target, double partMult, int dealtDamage) {
+    private int applyWeaponComboEffect(Enemy target, double partMult, int dealtDamage, String[] msgOut) {
         if (equippedWeapon == null || equippedWeapon.comboEffect == null || target == null) {
             return 0;
         }
@@ -5410,7 +5415,7 @@ public class MallScreen implements Screen, InputProcessor {
                             playerAttackEffective(), target.defense, partMult, playRng);
                     if (extra > 0) {
                         target.hp = Math.max(0, target.hp - extra);
-                        setMessage(Localization.t("msg.combo_follow_up", target.label(), extra));
+                        msgOut[0] = Localization.t("msg.combo_follow_up", target.label(), extra);
                         recordEvent("combo_follow_up");
                         return extra;
                     }
@@ -5423,7 +5428,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (ce.rollTrigger(bonus, playRng)) {
                     int extra = ComboEffect.calcGuardBreakBonus(target.defense);
                     target.hp = Math.max(0, target.hp - extra);
-                    setMessage(Localization.t("msg.combo_guard_break", extra));
+                    msgOut[0] = Localization.t("msg.combo_guard_break", extra);
                     recordEvent("combo_guard_break");
                     return extra;
                 }
@@ -5436,7 +5441,7 @@ public class MallScreen implements Screen, InputProcessor {
                     int heal = ComboEffect.calcVampirismHeal(dealtDamage);
                     if (heal > 0) {
                         playerHp = Math.min(playerMaxHp(), playerHp + heal);
-                        setMessage(Localization.t("msg.combo_vampirism", heal));
+                        msgOut[0] = Localization.t("msg.combo_vampirism", heal);
                         recordEvent("combo_vampirism");
                     }
                 }
@@ -5444,7 +5449,7 @@ public class MallScreen implements Screen, InputProcessor {
             case WEAPON_ELATION:
                 if (ce.rollTrigger(bonus, playRng)) {
                     addDopamine(ComboEffect.ELATION_DP_GAIN);
-                    setMessage(Localization.t("msg.combo_elation", ComboEffect.ELATION_DP_GAIN));
+                    msgOut[0] = Localization.t("msg.combo_elation", ComboEffect.ELATION_DP_GAIN);
                     recordEvent("combo_elation");
                 }
                 return 0;
@@ -5455,7 +5460,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (ce.rollTrigger(bonus, playRng)) {
                     int extra = ComboEffect.rollShockwaveDamage(playRng);
                     target.hp = Math.max(0, target.hp - extra);
-                    setMessage(Localization.t("msg.combo_shockwave", target.label(), extra));
+                    msgOut[0] = Localization.t("msg.combo_shockwave", target.label(), extra);
                     recordEvent("combo_shockwave");
                     return extra;
                 }
@@ -5468,7 +5473,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (ComboEffect.rollWithRate(rate, playRng)) {
                     target.status.apply(StatusEffect.Kind.PARALYSIS, ComboEffect.PARALYZE_DURATION, false);
                     target.lastComboStunTurn = turn;
-                    setMessage(Localization.t("msg.combo_paralyze", target.label()));
+                    msgOut[0] = Localization.t("msg.combo_paralyze", target.label());
                     recordEvent("combo_paralyze");
                 }
                 return 0;
@@ -5479,7 +5484,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (ce.rollTrigger(bonus, playRng)) {
                     int gold = ComboEffect.rollGoldDrop(playRng);
                     playerGold += gold;
-                    setMessage(Localization.t("msg.combo_gold_drop", Localization.formatCurrency(gold)));
+                    msgOut[0] = Localization.t("msg.combo_gold_drop", Localization.formatCurrency(gold));
                     recordEvent("combo_gold_drop");
                 }
                 return 0;
@@ -6191,7 +6196,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // タイトル画面：メニューはゲーム開始／ずかん・称号／操作説明／言語切り替えの4項目。
+        // タイトル画面：メニューはゲーム開始／図鑑・称号／操作説明／言語切り替えの4項目。
         // 上下で選択、決定（A/B）で実行。F1キーで直接スプライト確認を開く。
         if (titleScreen) {
             if (keycode == Input.Keys.Y) {
@@ -7177,7 +7182,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // タイトル画面：メニュー4項目（ゲーム開始／ずかん・称号／操作説明／言語切り替え）の
+        // タイトル画面：メニュー4項目（ゲーム開始／図鑑・称号／操作説明／言語切り替え）の
         // 該当行タップで選択・実行する（Issue #30・Issue #150）。
         if (titleScreen) {
             Vector3 v = new Vector3(screenX, screenY, 0);

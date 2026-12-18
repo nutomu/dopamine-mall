@@ -46,10 +46,10 @@ public final class Localization {
         put("title.menu_language",
                 "LANGUAGE",
                 "言語切り替え");
-        put("title.menu_encyclopedia", "Records & Titles", "ずかん・称号");
+        put("title.menu_encyclopedia", "Records & Titles", "図鑑・称号");
         // 図鑑・称号画面（Issue #150）。
-        put("enc.title", "RECORDS & TITLES", "ずかん・称号");
-        put("enc.tab_records", "Records", "ずかん");
+        put("enc.title", "RECORDS & TITLES", "図鑑・称号");
+        put("enc.tab_records", "Records", "図鑑");
         put("enc.tab_titles", "Titles", "称号");
         put("enc.progress", "Seen %d%%  Defeated %d%%  Details %d%%",
                 "目撃 %d%%  撃破 %d%%  詳細 %d%%");
@@ -58,7 +58,7 @@ public final class Localization {
         // Startメニュー集約タブ・ログ履歴画面（Issue #177）
         put("menu.tab_items", "Items", "持ち物");
         put("menu.tab_log", "Log", "ログ");
-        put("menu.tab_encyclopedia", "Records", "ずかん・称号");
+        put("menu.tab_encyclopedia", "Records", "図鑑・称号");
         put("menu.tab_help", "Help", "ヘルプ");
         put("menu.tab_hint", "L1/R1: Tab  /  Select: Minimap",
                 "L1・R1: タブ切替  /  Select: ミニマップ");
@@ -85,7 +85,7 @@ public final class Localization {
                 "撃破数: %d  基準HP: %d  攻撃: %d");
         put("enc.defeat_hint", "Defeat more to unlock full details.", "さらに撃破すると詳細が判明");
         put("enc.mastered_detail", "Full details unlocked!", "詳細解明済み（全データ公開）");
-        put("enc.detail_unlocked", "%s: full details unlocked!", "%sのずかんの詳細が解明された！");
+        put("enc.detail_unlocked", "%s: full details unlocked!", "%sの図鑑の詳細が解明された！");
         put("enc.equipped", "[EQUIPPED]", "［装備中］");
         put("enc.locked", "[LOCKED]", "［未解放］");
         put("enc.title_locked_msg", "Title is not unlocked yet.", "まだ解放されていない。");
@@ -170,7 +170,7 @@ public final class Localization {
                 "数字キー1〜5：武器／杖／ダーツ／その他／最近の切り替え");
         put("help.inventory",
                 "Menu (Items/Log/Records/Help): START / I  (L1/R1: tabs)",
-                "メニュー（持ち物・ログ・ずかん・ヘルプ）：START／I（L1・R1で切替）");
+                "メニュー（持ち物・ログ・図鑑・ヘルプ）：START／I（L1・R1で切替）");
         put("help.minimap",
                 "Minimap: SPACE / SELECT (Full / Corner / Off)",
                 "ミニマップ：Space／Select（全体図／角／OFF）");

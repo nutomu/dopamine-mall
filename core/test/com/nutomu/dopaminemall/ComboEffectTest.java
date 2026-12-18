@@ -199,4 +199,37 @@ public class ComboEffectTest {
         assertEquals(CustomShop.Status.OK, r3.status);
         assertEquals(ComboEffect.Kind.WEAPON_ELATION, base.comboEffect.kind);
     }
+
+    @Test
+    public void inventoryEffectLineIncludesComboEffectNameAndRate() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        Item weapon = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        weapon.comboEffect = new ComboEffect(ComboEffect.Kind.WEAPON_VAMPIRISM, 20);
+        weapon.comboBonusPercent = 5;
+        String wLine = MallOverlayRenderer.formatInventoryEffectLine(weapon);
+        assertTrue("Expected combo label in weapon detail: " + wLine, wLine.contains("[吸血(18%)]"));
+
+        Item armor = new Item(Item.Kind.JACKET, 0, 0);
+        armor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 100);
+        armor.comboBonusPercent = 15;
+        String aLine = MallOverlayRenderer.formatInventoryEffectLine(armor);
+        assertTrue("Expected combo label in armor detail: " + aLine, aLine.contains("[緊急回避(30%)]"));
+    }
+
+    @Test
+    public void encyclopediaKeysUseKanjiZukanNoHiragana() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        String[] keys = {
+                "title.menu_encyclopedia",
+                "enc.title",
+                "enc.tab_records",
+                "menu.tab_encyclopedia",
+                "enc.detail_unlocked"
+        };
+        for (int i = 0; i < keys.length; i++) {
+            String val = Localization.t(keys[i], "敵");
+            assertTrue("Expected 図鑑 in " + keys[i] + ": " + val, val.contains("図鑑"));
+            assertFalse("Unexpected ずかん in " + keys[i] + ": " + val, val.contains("ずかん"));
+        }
+    }
 }
