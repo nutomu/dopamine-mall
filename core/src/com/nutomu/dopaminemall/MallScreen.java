@@ -565,7 +565,7 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean showShopMenu = false;
     private ShopMenu.Kind activeShopKind = ShopMenu.Kind.VENDING;
     private int selectedShopItem = 0;
-    /** NPC（カスタム屋・トレード商、1ラン内完結、Issue #151 / #200）。 */
+    /** NPC（カスタム屋・転売ヤー、1ラン内完結、Issue #151 / #198 / #200）。 */
     final DepositNpc depositNpcs = new DepositNpc();
     private boolean showNpcMenu = false;
     private DepositNpc.FloorNpc activeNpc = null;
@@ -6130,7 +6130,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // NPCメニュー（カスタム屋即時カスタム・トレード商預かり、Issue #151 / #200）：
+        // NPCメニュー（カスタム屋即時カスタム・転売ヤー預かり、Issue #151 / #198 / #200）：
         if (showNpcMenu) {
             if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
