@@ -6998,12 +6998,16 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_encyclopedia", true);
                 return true;
             }
-            // ヘッダ行タップでタブ切替
+            // ヘッダ行タップでタブ切替（各タブ枠タップはそのタブを直接選択、枠外ヘッダはトグル。Issue #227）
             if (v.y >= y0 - 58f) {
-                encyclopediaTab = 1 - encyclopediaTab;
-                encyclopediaCursor = 0;
-                sfx.playSelect();
-                recordLastAction("encyclopedia_tab", true);
+                int hitTab = MallOverlayRenderer.encyclopediaTabAtX(x0, v.x);
+                int nextTab = hitTab >= 0 ? hitTab : (1 - encyclopediaTab);
+                if (nextTab != encyclopediaTab) {
+                    encyclopediaTab = nextTab;
+                    encyclopediaCursor = 0;
+                    sfx.playSelect();
+                    recordLastAction("encyclopedia_tab", true);
+                }
                 return true;
             }
             int listSize = encyclopediaTab == 0
