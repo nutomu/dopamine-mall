@@ -836,6 +836,7 @@ public class MallScreen implements Screen, InputProcessor {
         bufferedMoves.clear();
         pickupEffects.clear();
         mineExplosions.clear();
+        particles.clear();
         bufferedMoveCooldown = 0f;
         showStairsConfirm = false;
         showShopMenu = false;
@@ -846,6 +847,8 @@ public class MallScreen implements Screen, InputProcessor {
         defeatMoveGuardTimer = 0f;
         attackLungeTimer = 0f;
         slashTimer = 0f;
+        flashTimer = 0f;
+        attackFlashTimer = 0f;
         heroAction = null;
         heroActionTimer = 0f;
         enemies = FloorGenerator.spawnEnemies(floor, floorNumber);
@@ -9074,6 +9077,7 @@ public class MallScreen implements Screen, InputProcessor {
             hudFont.draw(batch, text, px - layout.width / 2f,
                     py + height + 22f);
         }
+        hudFont.setColor(1f, 1f, 1f, 1f);
         batch.end();
     }
 
