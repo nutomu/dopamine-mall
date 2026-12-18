@@ -264,6 +264,31 @@ final class MallOverlayRenderer {
     /** 図鑑・称号パネルの矩形（描画とタップ判定で共通。Issue #150）。
      * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
     static final int ENCYCLOPEDIA_VISIBLE_ROWS = 10;
+    /** 図鑑・称号ヘッダ内のタブ数・固定幅・間隔（Issue #227：ラベル重複排除と位置ずれ防止）。 */
+    static final int ENCYCLOPEDIA_TAB_COUNT = 2;
+    static final float ENCYCLOPEDIA_TAB_W = 160f;
+    static final float ENCYCLOPEDIA_TAB_GAP = 12f;
+
+    /** 図鑑・称号ヘッダの各タブ枠の左端X座標を返す（選択状態に依存しない固定位置、Issue #227）。 */
+    static float encyclopediaTabX(float panelX, int tabIndex) {
+        return panelX + MENU_PAD_X + tabIndex * (ENCYCLOPEDIA_TAB_W + ENCYCLOPEDIA_TAB_GAP);
+    }
+
+    /** 図鑑・称号ヘッダのタブ表示ラベルを返す（[] 装飾なし・選択状態非依存、Issue #227）。 */
+    static String encyclopediaTabLabel(int tabIndex) {
+        return tabIndex == 0 ? Localization.t("enc.tab_records") : Localization.t("enc.tab_titles");
+    }
+
+    /** 図鑑・称号ヘッダ上のX座標に対応するタブindex（0 or 1）を返す。タブ枠外なら -1。 */
+    static int encyclopediaTabAtX(float panelX, float wx) {
+        for (int i = 0; i < ENCYCLOPEDIA_TAB_COUNT; i++) {
+            float tx = encyclopediaTabX(panelX, i);
+            if (wx >= tx && wx <= tx + ENCYCLOPEDIA_TAB_W) {
+                return i;
+            }
+        }
+        return -1;
+    }
 
     float[] encyclopediaGeometry() {
         float panelW = 860f;
@@ -315,6 +340,12 @@ final class MallOverlayRenderer {
         shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
         shapes.rect(x0, y0 - panelH, panelW, 1.5f);
         drawDivider(x0, panelW, y0 - 58f);
+        int activeEncTab = (tab == 1) ? 1 : 0;
+        float activeTabX = encyclopediaTabX(x0, activeEncTab);
+        shapes.setColor(1f, 0.85f, 0.28f, 0.22f);
+        shapes.rect(activeTabX, y0 - 55f, ENCYCLOPEDIA_TAB_W, 49f);
+        shapes.setColor(1f, 0.88f, 0.35f, 0.95f);
+        shapes.rect(activeTabX, y0 - 56.5f, ENCYCLOPEDIA_TAB_W, 3f);
         if (tab == 0 || inDungeon) {
             drawDivider(x0, panelW, detailDividerY);
         }
@@ -330,11 +361,19 @@ final class MallOverlayRenderer {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        float ty = y0 - 24f;
-        String tab0 = (tab == 0 ? "[" : " ") + Localization.t("enc.tab_records") + (tab == 0 ? "]" : " ");
-        String tab1 = (tab == 1 ? "[" : " ") + Localization.t("enc.tab_titles") + (tab == 1 ? "]" : " ");
-        hudFont.setColor(Color.YELLOW);
-        hudFont.draw(batch, Localization.t("enc.title") + "    " + tab0 + "  " + tab1, x0 + MENU_PAD_X, ty);
+        float tabTextY = (y0 - 55f) + 49f / 2f + hudFont.getCapHeight() / 2f;
+        for (int i = 0; i < ENCYCLOPEDIA_TAB_COUNT; i++) {
+            float tx = encyclopediaTabX(x0, i);
+            String tabLabel = encyclopediaTabLabel(i);
+            layout.setText(hudFont, tabLabel);
+            float lx = tx + (ENCYCLOPEDIA_TAB_W - layout.width) / 2f;
+            if (i == activeEncTab) {
+                hudFont.setColor(1f, 0.94f, 0.55f, 1f);
+            } else {
+                hudFont.setColor(0.72f, 0.76f, 0.84f, 0.92f);
+            }
+            hudFont.draw(batch, tabLabel, lx, tabTextY);
+        }
         float textX = x0 + MENU_TEXT_X_OFFSET;
 
         if (tab == 0) {
