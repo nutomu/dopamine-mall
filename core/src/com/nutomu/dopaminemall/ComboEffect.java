@@ -1,0 +1,340 @@
+package com.nutomu.dopaminemall;
+
+import java.util.Random;
+
+/**
+ * カスタム屋（魔改造）の「組み合わせ効果」テーブルおよび効果計算ロジック（Issue #201 / #195分割3/3）。
+ * <ul>
+ *   <li>ベース2種（武器／防具）× 素材7カテゴリの14セルを定義する。</li>
+ *   <li>装備インスタンス上の転移効果（上限2枠）とは独立した専用1枠として保持する。</li>
+ *   <li>魔改造時に付与自体は確定し、確率は戦闘中の発動率（通常枠 10%+R×0.15%+ボーナス上限40%、
+ *       低確率枠 5%+R×0.10%+ボーナス上限30%）を表す。</li>
+ *   <li>武器・防具ともに戦闘中の判定は1ターン最大1回に制限する。</li>
+ * </ul>
+ * OpenGL 非依存・GWT 互換（Java 8）で単体テスト可能。
+ */
+public final class ComboEffect {
+
+    /** 通常枠の基礎発動率（%）。 */
+    public static final double NORMAL_BASE_RATE = 10.0;
+    /** 通常枠の素材レアリティR1あたりの加算率（%）。 */
+    public static final double NORMAL_RATE_PER_RARITY = 0.15;
+    /** 通常枠の最大発動率（%）。 */
+    public static final double NORMAL_MAX_RATE = 40.0;
+
+    /** 低確率枠の基礎発動率（%）。 */
+    public static final double LOW_BASE_RATE = 5.0;
+    /** 低確率枠の素材レアリティR1あたりの加算率（%）。 */
+    public static final double LOW_RATE_PER_RARITY = 0.10;
+    /** 低確率枠の最大発動率（%）。 */
+    public static final double LOW_MAX_RATE = 30.0;
+
+    /** 吸血の回復割合（与ダメの20%）。 */
+    public static final double VAMPIRISM_RATIO = 0.20;
+    /** 吸血の1回あたり回復上限（HP）。 */
+    public static final int VAMPIRISM_MAX_HEAL = 5;
+    /** 高揚（武器＋DP系）のDP回復量。 */
+    public static final int ELATION_DP_GAIN = 8;
+    /** 衝撃波（武器＋投げ物）の追加固定ダメージ最小・最大。 */
+    public static final int SHOCKWAVE_MIN_DAMAGE = 3;
+    public static final int SHOCKWAVE_MAX_DAMAGE = 5;
+    /** 武器＋その他の撃破時ゴールドドロップ最小・最大。 */
+    public static final int GOLD_DROP_MIN = 10;
+    public static final int GOLD_DROP_MAX = 30;
+    /** 連撃の追風（武器＋武器）の追撃倍率。 */
+    public static final double FOLLOW_UP_SCALE = 0.5;
+    /** しびれ（武器＋ガジェット）の行動不能ターン数。 */
+    public static final int PARALYZE_DURATION = 1;
+
+    /** カウンター（防具＋武器）の反撃倍率。 */
+    public static final double COUNTER_SCALE = 1.25;
+    /** 鉄壁（防具＋防具）のダメージ軽減率（30%軽減）。 */
+    public static final double IRON_WALL_REDUCTION = 0.30;
+    /** 自動再生（防具＋回復系）の被弾時HP回復量。 */
+    public static final int AUTO_REGEN_HP = 3;
+    /** 興奮防御（防具＋DP系）の被弾時DP回復量。 */
+    public static final int ADRENALINE_DP_GAIN = 6;
+    /** トゲ反射（防具＋投げ物）の反射率（25%）。 */
+    public static final double THORNS_RATIO = 0.25;
+
+    /**
+     * 素材アイテムの7カテゴリ。
+     * 3人合意の確定優先順（{@link #classifyMaterial(Item.Kind)}）：
+     * 武器／防具 ＞ DP系（ドリンク・スイーツ） ＞ 回復系（おにぎり） ＞ ガジェット ＞ 投げ物 ＞ その他。
+     */
+    public enum MaterialCategory {
+        WEAPON,
+        ARMOR,
+        DP,
+        HEAL,
+        GADGET,
+        THROWING,
+        OTHER
+    }
+
+    /** ベース2種 × 素材7カテゴリの14セル定義。 */
+    public enum Kind {
+        // 武器ベース（7マス）
+        WEAPON_FOLLOW_UP(Item.Type.WEAPON, MaterialCategory.WEAPON, true, "combo.weapon_follow_up"),
+        WEAPON_GUARD_BREAK(Item.Type.WEAPON, MaterialCategory.ARMOR, false, "combo.weapon_guard_break"),
+        WEAPON_VAMPIRISM(Item.Type.WEAPON, MaterialCategory.HEAL, false, "combo.weapon_vampirism"),
+        WEAPON_ELATION(Item.Type.WEAPON, MaterialCategory.DP, false, "combo.weapon_elation"),
+        WEAPON_SHOCKWAVE(Item.Type.WEAPON, MaterialCategory.THROWING, false, "combo.weapon_shockwave"),
+        WEAPON_PARALYZE(Item.Type.WEAPON, MaterialCategory.GADGET, true, "combo.weapon_paralyze"),
+        WEAPON_GOLD_DROP(Item.Type.WEAPON, MaterialCategory.OTHER, false, "combo.weapon_gold_drop"),
+
+        // 防具ベース（7マス）
+        ARMOR_COUNTER(Item.Type.ARMOR, MaterialCategory.WEAPON, true, "combo.armor_counter"),
+        ARMOR_IRON_WALL(Item.Type.ARMOR, MaterialCategory.ARMOR, false, "combo.armor_iron_wall"),
+        ARMOR_AUTO_REGEN(Item.Type.ARMOR, MaterialCategory.HEAL, false, "combo.armor_auto_regen"),
+        ARMOR_ADRENALINE(Item.Type.ARMOR, MaterialCategory.DP, false, "combo.armor_adrenaline"),
+        ARMOR_THORNS(Item.Type.ARMOR, MaterialCategory.THROWING, false, "combo.armor_thorns"),
+        ARMOR_EMERGENCY_DODGE(Item.Type.ARMOR, MaterialCategory.GADGET, true, "combo.armor_emergency_dodge"),
+        ARMOR_ANTI_THEFT(Item.Type.ARMOR, MaterialCategory.OTHER, false, "combo.armor_anti_theft");
+
+        public final Item.Type baseType;
+        public final MaterialCategory materialCategory;
+        public final boolean lowRate;
+        public final String nameKey;
+
+        Kind(Item.Type baseType, MaterialCategory materialCategory, boolean lowRate, String nameKey) {
+            this.baseType = baseType;
+            this.materialCategory = materialCategory;
+            this.lowRate = lowRate;
+            this.nameKey = nameKey;
+        }
+
+        public String label() {
+            return Localization.t(nameKey);
+        }
+
+        /** ベース種別と素材カテゴリから該当する組み合わせ効果種別を返す（該当なしなら null）。 */
+        public static Kind lookup(Item.Type baseType, MaterialCategory category) {
+            if (baseType == null || category == null) {
+                return null;
+            }
+            Kind[] values = values();
+            for (int i = 0; i < values.length; i++) {
+                if (values[i].baseType == baseType && values[i].materialCategory == category) {
+                    return values[i];
+                }
+            }
+            return null;
+        }
+    }
+
+    public final Kind kind;
+    /** 組み合わせ元素材のレアリティ R（0〜100）。 */
+    public final int materialRarity;
+
+    public ComboEffect(Kind kind, int materialRarity) {
+        this.kind = kind;
+        this.materialRarity = clampRarity(materialRarity);
+    }
+
+    private static int clampRarity(int r) {
+        if (r < 0) {
+            return 0;
+        }
+        if (r > 100) {
+            return 100;
+        }
+        return r;
+    }
+
+    /**
+     * 素材アイテム種別を7カテゴリのいずれかへ決定的に分類する。
+     * <p>
+     * 優先順（3人合意）：
+     * <ol>
+     *   <li>武器（{@link Item.Type#WEAPON}）</li>
+     *   <li>防具（{@link Item.Type#ARMOR}）</li>
+     *   <li>DP系（{@code dopamine > 0}：ドリンク・スイーツ）</li>
+     *   <li>回復系（{@code heal > 0}：おにぎり）</li>
+     *   <li>ガジェット（状態異常・割合ダメージ・固定ダメージアイテム）</li>
+     *   <li>投げ物（上記以外の {@link Item.Type#ARROW}：ダーツ・ビー玉・乾電池・ゴルフボール・ボーリング玉）</li>
+     *   <li>その他（上記以外のフォールバック枠）</li>
+     * </ol>
+     */
+    public static MaterialCategory classifyMaterial(Item.Kind kind) {
+        if (kind == null) {
+            return MaterialCategory.OTHER;
+        }
+        if (kind.type == Item.Type.WEAPON) {
+            return MaterialCategory.WEAPON;
+        }
+        if (kind.type == Item.Type.ARMOR) {
+            return MaterialCategory.ARMOR;
+        }
+        if (kind.dopamine > 0) {
+            return MaterialCategory.DP;
+        }
+        if (kind.heal > 0) {
+            return MaterialCategory.HEAL;
+        }
+        if (kind.statusKind != null || kind.percentDamageItem || kind.fixedDamageItem) {
+            return MaterialCategory.GADGET;
+        }
+        if (kind.type == Item.Type.ARROW) {
+            return MaterialCategory.THROWING;
+        }
+        return MaterialCategory.OTHER;
+    }
+
+    /** ベース装備と素材アイテムから付与される組み合わせ効果を生成する（不正なら null）。 */
+    public static ComboEffect fromCustomization(Item base, Item material) {
+        if (base == null || material == null || base.kind == null || material.kind == null) {
+            return null;
+        }
+        if (base.kind.type != Item.Type.WEAPON && base.kind.type != Item.Type.ARMOR) {
+            return null;
+        }
+        MaterialCategory cat = classifyMaterial(material.kind);
+        Kind kind = Kind.lookup(base.kind.type, cat);
+        if (kind == null) {
+            return null;
+        }
+        return new ComboEffect(kind, material.kind.rarity);
+    }
+
+    /**
+     * 戦闘中の発動率（%、0.0〜40.0）を算出する。
+     * <ul>
+     *   <li>通常枠：{@code min(40, 10 + R × 0.15 + comboBonusPercent)}</li>
+     *   <li>低確率枠：{@code min(30, 5 + R × 0.10 + comboBonusPercent)}</li>
+     * </ul>
+     */
+    public double triggerRatePercent(int comboBonusPercent) {
+        int bonus = Math.max(0, Math.min(CustomShop.MAX_OVERFLOW_BONUS_PERCENT, comboBonusPercent));
+        if (kind.lowRate) {
+            double raw = LOW_BASE_RATE + materialRarity * LOW_RATE_PER_RARITY + bonus;
+            return Math.min(LOW_MAX_RATE, raw);
+        }
+        double raw = NORMAL_BASE_RATE + materialRarity * NORMAL_RATE_PER_RARITY + bonus;
+        return Math.min(NORMAL_MAX_RATE, raw);
+    }
+
+    /** 表示用の整数丸め発動率（%）。 */
+    public int displayRatePercent(int comboBonusPercent) {
+        return (int) Math.round(triggerRatePercent(comboBonusPercent));
+    }
+
+    /** 戦闘中の発動判定（0.0〜1.0）。 */
+    public boolean rollTrigger(int comboBonusPercent, Random rng) {
+        return rollWithRate(triggerRatePercent(comboBonusPercent), rng);
+    }
+
+    /**
+     * しびれ用の実効発動率（%）。ボス・中ボス級はボーナス込みの最終発動率を半減する。
+     */
+    public double effectiveParalyzeRatePercent(int comboBonusPercent, boolean isBoss) {
+        double base = triggerRatePercent(comboBonusPercent);
+        return isBoss ? (base * 0.5) : base;
+    }
+
+    /** しびれが同一敵個体へ連続発動しないようにするクールダウン判定（1ターン空ける）。 */
+    public static boolean canTriggerParalyzeOn(Enemy target, int currentTurn) {
+        if (target == null) {
+            return false;
+        }
+        return currentTurn > target.lastComboStunTurn + 1;
+    }
+
+    public static boolean rollWithRate(double ratePercent, Random rng) {
+        if (rng == null || ratePercent <= 0.0) {
+            return false;
+        }
+        return rng.nextDouble() * 100.0 < ratePercent;
+    }
+
+    /** 連撃の追風（武器＋武器）：0.5倍追撃ダメージ（最低1）。 */
+    public static int calcFollowUpDamage(double playerAttack, double targetDefense,
+                                         double partMult, Random rng) {
+        if (partMult <= 0.0) {
+            return 0;
+        }
+        int base = Enemy.calcDamage(playerAttack * FOLLOW_UP_SCALE, targetDefense, rng);
+        return Math.max(1, (int) Math.round(base * partMult));
+    }
+
+    /** ガードブレイク（武器＋防具）：{@code floor(対象DEF / 2)}、最低1。 */
+    public static int calcGuardBreakBonus(double targetDefense) {
+        return Math.max(1, (int) Math.floor(Math.max(0.0, targetDefense) / 2.0));
+    }
+
+    /** 吸血（武器＋回復系）：与ダメージの20%、最低1・上限5。 */
+    public static int calcVampirismHeal(int dealtDamage) {
+        if (dealtDamage <= 0) {
+            return 0;
+        }
+        int raw = (int) Math.round(dealtDamage * VAMPIRISM_RATIO);
+        return Math.min(VAMPIRISM_MAX_HEAL, Math.max(1, raw));
+    }
+
+    /** 衝撃波（武器＋投げ物）：追加固定ダメージ +3〜5。 */
+    public static int rollShockwaveDamage(Random rng) {
+        int span = SHOCKWAVE_MAX_DAMAGE - SHOCKWAVE_MIN_DAMAGE + 1;
+        return SHOCKWAVE_MIN_DAMAGE + (rng != null ? rng.nextInt(span) : 0);
+    }
+
+    /** 武器＋その他（小銭拾い）：撃破時に 10〜30円。 */
+    public static int rollGoldDrop(Random rng) {
+        int span = GOLD_DROP_MAX - GOLD_DROP_MIN + 1;
+        return GOLD_DROP_MIN + (rng != null ? rng.nextInt(span) : 0);
+    }
+
+    /** カウンター（防具＋武器）：1.25倍反撃ダメージ（最低1）。 */
+    public static int calcCounterDamage(double playerAttack, double attackerDefense, Random rng) {
+        return Math.max(1, Enemy.calcDamage(playerAttack * COUNTER_SCALE, attackerDefense, rng));
+    }
+
+    /** 鉄壁（防具＋防具）：被ダメージ30%軽減（最低1）。 */
+    public static int calcIronWallDamage(int incomingDamage) {
+        if (incomingDamage <= 0) {
+            return 0;
+        }
+        return Math.max(1, (int) Math.round(incomingDamage * (1.0 - IRON_WALL_REDUCTION)));
+    }
+
+    /** トゲ反射（防具＋投げ物）：被ダメージの25%反射（最低1）。 */
+    public static int calcThornsDamage(int incomingDamage) {
+        if (incomingDamage <= 0) {
+            return 0;
+        }
+        return Math.max(1, (int) Math.round(incomingDamage * THORNS_RATIO));
+    }
+
+    /** 緊急回避（防具＋ガジェット）：被ダメージ半減（切り上げ：3→2）、最低1。 */
+    public static int calcEmergencyDodgeDamage(int incomingDamage) {
+        if (incomingDamage <= 0) {
+            return 0;
+        }
+        return Math.max(1, (incomingDamage + 1) / 2);
+    }
+
+    public String label() {
+        return kind.label();
+    }
+
+    /** 例: {@code 吸血(22%)} */
+    public String labelWithRate(int comboBonusPercent) {
+        return kind.label() + "(" + displayRatePercent(comboBonusPercent) + "%)";
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof ComboEffect)) {
+            return false;
+        }
+        ComboEffect other = (ComboEffect) o;
+        return kind == other.kind && materialRarity == other.materialRarity;
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * (kind != null ? kind.ordinal() + 1 : 0) + materialRarity;
+    }
+}

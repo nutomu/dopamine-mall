@@ -577,6 +577,9 @@ public class MallScreen implements Screen, InputProcessor {
     private int customBaseIndex = -1;
     private int customMaterialIndex = -1;
     private int customEffectChoice = 0;
+    private boolean customReplaceCombo = true;
+    /** 防具の組み合わせ効果判定は1ターン最大1回に制限するための最終判定ターン（Issue #201）。 */
+    private int lastArmorComboTurn = -1;
     /** 図鑑基盤＋称号（3段階登録・達成率称号・小さなバフ、Issue #150）。 */
     final Encyclopedia encyclopedia = new Encyclopedia();
     /** 最小限のストーリー表示・既読管理（Issue #169）。 */
@@ -1883,6 +1886,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             customMaterialIndex = index;
             customEffectChoice = 0;
+            customReplaceCombo = true;
             customStep = CUSTOM_STEP_PREVIEW;
             sfx.playSelect();
             return true;
@@ -1906,12 +1910,14 @@ public class MallScreen implements Screen, InputProcessor {
         customStep = CUSTOM_STEP_BASE;
         customBaseIndex = -1;
         customMaterialIndex = -1;
+        boolean replaceCombo = customReplaceCombo;
         customEffectChoice = 0;
+        customReplaceCombo = true;
         if (!beginPlayerAction()) {
             return false;
         }
         CustomShop.Result res = CustomShop.execute(
-                inventory, baseIdx, matIdx, choiceIdx,
+                inventory, baseIdx, matIdx, choiceIdx, replaceCombo,
                 equippedWeapon, equippedArmor, playerGold, ev, playRng);
         if (res.status != CustomShop.Status.OK) {
             sfx.playCancel();
@@ -2790,6 +2796,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (outcome.hits.size() >= 2) {
             recordEvent("double_attack");
+        }
+        // 武器の組み合わせ効果（Issue #201）：1発以上命中した攻撃アクションで1ターン最大1回判定。
+        if (outcome.landedHits > 0) {
+            damage += applyWeaponComboEffect(target, partMult, damage);
         }
         // ボス戦DP獲得（2026-12-13決定）：攻撃が当たるたびに昂る。
         if (target.isBoss && damage > 0) {
@@ -4827,11 +4837,13 @@ public class MallScreen implements Screen, InputProcessor {
             e.facing = directionOf(d[0], d[1]);
         }
         if (attacks) {
-            int damage = Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng);
+            int damage = applyArmorComboPreDamage(
+                    Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng));
             playerHp -= damage;
             if (playerHp > 0 && damage > 0) {
                 wakePlayerFromSleep();
             }
+            applyArmorComboPostDamage(e, damage, true);
             recordEvent("damaged");
             flash(1f, 0.2f, 0.2f);
             e.lungeTimer = ATTACK_LUNGE_TIME;
@@ -4903,12 +4915,14 @@ public class MallScreen implements Screen, InputProcessor {
             if (e.kind == Enemy.Kind.DISCOUNT_CLERK && tryApplySticker(e)) {
                 return false;
             }
-            int damage = Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng);
+            int damage = applyArmorComboPreDamage(
+                    Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng));
             playerHp -= damage;
             // 睡眠は攻撃を受けると解ける（2026-12-13決定）。
             if (playerHp > 0 && damage > 0) {
                 wakePlayerFromSleep();
             }
+            applyArmorComboPostDamage(e, damage, true);
             recordEvent("damaged");
             flash(1f, 0.2f, 0.2f);
             if (!e.isGiant()) {
@@ -5194,11 +5208,13 @@ public class MallScreen implements Screen, InputProcessor {
      * 遠距離から与える。被弾時の画面フラッシュとメッセージは通常攻撃と同じ。
      */
     private void throwMedal(Enemy clerk) {
-        int damage = Enemy.calcDamage(clerk.attack, playerDefenseEffective(), playRng);
+        int damage = applyArmorComboPreDamage(
+                Enemy.calcDamage(clerk.attack, playerDefenseEffective(), playRng));
         playerHp -= damage;
         if (playerHp > 0 && damage > 0) {
             wakePlayerFromSleep();
         }
+        applyArmorComboPostDamage(clerk, damage, false);
         recordEvent("damaged");
         flash(1f, 0.2f, 0.2f);
         clerk.facing = directionOf(playerX - clerk.x, playerY - clerk.y);
@@ -5239,6 +5255,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (candidates.isEmpty()) {
             return false;
+        }
+        if (tryArmorAntiTheft(clerk)) {
+            return true;
         }
         Item target = inventory.get(
                 candidates.get(playRng.nextInt(candidates.size())).intValue());
@@ -5371,11 +5390,227 @@ public class MallScreen implements Screen, InputProcessor {
      * 直後に逃走モードへ移行する（Issue #180）。
      * 盗品はその敵を倒すと必ず落として返す（アイテムドロップの仕様）。
      */
+    /**
+     * 武器の組み合わせ効果（Issue #201）を攻撃アクション末尾で1回だけ判定・適用する。
+     * @return 追加で敵へ与えたダメージ量
+     */
+    private int applyWeaponComboEffect(Enemy target, double partMult, int dealtDamage) {
+        if (equippedWeapon == null || equippedWeapon.comboEffect == null || target == null) {
+            return 0;
+        }
+        ComboEffect ce = equippedWeapon.comboEffect;
+        int bonus = equippedWeapon.comboBonusPercent;
+        switch (ce.kind) {
+            case WEAPON_FOLLOW_UP:
+                if (!target.isAlive() || partMult <= 0.0) {
+                    return 0;
+                }
+                if (ce.rollTrigger(bonus, playRng)) {
+                    int extra = ComboEffect.calcFollowUpDamage(
+                            playerAttackEffective(), target.defense, partMult, playRng);
+                    if (extra > 0) {
+                        target.hp = Math.max(0, target.hp - extra);
+                        setMessage(Localization.t("msg.combo_follow_up", target.label(), extra));
+                        recordEvent("combo_follow_up");
+                        return extra;
+                    }
+                }
+                return 0;
+            case WEAPON_GUARD_BREAK:
+                if (!target.isAlive() || partMult <= 0.0) {
+                    return 0;
+                }
+                if (ce.rollTrigger(bonus, playRng)) {
+                    int extra = ComboEffect.calcGuardBreakBonus(target.defense);
+                    target.hp = Math.max(0, target.hp - extra);
+                    setMessage(Localization.t("msg.combo_guard_break", extra));
+                    recordEvent("combo_guard_break");
+                    return extra;
+                }
+                return 0;
+            case WEAPON_VAMPIRISM:
+                if (dealtDamage <= 0) {
+                    return 0;
+                }
+                if (ce.rollTrigger(bonus, playRng)) {
+                    int heal = ComboEffect.calcVampirismHeal(dealtDamage);
+                    if (heal > 0) {
+                        playerHp = Math.min(playerMaxHp(), playerHp + heal);
+                        setMessage(Localization.t("msg.combo_vampirism", heal));
+                        recordEvent("combo_vampirism");
+                    }
+                }
+                return 0;
+            case WEAPON_ELATION:
+                if (ce.rollTrigger(bonus, playRng)) {
+                    addDopamine(ComboEffect.ELATION_DP_GAIN);
+                    setMessage(Localization.t("msg.combo_elation", ComboEffect.ELATION_DP_GAIN));
+                    recordEvent("combo_elation");
+                }
+                return 0;
+            case WEAPON_SHOCKWAVE:
+                if (!target.isAlive() || partMult <= 0.0) {
+                    return 0;
+                }
+                if (ce.rollTrigger(bonus, playRng)) {
+                    int extra = ComboEffect.rollShockwaveDamage(playRng);
+                    target.hp = Math.max(0, target.hp - extra);
+                    setMessage(Localization.t("msg.combo_shockwave", target.label(), extra));
+                    recordEvent("combo_shockwave");
+                    return extra;
+                }
+                return 0;
+            case WEAPON_PARALYZE:
+                if (!target.isAlive() || !ComboEffect.canTriggerParalyzeOn(target, turn)) {
+                    return 0;
+                }
+                double rate = ce.effectiveParalyzeRatePercent(bonus, target.isBoss);
+                if (ComboEffect.rollWithRate(rate, playRng)) {
+                    target.status.apply(StatusEffect.Kind.PARALYSIS, ComboEffect.PARALYZE_DURATION, false);
+                    target.lastComboStunTurn = turn;
+                    setMessage(Localization.t("msg.combo_paralyze", target.label()));
+                    recordEvent("combo_paralyze");
+                }
+                return 0;
+            case WEAPON_GOLD_DROP:
+                if (target.isAlive()) {
+                    return 0;
+                }
+                if (ce.rollTrigger(bonus, playRng)) {
+                    int gold = ComboEffect.rollGoldDrop(playRng);
+                    playerGold += gold;
+                    setMessage(Localization.t("msg.combo_gold_drop", Localization.formatCurrency(gold)));
+                    recordEvent("combo_gold_drop");
+                }
+                return 0;
+            default:
+                return 0;
+        }
+    }
+
+    /**
+     * 防具の組み合わせ効果のうち被ダメージ軽減系（鉄壁・緊急回避）を判定・適用する（1ターン最大1回）。
+     */
+    private int applyArmorComboPreDamage(int rawDamage) {
+        if (rawDamage <= 0 || equippedArmor == null || equippedArmor.comboEffect == null) {
+            return rawDamage;
+        }
+        ComboEffect ce = equippedArmor.comboEffect;
+        if (ce.kind != ComboEffect.Kind.ARMOR_IRON_WALL
+                && ce.kind != ComboEffect.Kind.ARMOR_EMERGENCY_DODGE) {
+            return rawDamage;
+        }
+        if (lastArmorComboTurn == turn) {
+            return rawDamage;
+        }
+        lastArmorComboTurn = turn;
+        if (!ce.rollTrigger(equippedArmor.comboBonusPercent, playRng)) {
+            return rawDamage;
+        }
+        if (ce.kind == ComboEffect.Kind.ARMOR_IRON_WALL) {
+            setMessage(Localization.t("msg.combo_iron_wall"));
+            recordEvent("combo_iron_wall");
+            return ComboEffect.calcIronWallDamage(rawDamage);
+        }
+        setMessage(Localization.t("msg.combo_emergency_dodge"));
+        recordEvent("combo_emergency_dodge");
+        return ComboEffect.calcEmergencyDodgeDamage(rawDamage);
+    }
+
+    /**
+     * 防具の組み合わせ効果のうち被弾後発動系（カウンター・自動再生・興奮防御・トゲ反射）を判定・適用する（1ターン最大1回）。
+     */
+    private void applyArmorComboPostDamage(Enemy attacker, int incomingDamage, boolean adjacent) {
+        if (playerHp <= 0 || equippedArmor == null || equippedArmor.comboEffect == null) {
+            return;
+        }
+        ComboEffect ce = equippedArmor.comboEffect;
+        if (ce.kind != ComboEffect.Kind.ARMOR_COUNTER
+                && ce.kind != ComboEffect.Kind.ARMOR_AUTO_REGEN
+                && ce.kind != ComboEffect.Kind.ARMOR_ADRENALINE
+                && ce.kind != ComboEffect.Kind.ARMOR_THORNS) {
+            return;
+        }
+        if (lastArmorComboTurn == turn) {
+            return;
+        }
+        if (ce.kind == ComboEffect.Kind.ARMOR_COUNTER
+                && (!adjacent || attacker == null || !attacker.isAlive())) {
+            return;
+        }
+        if (ce.kind == ComboEffect.Kind.ARMOR_THORNS
+                && (incomingDamage <= 0 || attacker == null || !attacker.isAlive())) {
+            return;
+        }
+        lastArmorComboTurn = turn;
+        if (!ce.rollTrigger(equippedArmor.comboBonusPercent, playRng)) {
+            return;
+        }
+        switch (ce.kind) {
+            case ARMOR_COUNTER: {
+                int dmg = ComboEffect.calcCounterDamage(
+                        playerAttackEffective(), attacker.defense, playRng);
+                attacker.hp = Math.max(0, attacker.hp - dmg);
+                setMessage(Localization.t("msg.combo_counter", attacker.label(), dmg));
+                recordEvent("combo_counter");
+                if (!attacker.isAlive()) {
+                    onEnemyDefeated(attacker, dmg);
+                }
+                break;
+            }
+            case ARMOR_AUTO_REGEN:
+                playerHp = Math.min(playerMaxHp(), playerHp + ComboEffect.AUTO_REGEN_HP);
+                setMessage(Localization.t("msg.combo_auto_regen", ComboEffect.AUTO_REGEN_HP));
+                recordEvent("combo_auto_regen");
+                break;
+            case ARMOR_ADRENALINE:
+                addDopamine(ComboEffect.ADRENALINE_DP_GAIN);
+                setMessage(Localization.t("msg.combo_adrenaline", ComboEffect.ADRENALINE_DP_GAIN));
+                recordEvent("combo_adrenaline");
+                break;
+            case ARMOR_THORNS: {
+                int dmg = ComboEffect.calcThornsDamage(incomingDamage);
+                attacker.hp = Math.max(0, attacker.hp - dmg);
+                setMessage(Localization.t("msg.combo_thorns", attacker.label(), dmg));
+                recordEvent("combo_thorns");
+                if (!attacker.isAlive()) {
+                    onEnemyDefeated(attacker, dmg);
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    /**
+     * 防具＋その他の「盗難防止」（Issue #201）：盗難・割引シール貼付を確率で防ぐ（1ターン最大1回）。
+     */
+    private boolean tryArmorAntiTheft(Enemy actor) {
+        if (equippedArmor == null || equippedArmor.comboEffect == null
+                || equippedArmor.comboEffect.kind != ComboEffect.Kind.ARMOR_ANTI_THEFT) {
+            return false;
+        }
+        if (lastArmorComboTurn == turn) {
+            return false;
+        }
+        lastArmorComboTurn = turn;
+        if (equippedArmor.comboEffect.rollTrigger(equippedArmor.comboBonusPercent, playRng)) {
+            setMessage(Localization.t("msg.combo_anti_theft", actor != null ? actor.label() : ""));
+            recordEvent("combo_anti_theft");
+            return true;
+        }
+        return false;
+    }
+
     private void trySteal(Enemy thief) {
         if (inventory.isEmpty() || thief.hasStolenItems()) {
             return;
         }
         if (playRng.nextDouble() >= STEAL_CHANCE) {
+            return;
+        }
+        if (tryArmorAntiTheft(thief)) {
             return;
         }
         int index = playRng.nextInt(inventory.size());
@@ -6162,6 +6397,17 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 recordLastAction("npc_down", moved);
                 return true;
+            }
+            if ((keycode == Input.Keys.LEFT || keycode == Input.Keys.RIGHT
+                    || keycode == Input.Keys.A || keycode == Input.Keys.D)
+                    && isCustomShopOpen() && customStep == CUSTOM_STEP_PREVIEW) {
+                CustomShop.Preview prev = currentCustomPreview();
+                if (prev != null && prev.canChooseComboKeepOrReplace) {
+                    customReplaceCombo = !customReplaceCombo;
+                    sfx.playSelect();
+                    recordLastAction("custom_combo_toggle", true);
+                    return true;
+                }
             }
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                     || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
@@ -7000,6 +7246,16 @@ public class MallScreen implements Screen, InputProcessor {
                     return true;
                 }
                 if (prev != null) {
+                    if (prev.canChooseComboKeepOrReplace) {
+                        float comboBase = MallOverlayRenderer.npcDepositRowBaseline(g[1], g[4], 1);
+                        float comboRy = comboBase - 23f;
+                        if (v.y >= comboRy && v.y < comboRy + g[4]) {
+                            customReplaceCombo = !customReplaceCombo;
+                            sfx.playSelect();
+                            recordLastAction("custom_combo_toggle", true);
+                            return true;
+                        }
+                    }
                     for (int i = 0; i < prev.effectChoices.size(); i++) {
                         float baseline = MallOverlayRenderer.npcDepositRowBaseline(g[1], g[4], i + 2);
                         float ry = baseline - 23f;
@@ -7466,7 +7722,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH) {
                 overlayRenderer.drawCustomShopMenu(inventory, equippedWeapon, equippedArmor,
                         customStep, customBaseIndex, customMaterialIndex,
-                        selectedNpcItem, customEffectChoice, ev, playerGold);
+                        selectedNpcItem, customEffectChoice, customReplaceCombo, ev, playerGold);
             } else if (activeNpc.returning) {
                 overlayRenderer.drawNpcClaimMenu(depositNpcs.getOrder(activeNpc.kind));
             } else {

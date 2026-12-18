@@ -1,0 +1,202 @@
+package com.nutomu.dopaminemall;
+
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * 魔改造の組み合わせ効果テーブル（14セル・カテゴリ判定・発動率・端数・専用1枠・素材ボーナス合算）の
+ * 単体テスト（Issue #201 / #195分割3/3）。
+ */
+public class ComboEffectTest {
+
+    @Test
+    public void allFourteenCellsAreReachableAndDistinct() {
+        Set<ComboEffect.Kind> seen = new HashSet<ComboEffect.Kind>();
+        Item.Type[] baseTypes = {Item.Type.WEAPON, Item.Type.ARMOR};
+        ComboEffect.MaterialCategory[] cats = ComboEffect.MaterialCategory.values();
+        assertEquals(7, cats.length);
+
+        for (int b = 0; b < baseTypes.length; b++) {
+            for (int c = 0; c < cats.length; c++) {
+                ComboEffect.Kind k = ComboEffect.Kind.lookup(baseTypes[b], cats[c]);
+                assertNotNull("Missing cell for " + baseTypes[b] + " + " + cats[c], k);
+                assertTrue("Duplicate cell: " + k, seen.add(k));
+            }
+        }
+        assertEquals(14, seen.size());
+    }
+
+    @Test
+    public void materialClassificationFollowsConsensusPriorityDpBeforeHeal() {
+        // 武器・防具
+        assertEquals(ComboEffect.MaterialCategory.WEAPON, ComboEffect.classifyMaterial(Item.Kind.UMBRELLA));
+        assertEquals(ComboEffect.MaterialCategory.WEAPON, ComboEffect.classifyMaterial(Item.Kind.STUN_GUN));
+        assertEquals(ComboEffect.MaterialCategory.ARMOR, ComboEffect.classifyMaterial(Item.Kind.APRON));
+        assertEquals(ComboEffect.MaterialCategory.ARMOR, ComboEffect.classifyMaterial(Item.Kind.PROTECTOR));
+        // DP系 ＞ 回復系（ドリンク・スイーツはDP系、おにぎりは回復系）
+        assertEquals(ComboEffect.MaterialCategory.DP, ComboEffect.classifyMaterial(Item.Kind.DRINK));
+        assertEquals(ComboEffect.MaterialCategory.DP, ComboEffect.classifyMaterial(Item.Kind.SWEETS));
+        assertEquals(ComboEffect.MaterialCategory.HEAL, ComboEffect.classifyMaterial(Item.Kind.ONIGIRI));
+        // ガジェット（状態異常・花火・爆竹・カフェイン）
+        assertEquals(ComboEffect.MaterialCategory.GADGET, ComboEffect.classifyMaterial(Item.Kind.BUZZER));
+        assertEquals(ComboEffect.MaterialCategory.GADGET, ComboEffect.classifyMaterial(Item.Kind.TEAR_SPRAY));
+        assertEquals(ComboEffect.MaterialCategory.GADGET, ComboEffect.classifyMaterial(Item.Kind.CAFFEINE));
+        assertEquals(ComboEffect.MaterialCategory.GADGET, ComboEffect.classifyMaterial(Item.Kind.SPARKLER));
+        assertEquals(ComboEffect.MaterialCategory.GADGET, ComboEffect.classifyMaterial(Item.Kind.FIRECRACKER));
+        // 投げ物（通常投擲）
+        assertEquals(ComboEffect.MaterialCategory.THROWING, ComboEffect.classifyMaterial(Item.Kind.DARTS));
+        assertEquals(ComboEffect.MaterialCategory.THROWING, ComboEffect.classifyMaterial(Item.Kind.MARBLE));
+        assertEquals(ComboEffect.MaterialCategory.THROWING, ComboEffect.classifyMaterial(Item.Kind.BOWLING_BALL));
+        // その他（フォールバック）
+        assertEquals(ComboEffect.MaterialCategory.OTHER, ComboEffect.classifyMaterial(Item.Kind.POLISHING_AGENT));
+    }
+
+    @Test
+    public void triggerRateFormulasAndCapsMatchConsensus() {
+        // 通常枠: 10% + R*0.15% + bonus (max 40%)
+        ComboEffect normalLowR = new ComboEffect(ComboEffect.Kind.WEAPON_GUARD_BREAK, 0);
+        assertEquals(10.0, normalLowR.triggerRatePercent(0), 1e-6);
+        assertEquals(25.0, normalLowR.triggerRatePercent(15), 1e-6);
+
+        ComboEffect normalHighR = new ComboEffect(ComboEffect.Kind.WEAPON_VAMPIRISM, 100);
+        assertEquals(25.0, normalHighR.triggerRatePercent(0), 1e-6);
+        assertEquals(40.0, normalHighR.triggerRatePercent(15), 1e-6);
+        assertEquals(40.0, normalHighR.triggerRatePercent(50), 1e-6);
+
+        // 低確率枠: 5% + R*0.10% + bonus (max 30%)
+        ComboEffect lowLowR = new ComboEffect(ComboEffect.Kind.WEAPON_FOLLOW_UP, 0);
+        assertEquals(5.0, lowLowR.triggerRatePercent(0), 1e-6);
+        assertEquals(20.0, lowLowR.triggerRatePercent(15), 1e-6);
+
+        ComboEffect lowHighR = new ComboEffect(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 100);
+        assertEquals(15.0, lowHighR.triggerRatePercent(0), 1e-6);
+        assertEquals(30.0, lowHighR.triggerRatePercent(15), 1e-6);
+        assertEquals(30.0, lowHighR.triggerRatePercent(30), 1e-6);
+    }
+
+    @Test
+    public void roundingAndMathRulesMatchThreeMemberConsensus() {
+        // 緊急回避: 半減切り上げ（3->2, 1->1, 4->2, 5->3）
+        assertEquals(1, ComboEffect.calcEmergencyDodgeDamage(1));
+        assertEquals(1, ComboEffect.calcEmergencyDodgeDamage(2));
+        assertEquals(2, ComboEffect.calcEmergencyDodgeDamage(3));
+        assertEquals(2, ComboEffect.calcEmergencyDodgeDamage(4));
+        assertEquals(3, ComboEffect.calcEmergencyDodgeDamage(5));
+
+        // ガードブレイク: floor(DEF / 2), 最低1
+        assertEquals(1, ComboEffect.calcGuardBreakBonus(0.0));
+        assertEquals(1, ComboEffect.calcGuardBreakBonus(1.9));
+        assertEquals(1, ComboEffect.calcGuardBreakBonus(2.0));
+        assertEquals(2, ComboEffect.calcGuardBreakBonus(5.0));
+        assertEquals(5, ComboEffect.calcGuardBreakBonus(11.0));
+
+        // 吸血: 与ダメ20%、最低1・上限5
+        assertEquals(0, ComboEffect.calcVampirismHeal(0));
+        assertEquals(1, ComboEffect.calcVampirismHeal(1));
+        assertEquals(1, ComboEffect.calcVampirismHeal(5));
+        assertEquals(3, ComboEffect.calcVampirismHeal(15));
+        assertEquals(5, ComboEffect.calcVampirismHeal(25));
+        assertEquals(5, ComboEffect.calcVampirismHeal(100));
+
+        // 鉄壁: 30%軽減（最低1）
+        assertEquals(1, ComboEffect.calcIronWallDamage(1));
+        assertEquals(7, ComboEffect.calcIronWallDamage(10));
+
+        // トゲ反射: 25%（最低1）
+        assertEquals(1, ComboEffect.calcThornsDamage(1));
+        assertEquals(3, ComboEffect.calcThornsDamage(10));
+
+        // 衝撃波 (+3..+5)・小銭拾い (10..30)
+        Random rng = new Random(42L);
+        for (int i = 0; i < 50; i++) {
+            int sw = ComboEffect.rollShockwaveDamage(rng);
+            assertTrue(sw >= 3 && sw <= 5);
+            int g = ComboEffect.rollGoldDrop(rng);
+            assertTrue(g >= 10 && g <= 30);
+        }
+    }
+
+    @Test
+    public void paralyzeBossHalvingAndPerEnemyCooldownWork() {
+        ComboEffect stun = new ComboEffect(ComboEffect.Kind.WEAPON_PARALYZE, 100);
+        // R100 + bonus 15 -> 30% normal, 15% boss
+        assertEquals(30.0, stun.effectiveParalyzeRatePercent(15, false), 1e-6);
+        assertEquals(15.0, stun.effectiveParalyzeRatePercent(15, true), 1e-6);
+
+        Enemy enemy = new Enemy(Enemy.Kind.DOPAKID_MALE, 1, 1, 1, false);
+        assertTrue(ComboEffect.canTriggerParalyzeOn(enemy, 10));
+        enemy.lastComboStunTurn = 10;
+        assertFalse("Same turn blocked", ComboEffect.canTriggerParalyzeOn(enemy, 10));
+        assertFalse("Next consecutive turn blocked (1-turn gap)", ComboEffect.canTriggerParalyzeOn(enemy, 11));
+        assertTrue("Turn after 1-turn gap allowed", ComboEffect.canTriggerParalyzeOn(enemy, 12));
+    }
+
+    @Test
+    public void customShopCarriesOverMaterialComboBonusAndSupportsKeepOrReplace() {
+        Item base = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        base.comboBonusPercent = 5;
+        base.effects.clear();
+        base.effects.add(ItemEffect.crit(20));
+        base.effects.add(ItemEffect.doubleAttack());
+
+        Item mat1 = new Item(Item.Kind.ONIGIRI, 0, 0);
+        mat1.comboBonusPercent = 10;
+
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(base);
+        inv.add(mat1);
+
+        CustomShop.Preview prev1 = CustomShop.preview(base, mat1, FloorEvent.NONE);
+        assertNotNull(prev1);
+        assertNull(prev1.existingComboEffect);
+        assertEquals(ComboEffect.Kind.WEAPON_VAMPIRISM, prev1.candidateComboEffect.kind);
+        assertEquals(15, prev1.previewComboBonusPercent);
+        assertFalse(prev1.canChooseComboKeepOrReplace);
+
+        CustomShop.Result r1 = CustomShop.execute(inv, 0, 1, 0, true,
+                base, null, 5000, FloorEvent.NONE, new Random(1L));
+        assertEquals(CustomShop.Status.OK, r1.status);
+        // 専用1枠なので既存の転移効果2枠はそのまま保持される
+        assertEquals(2, base.effects.size());
+        assertNotNull(base.comboEffect);
+        assertEquals(ComboEffect.Kind.WEAPON_VAMPIRISM, base.comboEffect.kind);
+        assertEquals(15, base.comboBonusPercent);
+
+        // 2回目：既に組み合わせ効果があるベースへ別素材（ドリンク＝DP系→高揚）を合成
+        Item mat2 = new Item(Item.Kind.DRINK, 0, 0);
+        mat2.comboBonusPercent = 10; // 合算25 -> キャップ15
+        inv.add(mat2);
+
+        CustomShop.Preview prev2 = CustomShop.preview(base, mat2, FloorEvent.NONE);
+        assertTrue(prev2.canChooseComboKeepOrReplace);
+        assertEquals(ComboEffect.Kind.WEAPON_VAMPIRISM, prev2.existingComboEffect.kind);
+        assertEquals(ComboEffect.Kind.WEAPON_ELATION, prev2.candidateComboEffect.kind);
+        assertEquals(15, prev2.previewComboBonusPercent);
+
+        // replaceComboEffect = false で既存維持
+        CustomShop.Result r2 = CustomShop.execute(inv, 0, 1, 0, false,
+                base, null, 5000, FloorEvent.NONE, new Random(2L));
+        assertEquals(CustomShop.Status.OK, r2.status);
+        assertEquals(ComboEffect.Kind.WEAPON_VAMPIRISM, base.comboEffect.kind);
+        assertEquals(15, base.comboBonusPercent);
+
+        // replaceComboEffect = true で新効果へ置換
+        Item mat3 = new Item(Item.Kind.DRINK, 0, 0);
+        inv.add(mat3);
+        CustomShop.Result r3 = CustomShop.execute(inv, 0, 1, 0, true,
+                base, null, 5000, FloorEvent.NONE, new Random(3L));
+        assertEquals(CustomShop.Status.OK, r3.status);
+        assertEquals(ComboEffect.Kind.WEAPON_ELATION, base.comboEffect.kind);
+    }
+}
