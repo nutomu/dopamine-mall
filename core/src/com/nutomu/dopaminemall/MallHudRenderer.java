@@ -473,6 +473,7 @@ final class MallHudRenderer {
         float hintY = Math.min(ry - 14f, bottomY + 26f);
         hudFont.setColor(0.68f, 0.70f, 0.78f, 0.78f);
         hudFont.draw(batch, Localization.t("hud.start_menu"), rx, hintY);
+        hudFont.setColor(Color.WHITE);
         batch.end();
 
         // 区切り線（B案）
