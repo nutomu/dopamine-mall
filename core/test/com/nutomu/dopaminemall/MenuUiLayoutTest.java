@@ -110,4 +110,43 @@ public class MenuUiLayoutTest {
         assertEquals(-1, MallOverlayRenderer.encyclopediaTabAtX(panelX,
                 x1 + MallOverlayRenderer.ENCYCLOPEDIA_TAB_W + 10f));
     }
+
+    @Test
+    public void customShopRepairButtonFitsInHeaderWithoutOverlappingRows() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        String ja = Localization.t("custom.repair_button", Localization.formatCurrency(200));
+        assertTrue(ja.contains("修理"));
+        assertTrue(ja.contains("200"));
+
+        Localization.setLanguage(Localization.Language.ENGLISH);
+        String en = Localization.t("custom.repair_button", Localization.formatCurrency(200));
+        assertTrue(en.contains("Repair"));
+        assertTrue(en.contains("200"));
+
+        float panelX = 250f;
+        float panelTopY = 600f;
+        float panelW = 780f;
+        float bx = MallOverlayRenderer.customShopRepairButtonX(panelX, panelW);
+        float by = MallOverlayRenderer.customShopRepairButtonY(panelTopY);
+        // パネル右上に収まり、ヘッダ下段テキスト(y0-56f)や区切り線(y0-108f)・一覧1行目と重ならない
+        assertTrue(bx > panelX + panelW * 0.5f);
+        assertEquals(panelX + panelW - MallOverlayRenderer.MENU_PAD_X,
+                bx + MallOverlayRenderer.CUSTOM_REPAIR_BTN_W, 0.001f);
+        assertTrue(by > panelTopY - 56f);
+        assertTrue(by > panelTopY - 108f);
+        assertTrue(by > MallOverlayRenderer.npcDepositRowBaseline(panelTopY, 34f, 0));
+
+        assertTrue(MallOverlayRenderer.isCustomShopRepairButtonHit(
+                panelX, panelTopY, panelW, bx + 10f, by + 10f));
+        assertTrue(MallOverlayRenderer.isCustomShopRepairButtonHit(
+                panelX, panelTopY, panelW, bx, by));
+        assertFalse(MallOverlayRenderer.isCustomShopRepairButtonHit(
+                panelX, panelTopY, panelW, bx - 1f, by + 10f));
+        assertFalse(MallOverlayRenderer.isCustomShopRepairButtonHit(
+                panelX, panelTopY, panelW, bx + 10f, by - 1f));
+        assertFalse(MallOverlayRenderer.isCustomShopRepairButtonHit(
+                panelX, panelTopY, panelW, bx + MallOverlayRenderer.CUSTOM_REPAIR_BTN_W + 1f, by + 10f));
+        assertFalse(MallOverlayRenderer.isCustomShopRepairButtonHit(
+                panelX, panelTopY, panelW, bx + 10f, by + MallOverlayRenderer.CUSTOM_REPAIR_BTN_H + 1f));
+    }
 }
