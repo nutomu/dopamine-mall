@@ -186,6 +186,19 @@ public final class CustomShop {
     }
 
     /**
+     * カスタム屋のベース選択画面（step 0）で対象行を操作可能（グレーアウトしない）とみなすか判定する（Issue #225）。
+     * 魔改造可能（所持2個以上かつ魔改造費以上）または修理可能（マイナス強化値かつ修理費以上）のいずれかを満たせば true。
+     */
+    public static boolean isBaseRowSelectable(Item item, int inventorySize, int playerGold, FloorEvent event) {
+        if (!isEligibleBase(item)) {
+            return false;
+        }
+        boolean canCustomize = inventorySize >= 2 && playerGold >= feeFor(item, event);
+        boolean canRepair = isRepairable(item) && playerGold >= repairFeeFor(item, event);
+        return canCustomize || canRepair;
+    }
+
+    /**
      * カスタム屋修理の手数料（円）：マイナス幅に比例（{@code |enhanceLevel| × 150円}、タイムセール20%オフ）。
      * 修理対象外なら 0 を返す。
      */
