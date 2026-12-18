@@ -87,6 +87,45 @@ public class Enemy {
         }
         return strong ? BOSS_MULT_STRONG : BOSS_MULT_NONE;
     }
+    /**
+     * 敵の特効カテゴリ（Issue #199）。
+     * 初期は現行36種に合わせた4カテゴリで開始する（機械系は該当敵追加とセットで拡張）。
+     */
+    public enum Category {
+        /** 客系（下層の一般客・迷惑客・万引き犯など）。 */
+        CUSTOMER("enemy.cat.customer"),
+        /** スタッフ系（店員・警備員・清掃員・バイト・社員・店長・狂ったスタッフ系）。 */
+        STAFF("enemy.cat.staff"),
+        /** 動物・着ぐるみ系（着ぐるみ・逃げ出した動物・UMA）。 */
+        ANIMAL_MASCOT("enemy.cat.animal_mascot"),
+        /** 天体・神話系（天使・獅子の神・大天使）。 */
+        CELESTIAL("enemy.cat.celestial");
+
+        public final String labelKey;
+
+        Category(String labelKey) {
+            this.labelKey = labelKey;
+        }
+
+        public String label() {
+            return Localization.t(labelKey);
+        }
+    }
+
+    /** 指定フロアに該当カテゴリの敵（通常モブ・警備員・ボス）が出現し得るかどうか。 */
+    public static boolean isCategoryPresentOnFloor(Category category, int floorNumber) {
+        if (category == null) {
+            return false;
+        }
+        int floor = Math.max(1, floorNumber);
+        for (Kind k : Kind.values()) {
+            if (k.category() == category && floor >= k.minFloor && floor <= k.maxFloor) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** ボスの格。中ボスは大ボスの5階下に出る。 */
     public enum BossRank {
         /** 通常の敵（ボスではない）。 */
@@ -239,6 +278,54 @@ public class Enemy {
             this.g = g;
             this.b = b;
             this.weightKg = weightKg;
+        }
+
+        /** この敵種の特効カテゴリ（Issue #199）。見た目・名称から判別できる4区分。 */
+        public Category category() {
+            switch (this) {
+                case DOPAKID_MALE:
+                case DOPAKID_FEMALE:
+                case VOYEUR:
+                case GROPER:
+                case PICKPOCKET:
+                case COMPLAINER:
+                case NUISANCE_STREAMER:
+                case SHOPLIFTER:
+                    return Category.CUSTOMER;
+                case GUARD_YOUNG:
+                case GUARD_OLD:
+                case CHARISMATIC_CLERK:
+                case DISCOUNT_CLERK:
+                case ARCADE_CLERK:
+                case SLACKING_CLERK:
+                case MEDDLESOME_CLERK:
+                case CLEANER:
+                case PART_TIMER:
+                case SHIFT_LEADER:
+                case EMPLOYEE:
+                case ASSISTANT_MANAGER:
+                case MANAGER:
+                case MAD_PART_TIMER:
+                case MAD_SHIFT_LEADER:
+                case MAD_EMPLOYEE:
+                case MAD_ASSISTANT_MANAGER:
+                case MAD_MANAGER:
+                    return Category.STAFF;
+                case BEAR_MASCOT:
+                case RABBIT_MASCOT:
+                case ESCAPED_DOG:
+                case ESCAPED_MONKEY:
+                case TSUCHINOKO:
+                case YETI:
+                case GIANT_MASCOT:
+                    return Category.ANIMAL_MASCOT;
+                case ANGEL:
+                case LION_GOD:
+                case ARCHANGEL:
+                    return Category.CELESTIAL;
+                default:
+                    return Category.CUSTOMER;
+            }
         }
 
         /** ボス専用種かどうか（通常モブとして出現しない種。警備員は特別抽選モブのため除外）。 */

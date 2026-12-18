@@ -2572,6 +2572,24 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** 攻撃結果に応じた簡潔な効果タグ（2回攻撃・特効・クリティカル）を組み立てる（Issue #199）。 */
+    private static String buildAttackPrefix(WeaponCombat.ActionOutcome outcome) {
+        if (outcome == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        if (outcome.hits.size() >= 2) {
+            sb.append(Localization.t("msg.double_hit_tag"));
+        }
+        if (outcome.anySlayer) {
+            sb.append(Localization.t("msg.slayer_tag"));
+        }
+        if (outcome.anyCritical) {
+            sb.append(Localization.t("msg.crit_tag"));
+        }
+        return sb.toString();
+    }
+
     /** 指定マスの敵を攻撃する（ぶつかり攻撃と X ボタンの攻撃で共有）。 */
     private void attackEnemyAt(int nx, int ny, Enemy target) {
         attackEnemyAt(nx, ny, target, true);
@@ -2584,17 +2602,23 @@ public class MallScreen implements Screen, InputProcessor {
         // ダメージ倍率が変わる（弱点1.75倍、無敵0）。
         Enemy.Part part = target.partAt(nx, ny);
         double partMult = Enemy.partDamageMultiplier(part);
-        int damage = target.takeDamage(playerAttackEffective(), partMult, playRng);
-        // 特殊武器（2026-12-13決定）：確率で追加固定ダメージ（防御無視）。
-        // 発動率・追加量はレアリティ値 R から算出する。
-        if (damage > 0 && target.isAlive() && equippedWeapon != null
-                && equippedWeapon.kind.specialWeapon
-                && playRng.nextDouble() < equippedWeapon.kind.procChance()) {
-            int extra = target.takeFixedDamage(
-                    equippedWeapon.kind.procFixedDamage(), partMult);
-            damage += extra;
-            setMessage(Localization.t("msg.special_proc", extra));
+        // 通常攻撃の解決（Issue #199）：1打ごとの特効・クリティカル・スタンガン追加固定ダメージと、
+        // 2回攻撃・攻撃アクション末尾の1ターン1回判定フックを WeaponCombat へ委譲する。
+        WeaponCombat.ActionOutcome outcome = WeaponCombat.resolveAttackAction(
+                playerAttackEffective(), equippedWeapon, target, partMult, playRng);
+        int damage = outcome.totalDamage;
+        if (outcome.totalSpecialProcDamage > 0) {
+            setMessage(Localization.t("msg.special_proc", outcome.totalSpecialProcDamage));
             recordEvent("special_proc");
+        }
+        if (outcome.anyCritical) {
+            recordEvent("critical_hit");
+        }
+        if (outcome.anySlayer) {
+            recordEvent("slayer_hit");
+        }
+        if (outcome.hits.size() >= 2) {
+            recordEvent("double_attack");
         }
         // ボス戦DP獲得（2026-12-13決定）：攻撃が当たるたびに昂る。
         if (target.isBoss && damage > 0) {
@@ -2617,11 +2641,12 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(Localization.t("msg.part_invincible", target.label()));
                 recordEvent("part_invincible");
             } else if (part == Enemy.Part.WEAK) {
-                setMessage(Localization.t("msg.part_weak",
-                        target.label(), damage));
+                setMessage(buildAttackPrefix(outcome)
+                        + Localization.t("msg.part_weak", target.label(), damage));
                 recordEvent("part_weak");
             } else {
-                setMessage(Localization.t("msg.attacked", target.label(), damage));
+                setMessage(buildAttackPrefix(outcome)
+                        + Localization.t("msg.attacked", target.label(), damage));
             }
             // 睡眠は攻撃を受けると解ける（2026-12-13決定）。
             if (damage > 0 && target.status.has(StatusEffect.Kind.SLEEP)) {
