@@ -77,4 +77,37 @@ public class MenuUiLayoutTest {
                 - MallOverlayRenderer.stairsConfirmRowBaseline(y0, lh, 1), 0.001f);
         assertTrue(MallOverlayRenderer.MENU_TEXT_X_OFFSET > MallOverlayRenderer.MENU_PAD_X);
     }
+
+    @Test
+    public void encyclopediaHeaderTabsUseFixedPositionsWithoutBracketDecoration() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        String recJa = MallOverlayRenderer.encyclopediaTabLabel(0);
+        String titleJa = MallOverlayRenderer.encyclopediaTabLabel(1);
+        assertEquals("図鑑", recJa);
+        assertEquals("称号", titleJa);
+        assertFalse(recJa.contains("[") || recJa.contains("]"));
+        assertFalse(titleJa.contains("[") || titleJa.contains("]"));
+
+        Localization.setLanguage(Localization.Language.ENGLISH);
+        String recEn = MallOverlayRenderer.encyclopediaTabLabel(0);
+        String titleEn = MallOverlayRenderer.encyclopediaTabLabel(1);
+        assertEquals("Records", recEn);
+        assertEquals("Titles", titleEn);
+        assertFalse(recEn.contains("[") || recEn.contains("]"));
+        assertFalse(titleEn.contains("[") || titleEn.contains("]"));
+
+        float panelX = 210f;
+        float x0 = MallOverlayRenderer.encyclopediaTabX(panelX, 0);
+        float x1 = MallOverlayRenderer.encyclopediaTabX(panelX, 1);
+        assertEquals(panelX + MallOverlayRenderer.MENU_PAD_X, x0, 0.001f);
+        assertEquals(x0 + MallOverlayRenderer.ENCYCLOPEDIA_TAB_W + MallOverlayRenderer.ENCYCLOPEDIA_TAB_GAP,
+                x1, 0.001f);
+        assertEquals(0, MallOverlayRenderer.encyclopediaTabAtX(panelX, x0 + 10f));
+        assertEquals(1, MallOverlayRenderer.encyclopediaTabAtX(panelX, x1 + 10f));
+        assertEquals(-1, MallOverlayRenderer.encyclopediaTabAtX(panelX, x0 - 1f));
+        assertEquals(-1, MallOverlayRenderer.encyclopediaTabAtX(panelX,
+                x0 + MallOverlayRenderer.ENCYCLOPEDIA_TAB_W + MallOverlayRenderer.ENCYCLOPEDIA_TAB_GAP * 0.5f));
+        assertEquals(-1, MallOverlayRenderer.encyclopediaTabAtX(panelX,
+                x1 + MallOverlayRenderer.ENCYCLOPEDIA_TAB_W + 10f));
+    }
 }
