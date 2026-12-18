@@ -1,0 +1,108 @@
+package com.nutomu.dopaminemall;
+
+import org.junit.Test;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * 敵ステータスの予算ポイント配分型（Issue #179）の検証テスト。
+ */
+public class EnemyBudgetTest {
+
+    @Test
+    public void mobBudgetScalesLinearlyWithFloor() {
+        assertEquals(28.1, Enemy.mobBudget(1), 1e-6);
+        assertEquals(204.4, Enemy.mobBudget(44), 1e-6);
+        assertEquals(224.9, Enemy.mobBudget(49), 1e-6);
+        assertEquals(388.9, Enemy.mobBudget(89), 1e-6);
+        assertTrue(Enemy.mobBudget(0) == Enemy.mobBudget(1));
+    }
+
+    @Test
+    public void allKindsHaveValidAllocationAndSkillCostRatios() {
+        for (Enemy.Kind kind : Enemy.Kind.values()) {
+            double sum = kind.hpRatio + kind.attackRatio + kind.defenseRatio;
+            assertEquals("Allocation ratio sum must be 1.0 for " + kind.name(), 1.0, sum, 1e-6);
+            assertTrue("HP ratio positive for " + kind.name(), kind.hpRatio > 0.0);
+            assertTrue("ATK ratio positive for " + kind.name(), kind.attackRatio > 0.0);
+            assertTrue("DEF ratio within cap for " + kind.name(),
+                    kind.defenseRatio >= 0.0 && kind.defenseRatio <= Enemy.MAX_DEFENSE_RATIO + 1e-9);
+            assertTrue("Skill cost ratio in [0, 1) for " + kind.name(),
+                    kind.skillCostRatio >= 0.0 && kind.skillCostRatio < 1.0);
+        }
+    }
+
+    @Test
+    public void bossMultipliersMatchAgreedValues() {
+        assertEquals(1.0, Enemy.bossMultiplier(Enemy.BossRank.NONE, false), 1e-9);
+        assertEquals(1.15, Enemy.bossMultiplier(Enemy.BossRank.NONE, true), 1e-9);
+        assertEquals(1.45, Enemy.bossMultiplier(Enemy.BossRank.MID, false), 1e-9);
+        assertEquals(1.70, Enemy.bossMultiplier(Enemy.BossRank.MAJOR, false), 1e-9);
+    }
+
+    @Test
+    public void historicalBossInversionsAreResolved() {
+        // 44F 副店長（中ボス） < 49F 店長（大ボス）
+        Enemy sub44 = new Enemy(Enemy.Kind.ASSISTANT_MANAGER, 0, 0, 44, Enemy.BossRank.MID);
+        Enemy mgr49 = new Enemy(Enemy.Kind.MANAGER, 0, 0, 49, Enemy.BossRank.MAJOR);
+        assertTrue("49F Manager HP > 44F Assistant Manager HP", mgr49.maxHp > sub44.maxHp);
+        assertTrue("49F Manager ATK > 44F Assistant Manager ATK", mgr49.attack > sub44.attack);
+
+        // 74F 狂った副店長（中ボス） < 79F 狂った店長（大ボス）
+        Enemy madSub74 = new Enemy(Enemy.Kind.MAD_ASSISTANT_MANAGER, 0, 0, 74, Enemy.BossRank.MID);
+        Enemy madMgr79 = new Enemy(Enemy.Kind.MAD_MANAGER, 0, 0, 79, Enemy.BossRank.MAJOR);
+        assertTrue("79F Mad Manager HP > 74F Mad Assistant Manager HP", madMgr79.maxHp > madSub74.maxHp);
+        assertTrue("79F Mad Manager ATK > 74F Mad Assistant Manager ATK", madMgr79.attack > madSub74.attack);
+
+        // 84F 天使（中ボス） < 89F 大天使（大ボス）
+        Enemy angel84 = new Enemy(Enemy.Kind.ANGEL, 0, 0, 84, Enemy.BossRank.MID);
+        Enemy archangel89 = new Enemy(Enemy.Kind.ARCHANGEL, 0, 0, 89, Enemy.BossRank.MAJOR);
+        assertTrue("89F Archangel HP > 84F Angel HP", archangel89.maxHp > angel84.maxHp);
+        assertTrue("89F Archangel ATK > 84F Angel ATK", archangel89.attack > angel84.attack);
+    }
+
+    @Test
+    public void skillCostDeductionAppliesToFastAndThiefMobs() {
+        int floor = 60;
+        Enemy rabbit = new Enemy(Enemy.Kind.RABBIT_MASCOT, 0, 0, floor);
+        Enemy dog = new Enemy(Enemy.Kind.ESCAPED_DOG, 0, 0, floor);
+        int rabbitPts = rabbit.maxHp + 4 * rabbit.attack + 5 * rabbit.defense;
+        int dogPts = dog.maxHp + 4 * dog.attack + 5 * dog.defense;
+        assertEquals(0.25, Enemy.Kind.ESCAPED_DOG.skillCostRatio, 1e-9);
+        assertTrue("Fast dog must have strictly fewer stat points than normal mascot on same floor",
+                dogPts < rabbitPts * 0.80);
+
+        int lowerFloor = 25;
+        Enemy normal = new Enemy(Enemy.Kind.DOPAKID_MALE, 0, 0, lowerFloor);
+        Enemy thief = new Enemy(Enemy.Kind.PICKPOCKET, 0, 0, lowerFloor);
+        int normalPts = normal.maxHp + 4 * normal.attack + 5 * normal.defense;
+        int thiefPts = thief.maxHp + 4 * thief.attack + 5 * thief.defense;
+        assertEquals(0.15, Enemy.Kind.PICKPOCKET.skillCostRatio, 1e-9);
+        assertTrue("Thief must have strictly fewer stat points than 0%-skill mob on same floor",
+                thiefPts < normalPts * 0.90);
+    }
+
+    @Test
+    public void strongMobAndBossFluctuationBehaveAsExpected() {
+        Enemy normal = new Enemy(Enemy.Kind.DOPAKID_MALE, 0, 0, 30, Enemy.BossRank.NONE, false);
+        Enemy strong = new Enemy(Enemy.Kind.DOPAKID_MALE, 0, 0, 30, Enemy.BossRank.NONE, true);
+        assertTrue("Strong mob HP > normal mob HP", strong.maxHp > normal.maxHp);
+        assertTrue("Strong mob ATK > normal mob ATK", strong.attack > normal.attack);
+
+        Enemy bossLow = new Enemy(Enemy.Kind.MANAGER, 0, 0, 49, Enemy.BossRank.MAJOR, false, 0.95);
+        Enemy bossHigh = new Enemy(Enemy.Kind.MANAGER, 0, 0, 49, Enemy.BossRank.MAJOR, false, 1.05);
+        assertTrue("Boss fluctuation scales HP", bossHigh.maxHp > bossLow.maxHp);
+        assertTrue("Boss fluctuation scales ATK", bossHigh.attack > bossLow.attack);
+        assertEquals("Defense is not scaled by fluctuation", bossLow.defense, bossHigh.defense);
+    }
+
+    @Test
+    public void dualRoleKindUsesHpWeightedProfileAsBoss() {
+        Enemy mobPartTimer = new Enemy(Enemy.Kind.PART_TIMER, 0, 0, 9, Enemy.BossRank.NONE);
+        Enemy bossPartTimer = new Enemy(Enemy.Kind.PART_TIMER, 0, 0, 9, Enemy.BossRank.MID);
+        double mobHpShare = (double) mobPartTimer.maxHp / (mobPartTimer.maxHp + 4 * mobPartTimer.attack);
+        double bossHpShare = (double) bossPartTimer.maxHp / (bossPartTimer.maxHp + 4 * bossPartTimer.attack);
+        assertTrue("MID boss form should be more HP-weighted than mob form", bossHpShare > mobHpShare + 0.10);
+    }
+}
