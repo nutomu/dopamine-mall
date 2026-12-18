@@ -261,6 +261,7 @@ final class MallDebugRenderer {
             hudFont.draw(batch, fitLine(hudFont, overlayLines.get(i), panelWidth), panelLeft, y);
             y -= lineH;
         }
+        hudFont.setColor(Color.WHITE);
         batch.end();
     }
 

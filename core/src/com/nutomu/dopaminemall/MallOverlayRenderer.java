@@ -721,6 +721,7 @@ final class MallOverlayRenderer {
         ty -= lineH;
         helpFont.setColor(Color.LIGHT_GRAY);
         helpFont.draw(batch, Localization.t("help.hint"), x0 + 16, ty);
+        helpFont.setColor(Color.WHITE);
         batch.end();
     }
 
@@ -1483,6 +1484,7 @@ final class MallOverlayRenderer {
         batch.begin();
         font.setColor(Color.RED);
         drawCentered(font, Localization.t("over.title"), cx, cy + 40);
+        font.setColor(Color.WHITE);
         hudFont.setColor(Color.WHITE);
         drawCentered(hudFont, Localization.t("over.reached", floorNumber, turn), cx, cy - 10);
         drawCentered(hudFont, Localization.t("over.retry"), cx, cy - 50);
