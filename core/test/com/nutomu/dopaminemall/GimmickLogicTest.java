@@ -1,0 +1,193 @@
+package com.nutomu.dopaminemall;
+
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.Assert.*;
+
+/** GimmickLogic（Issue #99：ギミック・カート押し・視線判定の純粋ロジック）の単体テスト。 */
+public class GimmickLogicTest {
+
+    private static Floor makeOpenFloor(int w, int h) {
+        Floor f = new Floor(FloorType.TENANT, w, h);
+        for (int x = 0; x < w; x++) {
+            for (int y = 0; y < h; y++) {
+                boolean border = (x == 0 || y == 0 || x == w - 1 || y == h - 1);
+                f.tiles[x][y] = border ? Floor.Tile.WALL : Floor.Tile.FLOOR;
+            }
+        }
+        return f;
+    }
+
+    @Test
+    public void hasLineOfSightClearStraightAndDiagonal() {
+        Floor f = makeOpenFloor(10, 10);
+        assertTrue(GimmickLogic.hasLineOfSight(f, 2, 2, 7, 2));
+        assertTrue(GimmickLogic.hasLineOfSight(f, 2, 2, 7, 7));
+        assertTrue(GimmickLogic.hasLineOfSight(f, 3, 3, 3, 3));
+    }
+
+    @Test
+    public void hasLineOfSightBlockedByWallInMiddleButNotEndpoints() {
+        Floor f = makeOpenFloor(10, 10);
+        f.tiles[5][2] = Floor.Tile.WALL;
+        assertFalse("Wall between points blocks LOS",
+                GimmickLogic.hasLineOfSight(f, 2, 2, 7, 2));
+        // 始点・終点自体は壁でも中間タイルが歩行可能なら true（仕様通り）
+        f.tiles[5][2] = Floor.Tile.FLOOR;
+        f.tiles[7][2] = Floor.Tile.WALL;
+        assertTrue("Endpoint tile is not checked",
+                GimmickLogic.hasLineOfSight(f, 2, 2, 7, 2));
+    }
+
+    @Test
+    public void canPushCartRespectsWallsPlayerBossRoomAndOtherCart() {
+        Floor f = makeOpenFloor(10, 10);
+        Floor.Cart cart = new Floor.Cart(4, 4);
+        f.carts.add(cart);
+
+        // 空き床へは押せる
+        assertTrue(GimmickLogic.canPushCart(f, cart, 1, 0, 2, 2, null));
+
+        // プレイヤーがいるマスへは押せない
+        assertFalse(GimmickLogic.canPushCart(f, cart, 1, 0, 5, 4, null));
+
+        // 壁へは押せない
+        f.tiles[5][4] = Floor.Tile.WALL;
+        assertFalse(GimmickLogic.canPushCart(f, cart, 1, 0, 2, 2, null));
+        f.tiles[5][4] = Floor.Tile.FLOOR;
+
+        // 階段（FLOOR以外）へは押せない
+        f.tiles[5][4] = Floor.Tile.STAIRS;
+        assertFalse(GimmickLogic.canPushCart(f, cart, 1, 0, 2, 2, null));
+        f.tiles[5][4] = Floor.Tile.FLOOR;
+
+        // 別のカートがあるマスへは押せない
+        Floor.Cart other = new Floor.Cart(5, 4);
+        f.carts.add(other);
+        assertFalse(GimmickLogic.canPushCart(f, cart, 1, 0, 2, 2, null));
+        f.carts.remove(other);
+
+        // ボス部屋へは押せない
+        f.hasBossRoom = true;
+        f.bossRoomX0 = 5;
+        f.bossRoomY0 = 3;
+        f.bossRoomX1 = 7;
+        f.bossRoomY1 = 5;
+        assertFalse(GimmickLogic.canPushCart(f, cart, 1, 0, 2, 2, null));
+    }
+
+    @Test
+    public void canPushCartBlockedByDepositNpc() {
+        Floor f = makeOpenFloor(10, 10);
+        for (int x = 2; x <= 7; x++) {
+            for (int y = 2; y <= 7; y++) {
+                f.roomId[x][y] = 0;
+            }
+        }
+        DepositNpc npcs = new DepositNpc();
+        // 確実に1体以上スポーンするシードを探す
+        for (int seed = 0; seed < 50 && npcs.floorNpcs().isEmpty(); seed++) {
+            npcs.spawnForFloor(f, 2, false, Collections.<Enemy>emptyList(),
+                    Collections.<Item>emptyList(), null, new Random(seed));
+        }
+        assertFalse("Expected at least one DepositNpc spawned", npcs.floorNpcs().isEmpty());
+        DepositNpc.FloorNpc npc = npcs.floorNpcs().get(0);
+        Floor.Cart cart = new Floor.Cart(npc.x - 1, npc.y);
+        f.carts.add(cart);
+        assertFalse("Cart cannot be pushed onto a DepositNpc tile",
+                GimmickLogic.canPushCart(f, cart, 1, 0, 1, 1, npcs));
+    }
+
+    @Test
+    public void randomWarpDestinationExcludesBlockedEntitiesAndReturnsOnlyOpenTile() {
+        // 内部タイルは 2x2 のみ: (1,1), (2,1), (1,2), (2,2)
+        Floor f = makeOpenFloor(4, 4);
+        f.escX = 1;
+        f.escY = 1;
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.HEAL, 2, 1));
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        enemies.add(new Enemy(Enemy.Kind.DOPAKID_MALE, 1, 2, 1));
+        // 残る唯一の空きタイルは (2,2)
+        int[] dest = GimmickLogic.randomWarpDestination(f, 0, 0, enemies, null, new Random(42L));
+        assertNotNull(dest);
+        assertEquals(2, dest[0]);
+        assertEquals(2, dest[1]);
+
+        // 主人公を (2,2) に置くと候補ゼロになり null を返す
+        int[] none = GimmickLogic.randomWarpDestination(f, 2, 2, enemies, null, new Random(42L));
+        assertNull(none);
+    }
+
+    @Test
+    public void randomWarpDestinationExcludesBossRoomAndCart() {
+        Floor f = makeOpenFloor(5, 5);
+        // 内部 3x3 = (1..3, 1..3)
+        // ボス部屋を (1,1)-(2,3) に設定 → 残りは (3,1), (3,2), (3,3)
+        f.hasBossRoom = true;
+        f.bossRoomX0 = 1;
+        f.bossRoomY0 = 1;
+        f.bossRoomX1 = 2;
+        f.bossRoomY1 = 3;
+        f.carts.add(new Floor.Cart(3, 1));
+        f.carts.add(new Floor.Cart(3, 2));
+
+        int[] dest = GimmickLogic.randomWarpDestination(
+                f, 0, 0, Collections.<Enemy>emptyList(), null, new Random(7L));
+        assertNotNull(dest);
+        assertEquals(3, dest[0]);
+        assertEquals(3, dest[1]);
+    }
+
+    @Test
+    public void healFloorAmountHasMinimumOfOne() {
+        assertEquals(1, GimmickLogic.healFloorAmount(10, 0.01));
+        assertEquals(5, GimmickLogic.healFloorAmount(100, 0.05));
+    }
+
+    @Test
+    public void applyHealFloorToEnemiesHealsOnlyDamagedEnemiesOnHealGimmick() {
+        Floor f = makeOpenFloor(8, 8);
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.HEAL, 3, 3));
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.DP, 5, 5));
+
+        Enemy damagedOnHeal = new Enemy(Enemy.Kind.DOPAKID_MALE, 3, 3, 10);
+        int expectedHeal = GimmickLogic.healFloorAmount(damagedOnHeal.maxHp, 0.05);
+        int startHp = Math.max(1, damagedOnHeal.maxHp - expectedHeal - 10);
+        damagedOnHeal.hp = startHp;
+
+        Enemy fullOnHeal = new Enemy(Enemy.Kind.DOPAKID_MALE, 3, 3, 10);
+        fullOnHeal.hp = fullOnHeal.maxHp;
+
+        Enemy damagedOnDp = new Enemy(Enemy.Kind.DOPAKID_MALE, 5, 5, 10);
+        int dpStartHp = Math.max(1, damagedOnDp.maxHp - 20);
+        damagedOnDp.hp = dpStartHp;
+
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        enemies.add(damagedOnHeal);
+        enemies.add(fullOnHeal);
+        enemies.add(damagedOnDp);
+
+        int healed = GimmickLogic.applyHealFloorToEnemies(f, enemies, 0.05);
+        assertEquals(1, healed);
+        assertEquals(Math.min(damagedOnHeal.maxHp, startHp + expectedHeal), damagedOnHeal.hp);
+        assertEquals(fullOnHeal.maxHp, fullOnHeal.hp);
+        assertEquals(dpStartHp, damagedOnDp.hp);
+    }
+
+    @Test
+    public void enemyOnSlipperyExemptsCleaner() {
+        Floor f = makeOpenFloor(8, 8);
+        f.slippery[4][4] = true;
+
+        Enemy dopakid = new Enemy(Enemy.Kind.DOPAKID_MALE, 4, 4, 1);
+        Enemy cleaner = new Enemy(Enemy.Kind.CLEANER, 4, 4, 1);
+        assertTrue(GimmickLogic.enemyOnSlippery(f, dopakid));
+        assertFalse("Cleaner never slips on slippery tiles",
+                GimmickLogic.enemyOnSlippery(f, cleaner));
+    }
+}
