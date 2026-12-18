@@ -37,9 +37,9 @@ public class DepositNpcTest {
 
         DepositNpc.DepositResult res = mgr.deposit(
                 DepositNpc.NpcKind.BLACKSMITH, inv, 0, pan, coat,
-                50, 4, FloorEvent.NONE, new Random(42L));
+                500, 4, FloorEvent.NONE, new Random(42L));
         assertEquals(DepositNpc.ActionStatus.OK, res.status);
-        assertEquals(10, res.feePaid);
+        assertEquals(100, res.feePaid);
         assertTrue(res.unequippedWeapon);
         assertFalse(res.unequippedArmor);
         assertEquals(1, inv.size());
@@ -59,9 +59,9 @@ public class DepositNpcTest {
         // 防具も同様に強化され、effectiveDefenseBonus に +1 が反映される
         DepositNpc.DepositResult armorRes = mgr.deposit(
                 DepositNpc.NpcKind.BLACKSMITH, inv, 0, null, coat,
-                50, 10, FloorEvent.SALE, new Random(99L));
+                500, 10, FloorEvent.SALE, new Random(99L));
         assertEquals(DepositNpc.ActionStatus.OK, armorRes.status);
-        assertEquals(8, armorRes.feePaid);
+        assertEquals(80, armorRes.feePaid);
         assertFalse(armorRes.unequippedWeapon);
         assertTrue(armorRes.unequippedArmor);
 
@@ -86,11 +86,11 @@ public class DepositNpcTest {
         inv.add(umbrella);
 
         assertEquals(DepositNpc.ActionStatus.NOT_ENHANCEABLE,
-                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 0, null, null, 100, 2, FloorEvent.NONE, new Random(1L)).status);
+                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 0, null, null, 1000, 2, FloorEvent.NONE, new Random(1L)).status);
         assertEquals(DepositNpc.ActionStatus.MAX_ENHANCED,
-                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 1, null, null, 100, 2, FloorEvent.NONE, new Random(1L)).status);
+                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 1, null, null, 1000, 2, FloorEvent.NONE, new Random(1L)).status);
         assertEquals(DepositNpc.ActionStatus.INSUFFICIENT_GOLD,
-                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 2, null, null, 9, 2, FloorEvent.NONE, new Random(1L)).status);
+                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 2, null, null, 99, 2, FloorEvent.NONE, new Random(1L)).status);
         assertEquals(3, inv.size());
     }
 
@@ -103,9 +103,9 @@ public class DepositNpcTest {
 
         DepositNpc.DepositResult res = mgr.deposit(
                 DepositNpc.NpcKind.TRADER, inv, 0, null, null,
-                20, 3, FloorEvent.NONE, new Random(1234L));
+                200, 3, FloorEvent.NONE, new Random(1234L));
         assertEquals(DepositNpc.ActionStatus.OK, res.status);
-        assertEquals(5, res.feePaid);
+        assertEquals(50, res.feePaid);
         // 束アイテムは1個だけ預け、残り4個は持ち物に残る
         assertEquals(1, inv.size());
         assertEquals(4, inv.get(0).count);

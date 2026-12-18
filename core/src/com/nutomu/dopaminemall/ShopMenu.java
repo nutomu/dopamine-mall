@@ -108,21 +108,21 @@ public final class ShopMenu {
     }
 
     private static final List<Entry> VENDING_ENTRIES = Collections.unmodifiableList(Arrays.asList(
-            Entry.item(Item.Kind.DRINK, 1, 15),
-            Entry.item(Item.Kind.ONIGIRI, 1, 20),
-            Entry.item(Item.Kind.SWEETS, 1, 35),
-            Entry.item(Item.Kind.BATTERY, 3, 25),
-            Entry.item(Item.Kind.POLISHING_AGENT, 1, 45)
+            Entry.item(Item.Kind.DRINK, 1, 150),
+            Entry.item(Item.Kind.ONIGIRI, 1, 200),
+            Entry.item(Item.Kind.SWEETS, 1, 350),
+            Entry.item(Item.Kind.BATTERY, 3, 250),
+            Entry.item(Item.Kind.POLISHING_AGENT, 1, 450)
     ));
 
     private static final List<Entry> FOOD_COURT_ENTRIES = Collections.unmodifiableList(Arrays.asList(
-            Entry.meal(30, true, 0, 40f,
+            Entry.meal(300, true, 0, 40f,
                     "shop.meal_full", "shop.meal_full_desc", "shop.ate_full"),
-            Entry.meal(15, false, 30, 25f,
+            Entry.meal(150, false, 30, 25f,
                     "shop.meal_light", "shop.meal_light_desc", "shop.ate_light"),
-            Entry.item(Item.Kind.ONIGIRI, 1, 18),
-            Entry.item(Item.Kind.SWEETS, 1, 30),
-            Entry.item(Item.Kind.DRINK, 1, 12)
+            Entry.item(Item.Kind.ONIGIRI, 1, 180),
+            Entry.item(Item.Kind.SWEETS, 1, 300),
+            Entry.item(Item.Kind.DRINK, 1, 120)
     ));
 
     private ShopMenu() {

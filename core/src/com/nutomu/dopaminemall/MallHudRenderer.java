@@ -424,11 +424,13 @@ final class MallHudRenderer {
         y -= 8;
         addHudDivider(lx, y, lw);
         y -= 16;
-        // ターン・所持金（進行情報としてステータスと分ける）
+        // ターン・所持金（進行情報としてステータスと分ける。Issue #196 で2行化＋円表記）
         // 常時放送欄と左HUDログは廃止し、下部2行メッセージへ移行（Issue #176）。
         hudFont.setColor(Color.GOLD);
-        hudFont.draw(batch, Localization.t("hud.turn", s.turn)
-                + "  " + s.playerGold + " G", lx, y);
+        hudFont.draw(batch, Localization.t("hud.turn", s.turn), lx, y);
+        y -= lineH;
+        hudFont.draw(batch, Localization.t("hud.gold",
+                Localization.formatCurrency(s.playerGold)), lx, y);
 
         // 右の闇：拡大ミニマップ（drawMinimap）／持ち物・最近（新しいものが上）／STARTガイド1行（Issue #176）。
         float ry;

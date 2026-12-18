@@ -948,7 +948,7 @@ final class MallOverlayRenderer {
         hudFont.draw(batch, title, x0 + MENU_PAD_X, y0 - 24f);
         smallFont.setColor(Color.GOLD);
         smallFont.draw(batch, Localization.t("shop.header",
-                playerGold, inventorySize, MallScreen.MAX_INVENTORY), x0 + MENU_PAD_X, y0 - 56f);
+                Localization.formatCurrency(playerGold), inventorySize, MallScreen.MAX_INVENTORY), x0 + MENU_PAD_X, y0 - 56f);
 
         float textX = x0 + MENU_TEXT_X_OFFSET;
         for (int i = 0; i < entries.size(); i++) {
@@ -967,7 +967,7 @@ final class MallOverlayRenderer {
             }
             hudFont.draw(batch, rowText, textX, rowY);
 
-            String priceText = price + " G";
+            String priceText = Localization.formatCurrency(price);
             layout.setText(hudFont, priceText);
             hudFont.setColor(canAfford ? Color.GOLD : Color.SALMON);
             hudFont.draw(batch, priceText, x0 + panelW - MENU_PAD_X - layout.width, rowY);
@@ -1063,7 +1063,8 @@ final class MallOverlayRenderer {
         smallFont.draw(batch, kind.description(), x0 + MENU_PAD_X, y0 - 56f);
         smallFont.setColor(playerGold >= fee ? Color.GOLD : Color.SALMON);
         smallFont.draw(batch, Localization.t("npc.header",
-                playerGold, fee, inventory.size(), MallScreen.MAX_INVENTORY), x0 + MENU_PAD_X, y0 - 82f);
+                Localization.formatCurrency(playerGold), Localization.formatCurrency(fee),
+                inventory.size(), MallScreen.MAX_INVENTORY), x0 + MENU_PAD_X, y0 - 82f);
 
         float textX = x0 + MENU_TEXT_X_OFFSET;
         if (inventory.isEmpty()) {

@@ -92,7 +92,7 @@ public class EncyclopediaTest {
 
         // バフは +5〜10% 相当の小さな範囲に抑えられていること
         for (Encyclopedia.Title t : Encyclopedia.Title.values()) {
-            assertTrue("bonusStartGold cap for " + t, t.bonusStartGold >= 0 && t.bonusStartGold <= 20);
+            assertTrue("bonusStartGold cap for " + t, t.bonusStartGold >= 0 && t.bonusStartGold <= 200);
             assertTrue("bonusMaxHp cap for " + t, t.bonusMaxHp >= 0 && t.bonusMaxHp <= 3);
             assertTrue("bonusStartDopamine cap for " + t,
                     t.bonusStartDopamine >= 0f && t.bonusStartDopamine <= 10f);
