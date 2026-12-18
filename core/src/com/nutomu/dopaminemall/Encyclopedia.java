@@ -64,9 +64,9 @@ public final class Encyclopedia {
         NONE("title.none", "title.none_cond", "title.none_buff",
                 Metric.NONE, 0, 0, 0, 0f),
         MALL_EXPLORER("title.explorer", "title.explorer_cond", "title.explorer_buff",
-                Metric.SEEN, 20, 10, 0, 0f),
+                Metric.SEEN, 20, 100, 0, 0f),
         MALL_GUIDE("title.guide", "title.guide_cond", "title.guide_buff",
-                Metric.SEEN, 50, 20, 0, 0f),
+                Metric.SEEN, 50, 200, 0, 0f),
         MALL_REGULAR("title.regular", "title.regular_cond", "title.regular_buff",
                 Metric.DEFEATED, 20, 0, 2, 0f),
         MALL_FIGHTER("title.fighter", "title.fighter_cond", "title.fighter_buff",
@@ -74,7 +74,7 @@ public final class Encyclopedia {
         MALL_CONNOISSEUR("title.connoisseur", "title.connoisseur_cond", "title.connoisseur_buff",
                 Metric.MASTERED, 15, 0, 0, 10f),
         MALL_MASTER("title.master", "title.master_cond", "title.master_buff",
-                Metric.MASTERED, 50, 15, 2, 0f);
+                Metric.MASTERED, 50, 150, 2, 0f);
 
         public final String nameKey;
         public final String condKey;

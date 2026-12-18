@@ -42,6 +42,11 @@ public class ShopMenuTest {
             assertEquals(e.basePrice, e.effectivePrice(FloorEvent.NONE));
         }
         assertTrue("Food court must include immediate meal recovery", hasMeal);
+        // Issue #196: 10x price scale check
+        assertEquals(150, vending.get(0).basePrice);
+        assertEquals(120, vending.get(0).effectivePrice(FloorEvent.SALE));
+        assertEquals(300, foodCourt.get(0).basePrice);
+        assertEquals(240, foodCourt.get(0).effectivePrice(FloorEvent.SALE));
     }
 
     @Test

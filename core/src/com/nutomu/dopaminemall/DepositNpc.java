@@ -32,9 +32,9 @@ public final class DepositNpc {
     /** 預かりNPCの種類。 */
     public enum NpcKind {
         /** 鍛冶NPC（モール風名称：リペア屋）。 */
-        BLACKSMITH("npc.blacksmith_name", "npc.blacksmith_desc", 10, 1.0f, 0.78f, 0.45f),
+        BLACKSMITH("npc.blacksmith_name", "npc.blacksmith_desc", 100, 1.0f, 0.78f, 0.45f),
         /** 貿易商NPC（モール風名称：トレード商）。 */
-        TRADER("npc.trader_name", "npc.trader_desc", 5, 0.45f, 0.95f, 0.78f);
+        TRADER("npc.trader_name", "npc.trader_desc", 50, 0.45f, 0.95f, 0.78f);
 
         public final String nameKey;
         public final String descKey;
