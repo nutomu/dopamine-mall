@@ -359,8 +359,10 @@ final class MallOverlayRenderer {
                 smallFont.setColor(0.72f, 0.78f, 0.88f, 0.95f);
                 smallFont.draw(batch, Localization.t("enc.seen_hint"), x0 + MENU_PAD_X, detailY - 26f);
             } else {
-                int baseHp = (int) Math.floor(selKind.hpIntercept + selKind.hpSlope * selKind.minFloor);
-                int baseAtk = (int) Math.floor(selKind.atkIntercept + selKind.atkSlope * selKind.minFloor);
+                Enemy.BossRank encRank = selKind.isBossOnly()
+                        ? Enemy.bossRank(selKind.minFloor) : Enemy.BossRank.NONE;
+                int baseHp = selKind.hpAt(selKind.minFloor, encRank, false);
+                int baseAtk = selKind.attackAt(selKind.minFloor, encRank, false);
                 smallFont.draw(batch, Localization.t("enc.floor_range", selKind.minFloor, selKind.maxFloor)
                         + "  " + Localization.t("enc.stats", enc.defeatsOf(selKind), baseHp, baseAtk),
                         x0 + MENU_PAD_X, detailY);
