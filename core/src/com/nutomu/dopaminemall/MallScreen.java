@@ -1699,14 +1699,14 @@ public class MallScreen implements Screen, InputProcessor {
             if (entry.restoreDp > 0f) {
                 addDopamine(entry.restoreDp);
             }
-            setMessage(Localization.t(entry.logKey, price));
+            setMessage(Localization.t(entry.logKey, Localization.formatCurrency(price)));
             sfx.play(SoundEffects.Se.ITEM_EAT);
             recordEvent("shop_meal");
         } else {
             Item bought = new Item(entry.itemKind, playerX, playerY, entry.count);
             Item.addToInventory(inventory, bought, MAX_INVENTORY);
             recordRecentActivity(entry.itemKind, "picked");
-            setMessage(Localization.t("shop.bought", entry.label(), price));
+            setMessage(Localization.t("shop.bought", entry.label(), Localization.formatCurrency(price)));
             sfx.play(SoundEffects.Se.ITEM_GET);
             recordEvent("shop_buy");
         }
@@ -1824,7 +1824,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         String msgKey = npcKind == DepositNpc.NpcKind.BLACKSMITH
                 ? "npc.deposited_blacksmith" : "npc.deposited_trader";
-        setMessage(Localization.t(msgKey, DepositNpc.formatItemName(res.order.depositedItem), res.feePaid));
+        setMessage(Localization.t(msgKey, DepositNpc.formatItemName(res.order.depositedItem), Localization.formatCurrency(res.feePaid)));
         sfx.playSelect();
         recordEvent("npc_deposit");
         turn++;
@@ -3016,13 +3016,13 @@ public class MallScreen implements Screen, InputProcessor {
         if (target.isBoss) {
             exp *= 5;
         }
-        // お金ドロップ（Q38・決定71：Phase 1。既存のアイテムドロップとは別に扱う）。
-        int gold = 2 + floorNumber + playRng.nextInt(3);
+        // お金ドロップ（Q38・決定71：Phase 1。Issue #196 で10倍＋円表記）。
+        int gold = (2 + floorNumber + playRng.nextInt(3)) * 10;
         if (target.isBoss) {
             gold *= 5;
         }
         playerGold += gold;
-        setMessage(Localization.t("msg.gold_gained", gold));
+        setMessage(Localization.t("msg.gold_gained", Localization.formatCurrency(gold)));
         recordEvent("gold_gained");
 
         int levelsGained = gainExp(exp);
