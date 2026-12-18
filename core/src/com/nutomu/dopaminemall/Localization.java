@@ -68,6 +68,18 @@ public final class Localization {
         put("log.empty", "(no log entries yet)", "（まだログがありません）");
         put("enc.unseen", "Undiscovered", "未発見");
         put("enc.floor_range", "Floors: %dF-%dF", "出現: %dF〜%dF");
+        put("enc.category", "Category: %s", "系統: %s");
+        // 敵カテゴリ・武器固有効果（Issue #199）。
+        put("enemy.cat.customer", "Customer", "客系");
+        put("enemy.cat.staff", "Staff", "スタッフ系");
+        put("enemy.cat.animal_mascot", "Animal/Mascot", "動物・着ぐるみ系");
+        put("enemy.cat.celestial", "Celestial", "天体・神話系");
+        put("effect.crit", "Crit %d%%", "クリティカル%d%%");
+        put("effect.slayer", "vs %s", "%s特効");
+        put("effect.double_attack", "2x Attack", "2回攻撃");
+        put("msg.crit_tag", "CRIT! ", "クリティカル！");
+        put("msg.slayer_tag", "EFFECTIVE! ", "特効！");
+        put("msg.double_hit_tag", "2-HIT! ", "2回攻撃！");
         put("enc.seen_hint", "Defeat once to reveal stats.", "倒すとステータス目安が判明");
         put("enc.stats", "Defeats: %d  Base HP: %d  ATK: %d",
                 "撃破数: %d  基準HP: %d  攻撃: %d");
