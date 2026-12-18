@@ -7444,12 +7444,9 @@ public class MallScreen implements Screen, InputProcessor {
             drawRenderable(renderables.get(i), bob);
         }
         drawPickupEffects();
-        batch.end();
-
-        // 斬撃エフェクト（白い弧）とヒット時の星（攻撃したタイルに描く）
+        // 斬撃エフェクト（白い弧）とヒット時の星（攻撃したタイルに描く）。
+        // 直前のオブジェクトパスと同一のワールド座標 SpriteBatch に統合し、不要なフラッシュを省く（Issue #219）。
         if (slashTimer > 0 || attackFlashTimer > 0) {
-            batch.setProjectionMatrix(camera.combined);
-            batch.begin();
             if (slashTimer > 0) {
                 float alpha = slashTimer / SLASH_TIME;
                 batch.setColor(1f, 1f, 1f, alpha);
@@ -7466,8 +7463,8 @@ public class MallScreen implements Screen, InputProcessor {
                         TILE * 0.75f, TILE * 0.75f);
             }
             batch.setColor(1f, 1f, 1f, 1f);
-            batch.end();
         }
+        batch.end();
 
         // 階層別の雰囲気オーバーレイ＋光＋パーティクル
         Gdx.gl.glEnable(GL20.GL_BLEND);
