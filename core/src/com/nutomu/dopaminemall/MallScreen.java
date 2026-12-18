@@ -2864,52 +2864,28 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     private boolean pushCart(Floor.Cart cart, int dx, int dy) {
-        java.util.Set<Enemy> hit = new java.util.HashSet<Enemy>();
-        boolean moved = false;
-        boolean spun = false;
-        int lastFreeX = cart.x;
-        int lastFreeY = cart.y;
-        int limit = (floor.w + floor.h) * 2;
-        for (int step = 0; step < limit; step++) {
-            if (!canPushCart(cart, dx, dy)) {
-                break;
-            }
-            int nx = cart.x + dx;
-            int ny = cart.y + dy;
-            cart.x = nx;
-            cart.y = ny;
-            moved = true;
-            Enemy target = enemyAt(nx, ny);
-            if (target != null && !hit.contains(target)) {
-                hit.add(target);
-                damageEnemyThrown(target, nx, ny, CART_POWER);
-            }
-            if (enemyAt(nx, ny) == null) {
-                lastFreeX = nx;
-                lastFreeY = ny;
-            }
-            Floor.Gimmick g = floor.gimmickAt(nx, ny);
-            if (g != null && g.kind == Floor.GimmickKind.SPIN) {
-                int[] nd = spinTwistDirection(dx, dy);
-                dx = nd[0];
-                dy = nd[1];
-                setMessage(Localization.t("msg.roll_spin",
-                        Localization.isJapanese()
-                                ? "ショッピングカート" : "shopping cart"));
-                spun = true;
-                recordEvent("cart_spin");
-            }
-        }
-        // 停止位置に生存中の敵がいる場合は、最後に通過した空きマスへ戻して重なりを防ぐ（Issue #51）。
-        if (enemyAt(cart.x, cart.y) != null) {
-            cart.x = lastFreeX;
-            cart.y = lastFreeY;
-        }
-        if (moved && hit.isEmpty() && !spun) {
+        ProjectileAndCartLogic.CartPushResult res = ProjectileAndCartLogic.simulateCartPush(
+                floor, cart, dx, dy, playerX, playerY, depositNpcs, enemies, playRng,
+                new ProjectileAndCartLogic.CartHitHandler() {
+                    @Override
+                    public void onHit(Enemy target, int x, int y) {
+                        damageEnemyThrown(target, x, y, CART_POWER);
+                    }
+                },
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        setMessage(Localization.t("msg.roll_spin",
+                                Localization.isJapanese()
+                                        ? "ショッピングカート" : "shopping cart"));
+                        recordEvent("cart_spin");
+                    }
+                });
+        if (res.moved && res.hitCount == 0 && !res.spun) {
             setMessage(Localization.t("msg.cart_push"));
             recordEvent("cart_push");
         }
-        return moved;
+        return res.moved;
     }
 
     /** 押せないカートを再押しまたは攻撃で破壊・撤去する（Issue #24）。 */
@@ -4441,128 +4417,102 @@ public class MallScreen implements Screen, InputProcessor {
         recordRecentActivity(it.kind, "used");
         sfx.play(SoundEffects.Se.ITEM_THROW);
         // 混乱中は遠隔投擲もランダム方向へ逸らし、実際に投げた方向へ向きを更新する（Issue #133）。
-        int dx;
-        int dy;
-        if (playerStatus.has(StatusEffect.Kind.CONFUSION)) {
-            int[] d = DIR_DXY[playRng.nextInt(DIR_DXY.length)];
-            dx = d[0];
-            dy = d[1];
-            playerFacing = directionOf(dx, dy);
+        boolean confused = playerStatus.has(StatusEffect.Kind.CONFUSION);
+        int[] dir = ProjectileAndCartLogic.resolveThrowDirection(
+                playerFacing, confused, DIR_DXY, playRng);
+        if (confused) {
+            playerFacing = directionOf(dir[0], dir[1]);
             setMessage(Localization.t("msg.status_confused"));
-        } else {
-            dx = DIR_DXY[playerFacing][0];
-            dy = DIR_DXY[playerFacing][1];
         }
-        int x = playerX;
-        int y = playerY;
-        // 射程・貫通・転がる系はアイテム種ごと（2026-12-15決定）。
-        // 貫通（ボーリング玉）は敵に当たっても止まらず、同じ敵には
-        // 1回だけ当たる。転がる系は回転床で方向が捻じ曲げられる。
-        java.util.Set<Enemy> pierced = new java.util.HashSet<Enemy>();
-        boolean hitAny = false;
-        for (int step = 1; step <= it.kind.throwRange; step++) {
-            x += dx;
-            y += dy;
-            if (!floor.isWalkable(x, y)) {
-                if (!hitAny) {
-                    setMessage(it.kind == Item.Kind.DARTS
-                            ? Localization.t("msg.dart_wall")
-                            : Localization.t("msg.throw_wall", it.kind.label()));
-                }
-                return true;
-            }
-            // 転がる系（ボーリング玉等）はショッピングカートに当たって止まる（Issue #112・案A）。
-            // ダーツ等の投擲系はカート越しに通過する。
-            if (it.kind.rolling && floor.cartAt(x, y) != null) {
-                if (!hitAny) {
-                    setMessage(Localization.t("msg.throw_cart", it.kind.label()));
-                }
-                return true;
-            }
-            Enemy target = enemyAt(x, y);
-            if (target != null) {
-                // 割合・固定ダメージアイテム（2026-12-13決定）：防御無視。
-                // 割合は最大HP基準、固定は R から算出した値。
-                Enemy.Part part = target.partAt(x, y);
-                double partMult = Enemy.partDamageMultiplier(part);
-                if (it.kind.percentDamageItem || it.kind.fixedDamageItem) {
-                    int fixed = it.kind.percentDamageItem
-                            ? (int) Math.round(target.maxHp * it.kind.percentDamage() / 100.0)
-                            : it.kind.fixedDamage();
-                    int damage = target.takeFixedDamage(fixed, partMult);
-                    if (target.isBoss && damage > 0) {
-                        addDopamine(DOPAMINE_PER_BOSS_HIT);
+        final Item.Kind throwKind = it.kind;
+        ProjectileAndCartLogic.ThrowResult res = ProjectileAndCartLogic.simulateThrow(
+                floor, throwKind, playerX, playerY, dir[0], dir[1], enemies, playRng,
+                new ProjectileAndCartLogic.ThrowHitHandler() {
+                    @Override
+                    public void onHit(Enemy target, int x, int y) {
+                        applyThrownItemHit(throwKind, target, x, y);
                     }
-                    recordEvent("attack");
-                    flash(1f, 0.7f, 0.4f);
-                    attackFlashTimer = 0.2f;
-                    attackFlashX = x;
-                    attackFlashY = y;
-                    if (target.isAlive()) {
-                        setMessage(part == Enemy.Part.INVINCIBLE
-                                ? Localization.t("msg.part_invincible", target.label())
-                                : part == Enemy.Part.WEAK
-                                ? Localization.t("msg.part_weak", target.label(), damage)
-                                : Localization.t("msg.attacked", target.label(), damage));
-                        if (damage > 0
-                                && target.status.has(StatusEffect.Kind.SLEEP)) {
-                            target.status.clear(StatusEffect.Kind.SLEEP);
-                            setMessage(Localization.t("msg.status_woke", target.label()));
-                        }
-                    } else {
-                        onEnemyDefeated(target, damage);
+                },
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        setMessage(Localization.t("msg.roll_spin", throwKind.label()));
+                        recordEvent("roll_spin");
                     }
-                    return true;
-                }
-                // 状態異常アイテム（2026-12-13決定）：ダメージではなく状態異常を付ける。
-                if (it.kind.statusKind != null) {
-                    if (part == Enemy.Part.INVINCIBLE) {
-                        flash(0.8f, 0.8f, 1f);
-                        attackFlashTimer = 0.2f;
-                        attackFlashX = x;
-                        attackFlashY = y;
-                        setMessage(Localization.t("msg.part_invincible",
-                                target.label()));
-                        recordEvent("part_invincible");
-                        return true;
-                    }
-                    flash(0.8f, 0.8f, 1f);
-                    attackFlashTimer = 0.2f;
-                    attackFlashX = x;
-                    attackFlashY = y;
-                    applyStatusToEnemy(target, it.kind.statusKind,
-                            it.kind.statusDuration);
-                    return true;
-                }
-                if (!pierced.contains(target)) {
-                    pierced.add(target);
-                    hitAny = true;
-                    damageEnemyThrown(target, x, y, it.kind.throwPower);
-                }
-                if (!it.kind.piercing) {
-                    return true;
-                }
+                });
+        if (res.stopReason == ProjectileAndCartLogic.ThrowStopReason.WALL) {
+            if (!res.hitAny) {
+                setMessage(throwKind == Item.Kind.DARTS
+                        ? Localization.t("msg.dart_wall")
+                        : Localization.t("msg.throw_wall", throwKind.label()));
             }
-            // 転がる系（ボーリング玉）は回転床で方向が捻じ曲げられる
-            // （2026-12-15決定）。投擲系は影響を受けない。
-            if (it.kind.rolling) {
-                Floor.Gimmick g = floor.gimmickAt(x, y);
-                if (g != null && g.kind == Floor.GimmickKind.SPIN) {
-                    int[] nd = spinTwistDirection(dx, dy);
-                    dx = nd[0];
-                    dy = nd[1];
-                    setMessage(Localization.t("msg.roll_spin", it.kind.label()));
-                    recordEvent("roll_spin");
-                }
-            }
-        }
-        if (hitAny) {
             return true;
         }
-        setMessage(it.kind == Item.Kind.DARTS
+        if (res.stopReason == ProjectileAndCartLogic.ThrowStopReason.CART) {
+            if (!res.hitAny) {
+                setMessage(Localization.t("msg.throw_cart", throwKind.label()));
+            }
+            return true;
+        }
+        if (res.hitAny) {
+            return true;
+        }
+        setMessage(throwKind == Item.Kind.DARTS
                 ? Localization.t("msg.dart_miss")
-                : Localization.t("msg.throw_miss", it.kind.label()));
+                : Localization.t("msg.throw_miss", throwKind.label()));
         return true;
+    }
+
+    /** 遠隔投擲・転がる系アイテムが敵に命中したときの効果適用（MallScreen側の演出・状態更新）。 */
+    private void applyThrownItemHit(Item.Kind kind, Enemy target, int x, int y) {
+        Enemy.Part part = target.partAt(x, y);
+        double partMult = Enemy.partDamageMultiplier(part);
+        if (kind.percentDamageItem || kind.fixedDamageItem) {
+            int fixed = kind.percentDamageItem
+                    ? (int) Math.round(target.maxHp * kind.percentDamage() / 100.0)
+                    : kind.fixedDamage();
+            int damage = target.takeFixedDamage(fixed, partMult);
+            if (target.isBoss && damage > 0) {
+                addDopamine(DOPAMINE_PER_BOSS_HIT);
+            }
+            recordEvent("attack");
+            flash(1f, 0.7f, 0.4f);
+            attackFlashTimer = 0.2f;
+            attackFlashX = x;
+            attackFlashY = y;
+            if (target.isAlive()) {
+                setMessage(part == Enemy.Part.INVINCIBLE
+                        ? Localization.t("msg.part_invincible", target.label())
+                        : part == Enemy.Part.WEAK
+                        ? Localization.t("msg.part_weak", target.label(), damage)
+                        : Localization.t("msg.attacked", target.label(), damage));
+                if (damage > 0 && target.status.has(StatusEffect.Kind.SLEEP)) {
+                    target.status.clear(StatusEffect.Kind.SLEEP);
+                    setMessage(Localization.t("msg.status_woke", target.label()));
+                }
+            } else {
+                onEnemyDefeated(target, damage);
+            }
+            return;
+        }
+        if (kind.statusKind != null) {
+            if (part == Enemy.Part.INVINCIBLE) {
+                flash(0.8f, 0.8f, 1f);
+                attackFlashTimer = 0.2f;
+                attackFlashX = x;
+                attackFlashY = y;
+                setMessage(Localization.t("msg.part_invincible", target.label()));
+                recordEvent("part_invincible");
+                return;
+            }
+            flash(0.8f, 0.8f, 1f);
+            attackFlashTimer = 0.2f;
+            attackFlashX = x;
+            attackFlashY = y;
+            applyStatusToEnemy(target, kind.statusKind, kind.statusDuration);
+            return;
+        }
+        damageEnemyThrown(target, x, y, kind.throwPower);
     }
 
     /** Q12：L+X＝その他のアイテムを使う（回復アイテムを 1 つ使う）。 */
