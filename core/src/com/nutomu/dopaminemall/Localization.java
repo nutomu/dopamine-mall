@@ -415,9 +415,9 @@ public final class Localization {
         put("shop.already_full", "HP and DP are already full.", "HPもDPも満タンだ。");
         put("shop.vending_hint", "A vending machine (A/Enter to buy).", "自販機がある（A/Enterで買える）");
         put("shop.food_court_hint", "Food court kiosk (A/Enter to buy).", "フードコートで食事や買い物ができる（A/Enter）");
-        // NPC（カスタム屋・トレード商、Issue #151 / #200）。
+        // NPC（カスタム屋・転売ヤー、Issue #151 / #198 / #200）。
         put("npc.blacksmith_name", "CUSTOM SHOP", "カスタム屋");
-        put("npc.trader_name", "TRADER", "トレード商");
+        put("npc.trader_name", "RESELLER", "転売ヤー");
         put("npc.blacksmith_desc", "Customize weapon/armor on the spot using any material.", "武器・防具を素材アイテムでその場でカスタム");
         put("npc.trader_desc", "Leave 1 item for a 3-step warashibe trade (returns in 3-5F).", "アイテムを1つあずけてわらしべ交換（3-5階後）");
         put("npc.header", "Gold: %s    Fee: %s    Bag: %d/%d", "所持金: %s    費用: %s    持ち物: %d/%d");
@@ -438,7 +438,7 @@ public final class Localization {
         put("npc.max_enhanced", "That equipment is already at max enhancement (+3).", "その装備はもう最大強化（+3）だ。");
         put("npc.already_deposited", "Already holding an item for you.", "すでにあずけ中だ。");
         put("npc.deposited_blacksmith", "Customized %s at Custom Shop (-%s).", "カスタム屋で%sをカスタムした（-%s）。");
-        put("npc.deposited_trader", "Left %s with Trader (-%s). Meet again in 3-5F!", "トレード商に%sをあずけた（-%s）。3-5階後でまた！");
+        put("npc.deposited_trader", "Left %s with Reseller (-%s). Meet again in 3-5F!", "転売ヤーに%sをあずけた（-%s）。3-5階後でまた！");
         put("npc.claimed_blacksmith", "Received customized %s from Custom Shop!", "カスタム屋から%sを受け取った！");
         // カスタム屋即時カスタム・効果転移（Issue #200）。
         put("custom.step_base", "Step 1/3: Pick base weapon or armor", "1/3: ベースにする武器・防具を選択");
@@ -454,7 +454,7 @@ public final class Localization {
         put("custom.same_item", "Cannot use the base item as its own material.", "ベース自身は素材にできない。");
         put("custom.done", "Customized %s using %s (-%s): +%d (%s)", "%sを%sでカスタムした（-%s）！ +%d（%s）");
         put("custom.done_overflow", "Customized %s using %s (-%s): +%d, combo bonus +%d%% (%s)", "%sを%sでカスタムした（-%s）！ +%d・超過ボーナス+%d%%（%s）");
-        put("npc.claimed_trader", "Received %s from Trader! (%s)", "トレード商から%sを受け取った！（%s）");
+        put("npc.claimed_trader", "Received %s from Reseller! (%s)", "転売ヤーから%sを受け取った！（%s）");
         put("npc.claim_inv_full", "Bag is full! Make room and talk again.", "持ち物がいっぱい！整理してまた話しかけて。");
         put("npc.claim_max_carry", "Carry limit reached! Make room and talk again.", "所持上限だ！整理してまた話しかけて。");
         put("msg.info_desk", "Info desk: the stairs are %s, about %d tiles away.",
