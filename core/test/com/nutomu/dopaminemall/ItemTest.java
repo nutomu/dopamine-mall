@@ -4,34 +4,98 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@link Item} の単体テスト（Issue #77）：
- * 割引シール（discounted）による回復量・攻撃/防御ボーナス補正と maxCarry / 束スタックを検証する。
+ * {@link Item} の単体テスト（Issue #77 / #222）：
+ * 割合方式強化値（-5〜+5・最低±1保証）、旧 discounted セーブ移行、劣化対象選択・階層低下幅、
+ * maxCarry / 束スタックを検証する。
  */
 public class ItemTest {
 
     @Test
-    public void discountStickerReducesHealAttackAndDefenseCorrectly() {
-        Item onigiri = new Item(Item.Kind.ONIGIRI, 0, 0);
-        int normalHeal = onigiri.effectiveHeal();
-        onigiri.discounted = true;
-        assertTrue("Discounted heal should be smaller than normal",
-                onigiri.effectiveHeal() < normalHeal);
-        assertTrue("Discounted heal should stay >= 1", onigiri.effectiveHeal() >= 1);
+    public void ratioEnhanceScalesWithPercentAndGuaranteesMinPlusMinusOne() {
+        assertEquals(-5, Item.MIN_ENHANCE);
+        assertEquals(5, Item.MAX_ENHANCE);
 
-        Item weapon = new Item(Item.Kind.FRYING_PAN, 0, 0);
-        int normalAtk = weapon.effectiveAttackBonus();
-        weapon.discounted = true;
-        assertEquals(Math.max(0, normalAtk - 1), weapon.effectiveAttackBonus());
+        // ダンベル（R=80, base=12）: 10%/段で線形に変化
+        Item dumbbell = new Item(Item.Kind.DUMBBELL, 0, 0);
+        assertEquals(12, dumbbell.effectiveAttackBonus());
+        dumbbell.enhanceLevel = 1;
+        assertEquals(13, dumbbell.effectiveAttackBonus());
+        dumbbell.enhanceLevel = 3;
+        assertEquals(16, dumbbell.effectiveAttackBonus());
+        dumbbell.enhanceLevel = 5;
+        assertEquals(18, dumbbell.effectiveAttackBonus());
+        dumbbell.enhanceLevel = -1;
+        assertEquals(11, dumbbell.effectiveAttackBonus());
+        dumbbell.enhanceLevel = -5;
+        assertEquals(6, dumbbell.effectiveAttackBonus());
 
-        Item armor = new Item(Item.Kind.JACKET, 0, 0);
-        int normalDef = armor.effectiveDefenseBonus();
-        armor.discounted = true;
-        assertEquals(Math.max(0, normalDef - 1), armor.effectiveDefenseBonus());
+        // 傘（R=0, base=2）: 割合が0.5未満でも最低±1保証
+        Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
+        assertEquals(2, umbrella.effectiveAttackBonus());
+        umbrella.enhanceLevel = 1;
+        assertEquals(3, umbrella.effectiveAttackBonus());
+        umbrella.enhanceLevel = -1;
+        assertEquals(1, umbrella.effectiveAttackBonus());
+
+        // エプロン（R=0, base=1）: +1 で 2、-1 で 0（下限0）
+        Item apron = new Item(Item.Kind.APRON, 0, 0);
+        assertEquals(1, apron.effectiveDefenseBonus());
+        apron.enhanceLevel = 1;
+        assertEquals(2, apron.effectiveDefenseBonus());
+        apron.enhanceLevel = -1;
+        assertEquals(0, apron.effectiveDefenseBonus());
+
+        // フォーマット表記（率併記・符号付き）
+        assertEquals("+2", Item.formatEnhanceTag(2));
+        assertEquals("-3", Item.formatEnhanceTag(-3));
+        assertEquals("", Item.formatEnhanceTag(0));
+        assertEquals("+2", Item.formatEnhanceSigned(2));
+        assertEquals("0", Item.formatEnhanceSigned(0));
+        assertEquals("-1", Item.formatEnhanceSigned(-1));
+        assertEquals(" (+20%)", Item.formatEnhancePercentTag(2));
+        assertEquals(" (-30%)", Item.formatEnhancePercentTag(-3));
+        assertEquals("", Item.formatEnhancePercentTag(0));
+    }
+
+    @Test
+    public void legacyDiscountedMigratesEquipmentToMinusOneAndIgnoresConsumables() {
+        assertEquals(-1, Item.migrateLegacyEnhance(Item.Type.WEAPON, 0, true));
+        assertEquals(1, Item.migrateLegacyEnhance(Item.Type.ARMOR, 2, true));
+        assertEquals(-5, Item.migrateLegacyEnhance(Item.Type.WEAPON, -5, true));
+        assertEquals(3, Item.migrateLegacyEnhance(Item.Type.WEAPON, 3, false));
+        assertEquals(0, Item.migrateLegacyEnhance(Item.Type.CONSUMABLE, 0, true));
+        assertEquals(0, Item.migrateLegacyEnhance(Item.Type.ARROW, 0, true));
+    }
+
+    @Test
+    public void degradeStepScalesByFloorAndSlotSelectionAvoidsConsecutiveSameSlot() {
+        assertEquals(1, Item.degradeStepForFloor(1));
+        assertEquals(1, Item.degradeStepForFloor(60));
+        assertEquals(2, Item.degradeStepForFloor(61));
+        assertEquals(2, Item.degradeStepForFloor(89));
+        assertEquals(3, Item.degradeStepForFloor(90));
+        assertEquals(3, Item.degradeStepForFloor(100));
+
+        // 未装備なら -1（何も起きない）
+        assertEquals(-1, Item.selectDegradeSlot(null, null, -1, new Random(1)));
+
+        Item w = new Item(Item.Kind.UMBRELLA, 0, 0);
+        Item a = new Item(Item.Kind.JACKET, 0, 0);
+        // 直前が武器(0)なら防具(1)、直前が防具(1)なら武器(0)へ緩和
+        assertEquals(1, Item.selectDegradeSlot(w, a, 0, new Random(1)));
+        assertEquals(0, Item.selectDegradeSlot(w, a, 1, new Random(1)));
+
+        // 片方がすでに -5 ならもう片方を選ぶ。両方 -5 なら -1
+        w.enhanceLevel = Item.MIN_ENHANCE;
+        assertEquals(1, Item.selectDegradeSlot(w, a, 1, new Random(1)));
+        a.enhanceLevel = Item.MIN_ENHANCE;
+        assertEquals(-1, Item.selectDegradeSlot(w, a, -1, new Random(1)));
     }
 
     @Test

@@ -325,8 +325,8 @@ public final class Localization {
         put("msg.arcade_throw", "%s threw a medal! %d dmg!",
                 "%sがメダルを投げた！%d ダメージ！");
         // 割引シールを貼る店員：隣接時、攻撃の代わりに持ち物へシールを貼る。
-        put("msg.discount_sticker", "A discount sticker was slapped on your %s!",
-                "%sに割引シールを貼られた！");
+        put("msg.discount_sticker", "A discount sticker hit %s! (Enhance %s -> %s)",
+                "%sに割引シールを貼られた！（強化値 %s → %s）");
         // 滑る床（2026-12-08実装）：滑る床に乗ると入力した方向に滑り続ける。
         put("msg.slippery", "The floor is slippery! You slide!",
                 "床が滑る！滑ってしまった！");
@@ -435,7 +435,7 @@ public final class Localization {
         put("npc.empty_bag", "You have no items to leave.", "あずけられる持ち物がない。");
         put("npc.no_gold", "Not enough gold for the fee!", "費用のお金が足りない！");
         put("npc.not_enhanceable", "Custom Shop only customizes weapons and armor.", "カスタム屋は武器と防具だけカスタムできる。");
-        put("npc.max_enhanced", "That equipment is already at max enhancement (+3).", "その装備はもう最大強化（+3）だ。");
+        put("npc.max_enhanced", "That equipment is already at max enhancement (+5).", "その装備はもう最大強化（+5）だ。");
         put("npc.already_deposited", "Already holding an item for you.", "すでにあずけ中だ。");
         put("npc.deposited_blacksmith", "Customized %s at Custom Shop (-%s).", "カスタム屋で%sをカスタムした（-%s）。");
         put("npc.deposited_trader", "Left %s with Reseller (-%s). Meet again in 3-5F!", "転売ヤーに%sをあずけた（-%s）。3-5階後でまた！");
@@ -446,14 +446,17 @@ public final class Localization {
         put("custom.step_preview", "Step 3/3: Confirm kept effects (%s + %s)", "3/3: 保持効果を選んで確定（%s + %s）");
         put("custom.tag_base", " (base)", "（ベース）");
         put("custom.no_effects", "No effects", "効果なし");
-        put("custom.preview_enhance", "Enhance: +%d -> +%d..+%d  Fee: %s", "強化値: +%d → +%d〜+%d  費用: %s");
+        put("custom.preview_enhance", "Enhance: %s -> %s..%s  Fee: %s", "強化値: %s → %s〜%s  費用: %s");
         put("custom.preview_overflow", " (overflow -> +5%/pt bonus, max +15%)", "（上限超過は+5%/点ボーナス変換）");
         put("custom.choice_hint", "Pick effects to keep (max 2) [A/Enter] Confirm  [B] Back", "保持効果を選択（上限2） [A/Enter]確定  [B]戻る");
         put("custom.choice_single", "Confirm customization: %s", "確定: %s");
         put("custom.need_two_items", "Need a base weapon/armor and a material item.", "ベース装備と素材の2つ以上が必要。");
         put("custom.same_item", "Cannot use the base item as its own material.", "ベース自身は素材にできない。");
-        put("custom.done", "Customized %s using %s (-%s): +%d (%s)", "%sを%sでカスタムした（-%s）！ +%d（%s）");
-        put("custom.done_overflow", "Customized %s using %s (-%s): +%d, combo bonus +%d%% (%s)", "%sを%sでカスタムした（-%s）！ +%d・超過ボーナス+%d%%（%s）");
+        put("custom.done", "Customized %s using %s (-%s): %s (%s)", "%sを%sでカスタムした（-%s）！ 強化値%s（%s）");
+        put("custom.done_overflow", "Customized %s using %s (-%s): %s, combo bonus +%d%% (%s)", "%sを%sでカスタムした（-%s）！ 強化値%s・超過ボーナス+%d%%（%s）");
+        put("custom.repair_hint", "  [R/X] Repair to 0 (%s)", "  [R/X] 修理して0へ戻す（%s）");
+        put("custom.repair_done", "Repaired %s (%s -> 0, -%s)!", "%sを修理した（強化値 %s → 0、-%s）！");
+        put("custom.repair_not_needed", "Only degraded equipment (< 0) can be repaired.", "マイナス強化値の装備だけ修理できる。");
         put("custom.preview_combo", "Combo: %s (%d%% proc)", "組み合わせ効果: %s（発動率%d%%）");
         put("custom.preview_combo_replace", "Combo [Replace] %s (%d%%)  <- %s (%d%%)  [Left/Right]", "組み合わせ [置換] %s(%d%%) ← %s(%d%%) [左右切替]");
         put("custom.preview_combo_keep", "Combo [Keep] %s (%d%%)  (New: %s %d%%)  [Left/Right]", "組み合わせ [維持] %s(%d%%)（新: %s %d%%）[左右切替]");
