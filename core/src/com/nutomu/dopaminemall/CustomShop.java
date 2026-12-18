@@ -1,0 +1,331 @@
+package com.nutomu.dopaminemall;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * カスタム屋（旧リペア屋）の即時カスタム・魔改造ロジック（Issue #200 / #195分割2/3）。
+ * <ul>
+ *   <li>預かり注文（{@link DepositNpc.DepositOrder}）を使わず、その場で即座に結果が確定する。</li>
+ *   <li>ベースは武器または防具、素材はベース自身以外の任意アイテム（1個消費）。</li>
+ *   <li>手数料は {@code 500円 + ベースのR × 10円}（500〜1,500円、タイムセール20%オフ）。</li>
+ *   <li>効果転移：異種効果は両方保持（上限2つ）、同種効果は強い方のみ残す。
+ *       候補が3つ以上ある場合は確定前プレビューで保持する2効果の組合せをプレイヤーが選択する。</li>
+ *   <li>強化値：ベース＋素材の合計強化値を基準に {@code -1 / 0 / +1} の均等振れ（下限0）。
+ *       上限（{@link Item#MAX_ENHANCE}）を超過した分は切り捨てず、
+ *       組み合わせ効果（第3段階 #201）の発生率ボーナス（+5%/点、上限+15%）へ変換して保持する。</li>
+ * </ul>
+ * OpenGL 非依存・GWT 互換で単体テスト可能。
+ */
+public final class CustomShop {
+
+    /** 1装備が保持できる効果の最大数。 */
+    public static final int MAX_EFFECTS = 2;
+    /** 強化値上限超過1点あたりの組み合わせ効果発生率ボーナス（%）。 */
+    public static final int OVERFLOW_BONUS_PER_POINT = 5;
+    /** 超過ボーナスの上限（%）。 */
+    public static final int MAX_OVERFLOW_BONUS_PERCENT = 15;
+    /** カスタム屋の基本手数料（円）。 */
+    public static final int BASE_FEE = 500;
+    /** カスタム屋のベースレアリティ1あたりの追加手数料（円）。 */
+    public static final int FEE_PER_RARITY = 10;
+
+    private CustomShop() {
+    }
+
+    /** カスタム実行の判定結果。 */
+    public enum Status {
+        OK,
+        INVALID_BASE,
+        INVALID_MATERIAL,
+        SAME_ITEM,
+        INSUFFICIENT_GOLD,
+        INVALID_CHOICE
+    }
+
+    /** 確定前プレビュー情報。 */
+    public static final class Preview {
+        public final Item base;
+        public final Item material;
+        public final int fee;
+        public final int baseEnhance;
+        public final int enhanceSum;
+        public final int minResultEnhance;
+        public final int maxResultEnhance;
+        public final boolean canOverflow;
+        public final List<ItemEffect> candidates;
+        public final List<List<ItemEffect>> effectChoices;
+
+        public Preview(Item base, Item material, int fee,
+                       int baseEnhance, int enhanceSum,
+                       int minResultEnhance, int maxResultEnhance,
+                       boolean canOverflow,
+                       List<ItemEffect> candidates,
+                       List<List<ItemEffect>> effectChoices) {
+            this.base = base;
+            this.material = material;
+            this.fee = fee;
+            this.baseEnhance = baseEnhance;
+            this.enhanceSum = enhanceSum;
+            this.minResultEnhance = minResultEnhance;
+            this.maxResultEnhance = maxResultEnhance;
+            this.canOverflow = canOverflow;
+            this.candidates = Collections.unmodifiableList(candidates);
+            this.effectChoices = Collections.unmodifiableList(effectChoices);
+        }
+    }
+
+    /** 即時カスタム実行の結果。 */
+    public static final class Result {
+        public final Status status;
+        public final Item customizedBase;
+        public final String consumedMaterialName;
+        public final int feePaid;
+        public final int beforeEnhance;
+        public final int afterEnhance;
+        public final int enhanceDelta;
+        public final int overflowPoints;
+        public final int addedComboBonusPercent;
+        public final int totalComboBonusPercent;
+        public final List<ItemEffect> keptEffects;
+        public final boolean unequippedWeapon;
+        public final boolean unequippedArmor;
+
+        Result(Status status, Item customizedBase, String consumedMaterialName,
+               int feePaid, int beforeEnhance, int afterEnhance, int enhanceDelta,
+               int overflowPoints, int addedComboBonusPercent, int totalComboBonusPercent,
+               List<ItemEffect> keptEffects,
+               boolean unequippedWeapon, boolean unequippedArmor) {
+            this.status = status;
+            this.customizedBase = customizedBase;
+            this.consumedMaterialName = consumedMaterialName;
+            this.feePaid = feePaid;
+            this.beforeEnhance = beforeEnhance;
+            this.afterEnhance = afterEnhance;
+            this.enhanceDelta = enhanceDelta;
+            this.overflowPoints = overflowPoints;
+            this.addedComboBonusPercent = addedComboBonusPercent;
+            this.totalComboBonusPercent = totalComboBonusPercent;
+            this.keptEffects = keptEffects == null
+                    ? Collections.<ItemEffect>emptyList()
+                    : Collections.unmodifiableList(new ArrayList<ItemEffect>(keptEffects));
+            this.unequippedWeapon = unequippedWeapon;
+            this.unequippedArmor = unequippedArmor;
+        }
+
+        static Result error(Status status) {
+            return new Result(status, null, "", 0, 0, 0, 0, 0, 0, 0,
+                    Collections.<ItemEffect>emptyList(), false, false);
+        }
+    }
+
+    /** ベース装備として選択可能かどうか（武器・防具のみ。最大強化でも効果転移・超過変換のため選択可）。 */
+    public static boolean isEligibleBase(Item item) {
+        return item != null
+                && (item.kind.type == Item.Type.WEAPON || item.kind.type == Item.Type.ARMOR);
+    }
+
+    /**
+     * カスタム屋の手数料（円）：{@code 500 + ベースのR × 10}（500〜1,500円）。
+     * タイムセール時は20%オフ（既存ショップ・NPC仕様と統一）。
+     */
+    public static int feeFor(Item base, FloorEvent event) {
+        int rarity = base != null ? Math.max(0, Math.min(100, base.kind.rarity)) : 0;
+        int raw = BASE_FEE + rarity * FEE_PER_RARITY;
+        if (event == FloorEvent.SALE) {
+            return Math.max(1, (raw * 4) / 5);
+        }
+        return raw;
+    }
+
+    /**
+     * ベースと素材の効果を統合し、同種効果は強い方のみ残した候補リストを返す。
+     * <ul>
+     *   <li>{@link ItemEffect.Kind#CRIT}: 同種扱い。{@code powerRarity} が高い方（発生率が高い方）を残す。</li>
+     *   <li>{@link ItemEffect.Kind#SLAYER}: 対象カテゴリが同一なら同種として重複除去。別カテゴリは異種扱い。</li>
+     *   <li>{@link ItemEffect.Kind#DOUBLE_ATTACK}: 同種として1つに統合。</li>
+     * </ul>
+     */
+    public static List<ItemEffect> mergeEffectCandidates(Item base, Item material) {
+        List<ItemEffect> merged = new ArrayList<ItemEffect>();
+        if (base != null) {
+            for (int i = 0; i < base.effects.size(); i++) {
+                addOrUpgradeEffect(merged, base.effects.get(i));
+            }
+        }
+        if (material != null) {
+            for (int i = 0; i < material.effects.size(); i++) {
+                addOrUpgradeEffect(merged, material.effects.get(i));
+            }
+        }
+        return merged;
+    }
+
+    private static void addOrUpgradeEffect(List<ItemEffect> target, ItemEffect incoming) {
+        if (incoming == null) {
+            return;
+        }
+        for (int i = 0; i < target.size(); i++) {
+            ItemEffect existing = target.get(i);
+            if (isSameEffectCategory(existing, incoming)) {
+                if (incoming.kind == ItemEffect.Kind.CRIT && incoming.powerRarity > existing.powerRarity) {
+                    target.set(i, incoming);
+                }
+                return;
+            }
+        }
+        target.add(incoming);
+    }
+
+    private static boolean isSameEffectCategory(ItemEffect a, ItemEffect b) {
+        if (a.kind != b.kind) {
+            return false;
+        }
+        if (a.kind == ItemEffect.Kind.SLAYER) {
+            return a.targetCategory == b.targetCategory;
+        }
+        return true;
+    }
+
+    /**
+     * 確定前プレビューでプレイヤーが選べる「保持効果の組合せ一覧」を返す。
+     * 候補が2つ以下ならそのまま全保持する1択、3つ以上なら上限2つの全組合せ C(n, 2) を返す。
+     */
+    public static List<List<ItemEffect>> buildEffectChoices(Item base, Item material) {
+        List<ItemEffect> candidates = mergeEffectCandidates(base, material);
+        List<List<ItemEffect>> choices = new ArrayList<List<ItemEffect>>();
+        if (candidates.size() <= MAX_EFFECTS) {
+            choices.add(Collections.unmodifiableList(candidates));
+            return choices;
+        }
+        for (int i = 0; i < candidates.size(); i++) {
+            for (int j = i + 1; j < candidates.size(); j++) {
+                List<ItemEffect> pair = new ArrayList<ItemEffect>(MAX_EFFECTS);
+                pair.add(candidates.get(i));
+                pair.add(candidates.get(j));
+                choices.add(Collections.unmodifiableList(pair));
+            }
+        }
+        return choices;
+    }
+
+    /** 効果リストの表示用整形文字列（空なら「効果なし」）。 */
+    public static String formatEffectList(List<ItemEffect> effects) {
+        if (effects == null || effects.isEmpty()) {
+            return Localization.t("custom.no_effects");
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < effects.size(); i++) {
+            if (i > 0) {
+                sb.append(" / ");
+            }
+            sb.append(effects.get(i).label());
+        }
+        return sb.toString();
+    }
+
+    /** 確定前プレビューを生成する。ベースまたは素材が不正なら null を返す。 */
+    public static Preview preview(Item base, Item material, FloorEvent event) {
+        if (!isEligibleBase(base) || material == null || base == material) {
+            return null;
+        }
+        int fee = feeFor(base, event);
+        int sum = base.enhanceLevel + material.enhanceLevel;
+        int minResult = Math.max(0, Math.min(Item.MAX_ENHANCE, sum - 1));
+        int maxResult = Math.max(0, Math.min(Item.MAX_ENHANCE, sum + 1));
+        boolean canOverflow = (sum + 1) > Item.MAX_ENHANCE;
+        List<ItemEffect> candidates = mergeEffectCandidates(base, material);
+        List<List<ItemEffect>> choices = buildEffectChoices(base, material);
+        return new Preview(base, material, fee, base.enhanceLevel, sum,
+                minResult, maxResult, canOverflow, candidates, choices);
+    }
+
+    /**
+     * 即時カスタムを実行する。
+     * <ul>
+     *   <li>素材は1個消費（束アイテムなら count--、単体なら inventory から除去）。</li>
+     *   <li>ベース装備はその場で書き換える（装備中であっても装備状態を維持）。</li>
+     *   <li>所持金の減算は呼び出し側が {@link Result#feePaid} 分を適用する。</li>
+     * </ul>
+     */
+    public static Result execute(List<Item> inventory, int baseIndex, int materialIndex,
+                                 int effectChoiceIndex,
+                                 Item equippedWeapon, Item equippedArmor,
+                                 int playerGold, FloorEvent event, Random rng) {
+        if (inventory == null || baseIndex < 0 || baseIndex >= inventory.size()) {
+            return Result.error(Status.INVALID_BASE);
+        }
+        if (materialIndex < 0 || materialIndex >= inventory.size()) {
+            return Result.error(Status.INVALID_MATERIAL);
+        }
+        if (baseIndex == materialIndex) {
+            return Result.error(Status.SAME_ITEM);
+        }
+        Item base = inventory.get(baseIndex);
+        Item material = inventory.get(materialIndex);
+        if (!isEligibleBase(base)) {
+            return Result.error(Status.INVALID_BASE);
+        }
+        if (material == null || material.count <= 0) {
+            return Result.error(Status.INVALID_MATERIAL);
+        }
+        int fee = feeFor(base, event);
+        if (playerGold < fee) {
+            return Result.error(Status.INSUFFICIENT_GOLD);
+        }
+
+        List<List<ItemEffect>> choices = buildEffectChoices(base, material);
+        if (effectChoiceIndex < 0 || effectChoiceIndex >= choices.size()) {
+            return Result.error(Status.INVALID_CHOICE);
+        }
+        List<ItemEffect> chosenEffects = choices.get(effectChoiceIndex);
+
+        int beforeEnhance = base.enhanceLevel;
+        int sum = base.enhanceLevel + material.enhanceLevel;
+        int delta = (rng != null ? rng.nextInt(3) : 1) - 1; // -1, 0, +1
+        int rawEnhance = sum + delta;
+        int afterEnhance;
+        int overflowPoints = 0;
+        if (rawEnhance > Item.MAX_ENHANCE) {
+            afterEnhance = Item.MAX_ENHANCE;
+            overflowPoints = rawEnhance - Item.MAX_ENHANCE;
+        } else {
+            afterEnhance = Math.max(0, rawEnhance);
+        }
+
+        int prevBonus = base.comboBonusPercent;
+        int newBonus = prevBonus;
+        if (overflowPoints > 0) {
+            newBonus = Math.min(MAX_OVERFLOW_BONUS_PERCENT,
+                    prevBonus + overflowPoints * OVERFLOW_BONUS_PER_POINT);
+        }
+        int addedBonus = newBonus - prevBonus;
+
+        String materialName = DepositNpc.formatItemName(material);
+        boolean unequippedWeapon = false;
+        boolean unequippedArmor = false;
+        if (material.count > 1) {
+            material.count--;
+        } else {
+            inventory.remove(materialIndex);
+            if (material == equippedWeapon) {
+                unequippedWeapon = true;
+            }
+            if (material == equippedArmor) {
+                unequippedArmor = true;
+            }
+        }
+
+        base.enhanceLevel = afterEnhance;
+        base.comboBonusPercent = newBonus;
+        base.effects.clear();
+        base.effects.addAll(chosenEffects);
+
+        return new Result(Status.OK, base, materialName, fee,
+                beforeEnhance, afterEnhance, delta,
+                overflowPoints, addedBonus, newBonus,
+                chosenEffects, unequippedWeapon, unequippedArmor);
+    }
+}

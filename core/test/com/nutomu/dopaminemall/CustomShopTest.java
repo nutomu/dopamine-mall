@@ -1,0 +1,221 @@
+package com.nutomu.dopaminemall;
+
+import org.junit.After;
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.Assert.*;
+
+/**
+ * Issue #200（カスタム屋の即時化・改名・研磨剤廃止と魔改造の効果転移）の単体テスト。
+ * 改名・預かり注文からの切り離し・研磨剤の出現/販売/わらしべ除外（既存互換維持）・
+ * R連動手数料（500+R*10、タイムセール20%オフ）・効果転移（異種2種保持/同種上位残し/3種以上プレビュー選択）・
+ * 強化値合計±1・上限超過の+5%/点（上限+15%）ボーナス変換およびシリアライズを検証する。
+ */
+public class CustomShopTest {
+
+    /** 常に指定 int 値を返す決定論的 Random（nextInt(3) で 0→-1, 1→0, 2→+1 を制御）。 */
+    private static final class FixedIntRandom extends Random {
+        private final int value;
+
+        FixedIntRandom(int value) {
+            this.value = value;
+        }
+
+        @Override
+        public int nextInt(int bound) {
+            return Math.min(bound - 1, Math.max(0, value));
+        }
+    }
+
+    @After
+    public void restoreLanguage() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+    }
+
+    @Test
+    public void repairShopIsRenamedToCustomShopAndDecoupledFromDepositOrder() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        assertEquals("カスタム屋", DepositNpc.NpcKind.BLACKSMITH.label());
+        assertFalse(DepositNpc.NpcKind.BLACKSMITH.label().contains("リペア"));
+        assertFalse(DepositNpc.NpcKind.BLACKSMITH.description().contains("リペア"));
+        assertFalse(Localization.t("npc.not_enhanceable").contains("リペア"));
+
+        Localization.setLanguage(Localization.Language.ENGLISH);
+        assertEquals("CUSTOM SHOP", DepositNpc.NpcKind.BLACKSMITH.label());
+
+        // カスタム屋は預かり注文（DepositOrder）を受け付けない
+        DepositNpc mgr = new DepositNpc();
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(new Item(Item.Kind.FRYING_PAN, 0, 0));
+        assertEquals(DepositNpc.ActionStatus.INVALID_ITEM,
+                mgr.canDeposit(DepositNpc.NpcKind.BLACKSMITH, inv.get(0), 2000, FloorEvent.NONE));
+        assertEquals(DepositNpc.ActionStatus.INVALID_ITEM,
+                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 0, null, null,
+                        2000, 3, FloorEvent.NONE, new Random(1L)).status);
+        assertNull(mgr.getOrder(DepositNpc.NpcKind.BLACKSMITH));
+    }
+
+    @Test
+    public void polishingAgentIsRemovedFromDropsVendingAndWarashibeButEnumRemains() {
+        // 既存セーブ互換のため列挙定数自体は残る
+        assertNotNull(Item.Kind.POLISHING_AGENT);
+        assertNotNull(new Item(Item.Kind.POLISHING_AGENT, 0, 0));
+
+        // 自販機メニューに含まれない
+        for (ShopMenu.Entry entry : ShopMenu.entriesFor(ShopMenu.Kind.VENDING)) {
+            assertNotEquals(Item.Kind.POLISHING_AGENT, entry.itemKind);
+        }
+
+        // 敵関連ドロップに含まれない
+        for (Enemy.Kind ek : Enemy.Kind.values()) {
+            assertNotEquals("POLISHING_AGENT must not be relatedDropKind for " + ek,
+                    Item.Kind.POLISHING_AGENT, Item.relatedDropKind(ek));
+        }
+
+        // フロア抽選・消耗品抽選に出現しない
+        Random rng = new Random(20261218L);
+        for (int i = 0; i < 4000; i++) {
+            int floor = 1 + (i % 90);
+            assertNotEquals(Item.Kind.POLISHING_AGENT, Item.pickKind(rng, floor));
+            assertNotEquals(Item.Kind.POLISHING_AGENT, Item.pickConsumableKind(rng, floor));
+        }
+
+        // わらしべ交換履歴にも出現しない
+        for (int i = 0; i < 100; i++) {
+            List<Item.Kind> chain = DepositNpc.generateWarashibeChain(Item.Kind.DRINK, 1 + (i % 80), rng);
+            assertFalse(chain.contains(Item.Kind.POLISHING_AGENT));
+        }
+    }
+
+    @Test
+    public void customShopFeeFollowsRarityFormulaAndSaleDiscount() {
+        Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0); // R0
+        Item knife = new Item(Item.Kind.KITCHEN_KNIFE, 0, 0); // R48
+        Item dumbbell = new Item(Item.Kind.DUMBBELL, 0, 0); // R80
+
+        assertEquals(500, CustomShop.feeFor(umbrella, FloorEvent.NONE));
+        assertEquals(980, CustomShop.feeFor(knife, FloorEvent.NONE));
+        assertEquals(1300, CustomShop.feeFor(dumbbell, FloorEvent.NONE));
+
+        // タイムセール20%オフ
+        assertEquals(400, CustomShop.feeFor(umbrella, FloorEvent.SALE));
+        assertEquals(784, CustomShop.feeFor(knife, FloorEvent.SALE));
+        assertEquals(1040, CustomShop.feeFor(dumbbell, FloorEvent.SALE));
+    }
+
+    @Test
+    public void effectTransferMergesDistinctEffectsUpgradesSameCritAndOffersChoicesOverTwo() {
+        // 同種クリティカル（包丁R48 vs ダンベルR80）は強い方（R80）が残り、ダンベルの天体特効も統合される
+        Item knife = new Item(Item.Kind.KITCHEN_KNIFE, 0, 0); // CRIT:48
+        Item dumbbell = new Item(Item.Kind.DUMBBELL, 0, 0);  // CRIT:80, SLAYER:CELESTIAL
+        List<ItemEffect> merged = CustomShop.mergeEffectCandidates(knife, dumbbell);
+        assertEquals(2, merged.size());
+        assertEquals(ItemEffect.crit(80), merged.get(0));
+        assertEquals(ItemEffect.slayer(Enemy.Category.CELESTIAL), merged.get(1));
+
+        // 異種3効果（傘: DOUBLE_ATTACK + ダンベル: CRIT:80, SLAYER:CELESTIAL）→ プレビューで C(3,2)=3択を選べる
+        Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
+        CustomShop.Preview prev = CustomShop.preview(umbrella, dumbbell, FloorEvent.NONE);
+        assertNotNull(prev);
+        assertEquals(3, prev.candidates.size());
+        assertEquals(3, prev.effectChoices.size());
+        for (List<ItemEffect> choice : prev.effectChoices) {
+            assertEquals(2, choice.size());
+        }
+
+        // 2番目の選択肢（DOUBLE_ATTACK + SLAYER:CELESTIAL）を選んで即時実行
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(umbrella);
+        inv.add(dumbbell);
+        CustomShop.Result res = CustomShop.execute(
+                inv, 0, 1, 1, umbrella, null, 1000, FloorEvent.NONE, new FixedIntRandom(1));
+        assertEquals(CustomShop.Status.OK, res.status);
+        assertEquals(500, res.feePaid);
+        assertEquals(1, inv.size()); // 素材のダンベルが消費され、ベースの傘のみ残る
+        assertSame(umbrella, inv.get(0));
+        assertEquals(2, umbrella.effects.size());
+        assertTrue(umbrella.hasDoubleAttack());
+        assertTrue(umbrella.hasSlayerAgainst(Enemy.Category.CELESTIAL));
+        assertEquals(0.0, umbrella.critChance(), 1e-6);
+    }
+
+    @Test
+    public void enhanceSumsWithRandomVarianceAndConvertsOverflowToComboBonusCap15() {
+        // ベース+2、素材+2 → 合計4、delta=+1 で生値5 → 上限3にクランプ＆超過2点＝+10%ボーナス
+        Item base = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        base.enhanceLevel = 2;
+        Item mat1 = new Item(Item.Kind.UMBRELLA, 0, 0);
+        mat1.enhanceLevel = 2;
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(base);
+        inv.add(mat1);
+
+        CustomShop.Preview prev = CustomShop.preview(base, mat1, FloorEvent.NONE);
+        assertNotNull(prev);
+        assertTrue(prev.canOverflow);
+
+        CustomShop.Result res1 = CustomShop.execute(
+                inv, 0, 1, 0, base, null, 2000, FloorEvent.NONE, new FixedIntRandom(2)); // delta=+1
+        assertEquals(CustomShop.Status.OK, res1.status);
+        assertEquals(Item.MAX_ENHANCE, base.enhanceLevel);
+        assertEquals(2, res1.overflowPoints);
+        assertEquals(10, res1.addedComboBonusPercent);
+        assertEquals(10, base.comboBonusPercent);
+        // フライパン（客系特効）へ傘の2回攻撃が転移し、WeaponCombat.perHitAttack で0.625係数が効く
+        assertTrue(base.hasDoubleAttack());
+        assertTrue(base.hasSlayerAgainst(Enemy.Category.CUSTOMER));
+        assertEquals(6.25, WeaponCombat.perHitAttack(10.0, base), 1e-6);
+
+        // さらに+3素材で超過させても上限+15%でキャップされる
+        Item mat2 = new Item(Item.Kind.BAT, 0, 0);
+        mat2.enhanceLevel = 3;
+        inv.add(mat2);
+        CustomShop.Result res2 = CustomShop.execute(
+                inv, 0, 1, 0, base, null, 2000, FloorEvent.NONE, new FixedIntRandom(2)); // sum=6, raw=7, overflow=4
+        assertEquals(CustomShop.Status.OK, res2.status);
+        assertEquals(Item.MAX_ENHANCE, base.enhanceLevel);
+        assertEquals(5, res2.addedComboBonusPercent);
+        assertEquals(CustomShop.MAX_OVERFLOW_BONUS_PERCENT, base.comboBonusPercent);
+
+        // GameStateSerializer に comboBonus が出力される
+        GameStateSerializer serializer = new GameStateSerializer();
+        GameStateSerializer.Snapshot s = new GameStateSerializer.Snapshot();
+        s.buildVersion = "test";
+        s.subScreen = "none";
+        s.inventory = Collections.singletonList(base);
+        s.equippedWeapon = base;
+        String json = serializer.serialize(s);
+        assertTrue(json.contains("\"comboBonus\":15"));
+    }
+
+    @Test
+    public void nonEquipmentMaterialIsConsumedByOneUnitAndValidationRejectsInvalidCases() {
+        Item armor = new Item(Item.Kind.COAT, 0, 0);
+        armor.enhanceLevel = 0;
+        Item darts = new Item(Item.Kind.DARTS, 0, 0, 3);
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(armor);
+        inv.add(darts);
+
+        // 束アイテムを素材にすると1個だけ消費され残り2個残る。sum=0, delta=-1 は下限0にクランプ
+        CustomShop.Result res = CustomShop.execute(
+                inv, 0, 1, 0, null, armor, 2000, FloorEvent.NONE, new FixedIntRandom(0)); // delta=-1
+        assertEquals(CustomShop.Status.OK, res.status);
+        assertEquals(0, armor.enhanceLevel);
+        assertEquals(2, inv.size());
+        assertEquals(2, darts.count);
+
+        // バリデーション：消耗品ベース不可、同一アイテム不可、所持金不足不可
+        assertEquals(CustomShop.Status.INVALID_BASE,
+                CustomShop.execute(inv, 1, 0, 0, null, null, 2000, FloorEvent.NONE, new FixedIntRandom(1)).status);
+        assertEquals(CustomShop.Status.SAME_ITEM,
+                CustomShop.execute(inv, 0, 0, 0, null, null, 2000, FloorEvent.NONE, new FixedIntRandom(1)).status);
+        assertEquals(CustomShop.Status.INSUFFICIENT_GOLD,
+                CustomShop.execute(inv, 0, 1, 0, null, null, 100, FloorEvent.NONE, new FixedIntRandom(1)).status);
+    }
+}

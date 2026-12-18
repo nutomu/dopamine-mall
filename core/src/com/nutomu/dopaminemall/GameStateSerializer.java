@@ -198,6 +198,9 @@ final class GameStateSerializer {
                 sb.append(",\"count\":").append(it.count);
                 sb.append(",\"effects\":");
                 appendEffects(sb, it);
+                if (it.comboBonusPercent > 0) {
+                    sb.append(",\"comboBonus\":").append(it.comboBonusPercent);
+                }
                 sb.append('}');
             }
         }
@@ -321,6 +324,9 @@ final class GameStateSerializer {
         sb.append(",\"enhance\":").append(item.enhanceLevel);
         sb.append(",\"effects\":");
         appendEffects(sb, item);
+        if (item.comboBonusPercent > 0) {
+            sb.append(",\"comboBonus\":").append(item.comboBonusPercent);
+        }
         sb.append('}');
     }
 
