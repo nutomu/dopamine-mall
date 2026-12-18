@@ -1038,6 +1038,29 @@ final class MallOverlayRenderer {
     }
 
     static final int NPC_DEPOSIT_MAX_ROWS = 10;
+    /** カスタム屋ステップ0のヘッダ右上「修理」ボタン寸法（Issue #231：ヘッダ・所持金・行タップと誤爆しない独立領域）。 */
+    static final float CUSTOM_REPAIR_BTN_W = 250f;
+    static final float CUSTOM_REPAIR_BTN_H = 42f;
+    static final float CUSTOM_REPAIR_BTN_TOP_OFFSET = 10f;
+
+    /** カスタム屋「修理」ボタンの左端X座標を返す（Issue #231）。 */
+    static float customShopRepairButtonX(float panelX, float panelW) {
+        return panelX + panelW - MENU_PAD_X - CUSTOM_REPAIR_BTN_W;
+    }
+
+    /** カスタム屋「修理」ボタンの下端Y座標を返す（ヘッダ右上 y0 - 52f 〜 y0 - 10f、Issue #231）。 */
+    static float customShopRepairButtonY(float panelTopY) {
+        return panelTopY - CUSTOM_REPAIR_BTN_TOP_OFFSET - CUSTOM_REPAIR_BTN_H;
+    }
+
+    /** 指定座標 (wx, wy) がカスタム屋「修理」ボタン枠内かどうかを判定する（Issue #231）。 */
+    static boolean isCustomShopRepairButtonHit(float panelX, float panelTopY, float panelW,
+                                               float wx, float wy) {
+        float bx = customShopRepairButtonX(panelX, panelW);
+        float by = customShopRepairButtonY(panelTopY);
+        return wx >= bx && wx <= bx + CUSTOM_REPAIR_BTN_W
+                && wy >= by && wy <= by + CUSTOM_REPAIR_BTN_H;
+    }
 
     /** 預かりNPC預け入れメニューの表示開始インデックスを計算する。 */
     static int npcDepositWindowStart(int selectedIndex, int itemCount) {
@@ -1361,6 +1384,9 @@ final class MallOverlayRenderer {
             }
         }
         int fee = CustomShop.feeFor(feeRef, floorEvent);
+        boolean showRepairBtn = (step == 0 && CustomShop.isRepairable(feeRef));
+        int repairFee = showRepairBtn ? CustomShop.repairFeeFor(feeRef, floorEvent) : 0;
+        boolean canAffordRepair = showRepairBtn && playerGold >= repairFee;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -1372,6 +1398,25 @@ final class MallOverlayRenderer {
         shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
         shapes.rect(x0, y0 - panelH, panelW, 1.5f);
         drawDivider(x0, panelW, y0 - 108f);
+        if (showRepairBtn) {
+            float bx = customShopRepairButtonX(x0, panelW);
+            float by = customShopRepairButtonY(y0);
+            if (canAffordRepair) {
+                shapes.setColor(1f, 0.85f, 0.28f, 0.24f);
+            } else {
+                shapes.setColor(0.95f, 0.48f, 0.44f, 0.18f);
+            }
+            shapes.rect(bx, by, CUSTOM_REPAIR_BTN_W, CUSTOM_REPAIR_BTN_H);
+            if (canAffordRepair) {
+                shapes.setColor(1f, 0.88f, 0.35f, 0.92f);
+            } else {
+                shapes.setColor(0.95f, 0.55f, 0.50f, 0.82f);
+            }
+            shapes.rect(bx, by, CUSTOM_REPAIR_BTN_W, 2f);
+            shapes.rect(bx, by + CUSTOM_REPAIR_BTN_H - 2f, CUSTOM_REPAIR_BTN_W, 2f);
+            shapes.rect(bx, by, 2f, CUSTOM_REPAIR_BTN_H);
+            shapes.rect(bx + CUSTOM_REPAIR_BTN_W - 2f, by, 2f, CUSTOM_REPAIR_BTN_H);
+        }
         if (!inventory.isEmpty()) {
             int sel = Math.max(0, Math.min(selectedIndex, inventory.size() - 1));
             int visIdx = sel - start;
@@ -1396,11 +1441,18 @@ final class MallOverlayRenderer {
         String stepDesc = step == 1 && feeRef != null
                 ? Localization.t("custom.step_material", DepositNpc.formatItemName(feeRef))
                 : Localization.t("custom.step_base");
-        if (step == 0 && CustomShop.isRepairable(feeRef)) {
-            stepDesc += Localization.t("custom.repair_hint",
-                    Localization.formatCurrency(CustomShop.repairFeeFor(feeRef, floorEvent)));
-        }
         smallFont.draw(batch, stepDesc, x0 + MENU_PAD_X, y0 - 56f);
+        if (showRepairBtn) {
+            float bx = customShopRepairButtonX(x0, panelW);
+            float by = customShopRepairButtonY(y0);
+            String repairLabel = Localization.t("custom.repair_button",
+                    Localization.formatCurrency(repairFee));
+            layout.setText(smallFont, repairLabel);
+            float rx = bx + (CUSTOM_REPAIR_BTN_W - layout.width) / 2f;
+            float ry = by + CUSTOM_REPAIR_BTN_H / 2f + smallFont.getCapHeight() / 2f;
+            smallFont.setColor(canAffordRepair ? Color.GOLD : Color.SALMON);
+            smallFont.draw(batch, repairLabel, rx, ry);
+        }
         smallFont.setColor(playerGold >= fee ? Color.GOLD : Color.SALMON);
         smallFont.draw(batch, Localization.t("npc.header",
                 Localization.formatCurrency(playerGold), Localization.formatCurrency(fee),
