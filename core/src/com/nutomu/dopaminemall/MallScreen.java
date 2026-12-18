@@ -1117,12 +1117,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 指定したタイルにあるアイテムを返す。なければ null。 */
     private Item itemAt(int x, int y) {
-        for (Item it : items) {
-            if (it.x == x && it.y == y) {
-                return it;
-            }
-        }
-        return null;
+        return GimmickLogic.itemAt(items, x, y);
     }
 
     /** 指定したタイルにいる敵を返す。いなければ null。
@@ -2421,9 +2416,8 @@ public class MallScreen implements Screen, InputProcessor {
         mine.active = false;
         // 被害範囲は周囲8マス固定、ダメージは少しランダム（±1/8。
         // 数値は調整前提、2026-12-13決定）。
-        int damage = Math.max(1, (int) Math.round(
-                (MINE_DAMAGE_BASE + floorNumber / 2)
-                        * (0.875 + 0.25 * playRng.nextDouble())));
+        int damage = GimmickLogic.calcMineDamage(
+                MINE_DAMAGE_BASE, floorNumber, playRng);
         recordEvent("gimmick_mine");
         sfx.play(SoundEffects.Se.MINE);
         flash(1f, 0.5f, 0.2f);
@@ -2439,15 +2433,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             // 巨大ボスは爆発範囲に入った部位の中で一番効く倍率を使う
             // （無敵部位だけならダメージ0）。
-            double partMult = 0;
-            for (int dy = 0; dy < e.tileHeight(); dy++) {
-                for (int dx = 0; dx < e.tileWidth(); dx++) {
-                    if (chebyshev(e.x + dx, e.y + dy, mine.x, mine.y) <= 1) {
-                        partMult = Math.max(partMult, Enemy.partDamageMultiplier(
-                                e.partAt(e.x + dx, e.y + dy)));
-                    }
-                }
-            }
+            double partMult = GimmickLogic.minePartMultiplier(e, mine.x, mine.y);
             int dealt = e.takeFixedDamage(damage, partMult);
             if (enemyVisible(e)) {
                 setMessage(dealt > 0
@@ -2505,10 +2491,8 @@ public class MallScreen implements Screen, InputProcessor {
         g.active = false;
         Floor.SwitchColor color = g.switchColor == null
                 ? Floor.SwitchColor.YELLOW : g.switchColor;
-        Random random = new Random(masterSeed ^ floor.seed
-                ^ 0x535749544348L
-                ^ ((long) floorNumber << 48)
-                ^ ((long) g.x << 16) ^ (long) g.y);
+        Random random = GimmickLogic.switchFloorRng(
+                masterSeed, floor.seed, floorNumber, g.x, g.y);
         Floor.SwitchEvent event = Floor.switchEventFor(
                 color, random.nextInt(100));
         setMessage(Localization.t("msg.gimmick_switch"));
@@ -2556,34 +2540,8 @@ public class MallScreen implements Screen, InputProcessor {
     /** スイッチ床のアイテム出現先：主人公の周囲8マスの空きタイルから
      * 決定的に1つ選ぶ。なければ null（主人公の足元に落とす）。 */
     private int[] switchItemTile(Random random) {
-        List<int[]> tiles = new ArrayList<int[]>();
-        for (int dy = -1; dy <= 1; dy++) {
-            for (int dx = -1; dx <= 1; dx++) {
-                if (dx == 0 && dy == 0) {
-                    continue;
-                }
-                int x = playerX + dx;
-                int y = playerY + dy;
-                if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y)) {
-                    continue;
-                }
-                if ((x == floor.escX && y == floor.escY)
-                        || (x == floor.stairX && y == floor.stairY)) {
-                    continue;
-                }
-                if (enemyAt(x, y) != null || itemAt(x, y) != null
-                        || floor.gimmickAt(x, y) != null
-                        || floor.cartAt(x, y) != null
-                        || depositNpcs.npcAt(x, y) != null) {
-                    continue;
-                }
-                tiles.add(new int[]{x, y});
-            }
-        }
-        if (tiles.isEmpty()) {
-            return null;
-        }
-        return tiles.get(random.nextInt(tiles.size()));
+        return GimmickLogic.switchItemTile(
+                floor, playerX, playerY, enemies, items, depositNpcs, random);
     }
 
     /**
@@ -2594,51 +2552,13 @@ public class MallScreen implements Screen, InputProcessor {
      * 通常のモンスターハウスと同じくボス曲に切り替わる。
      */
     private void spawnSwitchMonsterHouse(Random random) {
-        int room = floor.roomId[playerX][playerY];
-        int x0 = Math.max(1, playerX - 2);
-        int x1 = Math.min(floor.w - 2, playerX + 2);
-        int y0 = Math.max(1, playerY - 2);
-        int y1 = Math.min(floor.h - 2, playerY + 2);
-        if (room >= 0) {
-            x0 = floor.w;
-            y0 = floor.h;
-            x1 = -1;
-            y1 = -1;
-            for (int x = 0; x < floor.w; x++) {
-                for (int y = 0; y < floor.h; y++) {
-                    if (floor.roomId[x][y] == room) {
-                        x0 = Math.min(x0, x);
-                        x1 = Math.max(x1, x);
-                        y0 = Math.min(y0, y);
-                        y1 = Math.max(y1, y);
-                    }
-                }
-            }
-        }
-        List<int[]> tiles = new ArrayList<int[]>();
-        for (int x = x0; x <= x1; x++) {
-            for (int y = y0; y <= y1; y++) {
-                if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y)) {
-                    continue;
-                }
-                if (room >= 0 && floor.roomId[x][y] != room) {
-                    continue;
-                }
-                if (chebyshev(x, y, playerX, playerY) <= 1) {
-                    continue;
-                }
-                if ((x == floor.escX && y == floor.escY)
-                        || (x == floor.stairX && y == floor.stairY)) {
-                    continue;
-                }
-                if (enemyAt(x, y) != null || floor.gimmickAt(x, y) != null
-                        || floor.cartAt(x, y) != null
-                        || depositNpcs.npcAt(x, y) != null) {
-                    continue;
-                }
-                tiles.add(new int[]{x, y});
-            }
-        }
+        int[] bounds = GimmickLogic.switchMonsterHouseBounds(floor, playerX, playerY);
+        int x0 = bounds[0];
+        int y0 = bounds[1];
+        int x1 = bounds[2];
+        int y1 = bounds[3];
+        List<int[]> tiles = GimmickLogic.switchMonsterHouseSpawnTiles(
+                floor, playerX, playerY, bounds, enemies, depositNpcs);
         int count = Math.min(tiles.size(), SWITCH_MONSTER_HOUSE_MIN
                 + random.nextInt(SWITCH_MONSTER_HOUSE_MAX
                         - SWITCH_MONSTER_HOUSE_MIN + 1));
