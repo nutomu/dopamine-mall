@@ -1128,12 +1128,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** 指定したタイルにいる敵を返す。いなければ null。
      * 巨大ボス（2026-12-13決定）は2×2のどのマスでもその敵を返す。 */
     private Enemy enemyAt(int x, int y) {
-        for (Enemy e : enemies) {
-            if (e.occupies(x, y)) {
-                return e;
-            }
-        }
-        return null;
+        return GimmickLogic.enemyAt(enemies, x, y);
     }
 
     /** 敵の体のどれかのマスが探索済みか（表示判定用）。 */
@@ -1151,32 +1146,12 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 敵の体の下にあるギミック一覧（巨大ボスは複数マス分）。 */
     private List<Floor.Gimmick> gimmicksUnder(Enemy e) {
-        List<Floor.Gimmick> result = new ArrayList<Floor.Gimmick>();
-        for (int dy = 0; dy < e.tileHeight(); dy++) {
-            for (int dx = 0; dx < e.tileWidth(); dx++) {
-                Floor.Gimmick g = floor.gimmickAt(e.x + dx, e.y + dy);
-                if (g != null && !result.contains(g)) {
-                    result.add(g);
-                }
-            }
-        }
-        return result;
+        return GimmickLogic.gimmicksUnder(floor, e);
     }
 
     /** 敵の体のどれかのマスが滑る床か（清掃員は滑らない）。 */
     private boolean enemyOnSlippery(Enemy e) {
-        if (e.kind == Enemy.Kind.CLEANER) {
-            return false;
-        }
-        for (int dy = 0; dy < e.tileHeight(); dy++) {
-            for (int dx = 0; dx < e.tileWidth(); dx++) {
-                if (floor.inBounds(e.x + dx, e.y + dy)
-                        && floor.slippery[e.x + dx][e.y + dy]) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return GimmickLogic.enemyOnSlippery(floor, e);
     }
 
     /**
@@ -2697,27 +2672,8 @@ public class MallScreen implements Screen, InputProcessor {
      * （モンスターハウスへは飛んでよい）。階段・ギミック・敵・主人公の
      * いるタイルも除く。見つからなければ null。 */
     private int[] randomWarpDestination() {
-        for (int tries = 0; tries < 200; tries++) {
-            int x = 1 + playRng.nextInt(floor.w - 2);
-            int y = 1 + playRng.nextInt(floor.h - 2);
-            if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y)) {
-                continue;
-            }
-            if ((x == floor.escX && y == floor.escY)
-                    || (x == floor.stairX && y == floor.stairY)) {
-                continue;
-            }
-            if (floor.gimmickAt(x, y) != null || enemyAt(x, y) != null
-                    || floor.cartAt(x, y) != null
-                    || depositNpcs.npcAt(x, y) != null) {
-                continue;
-            }
-            if (x == playerX && y == playerY) {
-                continue;
-            }
-            return new int[]{x, y};
-        }
-        return null;
+        return GimmickLogic.randomWarpDestination(
+                floor, playerX, playerY, enemies, depositNpcs, playRng);
     }
 
     /** 回復床・DP床のターン経過（2026-12-13決定）。
@@ -2728,25 +2684,14 @@ public class MallScreen implements Screen, InputProcessor {
         Floor.Gimmick pg = floor.gimmickAt(playerX, playerY);
         if (pg != null && pg.kind == Floor.GimmickKind.HEAL
                 && playerHp < playerMaxHp()) {
-            int heal = Math.max(1,
-                    (int) Math.round(playerMaxHp() * HEAL_FLOOR_FRACTION_PER_TURN));
+            int heal = GimmickLogic.healFloorAmount(
+                    playerMaxHp(), HEAL_FLOOR_FRACTION_PER_TURN);
             playerHp = Math.min(playerMaxHp(), playerHp + heal);
         } else if (pg != null && pg.kind == Floor.GimmickKind.DP) {
             addDopamine(DP_FLOOR_PER_TURN);
         }
-        for (Enemy e : enemies) {
-            boolean onHeal = false;
-            for (Floor.Gimmick eg : gimmicksUnder(e)) {
-                if (eg.kind == Floor.GimmickKind.HEAL) {
-                    onHeal = true;
-                }
-            }
-            if (onHeal && e.hp < e.maxHp) {
-                int heal = Math.max(1,
-                        (int) Math.round(e.maxHp * HEAL_FLOOR_FRACTION_PER_TURN));
-                e.hp = Math.min(e.maxHp, e.hp + heal);
-            }
-        }
+        GimmickLogic.applyHealFloorToEnemies(
+                floor, enemies, HEAL_FLOOR_FRACTION_PER_TURN);
     }
 
     /** 攻撃結果に応じた簡潔な効果タグ（2回攻撃・特効・クリティカル）を組み立てる（Issue #199）。 */
@@ -2914,17 +2859,8 @@ public class MallScreen implements Screen, InputProcessor {
      * 回転床に乗ると方向が捻じ曲げられる。1マスも動けなければ false
      * （ターン消費は呼び出し側）。 */
     private boolean canPushCart(Floor.Cart cart, int dx, int dy) {
-        int nx = cart.x + dx;
-        int ny = cart.y + dy;
-        if (!floor.inBounds(nx, ny)
-                || floor.tiles[nx][ny] != Floor.Tile.FLOOR
-                || (nx == playerX && ny == playerY)
-                || floor.isInBossRoom(nx, ny)
-                || depositNpcs.npcAt(nx, ny) != null) {
-            return false;
-        }
-        Floor.Cart other = floor.cartAt(nx, ny);
-        return other == null || other == cart;
+        return GimmickLogic.canPushCart(
+                floor, cart, dx, dy, playerX, playerY, depositNpcs);
     }
 
     private boolean pushCart(Floor.Cart cart, int dx, int dy) {
@@ -2935,19 +2871,11 @@ public class MallScreen implements Screen, InputProcessor {
         int lastFreeY = cart.y;
         int limit = (floor.w + floor.h) * 2;
         for (int step = 0; step < limit; step++) {
+            if (!canPushCart(cart, dx, dy)) {
+                break;
+            }
             int nx = cart.x + dx;
             int ny = cart.y + dy;
-            if (!floor.inBounds(nx, ny)
-                    || floor.tiles[nx][ny] != Floor.Tile.FLOOR
-                    || (nx == playerX && ny == playerY)
-                    || floor.isInBossRoom(nx, ny)
-                    || depositNpcs.npcAt(nx, ny) != null) {
-                break;
-            }
-            Floor.Cart other = floor.cartAt(nx, ny);
-            if (other != null && other != cart) {
-                break;
-            }
             cart.x = nx;
             cart.y = ny;
             moved = true;
@@ -5279,28 +5207,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 敵やプレイヤーのいるマスは遮らない（ゆるめの仮仕様）。
      */
     private boolean hasLineOfSight(int x0, int y0, int x1, int y1) {
-        int dx = Math.abs(x1 - x0);
-        int dy = Math.abs(y1 - y0);
-        int sx = x0 < x1 ? 1 : -1;
-        int sy = y0 < y1 ? 1 : -1;
-        int err = dx - dy;
-        int x = x0;
-        int y = y0;
-        while (x != x1 || y != y1) {
-            int e2 = 2 * err;
-            if (e2 > -dy) {
-                err -= dy;
-                x += sx;
-            }
-            if (e2 < dx) {
-                err += dx;
-                y += sy;
-            }
-            if ((x != x1 || y != y1) && !floor.isWalkable(x, y)) {
-                return false;
-            }
-        }
-        return true;
+        return GimmickLogic.hasLineOfSight(floor, x0, y0, x1, y1);
     }
 
     /**
