@@ -31,6 +31,8 @@ public final class CustomShop {
     public static final int BASE_FEE = 500;
     /** カスタム屋のベースレアリティ1あたりの追加手数料（円）。 */
     public static final int FEE_PER_RARITY = 10;
+    /** カスタム屋修理のマイナス1段階あたり料金（円、Issue #222）。 */
+    public static final int REPAIR_FEE_PER_POINT = 150;
 
     private CustomShop() {
     }
@@ -42,7 +44,29 @@ public final class CustomShop {
         INVALID_MATERIAL,
         SAME_ITEM,
         INSUFFICIENT_GOLD,
-        INVALID_CHOICE
+        INVALID_CHOICE,
+        NOT_NEEDED
+    }
+
+    /** カスタム屋修理の実行結果（Issue #222）。 */
+    public static final class RepairResult {
+        public final Status status;
+        public final Item repairedItem;
+        public final int beforeEnhance;
+        public final int afterEnhance;
+        public final int feePaid;
+
+        RepairResult(Status status, Item repairedItem, int beforeEnhance, int afterEnhance, int feePaid) {
+            this.status = status;
+            this.repairedItem = repairedItem;
+            this.beforeEnhance = beforeEnhance;
+            this.afterEnhance = afterEnhance;
+            this.feePaid = feePaid;
+        }
+
+        static RepairResult error(Status status) {
+            return new RepairResult(status, null, 0, 0, 0);
+        }
     }
 
     /** 確定前プレビュー情報。 */
@@ -156,6 +180,47 @@ public final class CustomShop {
                 && (item.kind.type == Item.Type.WEAPON || item.kind.type == Item.Type.ARMOR);
     }
 
+    /** カスタム屋で修理可能かどうか（武器・防具かつ強化値がマイナスの場合のみ。Issue #222）。 */
+    public static boolean isRepairable(Item item) {
+        return isEligibleBase(item) && item.enhanceLevel < 0;
+    }
+
+    /**
+     * カスタム屋修理の手数料（円）：マイナス幅に比例（{@code |enhanceLevel| × 150円}、タイムセール20%オフ）。
+     * 修理対象外なら 0 を返す。
+     */
+    public static int repairFeeFor(Item item, FloorEvent event) {
+        if (!isRepairable(item)) {
+            return 0;
+        }
+        int deficit = -Item.clampEnhance(item.enhanceLevel);
+        int raw = deficit * REPAIR_FEE_PER_POINT;
+        if (event == FloorEvent.SALE) {
+            return Math.max(1, (raw * 4) / 5);
+        }
+        return raw;
+    }
+
+    /**
+     * カスタム屋でマイナス強化値の装備を 0 まで修理する（Issue #222）。
+     * プラス側への強化は魔改造（{@link #execute}）のみ。
+     */
+    public static RepairResult repair(Item item, int playerGold, FloorEvent event) {
+        if (!isEligibleBase(item)) {
+            return RepairResult.error(Status.INVALID_BASE);
+        }
+        if (item.enhanceLevel >= 0) {
+            return RepairResult.error(Status.NOT_NEEDED);
+        }
+        int fee = repairFeeFor(item, event);
+        if (playerGold < fee) {
+            return RepairResult.error(Status.INSUFFICIENT_GOLD);
+        }
+        int before = item.enhanceLevel;
+        item.enhanceLevel = 0;
+        return new RepairResult(Status.OK, item, before, 0, fee);
+    }
+
     /**
      * カスタム屋の手数料（円）：{@code 500 + ベースのR × 10}（500〜1,500円）。
      * タイムセール時は20%オフ（既存ショップ・NPC仕様と統一）。
@@ -262,8 +327,9 @@ public final class CustomShop {
         }
         int fee = feeFor(base, event);
         int sum = base.enhanceLevel + material.enhanceLevel;
-        int minResult = Math.max(0, Math.min(Item.MAX_ENHANCE, sum - 1));
-        int maxResult = Math.max(0, Math.min(Item.MAX_ENHANCE, sum + 1));
+        int minFloor = sum < 0 ? Item.MIN_ENHANCE : 0;
+        int minResult = Math.max(minFloor, Math.min(Item.MAX_ENHANCE, sum - 1));
+        int maxResult = Math.max(minFloor, Math.min(Item.MAX_ENHANCE, sum + 1));
         boolean canOverflow = (sum + 1) > Item.MAX_ENHANCE;
         List<ItemEffect> candidates = mergeEffectCandidates(base, material);
         List<List<ItemEffect>> choices = buildEffectChoices(base, material);
@@ -328,6 +394,7 @@ public final class CustomShop {
 
         int beforeEnhance = base.enhanceLevel;
         int sum = base.enhanceLevel + material.enhanceLevel;
+        int minFloor = sum < 0 ? Item.MIN_ENHANCE : 0;
         int delta = (rng != null ? rng.nextInt(3) : 1) - 1; // -1, 0, +1
         int rawEnhance = sum + delta;
         int afterEnhance;
@@ -336,7 +403,7 @@ public final class CustomShop {
             afterEnhance = Item.MAX_ENHANCE;
             overflowPoints = rawEnhance - Item.MAX_ENHANCE;
         } else {
-            afterEnhance = Math.max(0, rawEnhance);
+            afterEnhance = Math.max(minFloor, rawEnhance);
         }
 
         int prevBonus = Math.max(0, base.comboBonusPercent);

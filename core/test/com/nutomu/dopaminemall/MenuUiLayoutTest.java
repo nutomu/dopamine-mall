@@ -42,11 +42,13 @@ public class MenuUiLayoutTest {
     public void inventoryDetailMovesEffectAndRarityToBottomArea() {
         Localization.setLanguage(Localization.Language.JAPANESE);
         Item sword = new Item(Item.Kind.UMBRELLA, 0, 0);
-        sword.discounted = true;
+        sword.enhanceLevel = -2;
+        String row = MallOverlayRenderer.formatInventoryRowLabel(sword, false);
         String effect = MallOverlayRenderer.formatInventoryEffectLine(sword);
         String meta = MallOverlayRenderer.formatInventoryMetaLine(sword);
+        assertTrue(row.contains("-2"));
         assertTrue(effect.contains("攻撃"));
-        assertTrue(effect.contains("割引"));
+        assertTrue(effect.contains("-20%"));
         assertTrue(meta.contains("R" + sword.kind.rarity));
         assertTrue(meta.contains(sword.kind.rarityLabel()));
     }

@@ -39,8 +39,12 @@ import java.util.Random;
  * 数値・式はテストプレイ／シミュレーションでリファイン前提の出発点。
  */
 public class Item {
-    /** 武器の強化の上限（研磨剤で1つの武器につき最大+3）。 */
-    public static final int MAX_ENHANCE = 3;
+    /** 装備の強化値の下限（Issue #222: -5〜+5）。 */
+    public static final int MIN_ENHANCE = -5;
+    /** 装備の強化値の上限（Issue #222: -5〜+5）。 */
+    public static final int MAX_ENHANCE = 5;
+    /** 強化値1段階あたりの倍率変化（%）。基礎値 × (1 + 強化値 × 10%)。 */
+    public static final int ENHANCE_PERCENT_PER_LEVEL = 10;
 
     /** アイテムの系統。 */
     public enum Type {
@@ -366,12 +370,8 @@ public class Item {
     public final Kind kind;
     public int x;
     public int y;
-    /** 割引シール付きかどうか（割引シールを貼る店員の特殊行動で付く）。
-     * 付いていると効果が弱くなる：消耗品は回復量が半分、武器・防具は
-     * ボーナスが1減る（最低0）。シールは剥がせない。 */
-    public boolean discounted = false;
-    /** 研磨剤による武器の強化回数（0〜MAX_ENHANCE）。武器以外では使わない。
-     * 強化はアイテム自体に付くので、盗まれて返ってきても残る。 */
+    /** 装備（武器・防具）の強化値（{@link #MIN_ENHANCE}〜{@link #MAX_ENHANCE}、-5〜+5）。
+     * 装備以外では常に 0（Issue #222 で discounted フラグを廃止しマイナス強化値へ統一）。 */
     public int enhanceLevel = 0;
     /** 所持・束の個数（通常1。投擲系の束は 1..kind.maxStack。Issue #76）。 */
     public int count = 1;
@@ -493,7 +493,6 @@ public class Item {
                     break;
                 }
                 if (held.kind == incoming.kind
-                        && held.discounted == incoming.discounted
                         && held.enhanceLevel == incoming.enhanceLevel
                         && held.count < maxStack) {
                     int space = maxStack - held.count;
@@ -511,7 +510,6 @@ public class Item {
                     return AddResult.ADDED_ALL;
                 }
                 Item chunk = new Item(incoming.kind, incoming.x, incoming.y, maxStack);
-                chunk.discounted = incoming.discounted;
                 chunk.enhanceLevel = incoming.enhanceLevel;
                 inventory.add(chunk);
                 incoming.count -= maxStack;
@@ -525,32 +523,144 @@ public class Item {
         return AddResult.ADDED_ALL;
     }
 
-    /** 実効の回復量（Rから算出。割引シール付きなら半分）。 */
+    /** 強化値を {@link #MIN_ENHANCE}〜{@link #MAX_ENHANCE}（-5〜+5）にクランプする。 */
+    public static int clampEnhance(int level) {
+        return Math.max(MIN_ENHANCE, Math.min(MAX_ENHANCE, level));
+    }
+
+    /** 強化値に対応する割合変化（%）を返す（例: +2 → +20、-3 → -30）。 */
+    public static int enhancePercent(int level) {
+        return clampEnhance(level) * ENHANCE_PERCENT_PER_LEVEL;
+    }
+
+    /**
+     * 割合方式による装備ボーナス算出（Issue #222）。
+     * {@code 基礎値 × (1 + 強化値 × 10%)} を四捨五入し、強化値が正なら最低 +1、負なら最低 -1 を保証する（結果下限 0）。
+     */
+    public static int applyEnhanceRatio(int base, int enhanceLevel) {
+        if (base <= 0) {
+            return 0;
+        }
+        int clamped = clampEnhance(enhanceLevel);
+        if (clamped == 0) {
+            return base;
+        }
+        int delta = (int) Math.round(base * (clamped * ENHANCE_PERCENT_PER_LEVEL / 100.0));
+        if (clamped > 0 && delta < 1) {
+            delta = 1;
+        } else if (clamped < 0 && delta > -1) {
+            delta = -1;
+        }
+        return Math.max(0, base + delta);
+    }
+
+    /** 名前末尾に付ける強化値タグ（0なら空、+N / -N）。 */
+    public static String formatEnhanceTag(int enhanceLevel) {
+        int clamped = clampEnhance(enhanceLevel);
+        if (clamped > 0) {
+            return "+" + clamped;
+        }
+        if (clamped < 0) {
+            return String.valueOf(clamped);
+        }
+        return "";
+    }
+
+    /** メッセージ・プレビュー用の符号付き強化値文字列（+2 / 0 / -1）。 */
+    public static String formatEnhanceSigned(int enhanceLevel) {
+        int clamped = clampEnhance(enhanceLevel);
+        if (clamped > 0) {
+            return "+" + clamped;
+        }
+        return String.valueOf(clamped);
+    }
+
+    /** 強化値に応じた率表記（0なら空、例: " (+20%)" / " (-10%)"）。 */
+    public static String formatEnhancePercentTag(int enhanceLevel) {
+        int pct = enhancePercent(enhanceLevel);
+        if (pct > 0) {
+            return " (+" + pct + "%)";
+        }
+        if (pct < 0) {
+            return " (" + pct + "%)";
+        }
+        return "";
+    }
+
+    /**
+     * 旧セーブデータからの移行用強化値変換（Issue #222）。
+     * 旧 discounted フラグ付きの武器・防具は強化値 -1 へ変換し、消費アイテム・矢は無視（0）する。
+     */
+    public static int migrateLegacyEnhance(Type type, int savedEnhance, boolean legacyDiscounted) {
+        if (type != Type.WEAPON && type != Type.ARMOR) {
+            return 0;
+        }
+        int migrated = legacyDiscounted ? savedEnhance - 1 : savedEnhance;
+        return clampEnhance(migrated);
+    }
+
+    /**
+     * 階層に応じた劣化（値引きシール等）の1回あたり低下幅を返す（Issue #222）。
+     * 基本 -1（1〜60F）、上層 -2（61〜89F）、天界 -3（90F以上）。
+     */
+    public static int degradeStepForFloor(int floorNumber) {
+        if (floorNumber >= 90) {
+            return 3;
+        }
+        if (floorNumber >= 61) {
+            return 2;
+        }
+        return 1;
+    }
+
+    /**
+     * 劣化系（値引きシール等）の対象装備部位を選ぶ（Issue #222）。
+     * 装備中の武器（0）または防具（1）のみ対象。未装備または両方すでに下限（-5）なら -1 を返す。
+     * 両方対象可能な場合、直前に貼られた部位（lastDegradedSlot）を除外して連続直撃を緩和する。
+     */
+    public static int selectDegradeSlot(Item equippedWeapon, Item equippedArmor,
+                                        int lastDegradedSlot, Random rng) {
+        boolean canWeapon = equippedWeapon != null && equippedWeapon.enhanceLevel > MIN_ENHANCE;
+        boolean canArmor = equippedArmor != null && equippedArmor.enhanceLevel > MIN_ENHANCE;
+        if (!canWeapon && !canArmor) {
+            return -1;
+        }
+        if (canWeapon && canArmor) {
+            if (lastDegradedSlot == 0) {
+                return 1;
+            }
+            if (lastDegradedSlot == 1) {
+                return 0;
+            }
+            return (rng != null && rng.nextBoolean()) ? 1 : 0;
+        }
+        return canWeapon ? 0 : 1;
+    }
+
+    /** 実効の回復量（Rから算出。Issue #222 で消耗品への割引シール影響を廃止）。 */
     public int effectiveHeal() {
-        int heal = kind.heal > 0 ? healFromRarity(kind.rarity) : 0;
-        return discounted ? heal / 2 : heal;
+        return kind.heal > 0 ? healFromRarity(kind.rarity) : 0;
     }
 
-    /** 実効のドーパミン回復量（割引シール付きなら半分）。 */
+    /** 実効のドーパミン回復量（Issue #222 で消耗品への割引シール影響を廃止）。 */
     public int effectiveDopamine() {
-        return discounted ? kind.dopamine / 2 : kind.dopamine;
+        return kind.dopamine;
     }
 
-    /** 実効の攻撃力ボーナス（Rから算出＋強化分。割引シール付きなら合計が1減る。最低0）。
+    /** 実効の攻撃力ボーナス（Rから算出 × 割合方式強化、最低±1保証、下限0。Issue #222）。
      * 2回攻撃武器の62.5%係数は武器ボーナス単体ではなく、WeaponCombat.perHitAttack で
      * 1打の攻撃力全体へ適用する（Issue #203）。 */
     public int effectiveAttackBonus() {
         int base = kind.type == Type.WEAPON
                 ? weaponAttackFromRarity(kind.rarity) : kind.attackBonus;
-        int total = base + enhanceLevel;
-        return discounted ? Math.max(0, total - 1) : total;
+        return kind.type == Type.WEAPON ? applyEnhanceRatio(base, enhanceLevel) : Math.max(0, base);
     }
 
-    /** 実効の防御力ボーナス（Rから算出＋カスタム屋の強化分。割引シール付きなら1減る。最低0）。 */
+    /** 実効の防御力ボーナス（Rから算出 × 割合方式強化、最低±1保証、下限0。Issue #222）。 */
     public int effectiveDefenseBonus() {
-        int bonus = (kind.type == Type.ARMOR
-                ? armorDefenseFromRarity(kind.rarity) : kind.defenseBonus) + enhanceLevel;
-        return discounted ? Math.max(0, bonus - 1) : bonus;
+        int base = kind.type == Type.ARMOR
+                ? armorDefenseFromRarity(kind.rarity) : kind.defenseBonus;
+        return kind.type == Type.ARMOR ? applyEnhanceRatio(base, enhanceLevel) : Math.max(0, base);
     }
 
     // ---- レアリティ値からの効果算出（仮計算式、2026-12-13決定） ----

@@ -418,12 +418,27 @@ final class MallHudRenderer {
                 + " " + Localization.t("hud.def") + " " + s.playerDefense);
         // 武器・防具は最初から2行に分ける（1行だと変な位置で折り返すため。
         // 2026-12-17 にゅーいち指摘）。長い名前は各行で折り返す。
+        if (s.equippedWeapon != null && s.equippedWeapon.enhanceLevel < 0) {
+            hudFont.setColor(1f, 0.45f, 0.45f, 1f);
+        } else {
+            hudFont.setColor(Color.WHITE);
+        }
         y = drawWrapped(lx, lw, y,
                 Localization.t("hud.wpn") + ":"
-                        + (s.equippedWeapon != null ? s.equippedWeapon.kind.label() : "-"));
+                        + (s.equippedWeapon != null
+                        ? s.equippedWeapon.kind.label() + Item.formatEnhanceTag(s.equippedWeapon.enhanceLevel)
+                        : "-"));
+        if (s.equippedArmor != null && s.equippedArmor.enhanceLevel < 0) {
+            hudFont.setColor(1f, 0.45f, 0.45f, 1f);
+        } else {
+            hudFont.setColor(Color.WHITE);
+        }
         y = drawWrapped(lx, lw, y,
                 Localization.t("hud.arm") + ":"
-                        + (s.equippedArmor != null ? s.equippedArmor.kind.label() : "-"));
+                        + (s.equippedArmor != null
+                        ? s.equippedArmor.kind.label() + Item.formatEnhanceTag(s.equippedArmor.enhanceLevel)
+                        : "-"));
+        hudFont.setColor(Color.WHITE);
         y -= 8;
         addHudDivider(lx, y, lw);
         y -= 16;
