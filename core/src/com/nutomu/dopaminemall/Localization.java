@@ -89,10 +89,10 @@ public final class Localization {
         put("title.none_buff", "No buff", "バフなし");
         put("title.explorer", "Mall Explorer", "モール探索者");
         put("title.explorer_cond", "Seen 20%", "目撃率20%で解放");
-        put("title.explorer_buff", "Start Gold +10G", "初期所持金+10G");
+        put("title.explorer_buff", "Start Gold +100 yen", "初期所持金+100円");
         put("title.guide", "Mall Guide", "モール案内人");
         put("title.guide_cond", "Seen 50%", "目撃率50%で解放");
-        put("title.guide_buff", "Start Gold +20G", "初期所持金+20G");
+        put("title.guide_buff", "Start Gold +200 yen", "初期所持金+200円");
         put("title.regular", "Mall Regular", "モール常連");
         put("title.regular_cond", "Defeated 20%", "撃破率20%で解放");
         put("title.regular_buff", "Max HP +2", "最大HP+2");
@@ -104,7 +104,7 @@ public final class Localization {
         put("title.connoisseur_buff", "Start DP +10%", "初期DP+10%");
         put("title.master", "Mall Master", "モール支配人");
         put("title.master_cond", "Details 50%", "詳細率50%で解放");
-        put("title.master_buff", "Max HP +2 / Gold +15G", "最大HP+2・初期所持金+15G");
+        put("title.master_buff", "Max HP +2 / Gold +150 yen", "最大HP+2・初期所持金+150円");
         put("title.menu_hint",
                 "Enter: confirm  N: cancel  Tab: help",
                 "エンター：決定  N：キャンセル  Tab：操作説明");
@@ -267,7 +267,7 @@ public final class Localization {
         put("hud.wpn", "WPN", "武器");
         put("hud.arm", "ARM", "防具");
         put("hud.turn", "TURN %d", "ターン %d");
-        put("hud.gold", "GOLD %d G", "所持金 %d G");
+        put("hud.gold", "GOLD %s", "所持金 %s");
         put("hud.dopamine", "DP %d%%", "DP %d%%");
         put("hud.minimap", "MINIMAP", "ミニマップ");
         put("hud.recent", "Recent:", "最近：");
@@ -284,7 +284,7 @@ public final class Localization {
 
         put("msg.attacked", "Attacked %s for %d dmg!", "%sに %d ダメージ！");
         put("msg.defeated", "Defeated %s!", "%sを倒した！");
-        put("msg.gold_gained", "Got %d G!", "%d G を手に入れた！");
+        put("msg.gold_gained", "Got %s!", "%sを手に入れた！");
         // Q28(a)：倒したときもダメージが分かるよう、倒しきれなかったときの
         // msg.attacked と同じダメージ表示を入れたもの。倒したときはこちらを使う。
         put("msg.defeated_with_damage", "Hit %s for %d dmg! Defeated %s!",
@@ -387,16 +387,16 @@ public final class Localization {
         put("shop.vending_title", "VENDING MACHINE", "自動販売機");
         put("shop.food_court_title", "FOOD COURT KIOSK", "フードコート注文機");
         put("shop.sale_tag", " [SALE 20% OFF]", " ［タイムセール20%OFF］");
-        put("shop.header", "Gold: %d G    Bag: %d/%d", "所持金: %d G    持ち物: %d/%d");
+        put("shop.header", "Gold: %s    Bag: %d/%d", "所持金: %s    持ち物: %d/%d");
         put("shop.hint", "Up/Down or 1-5: Select / A,Enter: Buy / B,Esc: Close",
                 "上下・数字で選択 / A・Enterで買う / B・Escで閉じる");
         put("shop.meal_full", "Set Meal", "定食");
         put("shop.meal_full_desc", "Full HP + DP+40", "その場で食事（HP全回復・DP+40）");
         put("shop.meal_light", "Light Snack", "軽食");
         put("shop.meal_light_desc", "HP+30 + DP+25", "その場で軽食（HP+30・DP+25）");
-        put("shop.bought", "Bought %s! (-%d G)", "%sを買った！（-%d G）");
-        put("shop.ate_full", "Ate a set meal and recovered! (-%d G)", "定食を食べて回復した！（-%d G）");
-        put("shop.ate_light", "Ate a light snack and recovered! (-%d G)", "軽食を食べて回復した！（-%d G）");
+        put("shop.bought", "Bought %s! (-%s)", "%sを買った！（-%s）");
+        put("shop.ate_full", "Ate a set meal and recovered! (-%s)", "定食を食べて回復した！（-%s）");
+        put("shop.ate_light", "Ate a light snack and recovered! (-%s)", "軽食を食べて回復した！（-%s）");
         put("shop.no_gold", "Not enough gold!", "お金が足りない！");
         put("shop.inv_full", "Bag is full!", "持ち物がいっぱいで買えない！");
         put("shop.max_carry", "Cannot carry any more!", "これ以上持てない！");
@@ -408,7 +408,7 @@ public final class Localization {
         put("npc.trader_name", "TRADER", "トレード商");
         put("npc.blacksmith_desc", "Leave 1 weapon/armor to enhance +1 (returns in 3-5F).", "武器・防具を1つあずけて+1強化（3-5階後）");
         put("npc.trader_desc", "Leave 1 item for a 3-step warashibe trade (returns in 3-5F).", "アイテムを1つあずけてわらしべ交換（3-5階後）");
-        put("npc.header", "Gold: %d G    Fee: %d G    Bag: %d/%d", "所持金: %d G    費用: %d G    持ち物: %d/%d");
+        put("npc.header", "Gold: %s    Fee: %s    Bag: %d/%d", "所持金: %s    費用: %s    持ち物: %d/%d");
         put("npc.deposit_hint", "Up/Down or 1-9: Select / A,Enter: Leave / B,Esc: Close", "上下・数字で選択 / A・Enterであずける / B・Escで閉じる");
         put("npc.claim_title", "%s [READY]", "%s ［受取］");
         put("npc.claim_hint", "A,Enter: Receive item / B,Esc: Close", "A・Enterで受け取る / B・Escで閉じる");
@@ -425,8 +425,8 @@ public final class Localization {
         put("npc.not_enhanceable", "Repair Shop only enhances weapons and armor.", "リペア屋は武器と防具だけ強化できる。");
         put("npc.max_enhanced", "That equipment is already at max enhancement (+3).", "その装備はもう最大強化（+3）だ。");
         put("npc.already_deposited", "Already holding an item for you.", "すでにあずけ中だ。");
-        put("npc.deposited_blacksmith", "Left %s at Repair Shop (-%d G). Meet again in 3-5F!", "リペア屋に%sをあずけた（-%d G）。3-5階後でまた！");
-        put("npc.deposited_trader", "Left %s with Trader (-%d G). Meet again in 3-5F!", "トレード商に%sをあずけた（-%d G）。3-5階後でまた！");
+        put("npc.deposited_blacksmith", "Left %s at Repair Shop (-%s). Meet again in 3-5F!", "リペア屋に%sをあずけた（-%s）。3-5階後でまた！");
+        put("npc.deposited_trader", "Left %s with Trader (-%s). Meet again in 3-5F!", "トレード商に%sをあずけた（-%s）。3-5階後でまた！");
         put("npc.claimed_blacksmith", "Received enhanced %s from Repair Shop!", "リペア屋から強化された%sを受け取った！");
         put("npc.claimed_trader", "Received %s from Trader! (%s)", "トレード商から%sを受け取った！（%s）");
         put("npc.claim_inv_full", "Bag is full! Make room and talk again.", "持ち物がいっぱい！整理してまた話しかけて。");
@@ -757,6 +757,46 @@ public final class Localization {
             sb.append(c);
         }
         return sb.toString();
+    }
+
+    /**
+     * GWT 互換・ロケール非依存の3桁カンマ区切り整数フォーマッタ（Issue #196）。
+     * 例: 0 -> "0", 1230 -> "1,230", -1230 -> "-1,230"
+     */
+    public static String formatNumber(int value) {
+        long n = value;
+        boolean negative = n < 0;
+        if (negative) {
+            n = -n;
+        }
+        String digits = Long.toString(n);
+        int len = digits.length();
+        if (len <= 3) {
+            return negative ? "-" + digits : digits;
+        }
+        StringBuilder sb = new StringBuilder(len + (len - 1) / 3 + (negative ? 1 : 0));
+        if (negative) {
+            sb.append('-');
+        }
+        int firstGroup = len % 3;
+        if (firstGroup == 0) {
+            firstGroup = 3;
+        }
+        sb.append(digits, 0, firstGroup);
+        for (int i = firstGroup; i < len; i += 3) {
+            sb.append(',');
+            sb.append(digits, i, i + 3);
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 現在の言語に合わせた通貨表記を返す（Issue #196）。
+     * 日本語: "1,230円" / 英語: "1,230 yen"
+     */
+    public static String formatCurrency(int amount) {
+        String formatted = formatNumber(amount);
+        return isJapanese() ? formatted + "円" : formatted + " yen";
     }
 
     /** 翻訳テーブル内のすべての日本語文字列を返す（フォントの文字収集用）。 */
