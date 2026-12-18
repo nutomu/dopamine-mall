@@ -112,6 +112,10 @@ final class MallOverlayRenderer {
             }
         } else if (it.kind.type == Item.Type.WEAPON) {
             desc = Localization.t("inv.atk", it.effectiveAttackBonus());
+            String fx = it.formatEffectsSummary();
+            if (!fx.isEmpty()) {
+                desc += "  " + fx;
+            }
             if (it.kind.specialWeapon) {
                 desc += Localization.t("inv.special",
                         (int) Math.round(it.kind.procChance() * 100),
@@ -354,7 +358,8 @@ final class MallOverlayRenderer {
             if (st == Encyclopedia.Stage.UNSEEN) {
                 smallFont.draw(batch, Localization.t("enc.unseen"), x0 + MENU_PAD_X, detailY);
             } else if (st == Encyclopedia.Stage.SEEN) {
-                smallFont.draw(batch, Localization.t("enc.floor_range",
+                smallFont.draw(batch, Localization.t("enc.category", selKind.category().label())
+                        + "  " + Localization.t("enc.floor_range",
                         selKind.minFloor, selKind.maxFloor), x0 + MENU_PAD_X, detailY);
                 smallFont.setColor(0.72f, 0.78f, 0.88f, 0.95f);
                 smallFont.draw(batch, Localization.t("enc.seen_hint"), x0 + MENU_PAD_X, detailY - 26f);
@@ -363,7 +368,8 @@ final class MallOverlayRenderer {
                         ? Enemy.bossRank(selKind.minFloor) : Enemy.BossRank.NONE;
                 int baseHp = selKind.hpAt(selKind.minFloor, encRank, false);
                 int baseAtk = selKind.attackAt(selKind.minFloor, encRank, false);
-                smallFont.draw(batch, Localization.t("enc.floor_range", selKind.minFloor, selKind.maxFloor)
+                smallFont.draw(batch, Localization.t("enc.category", selKind.category().label())
+                        + "  " + Localization.t("enc.floor_range", selKind.minFloor, selKind.maxFloor)
                         + "  " + Localization.t("enc.stats", enc.defeatsOf(selKind), baseHp, baseAtk),
                         x0 + MENU_PAD_X, detailY);
                 smallFont.setColor(st == Encyclopedia.Stage.MASTERED ? Color.CYAN : Color.LIGHT_GRAY);
