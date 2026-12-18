@@ -30,7 +30,7 @@ public final class ItemEffect {
     public static final double CRIT_MIN_BASE_ATK_RATIO = 0.25;
     /** 特効のダメージ倍率（1.5倍）。 */
     public static final double SLAYER_MULTIPLIER = 1.5;
-    /** 2回攻撃武器の基礎攻撃力ボーナス係数（同格武器の60〜65%目安）。 */
+    /** 2回攻撃時の1打あたり攻撃力係数（基礎＋Lvボーナス＋武器ボーナス＋強化＋ドーパミン補正の全体に掛ける。Issue #203）。 */
     public static final double DOUBLE_ATTACK_BASE_SCALE = 0.625;
 
     public final Kind kind;
