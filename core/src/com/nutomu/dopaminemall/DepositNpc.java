@@ -31,8 +31,8 @@ public final class DepositNpc {
 
     /** 預かりNPCの種類。 */
     public enum NpcKind {
-        /** 鍛冶NPC（モール風名称：リペア屋）。 */
-        BLACKSMITH("npc.blacksmith_name", "npc.blacksmith_desc", 100, 1.0f, 0.78f, 0.45f),
+        /** カスタム屋NPC（旧リペア屋。Issue #200 より預かり廃止・即時カスタムは CustomShop で処理）。 */
+        BLACKSMITH("npc.blacksmith_name", "npc.blacksmith_desc", CustomShop.BASE_FEE, 1.0f, 0.78f, 0.45f),
         /** 貿易商NPC（モール風名称：トレード商）。 */
         TRADER("npc.trader_name", "npc.trader_desc", 50, 0.45f, 0.95f, 0.78f);
 
@@ -227,19 +227,14 @@ public final class DepositNpc {
         return ActionStatus.OK;
     }
 
-    /** 預け入れ可否を事前判定する（持ち物や所持金は変更しない）。 */
+    /** 預け入れ可否を事前判定する（持ち物や所持金は変更しない）。
+     * Issue #200 より預かりロジックは交換役（TRADER）専用となり、カスタム屋（BLACKSMITH）は即時処理。 */
     public ActionStatus canDeposit(NpcKind kind, Item item, int playerGold, FloorEvent event) {
-        if (kind == null || item == null || item.count <= 0) {
+        if (kind == null || kind == NpcKind.BLACKSMITH || item == null || item.count <= 0) {
             return ActionStatus.INVALID_ITEM;
         }
         if (pendingOrders.containsKey(kind)) {
             return ActionStatus.ALREADY_DEPOSITED;
-        }
-        if (kind == NpcKind.BLACKSMITH) {
-            ActionStatus elig = checkBlacksmithEligibility(item);
-            if (elig != ActionStatus.OK) {
-                return elig;
-            }
         }
         int fee = kind.effectiveFee(event);
         if (playerGold < fee) {
@@ -286,17 +281,9 @@ public final class DepositNpc {
 
         int offset = MIN_RETURN_OFFSET + rng.nextInt(RETURN_OFFSET_RANGE);
         int returnFloor = floorNumber + offset;
-        Item resultItem;
-        List<Item.Kind> history;
-        if (kind == NpcKind.BLACKSMITH) {
-            resultItem = copySingleUnit(depositedSnapshot);
-            resultItem.enhanceLevel = Math.min(Item.MAX_ENHANCE, depositedSnapshot.enhanceLevel + 1);
-            history = Collections.emptyList();
-        } else {
-            history = generateWarashibeChain(depositedSnapshot.kind, returnFloor, rng);
-            Item.Kind finalKind = history.get(history.size() - 1);
-            resultItem = new Item(finalKind, 0, 0, 1);
-        }
+        List<Item.Kind> history = generateWarashibeChain(depositedSnapshot.kind, returnFloor, rng);
+        Item.Kind finalKind = history.get(history.size() - 1);
+        Item resultItem = new Item(finalKind, 0, 0, 1);
 
         DepositOrder order = new DepositOrder(kind, depositedSnapshot, floorNumber,
                 returnFloor, fee, resultItem, history);
@@ -396,7 +383,7 @@ public final class DepositNpc {
 
             for (int i = 0; i < all.length; i++) {
                 Item.Kind candidate = all[i];
-                if (chain.contains(candidate)) {
+                if (candidate == Item.Kind.POLISHING_AGENT || chain.contains(candidate)) {
                     continue;
                 }
                 if (candidate.rarity > current.rarity && candidate.rarity <= stepCeiling) {
@@ -421,7 +408,7 @@ public final class DepositNpc {
                 // 万一全種が対象外なら開始種別以外の任意アイテム
                 pool = new ArrayList<Item.Kind>();
                 for (int i = 0; i < all.length; i++) {
-                    if (!chain.contains(all[i])) {
+                    if (all[i] != Item.Kind.POLISHING_AGENT && !chain.contains(all[i])) {
                         pool.add(all[i]);
                     }
                 }
@@ -452,6 +439,11 @@ public final class DepositNpc {
         return name;
     }
 
+    /** 即時カスタム完了後など、現在フロアから指定NPCを退場させる（Issue #200）。 */
+    public void consumeFloorNpc(NpcKind kind) {
+        removeFloorNpc(kind);
+    }
+
     private void removeFloorNpc(NpcKind kind) {
         for (int i = floorNpcs.size() - 1; i >= 0; i--) {
             if (floorNpcs.get(i).kind == kind) {
@@ -464,6 +456,9 @@ public final class DepositNpc {
         Item copy = new Item(src.kind, 0, 0, 1);
         copy.discounted = src.discounted;
         copy.enhanceLevel = src.enhanceLevel;
+        copy.comboBonusPercent = src.comboBonusPercent;
+        copy.effects.clear();
+        copy.effects.addAll(src.effects);
         return copy;
     }
 

@@ -24,74 +24,28 @@ import static org.junit.Assert.*;
 public class DepositNpcTest {
 
     @Test
-    public void blacksmithEnhancesWeaponAndArmorAndSignalsUnequip() {
+    public void traderDepositSignalsUnequipAndAppliesSaleDiscount() {
         DepositNpc mgr = new DepositNpc();
         List<Item> inv = new ArrayList<Item>();
         Item pan = new Item(Item.Kind.FRYING_PAN, 0, 0);
-        Item coat = new Item(Item.Kind.COAT, 0, 0);
         inv.add(pan);
-        inv.add(coat);
-
-        int baseAtk = pan.effectiveAttackBonus();
-        int baseDef = coat.effectiveDefenseBonus();
 
         DepositNpc.DepositResult res = mgr.deposit(
-                DepositNpc.NpcKind.BLACKSMITH, inv, 0, pan, coat,
-                500, 4, FloorEvent.NONE, new Random(42L));
+                DepositNpc.NpcKind.TRADER, inv, 0, pan, null,
+                500, 4, FloorEvent.SALE, new Random(42L));
         assertEquals(DepositNpc.ActionStatus.OK, res.status);
-        assertEquals(100, res.feePaid);
+        assertEquals(40, res.feePaid);
         assertTrue(res.unequippedWeapon);
         assertFalse(res.unequippedArmor);
-        assertEquals(1, inv.size());
-        assertNotNull(mgr.getOrder(DepositNpc.NpcKind.BLACKSMITH));
+        assertTrue(inv.isEmpty());
+        assertNotNull(mgr.getOrder(DepositNpc.NpcKind.TRADER));
         assertTrue(res.order.returnFloor >= 7 && res.order.returnFloor <= 9);
-        assertEquals(1, res.order.resultItem.enhanceLevel);
 
-        DepositNpc.ClaimResult claim = mgr.claim(DepositNpc.NpcKind.BLACKSMITH, inv, 24);
-        assertEquals(DepositNpc.ActionStatus.OK, claim.status);
-        assertNull(mgr.getOrder(DepositNpc.NpcKind.BLACKSMITH));
-        assertEquals(2, inv.size());
-        Item enhancedPan = inv.get(1);
-        assertEquals(Item.Kind.FRYING_PAN, enhancedPan.kind);
-        assertEquals(1, enhancedPan.enhanceLevel);
-        assertEquals(baseAtk + 1, enhancedPan.effectiveAttackBonus());
-
-        // 防具も同様に強化され、effectiveDefenseBonus に +1 が反映される
-        DepositNpc.DepositResult armorRes = mgr.deposit(
-                DepositNpc.NpcKind.BLACKSMITH, inv, 0, null, coat,
-                500, 10, FloorEvent.SALE, new Random(99L));
-        assertEquals(DepositNpc.ActionStatus.OK, armorRes.status);
-        assertEquals(80, armorRes.feePaid);
-        assertFalse(armorRes.unequippedWeapon);
-        assertTrue(armorRes.unequippedArmor);
-
-        DepositNpc.ClaimResult armorClaim = mgr.claim(DepositNpc.NpcKind.BLACKSMITH, inv, 24);
-        assertEquals(DepositNpc.ActionStatus.OK, armorClaim.status);
-        Item enhancedCoat = inv.get(inv.size() - 1);
-        assertEquals(Item.Kind.COAT, enhancedCoat.kind);
-        assertEquals(1, enhancedCoat.enhanceLevel);
-        assertEquals(baseDef + 1, enhancedCoat.effectiveDefenseBonus());
-    }
-
-    @Test
-    public void blacksmithRejectsInvalidItemsAndMaxEnhanceAndLowGold() {
-        DepositNpc mgr = new DepositNpc();
-        List<Item> inv = new ArrayList<Item>();
-        Item drink = new Item(Item.Kind.DRINK, 0, 0);
-        Item maxed = new Item(Item.Kind.BAT, 0, 0);
-        maxed.enhanceLevel = Item.MAX_ENHANCE;
-        Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
-        inv.add(drink);
-        inv.add(maxed);
-        inv.add(umbrella);
-
-        assertEquals(DepositNpc.ActionStatus.NOT_ENHANCEABLE,
-                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 0, null, null, 1000, 2, FloorEvent.NONE, new Random(1L)).status);
-        assertEquals(DepositNpc.ActionStatus.MAX_ENHANCED,
-                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 1, null, null, 1000, 2, FloorEvent.NONE, new Random(1L)).status);
-        assertEquals(DepositNpc.ActionStatus.INSUFFICIENT_GOLD,
-                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 2, null, null, 99, 2, FloorEvent.NONE, new Random(1L)).status);
-        assertEquals(3, inv.size());
+        // Issue #200: カスタム屋（BLACKSMITH）は預かり対象外（即時処理へ移行）
+        inv.add(new Item(Item.Kind.UMBRELLA, 0, 0));
+        assertEquals(DepositNpc.ActionStatus.INVALID_ITEM,
+                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 0, null, null,
+                        1000, 4, FloorEvent.NONE, new Random(1L)).status);
     }
 
     @Test
@@ -153,7 +107,7 @@ public class DepositNpcTest {
         List<Item> inv = new ArrayList<Item>();
         inv.add(new Item(Item.Kind.UMBRELLA, 0, 0));
         DepositNpc.DepositResult res = mgr.deposit(
-                DepositNpc.NpcKind.BLACKSMITH, inv, 0, null, null,
+                DepositNpc.NpcKind.TRADER, inv, 0, null, null,
                 100, 2, FloorEvent.NONE, new Random(77L));
         int returnFloor = res.order.returnFloor;
 
@@ -163,7 +117,7 @@ public class DepositNpcTest {
                 Collections.<Item>emptyList(), Collections.<int[]>emptyList(), new Random(88L));
         DepositNpc.FloorNpc found = null;
         for (DepositNpc.FloorNpc npc : mgr.floorNpcs()) {
-            if (npc.kind == DepositNpc.NpcKind.BLACKSMITH) {
+            if (npc.kind == DepositNpc.NpcKind.TRADER) {
                 found = npc;
             }
         }
@@ -177,7 +131,7 @@ public class DepositNpcTest {
         // ラン終了（リスタート）で全預かり状態・配置がリセットされる
         mgr.reset();
         assertFalse(mgr.hasAnyOrder());
-        assertNull(mgr.getOrder(DepositNpc.NpcKind.BLACKSMITH));
+        assertNull(mgr.getOrder(DepositNpc.NpcKind.TRADER));
         assertTrue(mgr.floorNpcs().isEmpty());
     }
 
@@ -186,27 +140,28 @@ public class DepositNpcTest {
         DepositNpc mgr = new DepositNpc();
         List<Item> inv = new ArrayList<Item>();
         inv.add(new Item(Item.Kind.UMBRELLA, 0, 0));
-        mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 0, null, null,
+        DepositNpc.DepositResult dep = mgr.deposit(DepositNpc.NpcKind.TRADER, inv, 0, null, null,
                 100, 2, FloorEvent.NONE, new Random(55L));
+        assertEquals(DepositNpc.ActionStatus.OK, dep.status);
+        Item.Kind expectedResultKind = dep.order.resultItem.kind;
 
-        // 持ち物を24枠すべて埋める
+        // 持ち物を24枠すべて埋める（結果と被らないよう非スタック品で埋める）
         for (int i = 0; i < 24; i++) {
-            inv.add(new Item(Item.Kind.DRINK, 0, 0));
+            inv.add(new Item(Item.Kind.UMBRELLA, 0, 0));
         }
-        DepositNpc.ClaimResult fullRes = mgr.claim(DepositNpc.NpcKind.BLACKSMITH, inv, 24);
+        DepositNpc.ClaimResult fullRes = mgr.claim(DepositNpc.NpcKind.TRADER, inv, 24);
         assertEquals(DepositNpc.ActionStatus.INVENTORY_FULL, fullRes.status);
         // 預かり注文は失われず保持され続ける
-        assertNotNull(mgr.getOrder(DepositNpc.NpcKind.BLACKSMITH));
+        assertNotNull(mgr.getOrder(DepositNpc.NpcKind.TRADER));
         assertEquals(24, inv.size());
 
         // 1枠空ければ正常に受け取れる
         inv.remove(0);
-        DepositNpc.ClaimResult okRes = mgr.claim(DepositNpc.NpcKind.BLACKSMITH, inv, 24);
+        DepositNpc.ClaimResult okRes = mgr.claim(DepositNpc.NpcKind.TRADER, inv, 24);
         assertEquals(DepositNpc.ActionStatus.OK, okRes.status);
-        assertNull(mgr.getOrder(DepositNpc.NpcKind.BLACKSMITH));
+        assertNull(mgr.getOrder(DepositNpc.NpcKind.TRADER));
         assertEquals(24, inv.size());
-        assertEquals(Item.Kind.UMBRELLA, inv.get(23).kind);
-        assertEquals(1, inv.get(23).enhanceLevel);
+        assertEquals(expectedResultKind, okRes.receivedItem.kind);
     }
 
 
@@ -225,7 +180,6 @@ public class DepositNpcTest {
                 List<Item> inv = new ArrayList<Item>();
                 inv.add(new Item(Item.Kind.UMBRELLA, 0, 0));
                 inv.add(new Item(Item.Kind.DRINK, 0, 0));
-                mgr.deposit(DepositNpc.NpcKind.BLACKSMITH, inv, 0, null, null, 100, Math.max(1, f - 5), FloorEvent.NONE, rng);
                 mgr.deposit(DepositNpc.NpcKind.TRADER, inv, 0, null, null, 100, Math.max(1, f - 5), FloorEvent.NONE, rng);
             }
             mgr.spawnForFloor(floor, f, boss, Collections.<Enemy>emptyList(),
@@ -275,7 +229,13 @@ public class DepositNpcTest {
                     "npc.already_deposited",
                     "npc.deposited_blacksmith", "npc.deposited_trader",
                     "npc.claimed_blacksmith", "npc.claimed_trader",
-                    "npc.claim_inv_full", "npc.claim_max_carry"
+                    "npc.claim_inv_full", "npc.claim_max_carry",
+                    "custom.step_base", "custom.step_material", "custom.step_preview",
+                    "custom.tag_base", "custom.no_effects",
+                    "custom.preview_enhance", "custom.preview_overflow",
+                    "custom.choice_hint", "custom.choice_single",
+                    "custom.need_two_items", "custom.same_item",
+                    "custom.done", "custom.done_overflow"
             };
             for (String key : keys) {
                 String text = Localization.t(key).replace("%d", "").replace("%s", "");
