@@ -580,6 +580,8 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean customReplaceCombo = true;
     /** 防具の組み合わせ効果判定は1ターン最大1回に制限するための最終判定ターン（Issue #201）。 */
     private int lastArmorComboTurn = -1;
+    /** 値引きシール等で直前に劣化した装備部位（0=武器, 1=防具, -1=なし。連続直撃緩和用、Issue #222）。 */
+    private int lastStickerSlot = -1;
     /** 図鑑基盤＋称号（3段階登録・達成率称号・小さなバフ、Issue #150）。 */
     final Encyclopedia encyclopedia = new Encyclopedia();
     /** 最小限のストーリー表示・既読管理（Issue #169）。 */
@@ -1905,22 +1907,65 @@ public class MallScreen implements Screen, InputProcessor {
         }
         depositNpcs.consumeFloorNpc(DepositNpc.NpcKind.BLACKSMITH);
         String fxSummary = CustomShop.formatEffectList(res.keptEffects);
+        String afterEnhStr = Item.formatEnhanceSigned(res.afterEnhance);
         if (res.addedComboBonusPercent > 0) {
             setMessage(Localization.t("custom.done_overflow",
                     res.customizedBase.kind.label(), res.consumedMaterialName,
                     Localization.formatCurrency(res.feePaid),
-                    res.afterEnhance, res.totalComboBonusPercent, fxSummary));
+                    afterEnhStr, res.totalComboBonusPercent, fxSummary));
         } else {
             setMessage(Localization.t("custom.done",
                     res.customizedBase.kind.label(), res.consumedMaterialName,
                     Localization.formatCurrency(res.feePaid),
-                    res.afterEnhance, fxSummary));
+                    afterEnhStr, fxSummary));
         }
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("custom_shop");
         turn++;
         pendingTurnAction = TURN_ACTION_OTHER;
         enemyTurn();
+        return true;
+    }
+
+    /** カスタム屋でマイナス強化値の装備を 0 まで修理する（Issue #222）。 */
+    private boolean repairInCustomShop(int index) {
+        if (!isCustomShopOpen() || customStep != CUSTOM_STEP_BASE) {
+            return false;
+        }
+        if (index < 0 || index >= inventory.size()) {
+            sfx.playCancel();
+            return false;
+        }
+        Item target = inventory.get(index);
+        FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
+        if (!CustomShop.isEligibleBase(target)) {
+            setMessage(Localization.t("npc.not_enhanceable"));
+            sfx.playCancel();
+            return false;
+        }
+        if (!CustomShop.isRepairable(target)) {
+            setMessage(Localization.t("custom.repair_not_needed"));
+            sfx.playCancel();
+            return false;
+        }
+        int fee = CustomShop.repairFeeFor(target, ev);
+        if (playerGold < fee) {
+            setMessage(Localization.t("npc.no_gold"));
+            sfx.playCancel();
+            return false;
+        }
+        CustomShop.RepairResult res = CustomShop.repair(target, playerGold, ev);
+        if (res.status != CustomShop.Status.OK) {
+            sfx.playCancel();
+            return false;
+        }
+        playerGold -= res.feePaid;
+        setImportantMessage(Localization.t("custom.repair_done",
+                target.kind.label(),
+                Item.formatEnhanceSigned(res.beforeEnhance),
+                Localization.formatCurrency(res.feePaid)));
+        sfx.play(SoundEffects.Se.ITEM_GET);
+        recordEvent("custom_repair");
         return true;
     }
 
@@ -3329,17 +3374,10 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         Item it = inventory.get(index);
-        if (!playerStatus.incapacitated()) {
-            if (it.kind == Item.Kind.POLISHING_AGENT) {
-                if (equippedWeapon == null) {
-                    setMessage(Localization.t("msg.no_weapon_polish"));
-                    return false;
-                }
-                if (equippedWeapon.enhanceLevel >= Item.MAX_ENHANCE) {
-                    setMessage(Localization.t("msg.weapon_max_enhance", equippedWeapon.kind.label()));
-                    return false;
-                }
-            }
+        // 研磨剤は Issue #200 / #222 で廃止済み（プラス強化は魔改造のみ）。
+        if (it.kind == Item.Kind.POLISHING_AGENT) {
+            sfx.playCancel();
+            return false;
         }
         if (!beginPlayerAction()) {
             showInventory = false;
@@ -3347,21 +3385,6 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (record) {
             recordRecent(it.kind);
-        }
-        // 研磨剤：装備中の武器を+1強化する（1つの武器につき最大+3）。
-        if (it.kind == Item.Kind.POLISHING_AGENT) {
-            equippedWeapon.enhanceLevel++;
-            inventory.remove(index);
-            recordRecentActivity(it.kind, "used");
-            setMessage(Localization.t("msg.polished", equippedWeapon.kind.label(),
-                    equippedWeapon.enhanceLevel));
-            recordEvent("polished");
-            turn++;
-            enemyTurn();
-            // タスク48：使った後は持ち物画面を自動で閉じる（開いたままだと
-            // 空の持ち物が表示されて分かりにくいため）。失敗時は開いたまま。
-            showInventory = false;
-            return true;
         }
         // 自分に付ける状態異常アイテム（カフェイン錠：倍速。2026-12-13決定）。
         if (it.kind.statusKind != null && it.kind.statusSelf) {
@@ -5068,26 +5091,29 @@ public class MallScreen implements Screen, InputProcessor {
         if (playRng.nextDouble() >= STICKER_CHANCE) {
             return false;
         }
-        List<Integer> candidates = new ArrayList<Integer>();
-        for (int i = 0; i < inventory.size(); i++) {
-            Item item = inventory.get(i);
-            if (!item.discounted && item.kind.type != Item.Type.ARROW
-                    && item.kind != Item.Kind.POLISHING_AGENT
-                    && !item.kind.statusSelf) {
-                candidates.add(Integer.valueOf(i));
-            }
-        }
-        if (candidates.isEmpty()) {
+        int slot = Item.selectDegradeSlot(equippedWeapon, equippedArmor, lastStickerSlot, playRng);
+        if (slot < 0) {
             return false;
         }
         if (tryArmorAntiTheft(clerk)) {
             return true;
         }
-        Item target = inventory.get(
-                candidates.get(playRng.nextInt(candidates.size())).intValue());
-        target.discounted = true;
+        Item target = slot == 0 ? equippedWeapon : equippedArmor;
+        int before = target.enhanceLevel;
+        int step = Item.degradeStepForFloor(floorNumber);
+        int after = Item.clampEnhance(before - step);
+        target.enhanceLevel = after;
+        lastStickerSlot = slot;
         clerk.facing = directionOf(playerX - clerk.x, playerY - clerk.y);
-        setMessage(Localization.t("msg.discount_sticker", target.kind.label()));
+        String msg = Localization.t("msg.discount_sticker",
+                target.kind.label(),
+                Item.formatEnhanceSigned(before),
+                Item.formatEnhanceSigned(after));
+        if (after < 0) {
+            setMessage(msg, 1.0f, 0.35f, 0.35f);
+        } else {
+            setImportantMessage(msg);
+        }
         recordEvent("discount_sticker");
         return true;
     }
@@ -5748,6 +5774,7 @@ public class MallScreen implements Screen, InputProcessor {
         titleScreen = false;
         turn = 0;
         lastArmorComboTurn = -1;
+        lastStickerSlot = -1;
         playerLevel = 1;
         playerExp = 0;
         runTitle = encyclopedia.selectedTitle();
@@ -6240,6 +6267,11 @@ public class MallScreen implements Screen, InputProcessor {
                     recordLastAction("custom_combo_toggle", true);
                     return true;
                 }
+            }
+            if ((keycode == Input.Keys.R || keycode == Input.Keys.BUTTON_X)
+                    && isCustomShopOpen() && customStep == CUSTOM_STEP_BASE) {
+                recordLastAction("custom_repair", repairInCustomShop(selectedNpcItem));
+                return true;
             }
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                     || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER

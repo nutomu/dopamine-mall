@@ -146,14 +146,14 @@ public class WeaponEffectTest {
 
     @Test
     public void doubleAttackIncludesLevelEnhanceDopamineAndTransferredEffectAndScalesCritFloor() {
-        // レベルボーナス(+2 at Lv8)・強化値(+2)・ドーパミン補正(+20% at DP150)はすべて0.625の内側に入る
+        // レベルボーナス(+2 at Lv8)・強化値(+2, 割合方式＋最低+1保証で傘2→3)・ドーパミン補正(+20% at DP150)はすべて0.625の内側に入る（Issue #222）
         Item enhancedUmbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
         enhancedUmbrella.enhanceLevel = 2;
-        // (基礎6 + Lv8ボーナス2 + 傘2 + 強化2) * 1.20 = 12 * 1.20 = 14.4
+        // (基礎6 + Lv8ボーナス2 + 傘強化後3) * 1.20 = 11 * 1.20 = 13.2
         float boostedAtk = GameRules.playerAttackEffective(6, 8, enhancedUmbrella, 150f, null);
-        assertEquals(14.4f, boostedAtk, 1e-4f);
-        // 1打 = 14.4 * 0.625 = 9.0 → 2打合計18.0
-        assertEquals(9.0, WeaponCombat.perHitAttack(boostedAtk, enhancedUmbrella), 1e-4);
+        assertEquals(13.2f, boostedAtk, 1e-4f);
+        // 1打 = 13.2 * 0.625 = 8.25 → 2打合計16.5
+        assertEquals(8.25, WeaponCombat.perHitAttack(boostedAtk, enhancedUmbrella), 1e-4);
 
         // #200 魔改造で通常武器へ2回攻撃が転移した場合も同一の0.625係数が掛かる
         Item transferred = new Item(Item.Kind.KITCHEN_KNIFE, 0, 0);
