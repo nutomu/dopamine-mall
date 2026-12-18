@@ -324,7 +324,7 @@ public class Enemy {
                 case ARCHANGEL:
                     return Category.CELESTIAL;
                 default:
-                    return Category.CUSTOMER;
+                    throw new IllegalStateException("Unmapped Enemy.Kind category: " + this);
             }
         }
 

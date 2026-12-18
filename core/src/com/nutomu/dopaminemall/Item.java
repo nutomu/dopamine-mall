@@ -532,18 +532,12 @@ public class Item {
         return discounted ? kind.dopamine / 2 : kind.dopamine;
     }
 
-    /** 実効の攻撃力ボーナス（Rから算出＋強化分。2回攻撃武器は基礎値を60〜65%目安に調整。
-     * 割引シール付きなら合計が1減る。最低0）。 */
+    /** 実効の攻撃力ボーナス（Rから算出＋強化分。割引シール付きなら合計が1減る。最低0）。
+     * 2回攻撃武器の62.5%係数は武器ボーナス単体ではなく、WeaponCombat.perHitAttack で
+     * 1打の攻撃力全体へ適用する（Issue #203）。 */
     public int effectiveAttackBonus() {
-        int base;
-        if (kind.type == Type.WEAPON) {
-            base = weaponAttackFromRarity(kind.rarity);
-            if (kind.hasInnateDoubleAttack()) {
-                base = Math.max(1, (int) Math.round(base * ItemEffect.DOUBLE_ATTACK_BASE_SCALE));
-            }
-        } else {
-            base = kind.attackBonus;
-        }
+        int base = kind.type == Type.WEAPON
+                ? weaponAttackFromRarity(kind.rarity) : kind.attackBonus;
         int total = base + enhanceLevel;
         return discounted ? Math.max(0, total - 1) : total;
     }

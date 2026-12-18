@@ -56,8 +56,28 @@ public final class WeaponCombat {
     }
 
     /**
+     * 1打あたりの実効攻撃力を算出する（Issue #203）。
+     * <ul>
+     *   <li>2回攻撃効果（固有または魔改造による転移）を持つ武器は、
+     *       基礎攻撃力＋レベルボーナス＋武器ボーナス（強化・割引込み）にドーパミン補正を掛けた
+     *       {@code playerAttack} 全体へ {@link ItemEffect#DOUBLE_ATTACK_BASE_SCALE}（0.625）を掛ける。
+     *       （レベルボーナス・強化値・ドーパミン補正はすべて係数の内側に入る）</li>
+     *   <li>端数は1打攻撃力の段階では丸めず小数（double）のまま保持する
+     *       （例：素の傘は 8×0.625＝5.0 で2打合計10.0、素のバットは 12×0.625＝7.5 で2打合計15.0）。
+     *       実ダメージの整数化は各ヒットの {@link Enemy#calcDamage} 内 {@code Math.round} で行う。</li>
+     * </ul>
+     */
+    public static double perHitAttack(double playerAttack, Item weapon) {
+        if (weapon != null && weapon.hasDoubleAttack()) {
+            return playerAttack * ItemEffect.DOUBLE_ATTACK_BASE_SCALE;
+        }
+        return playerAttack;
+    }
+
+    /**
      * 1打分のダメージを計算して敵 HP に適用する。
-     * 順序: 防御後ダメージ × 部位倍率 → 特効(1.5倍) → クリティカル(2倍・基礎攻撃力25%下限保証)
+     * 順序: 1打攻撃力（2回攻撃なら全体に0.625倍）→ 防御後ダメージ × 部位倍率
+     * → 特効(1.5倍) → クリティカル(2倍・係数適用後の1打攻撃力25%を下限保証)
      * → 生存時にスタンガン追加固定ダメージ。
      */
     public static HitOutcome resolveSingleHit(double playerAttack, Item weapon,
@@ -65,7 +85,8 @@ public final class WeaponCombat {
         if (partMult <= 0.0 || !target.isAlive()) {
             return new HitOutcome(0, false, false, 0);
         }
-        int postDef = Enemy.calcDamage(playerAttack, target.defense, rng);
+        double hitAttack = perHitAttack(playerAttack, weapon);
+        int postDef = Enemy.calcDamage(hitAttack, target.defense, rng);
         int dmg = Math.max(1, (int) Math.round(postDef * partMult));
 
         boolean slayer = weapon != null && weapon.hasSlayerAgainst(target.kind.category());
@@ -76,7 +97,8 @@ public final class WeaponCombat {
         double critChance = weapon != null ? weapon.critChance() : 0.0;
         boolean critical = critChance > 0.0 && rng != null && rng.nextDouble() < critChance;
         if (critical) {
-            dmg = ItemEffect.applyCritDamage(dmg, playerAttack);
+            // クリティカル25%下限保証は、2回攻撃係数適用後の1打攻撃力（hitAttack）を基準とする（Issue #203）。
+            dmg = ItemEffect.applyCritDamage(dmg, hitAttack);
         }
 
         target.hp = Math.max(0, target.hp - dmg);

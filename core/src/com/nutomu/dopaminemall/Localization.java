@@ -76,7 +76,7 @@ public final class Localization {
         put("enemy.cat.celestial", "Celestial", "天体・神話系");
         put("effect.crit", "Crit %d%%", "クリティカル%d%%");
         put("effect.slayer", "vs %s", "%s特効");
-        put("effect.double_attack", "2x Attack", "2回攻撃");
+        put("effect.double_attack", "2x Attack (62.5%/hit)", "2回攻撃(1打62.5%)");
         put("msg.crit_tag", "CRIT! ", "クリティカル！");
         put("msg.slayer_tag", "EFFECTIVE! ", "特効！");
         put("msg.double_hit_tag", "2-HIT! ", "2回攻撃！");
