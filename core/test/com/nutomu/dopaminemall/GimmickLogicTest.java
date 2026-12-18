@@ -190,4 +190,88 @@ public class GimmickLogicTest {
         assertFalse("Cleaner never slips on slippery tiles",
                 GimmickLogic.enemyOnSlippery(f, cleaner));
     }
+
+    @Test
+    public void calcMineDamageWithinExpectedRangeAndAtLeastOne() {
+        Random rng = new Random(123L);
+        for (int i = 0; i < 50; i++) {
+            int dmg = GimmickLogic.calcMineDamage(20, 10, rng);
+            // base + floor/2 = 25, range [25 * 0.875, 25 * 1.125] = [22, 28]
+            assertTrue("Expected mine damage in [21, 29], got " + dmg,
+                    dmg >= 21 && dmg <= 29);
+        }
+        assertEquals(1, GimmickLogic.calcMineDamage(0, 0, new Random(1L)));
+    }
+
+    @Test
+    public void switchFloorRngIsDeterministicPerCoordinatesAndFloor() {
+        Random r1 = GimmickLogic.switchFloorRng(100L, 200L, 5, 10, 12);
+        Random r2 = GimmickLogic.switchFloorRng(100L, 200L, 5, 10, 12);
+        Random rOther = GimmickLogic.switchFloorRng(100L, 200L, 5, 11, 12);
+        int v1 = r1.nextInt(100000);
+        int v2 = r2.nextInt(100000);
+        assertEquals(v1, v2);
+        assertNotEquals(v1, rOther.nextInt(100000));
+    }
+
+    @Test
+    public void switchItemTileSelectsOnlyOpenAdjacentTile() {
+        Floor f = makeOpenFloor(8, 8);
+        // 主人公 (4,4) の周囲8マスのうち、(5,5) だけ空きにして他を塞ぐ
+        f.tiles[3][3] = Floor.Tile.WALL;
+        f.tiles[4][3] = Floor.Tile.WALL;
+        f.tiles[5][3] = Floor.Tile.WALL;
+        f.escX = 3;
+        f.escY = 4;
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.HEAL, 5, 4));
+        f.carts.add(new Floor.Cart(3, 5));
+        List<Item> items = new ArrayList<Item>();
+        items.add(new Item(Item.Kind.SWEETS, 4, 5));
+
+        int[] pos = GimmickLogic.switchItemTile(
+                f, 4, 4, Collections.<Enemy>emptyList(), items, null, new Random(1L));
+        assertNotNull(pos);
+        assertEquals(5, pos[0]);
+        assertEquals(5, pos[1]);
+
+        // (5,5) も敵で塞ぐと null
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        enemies.add(new Enemy(Enemy.Kind.DOPAKID_MALE, 5, 5, 1));
+        assertNull(GimmickLogic.switchItemTile(
+                f, 4, 4, enemies, items, null, new Random(1L)));
+    }
+
+    @Test
+    public void switchMonsterHouseBoundsAndSpawnTilesExcludeAdjacentAndBossRoom() {
+        Floor f = makeOpenFloor(12, 12);
+        // 部屋0を (2,2)-(7,7) に設定
+        for (int x = 2; x <= 7; x++) {
+            for (int y = 2; y <= 7; y++) {
+                f.roomId[x][y] = 0;
+            }
+        }
+        int[] roomBounds = GimmickLogic.switchMonsterHouseBounds(f, 4, 4);
+        assertArrayEquals(new int[]{2, 2, 7, 7}, roomBounds);
+
+        // 廊下（roomId == -1）では主人公中心の 5x5 に収まる
+        int[] corridorBounds = GimmickLogic.switchMonsterHouseBounds(f, 9, 9);
+        assertArrayEquals(new int[]{7, 7, 10, 10}, corridorBounds);
+
+        // ボス部屋を (6,2)-(7,7) に置くと、候補から主人公隣接(3..5,3..5)とボス部屋が除外される
+        f.hasBossRoom = true;
+        f.bossRoomX0 = 6;
+        f.bossRoomY0 = 2;
+        f.bossRoomX1 = 7;
+        f.bossRoomY1 = 7;
+        List<int[]> tiles = GimmickLogic.switchMonsterHouseSpawnTiles(
+                f, 4, 4, roomBounds, Collections.<Enemy>emptyList(), null);
+        assertFalse(tiles.isEmpty());
+        for (int[] t : tiles) {
+            assertTrue("Must not spawn adjacent to player",
+                    GimmickLogic.chebyshev(t[0], t[1], 4, 4) > 1);
+            assertFalse("Must not spawn in boss room",
+                    f.isInBossRoom(t[0], t[1]));
+            assertEquals(0, f.roomId[t[0]][t[1]]);
+        }
+    }
 }
