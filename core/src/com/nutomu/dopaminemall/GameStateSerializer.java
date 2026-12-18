@@ -148,6 +148,7 @@ final class GameStateSerializer {
                 }
                 sb.append("{\"id\":").append(i);
                 sb.append(",\"kind\":\"").append(e.kind.name()).append('"');
+                sb.append(",\"category\":\"").append(e.kind.category().name()).append('"');
                 sb.append(",\"x\":").append(e.x);
                 sb.append(",\"y\":").append(e.y);
                 sb.append(",\"hp\":").append(e.hp);
@@ -195,6 +196,8 @@ final class GameStateSerializer {
                 sb.append(",\"discounted\":").append(it.discounted);
                 sb.append(",\"enhance\":").append(it.enhanceLevel);
                 sb.append(",\"count\":").append(it.count);
+                sb.append(",\"effects\":");
+                appendEffects(sb, it);
                 sb.append('}');
             }
         }
@@ -316,7 +319,23 @@ final class GameStateSerializer {
         appendJsonString(sb, item.kind.label());
         sb.append(",\"discounted\":").append(item.discounted);
         sb.append(",\"enhance\":").append(item.enhanceLevel);
+        sb.append(",\"effects\":");
+        appendEffects(sb, item);
         sb.append('}');
+    }
+
+    /** アイテムの固有効果リストを JSON 配列として追加する（Issue #199）。 */
+    static void appendEffects(StringBuilder sb, Item item) {
+        sb.append('[');
+        if (item != null && item.effects != null) {
+            for (int i = 0; i < item.effects.size(); i++) {
+                if (i > 0) {
+                    sb.append(',');
+                }
+                appendJsonString(sb, item.effects.get(i).serializeToken());
+            }
+        }
+        sb.append(']');
     }
 
     /** 文字列を JSON 文字列リテラルとして追加する（" と \ と制御文字を逃がす）。 */

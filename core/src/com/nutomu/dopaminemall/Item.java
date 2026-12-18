@@ -1,5 +1,8 @@
 package com.nutomu.dopaminemall;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Random;
 
 /**
@@ -304,6 +307,56 @@ public class Item {
             return procFixedDamageFromRarity(rarity);
         }
 
+        /**
+         * 武器種ごとの固有効果リストを返す（Issue #199）。
+         * 効果は武器種ごとに固定、強さはレアリティ R 依存。
+         */
+        public List<ItemEffect> defaultEffects() {
+            List<ItemEffect> list = new ArrayList<ItemEffect>(2);
+            switch (this) {
+                case UMBRELLA:
+                case BAT:
+                    list.add(ItemEffect.doubleAttack());
+                    break;
+                case FRYING_PAN:
+                    list.add(ItemEffect.slayer(Enemy.Category.CUSTOMER));
+                    break;
+                case KITCHEN_KNIFE:
+                    list.add(ItemEffect.crit(rarity));
+                    break;
+                case STUN_GUN:
+                    list.add(ItemEffect.slayer(Enemy.Category.STAFF));
+                    break;
+                case GOLF_CLUB:
+                    list.add(ItemEffect.slayer(Enemy.Category.ANIMAL_MASCOT));
+                    break;
+                case DUMBBELL:
+                    list.add(ItemEffect.crit(rarity));
+                    list.add(ItemEffect.slayer(Enemy.Category.CELESTIAL));
+                    break;
+                default:
+                    break;
+            }
+            return Collections.unmodifiableList(list);
+        }
+
+        /** 固有効果として2回攻撃を持つ武器種かどうか。 */
+        public boolean hasInnateDoubleAttack() {
+            return this == UMBRELLA || this == BAT;
+        }
+
+        /** 固有効果に特効を持つ場合、その対象カテゴリを返す（持たなければ null）。 */
+        public Enemy.Category innateSlayerCategory() {
+            List<ItemEffect> defs = defaultEffects();
+            for (int i = 0; i < defs.size(); i++) {
+                ItemEffect ef = defs.get(i);
+                if (ef.kind == ItemEffect.Kind.SLAYER) {
+                    return ef.targetCategory;
+                }
+            }
+            return null;
+        }
+
         /** 現在の言語での表示名。 */
         public String label() {
             return Localization.isJapanese() ? japaneseName : displayName;
@@ -322,6 +375,8 @@ public class Item {
     public int enhanceLevel = 0;
     /** 所持・束の個数（通常1。投擲系の束は 1..kind.maxStack。Issue #76）。 */
     public int count = 1;
+    /** 装備インスタンスに付与された固有効果・転移効果のリスト（GWT互換 List、Issue #199）。 */
+    public final List<ItemEffect> effects = new ArrayList<ItemEffect>();
 
     public Item(Kind kind, int x, int y) {
         this(kind, x, y, 1);
@@ -332,6 +387,69 @@ public class Item {
         this.x = x;
         this.y = y;
         this.count = Math.max(1, count);
+        if (kind != null) {
+            this.effects.addAll(kind.defaultEffects());
+        }
+    }
+
+    /** 指定種別の効果を持つかどうか。 */
+    public boolean hasEffect(ItemEffect.Kind effectKind) {
+        for (int i = 0; i < effects.size(); i++) {
+            if (effects.get(i).kind == effectKind) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** インスタンス上のクリティカル発生率（複数ある場合は最大値、無ければ 0）。 */
+    public double critChance() {
+        double best = 0.0;
+        for (int i = 0; i < effects.size(); i++) {
+            ItemEffect ef = effects.get(i);
+            if (ef.kind == ItemEffect.Kind.CRIT) {
+                double c = ef.critChance();
+                if (c > best) {
+                    best = c;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** 指定カテゴリの敵に対する特効を持つかどうか。 */
+    public boolean hasSlayerAgainst(Enemy.Category category) {
+        if (category == null) {
+            return false;
+        }
+        for (int i = 0; i < effects.size(); i++) {
+            ItemEffect ef = effects.get(i);
+            if (ef.kind == ItemEffect.Kind.SLAYER && ef.targetCategory == category) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 2回攻撃効果を持つかどうか。 */
+    public boolean hasDoubleAttack() {
+        return hasEffect(ItemEffect.Kind.DOUBLE_ATTACK);
+    }
+
+    /** アイテム詳細 UI 用の固有効果一覧文字列（効果なしなら空文字）。 */
+    public String formatEffectsSummary() {
+        if (effects.isEmpty()) {
+            return "";
+        }
+        String sep = Localization.isJapanese() ? "・" : " / ";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < effects.size(); i++) {
+            if (i > 0) {
+                sb.append(sep);
+            }
+            sb.append(effects.get(i).label());
+        }
+        return sb.toString();
     }
 
     /** 持ち物追加の結果（Issue #76）。 */
@@ -414,11 +532,19 @@ public class Item {
         return discounted ? kind.dopamine / 2 : kind.dopamine;
     }
 
-    /** 実効の攻撃力ボーナス（Rから算出＋研磨剤の強化分。
+    /** 実効の攻撃力ボーナス（Rから算出＋強化分。2回攻撃武器は基礎値を60〜65%目安に調整。
      * 割引シール付きなら合計が1減る。最低0）。 */
     public int effectiveAttackBonus() {
-        int total = (kind.type == Type.WEAPON
-                ? weaponAttackFromRarity(kind.rarity) : kind.attackBonus) + enhanceLevel;
+        int base;
+        if (kind.type == Type.WEAPON) {
+            base = weaponAttackFromRarity(kind.rarity);
+            if (kind.hasInnateDoubleAttack()) {
+                base = Math.max(1, (int) Math.round(base * ItemEffect.DOUBLE_ATTACK_BASE_SCALE));
+            }
+        } else {
+            base = kind.attackBonus;
+        }
+        int total = base + enhanceLevel;
         return discounted ? Math.max(0, total - 1) : total;
     }
 
@@ -525,9 +651,25 @@ public class Item {
         return random.nextBoolean() ? Kind.DRINK : Kind.ONIGIRI;
     }
 
+    /** その階で出現する敵カテゴリに特効が合う武器のドロップ重み倍率上限（Issue #199）。 */
+    public static final double FLOOR_SLAYER_DROP_WEIGHT_MULT = 2.0;
+
+    /**
+     * 武器ドロップ抽選時の重み（Issue #199）。
+     * 基本重み (101 - R) に、その階の敵カテゴリへ刺さる特効武器は ×2.0 の重み付けを行う。
+     */
+    public static double weaponDropWeight(Kind kind, int floor) {
+        double base = 101 - kind.rarity;
+        Enemy.Category slayerCat = kind.innateSlayerCategory();
+        if (slayerCat != null && Enemy.isCategoryPresentOnFloor(slayerCat, floor)) {
+            return base * FLOOR_SLAYER_DROP_WEIGHT_MULT;
+        }
+        return base;
+    }
+
     /** 指定した系統のうち、その階で出現できる種類から R 重み付きで1つ選ぶ。 */
     private static Kind pickFromTier(Random random, int floor, Type type) {
-        java.util.List<Kind> candidates = new java.util.ArrayList<Kind>();
+        List<Kind> candidates = new ArrayList<Kind>();
         for (Kind k : Kind.values()) {
             if (k.type == type && canAppearOnFloor(k, floor)) {
                 candidates.add(k);
@@ -535,6 +677,21 @@ public class Item {
         }
         if (candidates.isEmpty()) {
             return type == Type.WEAPON ? Kind.UMBRELLA : Kind.APRON;
+        }
+        if (type == Type.WEAPON) {
+            double total = 0.0;
+            for (int i = 0; i < candidates.size(); i++) {
+                total += weaponDropWeight(candidates.get(i), floor);
+            }
+            double pick = random.nextDouble() * total;
+            for (int i = 0; i < candidates.size(); i++) {
+                Kind k = candidates.get(i);
+                pick -= weaponDropWeight(k, floor);
+                if (pick < 0) {
+                    return k;
+                }
+            }
+            return candidates.get(candidates.size() - 1);
         }
         return pickWeightedByRarity(random, candidates);
     }
