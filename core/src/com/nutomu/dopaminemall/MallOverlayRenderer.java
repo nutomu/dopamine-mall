@@ -125,6 +125,13 @@ final class MallOverlayRenderer {
             desc = Localization.t("inv.arrow", it.kind.throwRange);
         } else {
             desc = Localization.t("inv.def", it.effectiveDefenseBonus());
+            String fx = it.formatEffectsSummary();
+            if (!fx.isEmpty()) {
+                desc += "  " + fx;
+            }
+        }
+        if (it.comboEffect != null) {
+            desc += "  [" + it.comboEffect.labelWithRate(it.comboBonusPercent) + "]";
         }
         if (it.discounted) {
             desc += Localization.t("inv.sticker");
@@ -272,7 +279,7 @@ final class MallOverlayRenderer {
 
     /**
      * 図鑑・称号の統合オーバーレイ描画（タブ切替、Issue #150 / #182）。
-     * tab == 0: ずかん（3段階登録＋詳細表示）、tab == 1: 称号（達成率解放＋装備切替）。
+     * tab == 0: 図鑑（3段階登録＋詳細表示）、tab == 1: 称号（達成率解放＋装備切替）。
      */
     void drawEncyclopedia(Encyclopedia enc, int tab, int cursor, boolean inDungeon, Encyclopedia.Title runTitle) {
         float[] g = encyclopediaGeometry();
@@ -475,7 +482,7 @@ final class MallOverlayRenderer {
     }
 
     /**
-     * Startメニュー上部の4タブバー（持ち物 / ログ / ずかん・称号 / ヘルプ）を描画する（Issue #177）。
+     * Startメニュー上部の4タブバー（持ち物 / ログ / 図鑑・称号 / ヘルプ）を描画する（Issue #177）。
      */
     void drawStartMenuTabBar(int activeTab) {
         float[] g = startMenuTabBarGeometry();
