@@ -544,7 +544,7 @@ public class Item {
         return discounted ? Math.max(0, total - 1) : total;
     }
 
-    /** 実効の防御力ボーナス（Rから算出＋リペア屋の強化分。割引シール付きなら1減る。最低0）。 */
+    /** 実効の防御力ボーナス（Rから算出＋カスタム屋の強化分。割引シール付きなら1減る。最低0）。 */
     public int effectiveDefenseBonus() {
         int bonus = (kind.type == Type.ARMOR
                 ? armorDefenseFromRarity(kind.rarity) : kind.defenseBonus) + enhanceLevel;

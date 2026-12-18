@@ -1031,7 +1031,10 @@ final class MallOverlayRenderer {
         float lineH = g[4];
 
         int start = npcDepositWindowStart(selectedIndex, inventory.size());
-        int fee = kind.effectiveFee(floorEvent);
+        Item highlighted = !inventory.isEmpty()
+                ? inventory.get(Math.max(0, Math.min(selectedIndex, inventory.size() - 1)))
+                : null;
+        int fee = kind.effectiveFee(highlighted, floorEvent);
         BitmapFont hudFont = Fonts.hudFont;
         BitmapFont smallFont = Fonts.hudSmallFont;
 
@@ -1086,7 +1089,8 @@ final class MallOverlayRenderer {
                 DepositNpc.ActionStatus elig = kind == DepositNpc.NpcKind.BLACKSMITH
                         ? DepositNpc.checkBlacksmithEligibility(it)
                         : DepositNpc.ActionStatus.OK;
-                boolean selectable = (elig == DepositNpc.ActionStatus.OK && playerGold >= fee);
+                int itemFee = kind.effectiveFee(it, floorEvent);
+                boolean selectable = (elig == DepositNpc.ActionStatus.OK && playerGold >= itemFee);
                 StringBuilder line = new StringBuilder();
                 line.append(DepositNpc.formatItemName(it));
                 if (equipped) {
@@ -1112,7 +1116,7 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
-    /** 預かりNPCの受取メニュー描画（トレード商のわらしべ交換履歴を含む、Issue #151 / #182）。 */
+    /** 預かりNPCの受取メニュー描画（転売ヤーのわらしべ交換履歴を含む、Issue #151 / #182 / #198）。 */
     void drawNpcClaimMenu(DepositNpc.DepositOrder order) {
         boolean hasHistory = order != null && !order.tradeHistory.isEmpty();
         int bodyRows = hasHistory ? 4 : 2;
