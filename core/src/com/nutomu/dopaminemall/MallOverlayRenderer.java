@@ -78,8 +78,9 @@ final class MallOverlayRenderer {
     static String formatInventoryRowLabel(Item item, boolean equipped) {
         StringBuilder sb = new StringBuilder();
         sb.append(item.kind.label());
-        if (item.enhanceLevel > 0) {
-            sb.append('+').append(item.enhanceLevel);
+        String enhTag = Item.formatEnhanceTag(item.enhanceLevel);
+        if (!enhTag.isEmpty()) {
+            sb.append(enhTag);
         }
         if (item.count > 1) {
             sb.append(" x").append(item.count);
@@ -111,7 +112,8 @@ final class MallOverlayRenderer {
                 }
             }
         } else if (it.kind.type == Item.Type.WEAPON) {
-            desc = Localization.t("inv.atk", it.effectiveAttackBonus());
+            desc = Localization.t("inv.atk", it.effectiveAttackBonus())
+                    + Item.formatEnhancePercentTag(it.enhanceLevel);
             String fx = it.formatEffectsSummary();
             if (!fx.isEmpty()) {
                 desc += "  " + fx;
@@ -124,7 +126,8 @@ final class MallOverlayRenderer {
         } else if (it.kind.type == Item.Type.ARROW) {
             desc = Localization.t("inv.arrow", it.kind.throwRange);
         } else {
-            desc = Localization.t("inv.def", it.effectiveDefenseBonus());
+            desc = Localization.t("inv.def", it.effectiveDefenseBonus())
+                    + Item.formatEnhancePercentTag(it.enhanceLevel);
             String fx = it.formatEffectsSummary();
             if (!fx.isEmpty()) {
                 desc += "  " + fx;
@@ -133,9 +136,7 @@ final class MallOverlayRenderer {
         if (it.comboEffect != null) {
             desc += "  [" + it.comboEffect.labelWithRate(it.comboBonusPercent) + "]";
         }
-        if (it.discounted) {
-            desc += Localization.t("inv.sticker");
-        }
+        // Issue #222: discounted フラグはマイナス強化値へ統一済み
         return desc;
     }
 
@@ -846,15 +847,15 @@ final class MallOverlayRenderer {
         smallFont.setColor(0.76f, 0.84f, 0.94f, 0.96f);
         String wpn = equippedWeapon != null
                 ? equippedWeapon.kind.label()
-                + (equippedWeapon.enhanceLevel > 0 ? "+" + equippedWeapon.enhanceLevel : "")
-                + " (" + Localization.t("inv.atk", equippedWeapon.effectiveAttackBonus()) + ")"
-                + (equippedWeapon.discounted ? Localization.t("inv.sticker") : "")
+                + Item.formatEnhanceTag(equippedWeapon.enhanceLevel)
+                + " (" + Localization.t("inv.atk", equippedWeapon.effectiveAttackBonus())
+                + Item.formatEnhancePercentTag(equippedWeapon.enhanceLevel) + ")"
                 : "-";
         String arm = equippedArmor != null
                 ? equippedArmor.kind.label()
-                + (equippedArmor.enhanceLevel > 0 ? "+" + equippedArmor.enhanceLevel : "")
-                + " (" + Localization.t("inv.def", equippedArmor.effectiveDefenseBonus()) + ")"
-                + (equippedArmor.discounted ? Localization.t("inv.sticker") : "")
+                + Item.formatEnhanceTag(equippedArmor.enhanceLevel)
+                + " (" + Localization.t("inv.def", equippedArmor.effectiveDefenseBonus())
+                + Item.formatEnhancePercentTag(equippedArmor.enhanceLevel) + ")"
                 : "-";
         smallFont.draw(batch, Localization.t("hud.wpn") + ": " + wpn
                         + "    " + Localization.t("hud.arm") + ": " + arm,
@@ -880,6 +881,8 @@ final class MallOverlayRenderer {
             String rowText = truncateToWidth(formatInventoryRowLabel(it, equipped), maxColTextW, listMeasurer);
             if (i == clampedSel) {
                 hudFont.setColor(Color.YELLOW);
+            } else if (it.enhanceLevel < 0) {
+                hudFont.setColor(Color.SALMON);
             } else if (equipped) {
                 hudFont.setColor(Color.CYAN);
             } else {
@@ -906,7 +909,11 @@ final class MallOverlayRenderer {
             };
             String effectLine = truncateToWidth(formatInventoryEffectLine(selIt), descMaxW, smallMeasurer);
             String metaLine = truncateToWidth(formatInventoryMetaLine(selIt), descMaxW, smallMeasurer);
-            smallFont.setColor(0.95f, 0.97f, 1f, 1f);
+            if (selIt.enhanceLevel < 0) {
+                smallFont.setColor(Color.SALMON);
+            } else {
+                smallFont.setColor(0.95f, 0.97f, 1f, 1f);
+            }
             smallFont.draw(batch, effectLine, x0 + MENU_PAD_X, descDividerY - 16f);
             smallFont.setColor(0.70f, 0.78f, 0.88f, 0.95f);
             smallFont.draw(batch, metaLine, x0 + MENU_PAD_X, descDividerY - 42f);
@@ -1248,7 +1255,9 @@ final class MallOverlayRenderer {
                     x0 + MENU_PAD_X, y0 - 56f);
             smallFont.setColor(playerGold >= prev.fee ? Color.GOLD : Color.SALMON);
             String enhanceLine = Localization.t("custom.preview_enhance",
-                    prev.baseEnhance, prev.minResultEnhance, prev.maxResultEnhance,
+                    Item.formatEnhanceSigned(prev.baseEnhance),
+                    Item.formatEnhanceSigned(prev.minResultEnhance),
+                    Item.formatEnhanceSigned(prev.maxResultEnhance),
                     Localization.formatCurrency(prev.fee));
             if (prev.canOverflow) {
                 enhanceLine += Localization.t("custom.preview_overflow");
@@ -1348,6 +1357,10 @@ final class MallOverlayRenderer {
         String stepDesc = step == 1 && feeRef != null
                 ? Localization.t("custom.step_material", DepositNpc.formatItemName(feeRef))
                 : Localization.t("custom.step_base");
+        if (step == 0 && CustomShop.isRepairable(feeRef)) {
+            stepDesc += Localization.t("custom.repair_hint",
+                    Localization.formatCurrency(CustomShop.repairFeeFor(feeRef, floorEvent)));
+        }
         smallFont.draw(batch, stepDesc, x0 + MENU_PAD_X, y0 - 56f);
         smallFont.setColor(playerGold >= fee ? Color.GOLD : Color.SALMON);
         smallFont.draw(batch, Localization.t("npc.header",

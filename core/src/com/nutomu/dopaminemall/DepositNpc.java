@@ -456,14 +456,12 @@ public final class DepositNpc {
             return "-";
         }
         String name = item.kind.label();
-        if (item.enhanceLevel > 0) {
-            name += "+" + item.enhanceLevel;
+        String enhTag = Item.formatEnhanceTag(item.enhanceLevel);
+        if (!enhTag.isEmpty()) {
+            name += enhTag;
         }
         if (item.count > 1) {
             name += " x" + item.count;
-        }
-        if (item.discounted) {
-            name += Localization.t("inv.sticker");
         }
         return name;
     }
@@ -483,7 +481,6 @@ public final class DepositNpc {
 
     private static Item copySingleUnit(Item src) {
         Item copy = new Item(src.kind, 0, 0, 1);
-        copy.discounted = src.discounted;
         copy.enhanceLevel = src.enhanceLevel;
         copy.comboBonusPercent = src.comboBonusPercent;
         copy.comboEffect = src.comboEffect;

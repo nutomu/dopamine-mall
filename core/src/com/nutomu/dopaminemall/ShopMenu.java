@@ -161,7 +161,7 @@ public final class ShopMenu {
         if (maxStack > 1) {
             for (int i = 0; i < inventory.size() && remaining > 0; i++) {
                 Item held = inventory.get(i);
-                if (held.kind == kind && !held.discounted && held.count < maxStack) {
+                if (held.kind == kind && held.count < maxStack) {
                     remaining -= (maxStack - held.count);
                 }
             }

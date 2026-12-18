@@ -146,11 +146,11 @@ public class CustomShopTest {
 
     @Test
     public void enhanceSumsWithRandomVarianceAndConvertsOverflowToComboBonusCap15() {
-        // ベース+2、素材+2 → 合計4、delta=+1 で生値5 → 上限3にクランプ＆超過2点＝+10%ボーナス
+        // ベース+3、素材+3 → 合計6、delta=+1 で生値7 → 上限5にクランプ＆超過2点＝+10%ボーナス（Issue #222: 上限+5）
         Item base = new Item(Item.Kind.FRYING_PAN, 0, 0);
-        base.enhanceLevel = 2;
+        base.enhanceLevel = 3;
         Item mat1 = new Item(Item.Kind.UMBRELLA, 0, 0);
-        mat1.enhanceLevel = 2;
+        mat1.enhanceLevel = 3;
         List<Item> inv = new ArrayList<Item>();
         inv.add(base);
         inv.add(mat1);
@@ -217,5 +217,56 @@ public class CustomShopTest {
                 CustomShop.execute(inv, 0, 0, 0, null, null, 2000, FloorEvent.NONE, new FixedIntRandom(1)).status);
         assertEquals(CustomShop.Status.INSUFFICIENT_GOLD,
                 CustomShop.execute(inv, 0, 1, 0, null, null, 100, FloorEvent.NONE, new FixedIntRandom(1)).status);
+    }
+
+    @Test
+    public void repairRestoresNegativeEnhanceToZeroWithProportionalFee() {
+        Item degraded = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        degraded.enhanceLevel = -3;
+        assertTrue(CustomShop.isRepairable(degraded));
+        assertEquals(450, CustomShop.repairFeeFor(degraded, FloorEvent.NONE));
+        assertEquals(360, CustomShop.repairFeeFor(degraded, FloorEvent.SALE));
+
+        // 所持金不足ならエラーで強化値は変わらない
+        CustomShop.RepairResult failGold = CustomShop.repair(degraded, 200, FloorEvent.NONE);
+        assertEquals(CustomShop.Status.INSUFFICIENT_GOLD, failGold.status);
+        assertEquals(-3, degraded.enhanceLevel);
+
+        // 修理成功で 0 に戻る（プラスにはしない）
+        CustomShop.RepairResult ok = CustomShop.repair(degraded, 500, FloorEvent.NONE);
+        assertEquals(CustomShop.Status.OK, ok.status);
+        assertEquals(-3, ok.beforeEnhance);
+        assertEquals(0, ok.afterEnhance);
+        assertEquals(450, ok.feePaid);
+        assertEquals(0, degraded.enhanceLevel);
+
+        // 0 以上は修理不要
+        assertFalse(CustomShop.isRepairable(degraded));
+        assertEquals(CustomShop.Status.NOT_NEEDED,
+                CustomShop.repair(degraded, 500, FloorEvent.NONE).status);
+        // 消耗品は対象外
+        Item drink = new Item(Item.Kind.DRINK, 0, 0);
+        assertEquals(CustomShop.Status.INVALID_BASE,
+                CustomShop.repair(drink, 500, FloorEvent.NONE).status);
+    }
+
+    @Test
+    public void negativeSumCustomizingClampsToMinEnhanceMinusFive() {
+        Item base = new Item(Item.Kind.UMBRELLA, 0, 0);
+        base.enhanceLevel = -5;
+        Item mat = new Item(Item.Kind.ONIGIRI, 0, 0);
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(base);
+        inv.add(mat);
+
+        CustomShop.Preview prev = CustomShop.preview(base, mat, FloorEvent.NONE);
+        assertNotNull(prev);
+        assertEquals(-5, prev.minResultEnhance);
+        assertEquals(-4, prev.maxResultEnhance);
+
+        CustomShop.Result res = CustomShop.execute(
+                inv, 0, 1, 0, base, null, 1000, FloorEvent.NONE, new FixedIntRandom(0)); // delta=-1
+        assertEquals(CustomShop.Status.OK, res.status);
+        assertEquals(Item.MIN_ENHANCE, base.enhanceLevel);
     }
 }

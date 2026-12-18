@@ -193,7 +193,6 @@ final class GameStateSerializer {
                 sb.append("{\"kind\":\"").append(it.kind.name()).append('"');
                 sb.append(",\"name\":");
                 appendJsonString(sb, it.kind.label());
-                sb.append(",\"discounted\":").append(it.discounted);
                 sb.append(",\"enhance\":").append(it.enhanceLevel);
                 sb.append(",\"count\":").append(it.count);
                 sb.append(",\"effects\":");
@@ -321,7 +320,6 @@ final class GameStateSerializer {
         sb.append("{\"kind\":\"").append(item.kind.name()).append('"');
         sb.append(",\"name\":");
         appendJsonString(sb, item.kind.label());
-        sb.append(",\"discounted\":").append(item.discounted);
         sb.append(",\"enhance\":").append(item.enhanceLevel);
         sb.append(",\"effects\":");
         appendEffects(sb, item);
