@@ -17,7 +17,7 @@ import java.util.Set;
 import static org.junit.Assert.*;
 
 /**
- * 預かりNPC（リペア屋・トレード商、Issue #151）の単体テスト。
+ * 預かりNPC（カスタム屋・転売ヤー、Issue #151 / #198 / #200）の単体テスト。
  * 1ラン内完結・3〜5階後の均等抽選・再会保証・強化・わらしべ履歴・
  * 持ち物上限／束／装備中アイテム処理・既存フォント収録文字を検証する。
  */
@@ -30,11 +30,13 @@ public class DepositNpcTest {
         Item pan = new Item(Item.Kind.FRYING_PAN, 0, 0);
         inv.add(pan);
 
+        int expectedSaleFee = DepositNpc.traderFeeFor(pan, FloorEvent.SALE);
         DepositNpc.DepositResult res = mgr.deposit(
                 DepositNpc.NpcKind.TRADER, inv, 0, pan, null,
-                500, 4, FloorEvent.SALE, new Random(42L));
+                expectedSaleFee + 100, 4, FloorEvent.SALE, new Random(42L));
         assertEquals(DepositNpc.ActionStatus.OK, res.status);
-        assertEquals(40, res.feePaid);
+        assertEquals(expectedSaleFee, res.feePaid);
+        assertEquals(expectedSaleFee, res.order.fee);
         assertTrue(res.unequippedWeapon);
         assertFalse(res.unequippedArmor);
         assertTrue(inv.isEmpty());
@@ -55,11 +57,12 @@ public class DepositNpcTest {
         Item darts = new Item(Item.Kind.DARTS, 0, 0, 5);
         inv.add(darts);
 
+        int expectedFee = DepositNpc.traderFeeFor(darts, FloorEvent.NONE);
         DepositNpc.DepositResult res = mgr.deposit(
                 DepositNpc.NpcKind.TRADER, inv, 0, null, null,
-                200, 3, FloorEvent.NONE, new Random(1234L));
+                expectedFee + 100, 3, FloorEvent.NONE, new Random(1234L));
         assertEquals(DepositNpc.ActionStatus.OK, res.status);
-        assertEquals(50, res.feePaid);
+        assertEquals(expectedFee, res.feePaid);
         // 束アイテムは1個だけ預け、残り4個は持ち物に残る
         assertEquals(1, inv.size());
         assertEquals(4, inv.get(0).count);
@@ -88,7 +91,7 @@ public class DepositNpcTest {
             inv.add(new Item(Item.Kind.DRINK, 0, 0));
             DepositNpc.DepositResult res = mgr.deposit(
                     DepositNpc.NpcKind.TRADER, inv, 0, null, null,
-                    100, 10, FloorEvent.NONE, rng);
+                    1500, 10, FloorEvent.NONE, rng);
             assertEquals(DepositNpc.ActionStatus.OK, res.status);
             int offset = res.order.returnFloor - 10;
             assertTrue("offset out of 3..5: " + offset, offset >= 3 && offset <= 5);
@@ -108,7 +111,7 @@ public class DepositNpcTest {
         inv.add(new Item(Item.Kind.UMBRELLA, 0, 0));
         DepositNpc.DepositResult res = mgr.deposit(
                 DepositNpc.NpcKind.TRADER, inv, 0, null, null,
-                100, 2, FloorEvent.NONE, new Random(77L));
+                1500, 2, FloorEvent.NONE, new Random(77L));
         int returnFloor = res.order.returnFloor;
 
         Floor floor = FloorGenerator.generate(returnFloor, FloorGenerator.floorSeed(12345L, returnFloor));
@@ -141,7 +144,7 @@ public class DepositNpcTest {
         List<Item> inv = new ArrayList<Item>();
         inv.add(new Item(Item.Kind.UMBRELLA, 0, 0));
         DepositNpc.DepositResult dep = mgr.deposit(DepositNpc.NpcKind.TRADER, inv, 0, null, null,
-                100, 2, FloorEvent.NONE, new Random(55L));
+                1500, 2, FloorEvent.NONE, new Random(55L));
         assertEquals(DepositNpc.ActionStatus.OK, dep.status);
         Item.Kind expectedResultKind = dep.order.resultItem.kind;
 
@@ -180,7 +183,7 @@ public class DepositNpcTest {
                 List<Item> inv = new ArrayList<Item>();
                 inv.add(new Item(Item.Kind.UMBRELLA, 0, 0));
                 inv.add(new Item(Item.Kind.DRINK, 0, 0));
-                mgr.deposit(DepositNpc.NpcKind.TRADER, inv, 0, null, null, 100, Math.max(1, f - 5), FloorEvent.NONE, rng);
+                mgr.deposit(DepositNpc.NpcKind.TRADER, inv, 0, null, null, 1500, Math.max(1, f - 5), FloorEvent.NONE, rng);
             }
             mgr.spawnForFloor(floor, f, boss, Collections.<Enemy>emptyList(),
                     Collections.<Item>emptyList(), Collections.<int[]>emptyList(), rng);
@@ -198,6 +201,103 @@ public class DepositNpcTest {
         }
         assertTrue("Expected at least 10 NPC spawns across 30 floors", totalSpawned >= 10);
         assertTrue("Expected at least 5 NPC spawns on room-based TENANT floors", roomFloorSpawned >= 5);
+    }
+
+    @Test
+    public void traderFeeScalesWithRarityAndSaleDiscountAndStaysBelowCustomShop() {
+        // R=0（傘）: 300円 / タイムセール 240円
+        Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
+        assertEquals(0, umbrella.kind.rarity);
+        assertEquals(300, DepositNpc.traderFeeFor(umbrella, FloorEvent.NONE));
+        assertEquals(240, DepositNpc.traderFeeFor(umbrella, FloorEvent.SALE));
+        assertEquals(300, DepositNpc.NpcKind.TRADER.effectiveFee(umbrella, FloorEvent.NONE));
+        assertEquals(240, DepositNpc.NpcKind.TRADER.effectiveFee(umbrella, FloorEvent.SALE));
+
+        // R=100（大玉花火）: 1,000円 / タイムセール 800円
+        Item crown = new Item(Item.Kind.BIG_FIREWORK, 0, 0);
+        assertEquals(100, crown.kind.rarity);
+        assertEquals(1000, DepositNpc.traderFeeFor(crown, FloorEvent.NONE));
+        assertEquals(800, DepositNpc.traderFeeFor(crown, FloorEvent.SALE));
+
+        // 全アイテム種で 300 + R*7（300〜1,000円）・SALE 20%オフ・常にカスタム屋より軽い序列を検証
+        for (Item.Kind kind : Item.Kind.values()) {
+            Item item = new Item(kind, 0, 0);
+            int clampedR = Math.max(0, Math.min(100, kind.rarity));
+            int expectedRaw = 300 + clampedR * 7;
+            int expectedSale = Math.max(1, (expectedRaw * 4) / 5);
+            int actualRaw = DepositNpc.NpcKind.TRADER.effectiveFee(item, FloorEvent.NONE);
+            int actualSale = DepositNpc.NpcKind.TRADER.effectiveFee(item, FloorEvent.SALE);
+            assertEquals("raw fee mismatch for " + kind, expectedRaw, actualRaw);
+            assertEquals("sale fee mismatch for " + kind, expectedSale, actualSale);
+            assertTrue("raw fee out of 300..1000 for " + kind, actualRaw >= 300 && actualRaw <= 1000);
+            int customRaw = DepositNpc.NpcKind.BLACKSMITH.effectiveFee(item, FloorEvent.NONE);
+            assertEquals(CustomShop.feeFor(item, FloorEvent.NONE), customRaw);
+            assertTrue("reseller must stay cheaper than custom shop for " + kind, actualRaw < customRaw);
+        }
+    }
+
+    @Test
+    public void traderDepositRejectsInsufficientGoldAtRScaledFee() {
+        DepositNpc mgr = new DepositNpc();
+        List<Item> inv = new ArrayList<Item>();
+        Item crown = new Item(Item.Kind.BIG_FIREWORK, 0, 0); // R=100 -> 1,000円 (SALE 800円)
+        inv.add(crown);
+
+        assertEquals(DepositNpc.ActionStatus.INSUFFICIENT_GOLD,
+                mgr.canDeposit(DepositNpc.NpcKind.TRADER, crown, 999, FloorEvent.NONE));
+        assertEquals(DepositNpc.ActionStatus.INSUFFICIENT_GOLD,
+                mgr.deposit(DepositNpc.NpcKind.TRADER, inv, 0, null, null,
+                        999, 5, FloorEvent.NONE, new Random(1L)).status);
+        assertEquals(1, inv.size());
+
+        // タイムセール時は800円で不足判定・支払額が一致する
+        assertEquals(DepositNpc.ActionStatus.INSUFFICIENT_GOLD,
+                mgr.canDeposit(DepositNpc.NpcKind.TRADER, crown, 799, FloorEvent.SALE));
+        assertEquals(DepositNpc.ActionStatus.OK,
+                mgr.canDeposit(DepositNpc.NpcKind.TRADER, crown, 800, FloorEvent.SALE));
+        DepositNpc.DepositResult res = mgr.deposit(
+                DepositNpc.NpcKind.TRADER, inv, 0, null, null,
+                800, 5, FloorEvent.SALE, new Random(2L));
+        assertEquals(DepositNpc.ActionStatus.OK, res.status);
+        assertEquals(800, res.feePaid);
+        assertEquals(800, res.order.fee);
+    }
+
+    @Test
+    public void resellerRenameHasNoRemainingTraderStrings() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            assertEquals("転売ヤー", DepositNpc.NpcKind.TRADER.label());
+            String[] npcKeys = {
+                    "npc.blacksmith_name", "npc.trader_name",
+                    "npc.blacksmith_desc", "npc.trader_desc",
+                    "npc.header", "npc.deposit_hint",
+                    "npc.claim_title", "npc.claim_hint",
+                    "npc.claim_deposited", "npc.claim_result",
+                    "npc.claim_history_label", "npc.claim_action",
+                    "npc.empty_bag", "npc.no_gold",
+                    "npc.not_enhanceable", "npc.max_enhanced",
+                    "npc.already_deposited",
+                    "npc.deposited_blacksmith", "npc.deposited_trader",
+                    "npc.claimed_blacksmith", "npc.claimed_trader",
+                    "npc.claim_inv_full", "npc.claim_max_carry"
+            };
+            for (String key : npcKeys) {
+                String text = Localization.t(key);
+                assertFalse("Old name 'トレード商' remained in " + key + ": " + text, text.contains("トレード商"));
+                assertFalse("Old name 'リペア屋' remained in " + key + ": " + text, text.contains("リペア屋"));
+            }
+            assertTrue(Localization.t("npc.deposited_trader").contains("転売ヤー"));
+            assertTrue(Localization.t("npc.claimed_trader").contains("転売ヤー"));
+
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            assertEquals("RESELLER", DepositNpc.NpcKind.TRADER.label());
+            assertTrue(Localization.t("npc.deposited_trader").contains("Reseller"));
+            assertTrue(Localization.t("npc.claimed_trader").contains("Reseller"));
+        } finally {
+            Localization.setLanguage(prev);
+        }
     }
 
     @Test

@@ -8,12 +8,13 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * 預かりNPC（鍛冶＝リペア屋／貿易商＝トレード商）の純粋ロジック（Issue #151）。
+ * NPC（カスタム屋／転売ヤー）のフロア配置・預かり純粋ロジック（Issue #151 / #198 / #200）。
  * <ul>
  *   <li>1ラン内完結（ラン開始・リスタート時に {@link #reset()} で全リセット）。</li>
- *   <li>アイテムを預けると 3〜5 階後（均等抽選）に必ず再会できる。</li>
- *   <li>リペア屋：武器・防具を1つ預けて +1 強化（最大 {@link Item#MAX_ENHANCE}）。</li>
- *   <li>トレード商：任意のアイテム1個を預けてわらしべ長者式に3段階交換し、交換履歴を保持。</li>
+ *   <li>カスタム屋（{@link NpcKind#BLACKSMITH}）：即時カスタム専用（{@link CustomShop} で処理）。</li>
+ *   <li>転売ヤー（{@link NpcKind#TRADER}）：任意のアイテム1個を預けてわらしべ長者式に3段階交換し、
+ *       3〜5 階後（均等抽選）に必ず再会できる（交換履歴を保持）。</li>
+ *   <li>転売ヤーの手数料は {@code 300円 + 預ける物のR × 7円}（300〜1,000円、タイムセール20%オフ）。</li>
  *   <li>受取時に持ち物満杯・所持上限に達している場合はアイテムを失わずNPCが保持し続ける。</li>
  * </ul>
  * OpenGL 非依存・GWT 互換で単体テスト可能。
@@ -28,13 +29,17 @@ public final class DepositNpc {
     public static final double NORMAL_SPAWN_CHANCE = 0.25;
     /** わらしべ交換のステップ数（初期アイテム → 1 → 2 → 最終 の3回交換）。 */
     public static final int WARASHIBE_STEPS = 3;
+    /** 転売ヤーの基本手数料（円、Issue #198）。 */
+    public static final int TRADER_BASE_FEE = 300;
+    /** 転売ヤーの預けるアイテムのレアリティ1あたりの追加手数料（円、Issue #198）。 */
+    public static final int TRADER_FEE_PER_RARITY = 7;
 
-    /** 預かりNPCの種類。 */
+    /** NPCの種類。 */
     public enum NpcKind {
-        /** カスタム屋NPC（旧リペア屋。Issue #200 より預かり廃止・即時カスタムは CustomShop で処理）。 */
+        /** カスタム屋NPC（Issue #200 より預かり廃止・即時カスタムは CustomShop で処理）。 */
         BLACKSMITH("npc.blacksmith_name", "npc.blacksmith_desc", CustomShop.BASE_FEE, 1.0f, 0.78f, 0.45f),
-        /** 貿易商NPC（モール風名称：トレード商）。 */
-        TRADER("npc.trader_name", "npc.trader_desc", 50, 0.45f, 0.95f, 0.78f);
+        /** 転売ヤーNPC（Issue #198 で改名・R連動手数料へ見直し）。 */
+        TRADER("npc.trader_name", "npc.trader_desc", TRADER_BASE_FEE, 0.45f, 0.95f, 0.78f);
 
         public final String nameKey;
         public final String descKey;
@@ -60,12 +65,23 @@ public final class DepositNpc {
             return Localization.t(descKey);
         }
 
-        /** フロアイベント（タイムセール20%オフ）を考慮した実効費用（G）。 */
+        /** フロアイベント（タイムセール20%オフ）を考慮した基本費用（アイテム未選択時の下限円）。 */
         public int effectiveFee(FloorEvent event) {
-            if (event == FloorEvent.SALE) {
-                return Math.max(1, (baseFee * 4) / 5);
+            return effectiveFee(null, event);
+        }
+
+        /**
+         * 対象アイテムのレアリティRとフロアイベント（タイムセール20%オフ）を考慮した実効費用（円、Issue #198）。
+         * <ul>
+         *   <li>カスタム屋：{@code 500 + ベースのR × 10}（500〜1,500円）</li>
+         *   <li>転売ヤー：{@code 300 + 預ける物のR × 7}（300〜1,000円）</li>
+         * </ul>
+         */
+        public int effectiveFee(Item item, FloorEvent event) {
+            if (this == BLACKSMITH) {
+                return CustomShop.feeFor(item, event);
             }
-            return baseFee;
+            return traderFeeFor(item, event);
         }
     }
 
@@ -213,7 +229,20 @@ public final class DepositNpc {
         return null;
     }
 
-    /** 指定アイテムがリペア屋で強化対象となるか（武器・防具かつ未最大強化）。 */
+    /**
+     * 転売ヤーの手数料（円、Issue #198）：{@code 300 + 預ける物のR × 7}（300〜1,000円）。
+     * タイムセール時は20%オフ（既存ショップ・カスタム屋と統一）。
+     */
+    public static int traderFeeFor(Item item, FloorEvent event) {
+        int rarity = item != null ? Math.max(0, Math.min(100, item.kind.rarity)) : 0;
+        int raw = TRADER_BASE_FEE + rarity * TRADER_FEE_PER_RARITY;
+        if (event == FloorEvent.SALE) {
+            return Math.max(1, (raw * 4) / 5);
+        }
+        return raw;
+    }
+
+    /** 指定アイテムが武器・防具かつ未最大強化かを判定する補助メソッド。 */
     public static ActionStatus checkBlacksmithEligibility(Item item) {
         if (item == null) {
             return ActionStatus.INVALID_ITEM;
@@ -236,7 +265,7 @@ public final class DepositNpc {
         if (pendingOrders.containsKey(kind)) {
             return ActionStatus.ALREADY_DEPOSITED;
         }
-        int fee = kind.effectiveFee(event);
+        int fee = kind.effectiveFee(item, event);
         if (playerGold < fee) {
             return ActionStatus.INSUFFICIENT_GOLD;
         }
@@ -263,7 +292,7 @@ public final class DepositNpc {
             return DepositResult.error(check);
         }
 
-        int fee = kind.effectiveFee(event);
+        int fee = kind.effectiveFee(target, event);
         Item depositedSnapshot = copySingleUnit(target);
         boolean unequippedWeapon = false;
         boolean unequippedArmor = false;
