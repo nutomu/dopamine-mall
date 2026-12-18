@@ -32,6 +32,8 @@ final class MallHudRenderer {
         StatusEffect.Holder playerStatus;
         int playerLevel;
         int playerAttack;
+        /** ドーパミン補正込みの小数攻撃力（2回攻撃時の1打表示計算に使用。Issue #203）。 */
+        float playerAttackEffective;
         int playerDefense;
         Item equippedWeapon;
         Item equippedArmor;
@@ -410,8 +412,9 @@ final class MallHudRenderer {
         }
         // Lv・攻撃・防御を1行（DP警告色・状態異常色を引き継がないよう白へ戻す）
         hudFont.setColor(Color.WHITE);
+        double atkEffective = s.playerAttackEffective > 0f ? s.playerAttackEffective : s.playerAttack;
         y = drawWrapped(lx, lw, y, Localization.t("hud.level", s.playerLevel)
-                + " " + Localization.t("hud.atk") + " " + s.playerAttack
+                + " " + Localization.t("hud.atk") + " " + formatAttackDisplay(atkEffective, s.equippedWeapon)
                 + " " + Localization.t("hud.def") + " " + s.playerDefense);
         // 武器・防具は最初から2行に分ける（1行だと変な位置で折り返すため。
         // 2026-12-17 にゅーいち指摘）。長い名前は各行で折り返す。
@@ -484,5 +487,22 @@ final class MallHudRenderer {
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    /**
+     * HUD の攻撃力表示文字列を組み立てる（Issue #203）。
+     * 通常武器・素手は整数丸め、2回攻撃武器は係数適用後の1打攻撃力を小数第1位まで（整数なら小数省略）で
+     * {@code "5×2"} / {@code "7.5×2"} のように表示し、実ダメージ計算と一致させる。GWT互換。
+     */
+    static String formatAttackDisplay(double playerAttackEffective, Item equippedWeapon) {
+        if (equippedWeapon != null && equippedWeapon.hasDoubleAttack()) {
+            double perHit = WeaponCombat.perHitAttack(playerAttackEffective, equippedWeapon);
+            long tenths = Math.round(perHit * 10.0);
+            if (tenths % 10 == 0) {
+                return (tenths / 10) + "×2";
+            }
+            return (tenths / 10) + "." + (tenths % 10) + "×2";
+        }
+        return String.valueOf((int) Math.round(playerAttackEffective));
     }
 }
