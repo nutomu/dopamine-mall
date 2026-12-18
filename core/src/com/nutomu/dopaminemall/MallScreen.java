@@ -135,11 +135,6 @@ public class MallScreen implements Screen, InputProcessor {
         return 0;
     }
 
-    /** チェビシェフ距離（8方向移動での距離）。隣接は1。 */
-    static int chebyshev(int x1, int y1, int x2, int y2) {
-        return Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2));
-    }
-
     /** 1マスの画面サイズ（四角いチップの幅・高さ。シレン風見下ろし）。
      * Q40・決定73で 64 → 102 に変更（中央8×7表示）。 */
     static final int TILE = 102;
@@ -2496,7 +2491,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
         }
         // 主人公が周囲にいればダメージ（踏んだ本人も含む）。
-        if (!gameOver && chebyshev(playerX, playerY, mine.x, mine.y) <= 1) {
+        if (!gameOver && GimmickLogic.chebyshev(playerX, playerY, mine.x, mine.y) <= 1) {
             playerHp -= damage;
             setMessage(Localization.t("msg.gimmick_mine", damage));
             if (playerHp > 0 && damage > 0) {
@@ -2520,7 +2515,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return;
             }
             if (g.active && g.kind == Floor.GimmickKind.MINE
-                    && chebyshev(g.x, g.y, mine.x, mine.y) <= 1) {
+                    && GimmickLogic.chebyshev(g.x, g.y, mine.x, mine.y) <= 1) {
                 explodeMine(g);
             }
         }
