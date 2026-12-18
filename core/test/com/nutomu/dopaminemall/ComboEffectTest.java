@@ -232,4 +232,63 @@ public class ComboEffectTest {
             assertFalse("Unexpected ずかん in " + keys[i] + ": " + val, val.contains("ずかん"));
         }
     }
+
+    @Test
+    public void armorComboPreDamageBuffersMessageForPostHitDisplayAndRespectsTurnReset() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        Item armor = new Item(Item.Kind.JACKET, 0, 0);
+        armor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_IRON_WALL, 100);
+        armor.comboBonusPercent = 15; // 40% trigger rate
+
+        // 必ず発動する乱数（nextDouble() -> 0.0）
+        Random alwaysProcRng = new Random(0L) {
+            @Override
+            public double nextDouble() {
+                return 0.0;
+            }
+        };
+
+        int[] lastTurn = {-1};
+        String[] msgOut = new String[1];
+        String[] eventOut = new String[1];
+        int reduced = MallScreen.resolveArmorComboPreDamage(
+                armor, 10, 42, lastTurn, alwaysProcRng, msgOut, eventOut);
+
+        assertEquals(7, reduced);
+        assertEquals(42, lastTurn[0]);
+        assertEquals(Localization.t("msg.combo_iron_wall"), msgOut[0]);
+        assertEquals("combo_iron_wall", eventOut[0]);
+
+        // 被弾メッセージ → 防具コンボメッセージの順に積まれることを検証（Issue #213）
+        MessageLog log = new MessageLog(10);
+        String hitMsg = Localization.t("msg.hit_by", "テスト敵", reduced);
+        log.add(1, hitMsg, NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B);
+        log.add(1, msgOut[0], NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B);
+        assertEquals(2, log.size());
+        assertEquals(hitMsg, log.get(0).text);
+        assertEquals(Localization.t("msg.combo_iron_wall"), log.get(1).text);
+
+        // 同一ターン内の2回目はスキップされる（1ターン最大1回）
+        String[] msgOut2 = new String[1];
+        String[] eventOut2 = new String[1];
+        int sameTurnDmg = MallScreen.resolveArmorComboPreDamage(
+                armor, 10, 42, lastTurn, alwaysProcRng, msgOut2, eventOut2);
+        assertEquals(10, sameTurnDmg);
+        assertNull(msgOut2[0]);
+        assertNull(eventOut2[0]);
+
+        // リスタート時の lastArmorComboTurn = -1 初期化後は、同じターン番号(42)でも再判定される
+        lastTurn[0] = -1;
+        Item dodgeArmor = new Item(Item.Kind.JACKET, 0, 0);
+        dodgeArmor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 100);
+        dodgeArmor.comboBonusPercent = 15;
+        String[] msgOut3 = new String[1];
+        String[] eventOut3 = new String[1];
+        int dodged = MallScreen.resolveArmorComboPreDamage(
+                dodgeArmor, 10, 42, lastTurn, alwaysProcRng, msgOut3, eventOut3);
+        assertEquals(5, dodged);
+        assertEquals(42, lastTurn[0]);
+        assertEquals(Localization.t("msg.combo_emergency_dodge"), msgOut3[0]);
+        assertEquals("combo_emergency_dodge", eventOut3[0]);
+    }
 }
