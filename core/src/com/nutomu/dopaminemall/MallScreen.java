@@ -9121,6 +9121,7 @@ public class MallScreen implements Screen, InputProcessor {
         s.playerStatus = playerStatus;
         s.playerLevel = playerLevel;
         s.playerAttack = playerAttack();
+        s.playerAttackEffective = playerAttackEffective();
         s.playerDefense = playerDefense();
         s.equippedWeapon = equippedWeapon;
         s.equippedArmor = equippedArmor;
