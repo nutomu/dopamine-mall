@@ -4640,13 +4640,15 @@ public class MallScreen implements Screen, InputProcessor {
             e.facing = directionOf(d[0], d[1]);
         }
         if (attacks) {
+            // 防具コンボの軽減系メッセージは被弾メッセージより後に表示するため一時保持する（Issue #213）。
+            String[] armorPreComboMsg = new String[1];
             int damage = applyArmorComboPreDamage(
-                    Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng));
+                    Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng),
+                    armorPreComboMsg);
             playerHp -= damage;
             if (playerHp > 0 && damage > 0) {
                 wakePlayerFromSleep();
             }
-            applyArmorComboPostDamage(e, damage, true);
             recordEvent("damaged");
             flash(1f, 0.2f, 0.2f);
             e.lungeTimer = ATTACK_LUNGE_TIME;
@@ -4658,6 +4660,9 @@ public class MallScreen implements Screen, InputProcessor {
             slashX = playerX;
             slashY = playerY;
             setMessage(Localization.t("msg.hit_by", e.label(), damage));
+            if (armorPreComboMsg[0] != null) {
+                setMessage(armorPreComboMsg[0]);
+            }
             if (playerHp <= 0) {
                 playerHp = 0;
                 gameOver = true;
@@ -4665,6 +4670,7 @@ public class MallScreen implements Screen, InputProcessor {
                 recordEvent("game_over");
             }
             playPlayerDamageSe();
+            applyArmorComboPostDamage(e, damage, true);
             return false;
         }
         // 吸着床にハマっている間は移動できない（攻撃は上の分岐で済む）。
@@ -4718,14 +4724,16 @@ public class MallScreen implements Screen, InputProcessor {
             if (e.kind == Enemy.Kind.DISCOUNT_CLERK && tryApplySticker(e)) {
                 return false;
             }
+            // 防具コンボの軽減系メッセージは被弾メッセージより後に表示するため一時保持する（Issue #213）。
+            String[] armorPreComboMsg = new String[1];
             int damage = applyArmorComboPreDamage(
-                    Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng));
+                    Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng),
+                    armorPreComboMsg);
             playerHp -= damage;
             // 睡眠は攻撃を受けると解ける（2026-12-13決定）。
             if (playerHp > 0 && damage > 0) {
                 wakePlayerFromSleep();
             }
-            applyArmorComboPostDamage(e, damage, true);
             recordEvent("damaged");
             flash(1f, 0.2f, 0.2f);
             if (!e.isGiant()) {
@@ -4740,6 +4748,9 @@ public class MallScreen implements Screen, InputProcessor {
             slashX = playerX;
             slashY = playerY;
             setMessage(Localization.t("msg.hit_by", e.label(), damage));
+            if (armorPreComboMsg[0] != null) {
+                setMessage(armorPreComboMsg[0]);
+            }
             if (playerHp <= 0) {
                 playerHp = 0;
                 gameOver = true;
@@ -4747,7 +4758,8 @@ public class MallScreen implements Screen, InputProcessor {
                 recordEvent("game_over");
             }
             playPlayerDamageSe();
-            if (!gameOver && e.isThief()) {
+            applyArmorComboPostDamage(e, damage, true);
+            if (!gameOver && e.isAlive() && e.isThief()) {
                 // 盗む敵（万引き犯・スリ）：攻撃時に確率で持ち物を1つ盗む。
                 // 盗んだものはその敵が持ち歩き、倒すと必ず落として返す。
                 trySteal(e);
@@ -5011,13 +5023,15 @@ public class MallScreen implements Screen, InputProcessor {
      * 遠距離から与える。被弾時の画面フラッシュとメッセージは通常攻撃と同じ。
      */
     private void throwMedal(Enemy clerk) {
+        // 防具コンボの軽減系メッセージは被弾メッセージより後に表示するため一時保持する（Issue #213）。
+        String[] armorPreComboMsg = new String[1];
         int damage = applyArmorComboPreDamage(
-                Enemy.calcDamage(clerk.attack, playerDefenseEffective(), playRng));
+                Enemy.calcDamage(clerk.attack, playerDefenseEffective(), playRng),
+                armorPreComboMsg);
         playerHp -= damage;
         if (playerHp > 0 && damage > 0) {
             wakePlayerFromSleep();
         }
-        applyArmorComboPostDamage(clerk, damage, false);
         recordEvent("damaged");
         flash(1f, 0.2f, 0.2f);
         clerk.facing = directionOf(playerX - clerk.x, playerY - clerk.y);
@@ -5025,6 +5039,9 @@ public class MallScreen implements Screen, InputProcessor {
         slashX = playerX;
         slashY = playerY;
         setMessage(Localization.t("msg.arcade_throw", clerk.label(), damage));
+        if (armorPreComboMsg[0] != null) {
+            setMessage(armorPreComboMsg[0]);
+        }
         if (playerHp <= 0) {
             playerHp = 0;
             gameOver = true;
@@ -5032,6 +5049,7 @@ public class MallScreen implements Screen, InputProcessor {
             recordEvent("game_over");
         }
         playPlayerDamageSe();
+        applyArmorComboPostDamage(clerk, damage, false);
     }
 
     /**
@@ -5272,30 +5290,58 @@ public class MallScreen implements Screen, InputProcessor {
 
     /**
      * 防具の組み合わせ効果のうち被ダメージ軽減系（鉄壁・緊急回避）を判定・適用する（1ターン最大1回）。
+     * 発動メッセージは被弾メッセージより後に出力するため {@code msgOut[0]} へ書き戻す（Issue #213）。
      */
-    private int applyArmorComboPreDamage(int rawDamage) {
-        if (rawDamage <= 0 || equippedArmor == null || equippedArmor.comboEffect == null) {
+    private int applyArmorComboPreDamage(int rawDamage, String[] msgOut) {
+        int[] turnRef = {lastArmorComboTurn};
+        String[] eventOut = new String[1];
+        int result = resolveArmorComboPreDamage(
+                equippedArmor, rawDamage, turn, turnRef, playRng, msgOut, eventOut);
+        lastArmorComboTurn = turnRef[0];
+        if (eventOut[0] != null) {
+            recordEvent(eventOut[0]);
+        }
+        return result;
+    }
+
+    /**
+     * 防具コンボ被ダメージ軽減系（鉄壁・緊急回避）の純粋判定ヘルパー（Issue #213 単体テスト対象）。
+     */
+    static int resolveArmorComboPreDamage(Item armor, int rawDamage, int currentTurn,
+            int[] lastArmorComboTurnRef, Random rng, String[] msgOut, String[] eventOut) {
+        if (rawDamage <= 0 || armor == null || armor.comboEffect == null) {
             return rawDamage;
         }
-        ComboEffect ce = equippedArmor.comboEffect;
+        ComboEffect ce = armor.comboEffect;
         if (ce.kind != ComboEffect.Kind.ARMOR_IRON_WALL
                 && ce.kind != ComboEffect.Kind.ARMOR_EMERGENCY_DODGE) {
             return rawDamage;
         }
-        if (lastArmorComboTurn == turn) {
+        if (lastArmorComboTurnRef != null && lastArmorComboTurnRef.length > 0
+                && lastArmorComboTurnRef[0] == currentTurn) {
             return rawDamage;
         }
-        lastArmorComboTurn = turn;
-        if (!ce.rollTrigger(equippedArmor.comboBonusPercent, playRng)) {
+        if (lastArmorComboTurnRef != null && lastArmorComboTurnRef.length > 0) {
+            lastArmorComboTurnRef[0] = currentTurn;
+        }
+        if (!ce.rollTrigger(armor.comboBonusPercent, rng)) {
             return rawDamage;
         }
         if (ce.kind == ComboEffect.Kind.ARMOR_IRON_WALL) {
-            setMessage(Localization.t("msg.combo_iron_wall"));
-            recordEvent("combo_iron_wall");
+            if (msgOut != null && msgOut.length > 0) {
+                msgOut[0] = Localization.t("msg.combo_iron_wall");
+            }
+            if (eventOut != null && eventOut.length > 0) {
+                eventOut[0] = "combo_iron_wall";
+            }
             return ComboEffect.calcIronWallDamage(rawDamage);
         }
-        setMessage(Localization.t("msg.combo_emergency_dodge"));
-        recordEvent("combo_emergency_dodge");
+        if (msgOut != null && msgOut.length > 0) {
+            msgOut[0] = Localization.t("msg.combo_emergency_dodge");
+        }
+        if (eventOut != null && eventOut.length > 0) {
+            eventOut[0] = "combo_emergency_dodge";
+        }
         return ComboEffect.calcEmergencyDodgeDamage(rawDamage);
     }
 
@@ -5698,6 +5744,7 @@ public class MallScreen implements Screen, InputProcessor {
         playRng = new Random(masterSeed ^ PLAY_RNG_SALT);
         titleScreen = false;
         turn = 0;
+        lastArmorComboTurn = -1;
         playerLevel = 1;
         playerExp = 0;
         runTitle = encyclopedia.selectedTitle();
