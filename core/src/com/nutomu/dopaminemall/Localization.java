@@ -415,10 +415,10 @@ public final class Localization {
         put("shop.already_full", "HP and DP are already full.", "HPもDPも満タンだ。");
         put("shop.vending_hint", "A vending machine (A/Enter to buy).", "自販機がある（A/Enterで買える）");
         put("shop.food_court_hint", "Food court kiosk (A/Enter to buy).", "フードコートで食事や買い物ができる（A/Enter）");
-        // 預かりNPC（リペア屋・トレード商、Issue #151）。
-        put("npc.blacksmith_name", "REPAIR SHOP", "リペア屋");
+        // NPC（カスタム屋・トレード商、Issue #151 / #200）。
+        put("npc.blacksmith_name", "CUSTOM SHOP", "カスタム屋");
         put("npc.trader_name", "TRADER", "トレード商");
-        put("npc.blacksmith_desc", "Leave 1 weapon/armor to enhance +1 (returns in 3-5F).", "武器・防具を1つあずけて+1強化（3-5階後）");
+        put("npc.blacksmith_desc", "Customize weapon/armor on the spot using any material.", "武器・防具を素材アイテムでその場でカスタム");
         put("npc.trader_desc", "Leave 1 item for a 3-step warashibe trade (returns in 3-5F).", "アイテムを1つあずけてわらしべ交換（3-5階後）");
         put("npc.header", "Gold: %s    Fee: %s    Bag: %d/%d", "所持金: %s    費用: %s    持ち物: %d/%d");
         put("npc.deposit_hint", "Up/Down or 1-9: Select / A,Enter: Leave / B,Esc: Close", "上下・数字で選択 / A・Enterであずける / B・Escで閉じる");
@@ -434,12 +434,26 @@ public final class Localization {
         put("npc.tag_invalid", " [N/A]", " ［対象外］");
         put("npc.empty_bag", "You have no items to leave.", "あずけられる持ち物がない。");
         put("npc.no_gold", "Not enough gold for the fee!", "費用のお金が足りない！");
-        put("npc.not_enhanceable", "Repair Shop only enhances weapons and armor.", "リペア屋は武器と防具だけ強化できる。");
+        put("npc.not_enhanceable", "Custom Shop only customizes weapons and armor.", "カスタム屋は武器と防具だけカスタムできる。");
         put("npc.max_enhanced", "That equipment is already at max enhancement (+3).", "その装備はもう最大強化（+3）だ。");
         put("npc.already_deposited", "Already holding an item for you.", "すでにあずけ中だ。");
-        put("npc.deposited_blacksmith", "Left %s at Repair Shop (-%s). Meet again in 3-5F!", "リペア屋に%sをあずけた（-%s）。3-5階後でまた！");
+        put("npc.deposited_blacksmith", "Customized %s at Custom Shop (-%s).", "カスタム屋で%sをカスタムした（-%s）。");
         put("npc.deposited_trader", "Left %s with Trader (-%s). Meet again in 3-5F!", "トレード商に%sをあずけた（-%s）。3-5階後でまた！");
-        put("npc.claimed_blacksmith", "Received enhanced %s from Repair Shop!", "リペア屋から強化された%sを受け取った！");
+        put("npc.claimed_blacksmith", "Received customized %s from Custom Shop!", "カスタム屋から%sを受け取った！");
+        // カスタム屋即時カスタム・効果転移（Issue #200）。
+        put("custom.step_base", "Step 1/3: Pick base weapon or armor", "1/3: ベースにする武器・防具を選択");
+        put("custom.step_material", "Step 2/3: Pick material (consumed) for %s", "2/3: 素材を選択（消費）  ベース: %s");
+        put("custom.step_preview", "Step 3/3: Confirm kept effects (%s + %s)", "3/3: 保持効果を選んで確定（%s + %s）");
+        put("custom.tag_base", " (base)", "（ベース）");
+        put("custom.no_effects", "No effects", "効果なし");
+        put("custom.preview_enhance", "Enhance: +%d -> +%d..+%d  Fee: %s", "強化値: +%d → +%d〜+%d  費用: %s");
+        put("custom.preview_overflow", " (overflow -> +5%/pt bonus, max +15%)", "（上限超過は+5%/点ボーナス変換）");
+        put("custom.choice_hint", "Pick effects to keep (max 2) [A/Enter] Confirm  [B] Back", "保持効果を選択（上限2） [A/Enter]確定  [B]戻る");
+        put("custom.choice_single", "Confirm customization: %s", "確定: %s");
+        put("custom.need_two_items", "Need a base weapon/armor and a material item.", "ベース装備と素材の2つ以上が必要。");
+        put("custom.same_item", "Cannot use the base item as its own material.", "ベース自身は素材にできない。");
+        put("custom.done", "Customized %s using %s (-%s): +%d (%s)", "%sを%sでカスタムした（-%s）！ +%d（%s）");
+        put("custom.done_overflow", "Customized %s using %s (-%s): +%d, combo bonus +%d%% (%s)", "%sを%sでカスタムした（-%s）！ +%d・超過ボーナス+%d%%（%s）");
         put("npc.claimed_trader", "Received %s from Trader! (%s)", "トレード商から%sを受け取った！（%s）");
         put("npc.claim_inv_full", "Bag is full! Make room and talk again.", "持ち物がいっぱい！整理してまた話しかけて。");
         put("npc.claim_max_carry", "Carry limit reached! Make room and talk again.", "所持上限だ！整理してまた話しかけて。");

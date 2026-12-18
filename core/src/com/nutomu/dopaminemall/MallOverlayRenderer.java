@@ -1173,6 +1173,201 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
+    /**
+     * カスタム屋の即時カスタム3段階メニュー描画（Issue #200）。
+     * step 0: ベース装備選択、step 1: 素材選択、step 2: 確定前プレビュー（保持効果選択）。
+     */
+    void drawCustomShopMenu(List<Item> inventory,
+                            Item equippedWeapon, Item equippedArmor,
+                            int step, int baseIndex, int materialIndex,
+                            int selectedIndex, int effectChoiceIndex,
+                            FloorEvent floorEvent, int playerGold) {
+        DepositNpc.NpcKind kind = DepositNpc.NpcKind.BLACKSMITH;
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+
+        if (step == 2 && baseIndex >= 0 && baseIndex < inventory.size()
+                && materialIndex >= 0 && materialIndex < inventory.size()) {
+            Item base = inventory.get(baseIndex);
+            Item material = inventory.get(materialIndex);
+            CustomShop.Preview prev = CustomShop.preview(base, material, floorEvent);
+            if (prev == null) {
+                return;
+            }
+            int choiceRows = Math.max(1, prev.effectChoices.size());
+            int visibleCount = Math.min(NPC_DEPOSIT_MAX_ROWS, choiceRows + 2);
+            float[] g = npcMenuGeometry(visibleCount);
+            float x0 = g[0];
+            float y0 = g[1];
+            float panelW = g[2];
+            float panelH = g[3];
+            float lineH = g[4];
+
+            int selChoice = Math.max(0, Math.min(effectChoiceIndex, prev.effectChoices.size() - 1));
+            float selBaseline = npcDepositRowBaseline(y0, lineH, selChoice + 2);
+
+            Gdx.gl.glEnable(GL20.GL_BLEND);
+            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+            shapes.setProjectionMatrix(camera.combined);
+            shapes.begin(ShapeRenderer.ShapeType.Filled);
+            shapes.setColor(0.03f, 0.04f, 0.08f, 0.90f);
+            shapes.rect(x0, y0 - panelH, panelW, panelH);
+            shapes.setColor(MENU_DIVIDER_COLOR);
+            shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
+            shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+            drawDivider(x0, panelW, y0 - 108f);
+            shapes.setColor(kind.r, kind.g, kind.b, 0.25f);
+            shapes.rect(x0 + 12f, selBaseline - 23f, panelW - 24f, lineH);
+            drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+                    MENU_CURSOR_SIZE, Color.YELLOW);
+            shapes.end();
+            Gdx.gl.glDisable(GL20.GL_BLEND);
+
+            batch.setProjectionMatrix(camera.combined);
+            batch.begin();
+            hudFont.setColor(kind.r, kind.g, kind.b, 1f);
+            String title = kind.label()
+                    + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
+            hudFont.draw(batch, title, x0 + MENU_PAD_X, y0 - 24f);
+            smallFont.setColor(0.90f, 0.92f, 0.96f, 1f);
+            smallFont.draw(batch, Localization.t("custom.step_preview",
+                    DepositNpc.formatItemName(base), DepositNpc.formatItemName(material)),
+                    x0 + MENU_PAD_X, y0 - 56f);
+            smallFont.setColor(playerGold >= prev.fee ? Color.GOLD : Color.SALMON);
+            String enhanceLine = Localization.t("custom.preview_enhance",
+                    prev.baseEnhance, prev.minResultEnhance, prev.maxResultEnhance,
+                    Localization.formatCurrency(prev.fee));
+            if (prev.canOverflow) {
+                enhanceLine += Localization.t("custom.preview_overflow");
+            }
+            smallFont.draw(batch, enhanceLine, x0 + MENU_PAD_X, y0 - 82f);
+
+            float textX = x0 + MENU_TEXT_X_OFFSET;
+            smallFont.setColor(0.75f, 0.88f, 1.0f, 1f);
+            smallFont.draw(batch, Localization.t("custom.choice_hint"),
+                    x0 + MENU_PAD_X, npcDepositRowBaseline(y0, lineH, 0));
+            hudFont.setColor(Color.WHITE);
+            for (int i = 0; i < prev.effectChoices.size(); i++) {
+                float rowY = npcDepositRowBaseline(y0, lineH, i + 2);
+                String fxLabel = CustomShop.formatEffectList(prev.effectChoices.get(i));
+                String rowText = prev.effectChoices.size() == 1
+                        ? Localization.t("custom.choice_single", fxLabel)
+                        : fxLabel;
+                hudFont.setColor(i == selChoice ? Color.YELLOW : Color.WHITE);
+                hudFont.draw(batch, rowText, textX, rowY);
+            }
+            hudFont.setColor(Color.WHITE);
+            smallFont.setColor(Color.WHITE);
+            batch.end();
+            return;
+        }
+
+        int visibleCount = Math.min(NPC_DEPOSIT_MAX_ROWS, Math.max(1, inventory.size()));
+        float[] g = npcMenuGeometry(visibleCount);
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float lineH = g[4];
+
+        int start = npcDepositWindowStart(selectedIndex, inventory.size());
+        Item feeRef = null;
+        if (step == 1 && baseIndex >= 0 && baseIndex < inventory.size()) {
+            feeRef = inventory.get(baseIndex);
+        } else if (!inventory.isEmpty()) {
+            int sel = Math.max(0, Math.min(selectedIndex, inventory.size() - 1));
+            Item cand = inventory.get(sel);
+            if (CustomShop.isEligibleBase(cand)) {
+                feeRef = cand;
+            }
+        }
+        int fee = CustomShop.feeFor(feeRef, floorEvent);
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0.03f, 0.04f, 0.08f, 0.90f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        shapes.setColor(MENU_DIVIDER_COLOR);
+        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
+        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        drawDivider(x0, panelW, y0 - 108f);
+        if (!inventory.isEmpty()) {
+            int sel = Math.max(0, Math.min(selectedIndex, inventory.size() - 1));
+            int visIdx = sel - start;
+            if (visIdx >= 0 && visIdx < visibleCount) {
+                float selBaseline = npcDepositRowBaseline(y0, lineH, visIdx);
+                shapes.setColor(kind.r, kind.g, kind.b, 0.25f);
+                shapes.rect(x0 + 12f, selBaseline - 23f, panelW - 24f, lineH);
+                drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+                        MENU_CURSOR_SIZE, Color.YELLOW);
+            }
+        }
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        hudFont.setColor(kind.r, kind.g, kind.b, 1f);
+        String title = kind.label()
+                + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
+        hudFont.draw(batch, title, x0 + MENU_PAD_X, y0 - 24f);
+        smallFont.setColor(0.90f, 0.92f, 0.96f, 1f);
+        String stepDesc = step == 1 && feeRef != null
+                ? Localization.t("custom.step_material", DepositNpc.formatItemName(feeRef))
+                : Localization.t("custom.step_base");
+        smallFont.draw(batch, stepDesc, x0 + MENU_PAD_X, y0 - 56f);
+        smallFont.setColor(playerGold >= fee ? Color.GOLD : Color.SALMON);
+        smallFont.draw(batch, Localization.t("npc.header",
+                Localization.formatCurrency(playerGold), Localization.formatCurrency(fee),
+                inventory.size(), MallScreen.MAX_INVENTORY), x0 + MENU_PAD_X, y0 - 82f);
+
+        float textX = x0 + MENU_TEXT_X_OFFSET;
+        if (inventory.isEmpty()) {
+            hudFont.setColor(Color.LIGHT_GRAY);
+            hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, npcDepositRowBaseline(y0, lineH, 0));
+        } else {
+            int end = Math.min(inventory.size(), start + NPC_DEPOSIT_MAX_ROWS);
+            for (int i = start; i < end; i++) {
+                float rowY = npcDepositRowBaseline(y0, lineH, i - start);
+                Item it = inventory.get(i);
+                boolean selected = (i == selectedIndex);
+                boolean equipped = (it == equippedWeapon || it == equippedArmor);
+                boolean selectable;
+                StringBuilder line = new StringBuilder();
+                line.append(DepositNpc.formatItemName(it));
+                if (equipped) {
+                    line.append(Localization.t("npc.tag_equipped"));
+                }
+                if (step == 0) {
+                    boolean elig = CustomShop.isEligibleBase(it);
+                    int itemFee = CustomShop.feeFor(it, floorEvent);
+                    selectable = elig && playerGold >= itemFee && inventory.size() >= 2;
+                    if (!elig) {
+                        line.append(Localization.t("npc.tag_invalid"));
+                    }
+                } else {
+                    selectable = (i != baseIndex);
+                    if (i == baseIndex) {
+                        line.append(Localization.t("custom.tag_base"));
+                    }
+                }
+                if (!selectable) {
+                    hudFont.setColor(0.58f, 0.58f, 0.58f, 1f);
+                } else if (selected) {
+                    hudFont.setColor(Color.YELLOW);
+                } else {
+                    hudFont.setColor(Color.WHITE);
+                }
+                hudFont.draw(batch, line.toString(), textX, rowY);
+            }
+        }
+        hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
     private static String shopEntryDescription(ShopMenu.Entry entry) {
         if (entry.isMealService()) {
             return Localization.t(entry.descKey);

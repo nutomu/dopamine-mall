@@ -565,11 +565,18 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean showShopMenu = false;
     private ShopMenu.Kind activeShopKind = ShopMenu.Kind.VENDING;
     private int selectedShopItem = 0;
-    /** 預かりNPC（リペア屋・トレード商、1ラン内完結、Issue #151）。 */
+    /** NPC（カスタム屋・トレード商、1ラン内完結、Issue #151 / #200）。 */
     final DepositNpc depositNpcs = new DepositNpc();
     private boolean showNpcMenu = false;
     private DepositNpc.FloorNpc activeNpc = null;
     private int selectedNpcItem = 0;
+    private static final int CUSTOM_STEP_BASE = 0;
+    private static final int CUSTOM_STEP_MATERIAL = 1;
+    private static final int CUSTOM_STEP_PREVIEW = 2;
+    private int customStep = CUSTOM_STEP_BASE;
+    private int customBaseIndex = -1;
+    private int customMaterialIndex = -1;
+    private int customEffectChoice = 0;
     /** 図鑑基盤＋称号（3段階登録・達成率称号・小さなバフ、Issue #150）。 */
     final Encyclopedia encyclopedia = new Encyclopedia();
     /** 最小限のストーリー表示・既読管理（Issue #169）。 */
@@ -1759,18 +1766,182 @@ public class MallScreen implements Screen, InputProcessor {
         }
         activeNpc = npc;
         selectedNpcItem = 0;
+        customStep = CUSTOM_STEP_BASE;
+        customBaseIndex = -1;
+        customMaterialIndex = -1;
+        customEffectChoice = 0;
         showNpcMenu = true;
         sfx.playSelect();
         bufferedMoves.clear();
         return true;
     }
 
-    /** 預かりNPC預け入れメニューのカーソルを上下に動かす。 */
+    private boolean isCustomShopOpen() {
+        return showNpcMenu && activeNpc != null && activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH;
+    }
+
+    private CustomShop.Preview currentCustomPreview() {
+        if (!isCustomShopOpen() || customStep != CUSTOM_STEP_PREVIEW) {
+            return null;
+        }
+        if (customBaseIndex < 0 || customBaseIndex >= inventory.size()
+                || customMaterialIndex < 0 || customMaterialIndex >= inventory.size()) {
+            return null;
+        }
+        FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
+        return CustomShop.preview(inventory.get(customBaseIndex), inventory.get(customMaterialIndex), ev);
+    }
+
+    /** NPCメニューのカーソルを上下に動かす（カスタム屋プレビュー時は効果候補を移動）。 */
     private boolean moveNpcSelection(int delta) {
+        if (isCustomShopOpen() && customStep == CUSTOM_STEP_PREVIEW) {
+            CustomShop.Preview prev = currentCustomPreview();
+            if (prev == null || prev.effectChoices.isEmpty()) {
+                return false;
+            }
+            customEffectChoice = (customEffectChoice + delta + prev.effectChoices.size()) % prev.effectChoices.size();
+            return true;
+        }
         if (inventory.isEmpty()) {
             return false;
         }
         selectedNpcItem = (selectedNpcItem + delta + inventory.size()) % inventory.size();
+        return true;
+    }
+
+    /** カスタム屋メニューで1段階戻る／ベース選択中なら閉じる（Issue #200）。 */
+    private void backOrCloseNpcMenu() {
+        if (isCustomShopOpen()) {
+            if (customStep == CUSTOM_STEP_PREVIEW) {
+                customStep = CUSTOM_STEP_MATERIAL;
+                selectedNpcItem = Math.max(0, Math.min(customMaterialIndex, Math.max(0, inventory.size() - 1)));
+                customMaterialIndex = -1;
+                customEffectChoice = 0;
+                sfx.playCancel();
+                return;
+            }
+            if (customStep == CUSTOM_STEP_MATERIAL) {
+                customStep = CUSTOM_STEP_BASE;
+                selectedNpcItem = Math.max(0, Math.min(customBaseIndex, Math.max(0, inventory.size() - 1)));
+                customBaseIndex = -1;
+                sfx.playCancel();
+                return;
+            }
+        }
+        showNpcMenu = false;
+        activeNpc = null;
+        customStep = CUSTOM_STEP_BASE;
+        customBaseIndex = -1;
+        customMaterialIndex = -1;
+        customEffectChoice = 0;
+        sfx.playCancel();
+    }
+
+    /** カスタム屋の3段階即時カスタム（ベース選択→素材選択→保持効果確定、Issue #200）。 */
+    private boolean confirmCustomShop(int index) {
+        if (!isCustomShopOpen()) {
+            return false;
+        }
+        FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
+        if (customStep == CUSTOM_STEP_BASE) {
+            if (inventory.size() < 2) {
+                setMessage(Localization.t("custom.need_two_items"));
+                sfx.playCancel();
+                return false;
+            }
+            if (index < 0 || index >= inventory.size()) {
+                sfx.playCancel();
+                return false;
+            }
+            Item base = inventory.get(index);
+            if (!CustomShop.isEligibleBase(base)) {
+                setMessage(Localization.t("npc.not_enhanceable"));
+                sfx.playCancel();
+                return false;
+            }
+            int fee = CustomShop.feeFor(base, ev);
+            if (playerGold < fee) {
+                setMessage(Localization.t("npc.no_gold"));
+                sfx.playCancel();
+                return false;
+            }
+            customBaseIndex = index;
+            customStep = CUSTOM_STEP_MATERIAL;
+            selectedNpcItem = (index == 0) ? 1 : 0;
+            sfx.playSelect();
+            return true;
+        }
+        if (customStep == CUSTOM_STEP_MATERIAL) {
+            if (index < 0 || index >= inventory.size()) {
+                sfx.playCancel();
+                return false;
+            }
+            if (index == customBaseIndex) {
+                setMessage(Localization.t("custom.same_item"));
+                sfx.playCancel();
+                return false;
+            }
+            customMaterialIndex = index;
+            customEffectChoice = 0;
+            customStep = CUSTOM_STEP_PREVIEW;
+            sfx.playSelect();
+            return true;
+        }
+        // CUSTOM_STEP_PREVIEW: 確定実行
+        CustomShop.Preview prev = currentCustomPreview();
+        if (prev == null) {
+            sfx.playCancel();
+            return false;
+        }
+        if (playerGold < prev.fee) {
+            setMessage(Localization.t("npc.no_gold"));
+            sfx.playCancel();
+            return false;
+        }
+        int baseIdx = customBaseIndex;
+        int matIdx = customMaterialIndex;
+        int choiceIdx = Math.max(0, Math.min(customEffectChoice, prev.effectChoices.size() - 1));
+        showNpcMenu = false;
+        activeNpc = null;
+        customStep = CUSTOM_STEP_BASE;
+        customBaseIndex = -1;
+        customMaterialIndex = -1;
+        customEffectChoice = 0;
+        if (!beginPlayerAction()) {
+            return false;
+        }
+        CustomShop.Result res = CustomShop.execute(
+                inventory, baseIdx, matIdx, choiceIdx,
+                equippedWeapon, equippedArmor, playerGold, ev, playRng);
+        if (res.status != CustomShop.Status.OK) {
+            sfx.playCancel();
+            return false;
+        }
+        playerGold -= res.feePaid;
+        if (res.unequippedWeapon) {
+            equippedWeapon = null;
+        }
+        if (res.unequippedArmor) {
+            equippedArmor = null;
+        }
+        depositNpcs.consumeFloorNpc(DepositNpc.NpcKind.BLACKSMITH);
+        String fxSummary = CustomShop.formatEffectList(res.keptEffects);
+        if (res.addedComboBonusPercent > 0) {
+            setMessage(Localization.t("custom.done_overflow",
+                    res.customizedBase.kind.label(), res.consumedMaterialName,
+                    Localization.formatCurrency(res.feePaid),
+                    res.afterEnhance, res.totalComboBonusPercent, fxSummary));
+        } else {
+            setMessage(Localization.t("custom.done",
+                    res.customizedBase.kind.label(), res.consumedMaterialName,
+                    Localization.formatCurrency(res.feePaid),
+                    res.afterEnhance, fxSummary));
+        }
+        sfx.play(SoundEffects.Se.ITEM_GET);
+        recordEvent("custom_shop");
+        turn++;
+        pendingTurnAction = TURN_ACTION_OTHER;
+        enemyTurn();
         return true;
     }
 
@@ -5959,14 +6130,12 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // 預かりNPCメニュー（リペア屋・トレード商、Issue #151）：
+        // NPCメニュー（カスタム屋即時カスタム・トレード商預かり、Issue #151 / #200）：
         if (showNpcMenu) {
             if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
                     || keycode == Input.Keys.I || keycode == Input.Keys.BUTTON_START) {
-                showNpcMenu = false;
-                activeNpc = null;
-                sfx.playCancel();
+                backOrCloseNpcMenu();
                 recordLastAction("close_npc", true);
                 return true;
             }
@@ -5997,11 +6166,26 @@ public class MallScreen implements Screen, InputProcessor {
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                     || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
                     || keycode == Input.Keys.DPAD_CENTER) {
-                recordLastAction("npc_deposit", confirmNpcDeposit(selectedNpcItem));
+                if (isCustomShopOpen()) {
+                    recordLastAction("custom_shop", confirmCustomShop(selectedNpcItem));
+                } else {
+                    recordLastAction("npc_deposit", confirmNpcDeposit(selectedNpcItem));
+                }
                 return true;
             }
             int index = numberKeyIndex(keycode);
-            if (index >= 0 && index < inventory.size()) {
+            if (isCustomShopOpen()) {
+                if (customStep == CUSTOM_STEP_PREVIEW) {
+                    CustomShop.Preview prev = currentCustomPreview();
+                    if (prev != null && index >= 0 && index < prev.effectChoices.size()) {
+                        customEffectChoice = index;
+                        recordLastAction("custom_shop", confirmCustomShop(index));
+                    }
+                } else if (index >= 0 && index < inventory.size()) {
+                    selectedNpcItem = index;
+                    recordLastAction("custom_shop", confirmCustomShop(index));
+                }
+            } else if (index >= 0 && index < inventory.size()) {
                 selectedNpcItem = index;
                 recordLastAction("npc_deposit", confirmNpcDeposit(index));
             }
@@ -6805,12 +6989,38 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("npc_claim", confirmNpcClaim());
                 return true;
             }
+            if (isCustomShopOpen() && customStep == CUSTOM_STEP_PREVIEW) {
+                CustomShop.Preview prev = currentCustomPreview();
+                int choiceRows = prev != null ? Math.max(1, prev.effectChoices.size()) : 1;
+                int visibleCount = Math.min(MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS, choiceRows + 2);
+                float[] g = overlayRenderer.npcMenuGeometry(visibleCount);
+                if (v.x < g[0] || v.x > g[0] + g[2] || v.y < g[1] - g[3] || v.y > g[1]) {
+                    backOrCloseNpcMenu();
+                    recordLastAction("close_npc", true);
+                    return true;
+                }
+                if (prev != null) {
+                    for (int i = 0; i < prev.effectChoices.size(); i++) {
+                        float baseline = MallOverlayRenderer.npcDepositRowBaseline(g[1], g[4], i + 2);
+                        float ry = baseline - 23f;
+                        if (v.y >= ry && v.y < ry + g[4]) {
+                            if (i == customEffectChoice) {
+                                recordLastAction("custom_shop", confirmCustomShop(i));
+                            } else {
+                                customEffectChoice = i;
+                                sfx.playSelect();
+                                recordLastAction("npc_select", true);
+                            }
+                            return true;
+                        }
+                    }
+                }
+                return true;
+            }
             int visibleCount = Math.min(MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS, Math.max(1, inventory.size()));
             float[] g = overlayRenderer.npcMenuGeometry(visibleCount);
             if (v.x < g[0] || v.x > g[0] + g[2] || v.y < g[1] - g[3] || v.y > g[1]) {
-                showNpcMenu = false;
-                activeNpc = null;
-                sfx.playCancel();
+                backOrCloseNpcMenu();
                 recordLastAction("close_npc", true);
                 return true;
             }
@@ -6822,7 +7032,11 @@ public class MallScreen implements Screen, InputProcessor {
                 float ry = baseline - 23f;
                 if (v.y >= ry && v.y < ry + g[4]) {
                     if (i == selectedNpcItem) {
-                        recordLastAction("npc_deposit", confirmNpcDeposit(selectedNpcItem));
+                        if (isCustomShopOpen()) {
+                            recordLastAction("custom_shop", confirmCustomShop(selectedNpcItem));
+                        } else {
+                            recordLastAction("npc_deposit", confirmNpcDeposit(selectedNpcItem));
+                        }
                     } else {
                         selectedNpcItem = i;
                         sfx.playSelect();
@@ -7248,12 +7462,17 @@ public class MallScreen implements Screen, InputProcessor {
                     playerGold, inventory.size());
         }
         if (showNpcMenu && activeNpc != null) {
-            if (activeNpc.returning) {
+            FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
+            if (activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH) {
+                overlayRenderer.drawCustomShopMenu(inventory, equippedWeapon, equippedArmor,
+                        customStep, customBaseIndex, customMaterialIndex,
+                        selectedNpcItem, customEffectChoice, ev, playerGold);
+            } else if (activeNpc.returning) {
                 overlayRenderer.drawNpcClaimMenu(depositNpcs.getOrder(activeNpc.kind));
             } else {
                 overlayRenderer.drawNpcDepositMenu(activeNpc.kind, inventory,
                         equippedWeapon, equippedArmor, selectedNpcItem,
-                        floor != null ? floor.event : FloorEvent.NONE, playerGold);
+                        ev, playerGold);
             }
         }
         if (showEncyclopedia) {
