@@ -481,6 +481,8 @@ public class Enemy {
     public int fleeTurns = 0;
     /** 状態異常（バフ・デバフ共通定義。2026-12-13決定）。主人公と共通の仕組み。 */
     public final StatusEffect.Holder status = new StatusEffect.Holder();
+    /** 組み合わせ効果「しびれ」が最後に発動したターン（連続発動防止・1ターン空ける、Issue #201）。 */
+    public int lastComboStunTurn = -99;
     /** 吸着床にハマっている段階（2026-12-13決定）。0=ハマっていない。
      * 1以上は次に抜けようとする回数で、抜ける確率は
      * Floor.adhesiveEscapeChance(stage)（1回目10%・2回目30%・

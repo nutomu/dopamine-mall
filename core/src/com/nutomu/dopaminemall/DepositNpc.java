@@ -486,6 +486,7 @@ public final class DepositNpc {
         copy.discounted = src.discounted;
         copy.enhanceLevel = src.enhanceLevel;
         copy.comboBonusPercent = src.comboBonusPercent;
+        copy.comboEffect = src.comboEffect;
         copy.effects.clear();
         copy.effects.addAll(src.effects);
         return copy;

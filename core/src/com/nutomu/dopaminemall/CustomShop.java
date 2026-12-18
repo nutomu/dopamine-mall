@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * カスタム屋（旧リペア屋）の即時カスタム・魔改造ロジック（Issue #200 / #195分割2/3）。
+ * カスタム屋の即時カスタム・魔改造ロジック（Issue #200 / #201）。
  * <ul>
  *   <li>預かり注文（{@link DepositNpc.DepositOrder}）を使わず、その場で即座に結果が確定する。</li>
  *   <li>ベースは武器または防具、素材はベース自身以外の任意アイテム（1個消費）。</li>
@@ -57,13 +57,28 @@ public final class CustomShop {
         public final boolean canOverflow;
         public final List<ItemEffect> candidates;
         public final List<List<ItemEffect>> effectChoices;
+        /** ベースが既に保持している組み合わせ効果（未付与なら null）。 */
+        public final ComboEffect existingComboEffect;
+        /** 今回の素材で新たに付与される組み合わせ効果候補。 */
+        public final ComboEffect candidateComboEffect;
+        /** ベース＋素材合算後の引き継ぎ確定ボーナス（%、上限+15%）。 */
+        public final int previewComboBonusPercent;
+        /** 既存組み合わせ効果の戦闘中発動率（%、未付与なら 0）。 */
+        public final int existingComboRatePercent;
+        /** 新組み合わせ効果の戦闘中発動率（%）。 */
+        public final int candidateComboRatePercent;
+        /** 既存の組み合わせ効果があり、置換／維持を選択できるかどうか。 */
+        public final boolean canChooseComboKeepOrReplace;
 
         public Preview(Item base, Item material, int fee,
                        int baseEnhance, int enhanceSum,
                        int minResultEnhance, int maxResultEnhance,
                        boolean canOverflow,
                        List<ItemEffect> candidates,
-                       List<List<ItemEffect>> effectChoices) {
+                       List<List<ItemEffect>> effectChoices,
+                       ComboEffect existingComboEffect,
+                       ComboEffect candidateComboEffect,
+                       int previewComboBonusPercent) {
             this.base = base;
             this.material = material;
             this.fee = fee;
@@ -74,6 +89,14 @@ public final class CustomShop {
             this.canOverflow = canOverflow;
             this.candidates = Collections.unmodifiableList(candidates);
             this.effectChoices = Collections.unmodifiableList(effectChoices);
+            this.existingComboEffect = existingComboEffect;
+            this.candidateComboEffect = candidateComboEffect;
+            this.previewComboBonusPercent = previewComboBonusPercent;
+            this.existingComboRatePercent = existingComboEffect != null
+                    ? existingComboEffect.displayRatePercent(previewComboBonusPercent) : 0;
+            this.candidateComboRatePercent = candidateComboEffect != null
+                    ? candidateComboEffect.displayRatePercent(previewComboBonusPercent) : 0;
+            this.canChooseComboKeepOrReplace = existingComboEffect != null && candidateComboEffect != null;
         }
     }
 
@@ -90,6 +113,8 @@ public final class CustomShop {
         public final int addedComboBonusPercent;
         public final int totalComboBonusPercent;
         public final List<ItemEffect> keptEffects;
+        public final ComboEffect finalComboEffect;
+        public final int finalComboRatePercent;
         public final boolean unequippedWeapon;
         public final boolean unequippedArmor;
 
@@ -97,6 +122,7 @@ public final class CustomShop {
                int feePaid, int beforeEnhance, int afterEnhance, int enhanceDelta,
                int overflowPoints, int addedComboBonusPercent, int totalComboBonusPercent,
                List<ItemEffect> keptEffects,
+               ComboEffect finalComboEffect,
                boolean unequippedWeapon, boolean unequippedArmor) {
             this.status = status;
             this.customizedBase = customizedBase;
@@ -111,13 +137,16 @@ public final class CustomShop {
             this.keptEffects = keptEffects == null
                     ? Collections.<ItemEffect>emptyList()
                     : Collections.unmodifiableList(new ArrayList<ItemEffect>(keptEffects));
+            this.finalComboEffect = finalComboEffect;
+            this.finalComboRatePercent = finalComboEffect != null
+                    ? finalComboEffect.displayRatePercent(totalComboBonusPercent) : 0;
             this.unequippedWeapon = unequippedWeapon;
             this.unequippedArmor = unequippedArmor;
         }
 
         static Result error(Status status) {
             return new Result(status, null, "", 0, 0, 0, 0, 0, 0, 0,
-                    Collections.<ItemEffect>emptyList(), false, false);
+                    Collections.<ItemEffect>emptyList(), null, false, false);
         }
     }
 
@@ -238,8 +267,12 @@ public final class CustomShop {
         boolean canOverflow = (sum + 1) > Item.MAX_ENHANCE;
         List<ItemEffect> candidates = mergeEffectCandidates(base, material);
         List<List<ItemEffect>> choices = buildEffectChoices(base, material);
+        int carriedBonus = Math.min(MAX_OVERFLOW_BONUS_PERCENT,
+                Math.max(0, base.comboBonusPercent) + Math.max(0, material.comboBonusPercent));
+        ComboEffect candidateCombo = ComboEffect.fromCustomization(base, material);
         return new Preview(base, material, fee, base.enhanceLevel, sum,
-                minResult, maxResult, canOverflow, candidates, choices);
+                minResult, maxResult, canOverflow, candidates, choices,
+                base.comboEffect, candidateCombo, carriedBonus);
     }
 
     /**
@@ -252,6 +285,17 @@ public final class CustomShop {
      */
     public static Result execute(List<Item> inventory, int baseIndex, int materialIndex,
                                  int effectChoiceIndex,
+                                 Item equippedWeapon, Item equippedArmor,
+                                 int playerGold, FloorEvent event, Random rng) {
+        return execute(inventory, baseIndex, materialIndex, effectChoiceIndex, true,
+                equippedWeapon, equippedArmor, playerGold, event, rng);
+    }
+
+    /**
+     * 即時カスタムを実行する（既存の組み合わせ効果を置換するか維持するかを指定可能、Issue #201）。
+     */
+    public static Result execute(List<Item> inventory, int baseIndex, int materialIndex,
+                                 int effectChoiceIndex, boolean replaceComboEffect,
                                  Item equippedWeapon, Item equippedArmor,
                                  int playerGold, FloorEvent event, Random rng) {
         if (inventory == null || baseIndex < 0 || baseIndex >= inventory.size()) {
@@ -295,13 +339,18 @@ public final class CustomShop {
             afterEnhance = Math.max(0, rawEnhance);
         }
 
-        int prevBonus = base.comboBonusPercent;
-        int newBonus = prevBonus;
+        int prevBonus = Math.max(0, base.comboBonusPercent);
+        int carriedBonus = Math.min(MAX_OVERFLOW_BONUS_PERCENT,
+                prevBonus + Math.max(0, material.comboBonusPercent));
+        int newBonus = carriedBonus;
         if (overflowPoints > 0) {
             newBonus = Math.min(MAX_OVERFLOW_BONUS_PERCENT,
-                    prevBonus + overflowPoints * OVERFLOW_BONUS_PER_POINT);
+                    carriedBonus + overflowPoints * OVERFLOW_BONUS_PER_POINT);
         }
-        int addedBonus = newBonus - prevBonus;
+        int addedBonus = Math.max(0, newBonus - prevBonus);
+        ComboEffect candidateCombo = ComboEffect.fromCustomization(base, material);
+        ComboEffect finalCombo = (base.comboEffect == null || replaceComboEffect)
+                ? candidateCombo : base.comboEffect;
 
         String materialName = DepositNpc.formatItemName(material);
         boolean unequippedWeapon = false;
@@ -320,12 +369,13 @@ public final class CustomShop {
 
         base.enhanceLevel = afterEnhance;
         base.comboBonusPercent = newBonus;
+        base.comboEffect = finalCombo;
         base.effects.clear();
         base.effects.addAll(chosenEffects);
 
         return new Result(Status.OK, base, materialName, fee,
                 beforeEnhance, afterEnhance, delta,
                 overflowPoints, addedBonus, newBonus,
-                chosenEffects, unequippedWeapon, unequippedArmor);
+                chosenEffects, finalCombo, unequippedWeapon, unequippedArmor);
     }
 }
