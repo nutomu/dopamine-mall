@@ -7143,6 +7143,15 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_npc", true);
                 return true;
             }
+            if (isCustomShopOpen() && customStep == CUSTOM_STEP_BASE && !inventory.isEmpty()) {
+                int sel = Math.max(0, Math.min(selectedNpcItem, inventory.size() - 1));
+                Item selected = inventory.get(sel);
+                if (CustomShop.isRepairable(selected)
+                        && MallOverlayRenderer.isCustomShopRepairButtonHit(g[0], g[1], g[2], v.x, v.y)) {
+                    recordLastAction("custom_repair", repairInCustomShop(sel));
+                    return true;
+                }
+            }
             int start = MallOverlayRenderer.npcDepositWindowStart(selectedNpcItem, inventory.size());
             int end = Math.min(inventory.size(), start + MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS);
             for (int i = start; i < end; i++) {

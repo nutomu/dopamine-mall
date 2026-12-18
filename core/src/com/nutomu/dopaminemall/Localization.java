@@ -455,6 +455,7 @@ public final class Localization {
         put("custom.done", "Customized %s using %s (-%s): %s (%s)", "%sを%sでカスタムした（-%s）！ 強化値%s（%s）");
         put("custom.done_overflow", "Customized %s using %s (-%s): %s, combo bonus +%d%% (%s)", "%sを%sでカスタムした（-%s）！ 強化値%s・超過ボーナス+%d%%（%s）");
         put("custom.repair_hint", "  [R/X] Repair to 0 (%s)", "  [R/X] 修理して0へ戻す（%s）");
+        put("custom.repair_button", "[R/X] Repair (%s)", "[R/X] 修理（%s）");
         put("custom.repair_done", "Repaired %s (%s -> 0, -%s)!", "%sを修理した（強化値 %s → 0、-%s）！");
         put("custom.repair_not_needed", "Only degraded equipment (< 0) can be repaired.", "マイナス強化値の装備だけ修理できる。");
         put("custom.preview_combo", "Combo: %s (%d%% proc)", "組み合わせ効果: %s（発動率%d%%）");
