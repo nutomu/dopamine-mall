@@ -1386,8 +1386,7 @@ final class MallOverlayRenderer {
                 }
                 if (step == 0) {
                     boolean elig = CustomShop.isEligibleBase(it);
-                    int itemFee = CustomShop.feeFor(it, floorEvent);
-                    selectable = elig && playerGold >= itemFee && inventory.size() >= 2;
+                    selectable = CustomShop.isBaseRowSelectable(it, inventory.size(), playerGold, floorEvent);
                     if (!elig) {
                         line.append(Localization.t("npc.tag_invalid"));
                     }
@@ -1401,6 +1400,8 @@ final class MallOverlayRenderer {
                     hudFont.setColor(0.58f, 0.58f, 0.58f, 1f);
                 } else if (selected) {
                     hudFont.setColor(Color.YELLOW);
+                } else if (it.enhanceLevel < 0) {
+                    hudFont.setColor(Color.SALMON);
                 } else {
                     hudFont.setColor(Color.WHITE);
                 }
