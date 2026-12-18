@@ -55,7 +55,7 @@ public class Item {
         ONIGIRI("おにぎり", "ONIGIRI", '!', Type.CONSUMABLE, 15, 0, 0, 0, 1, 10, 0.95f, 0.9f, 0.7f),
         /** スイーツ：HP+25、ピンク色、記号 '!'。 */
         SWEETS("スイーツ", "SWEETS", '!', Type.CONSUMABLE, 25, 20, 0, 0, 1, 20, 1.0f, 0.6f, 0.8f),
-        /** 研磨剤：装備中の武器を+1強化する（最大+3）。水色、記号 '!'。 */
+        /** 研磨剤：Issue #200 でドロップ・自販機販売を廃止（既存セーブ・列挙互換のため定数のみ維持）。 */
         POLISHING_AGENT("研磨剤", "POLISH", '!', Type.CONSUMABLE, 0, 0, 0, 0, 1, 25, 0.6f, 0.85f, 1.0f),
         /** 傘：攻撃+2、茶色、記号 '/'。 */
         UMBRELLA("傘", "UMBRELLA", '/', Type.WEAPON, 0, 0, 2, 0, 1, 0, 0.7f, 0.6f, 0.5f),
@@ -377,6 +377,8 @@ public class Item {
     public int count = 1;
     /** 装備インスタンスに付与された固有効果・転移効果のリスト（GWT互換 List、Issue #199）。 */
     public final List<ItemEffect> effects = new ArrayList<ItemEffect>();
+    /** カスタム屋の強化上限超過で変換された組み合わせ効果発生率ボーナス（%、+5%/点・上限+15%、Issue #200）。 */
+    public int comboBonusPercent = 0;
 
     public Item(Kind kind, int x, int y) {
         this(kind, x, y, 1);
@@ -615,9 +617,8 @@ public class Item {
     }
 
     /** ランダムな種類を1つ選ぶ（フロアアイテム生成用）。
-     * 全体の割合は回復35%・研磨剤5%・ダーツ10%・状態異常15%・
-     * 割合ダメージ5%・固定ダメージ5%・武器12.5%・防具12.5%
-     * （2026-12-13、レアリティ値システムで配分を変更）。
+     * Issue #200 で研磨剤を廃止し、元の5%枠を武器・防具へ均等再配分した：
+     * 回復35%・投擲10%・状態異常15%・割合ダメージ5%・固定ダメージ5%・武器15%・防具15%。
      * 各枠の中では、その階で出現できる（minFloor と R 上限）種類から
      * R が高いほど出にくい重み（101-R）で選ぶ。枠に候補がなければ
      * ドリンクにフォールバックする。 */
@@ -626,12 +627,11 @@ public class Item {
         if (r < 0.16) return pickWithinCap(random, floor, Kind.DRINK);
         if (r < 0.28) return pickWithinCap(random, floor, Kind.ONIGIRI);
         if (r < 0.35) return pickWithinCap(random, floor, Kind.SWEETS);
-        if (r < 0.40) return pickWithinCap(random, floor, Kind.POLISHING_AGENT);
-        if (r < 0.50) return pickThrownKind(random, floor);
-        if (r < 0.65) return pickStatusKind(random, floor);
-        if (r < 0.70) return pickPercentKind(random, floor);
-        if (r < 0.75) return pickFixedKind(random, floor);
-        if (r < 0.875) return pickFromTier(random, floor, Type.WEAPON);
+        if (r < 0.45) return pickThrownKind(random, floor);
+        if (r < 0.60) return pickStatusKind(random, floor);
+        if (r < 0.65) return pickPercentKind(random, floor);
+        if (r < 0.70) return pickFixedKind(random, floor);
+        if (r < 0.85) return pickFromTier(random, floor, Type.WEAPON);
         return pickFromTier(random, floor, Type.ARMOR);
     }
 
@@ -780,13 +780,12 @@ public class Item {
         return pickWeightedByRarity(random, candidates);
     }
 
-    /** ランダムな消耗品を1つ選ぶ（汎用。R 上限を適用する）。 */
+    /** ランダムな消耗品を1つ選ぶ（汎用。R 上限を適用する。Issue #200 で研磨剤を廃止し再配分）。 */
     public static Kind pickConsumableKind(Random random, int floor) {
         double r = random.nextDouble();
-        if (r < 0.30) return Kind.DRINK;
-        if (r < 0.55) return pickWithinCap(random, floor, Kind.ONIGIRI);
-        if (r < 0.75) return pickWithinCap(random, floor, Kind.SWEETS);
-        if (r < 0.85) return pickWithinCap(random, floor, Kind.POLISHING_AGENT);
+        if (r < 0.35) return Kind.DRINK;
+        if (r < 0.65) return pickWithinCap(random, floor, Kind.ONIGIRI);
+        if (r < 0.85) return pickWithinCap(random, floor, Kind.SWEETS);
         return pickStatusKind(random, floor);
     }
 
@@ -807,9 +806,9 @@ public class Item {
             case PICKPOCKET: return Kind.SWEETS;
             case COMPLAINER: return Kind.DRINK;
             case NUISANCE_STREAMER: return Kind.CAFFEINE;
-            case SHOPLIFTER: return Kind.POLISHING_AGENT;
+            case SHOPLIFTER: return Kind.DARTS;
             case CHARISMATIC_CLERK: return Kind.SWEETS;
-            case DISCOUNT_CLERK: return Kind.POLISHING_AGENT;
+            case DISCOUNT_CLERK: return Kind.DRINK;
             case ARCADE_CLERK: return Kind.DARTS;
             case SLACKING_CLERK: return Kind.AROMA;
             case MEDDLESOME_CLERK: return Kind.TAPE;
@@ -823,9 +822,9 @@ public class Item {
             case ANGEL: return Kind.SPARKLER;
             case LION_GOD: return Kind.FIREWORK;
             case PART_TIMER: return Kind.DRINK;
-            case EMPLOYEE: return Kind.POLISHING_AGENT;
+            case EMPLOYEE: return Kind.CAFFEINE;
             case SHIFT_LEADER: return Kind.CAFFEINE;
-            case ASSISTANT_MANAGER: return Kind.POLISHING_AGENT;
+            case ASSISTANT_MANAGER: return Kind.SWEETS;
             case MANAGER: return Kind.SWEETS;
             case GIANT_MASCOT: return Kind.BEAR_SPRAY;
             case ARCHANGEL: return Kind.BIG_FIREWORK;

@@ -111,8 +111,7 @@ public final class ShopMenu {
             Entry.item(Item.Kind.DRINK, 1, 150),
             Entry.item(Item.Kind.ONIGIRI, 1, 200),
             Entry.item(Item.Kind.SWEETS, 1, 350),
-            Entry.item(Item.Kind.BATTERY, 3, 250),
-            Entry.item(Item.Kind.POLISHING_AGENT, 1, 450)
+            Entry.item(Item.Kind.BATTERY, 3, 250)
     ));
 
     private static final List<Entry> FOOD_COURT_ENTRIES = Collections.unmodifiableList(Arrays.asList(
