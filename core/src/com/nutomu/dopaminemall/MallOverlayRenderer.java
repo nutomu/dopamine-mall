@@ -1099,7 +1099,8 @@ final class MallOverlayRenderer {
                             Item equippedWeapon, Item equippedArmor,
                             int selectedIndex, FloorEvent floorEvent,
                             int playerGold) {
-        int visibleCount = Math.min(NPC_DEPOSIT_MAX_ROWS, Math.max(1, inventory.size()));
+        List<Item> items = DepositNpc.buildMenuItems(inventory, equippedWeapon, equippedArmor);
+        int visibleCount = Math.min(NPC_DEPOSIT_MAX_ROWS, Math.max(1, items.size()));
         float[] g = npcMenuGeometry(visibleCount);
         float x0 = g[0];
         float y0 = g[1];
@@ -1107,9 +1108,9 @@ final class MallOverlayRenderer {
         float panelH = g[3];
         float lineH = g[4];
 
-        int start = npcDepositWindowStart(selectedIndex, inventory.size());
-        Item highlighted = !inventory.isEmpty()
-                ? inventory.get(Math.max(0, Math.min(selectedIndex, inventory.size() - 1)))
+        int start = npcDepositWindowStart(selectedIndex, items.size());
+        Item highlighted = !items.isEmpty()
+                ? items.get(Math.max(0, Math.min(selectedIndex, items.size() - 1)))
                 : null;
         int fee = kind.effectiveFee(highlighted, floorEvent);
         BitmapFont hudFont = Fonts.hudFont;
@@ -1125,8 +1126,8 @@ final class MallOverlayRenderer {
         shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
         shapes.rect(x0, y0 - panelH, panelW, 1.5f);
         drawDivider(x0, panelW, y0 - 108f);
-        if (!inventory.isEmpty()) {
-            int sel = Math.max(0, Math.min(selectedIndex, inventory.size() - 1));
+        if (!items.isEmpty()) {
+            int sel = Math.max(0, Math.min(selectedIndex, items.size() - 1));
             int visIdx = sel - start;
             if (visIdx >= 0 && visIdx < visibleCount) {
                 float selBaseline = npcDepositRowBaseline(y0, lineH, visIdx);
@@ -1153,14 +1154,14 @@ final class MallOverlayRenderer {
                 inventory.size(), MallScreen.MAX_INVENTORY), x0 + MENU_PAD_X, y0 - 82f);
 
         float textX = x0 + MENU_TEXT_X_OFFSET;
-        if (inventory.isEmpty()) {
+        if (items.isEmpty()) {
             hudFont.setColor(Color.LIGHT_GRAY);
             hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, npcDepositRowBaseline(y0, lineH, 0));
         } else {
-            int end = Math.min(inventory.size(), start + NPC_DEPOSIT_MAX_ROWS);
+            int end = Math.min(items.size(), start + NPC_DEPOSIT_MAX_ROWS);
             for (int i = start; i < end; i++) {
                 float rowY = npcDepositRowBaseline(y0, lineH, i - start);
-                Item it = inventory.get(i);
+                Item it = items.get(i);
                 boolean selected = (i == selectedIndex);
                 boolean equipped = (it == equippedWeapon || it == equippedArmor);
                 DepositNpc.ActionStatus elig = kind == DepositNpc.NpcKind.BLACKSMITH
@@ -1265,13 +1266,14 @@ final class MallOverlayRenderer {
                             boolean replaceCombo,
                             FloorEvent floorEvent, int playerGold) {
         DepositNpc.NpcKind kind = DepositNpc.NpcKind.BLACKSMITH;
+        List<Item> items = DepositNpc.buildMenuItems(inventory, equippedWeapon, equippedArmor);
         BitmapFont hudFont = Fonts.hudFont;
         BitmapFont smallFont = Fonts.hudSmallFont;
 
-        if (step == 2 && baseIndex >= 0 && baseIndex < inventory.size()
-                && materialIndex >= 0 && materialIndex < inventory.size()) {
-            Item base = inventory.get(baseIndex);
-            Item material = inventory.get(materialIndex);
+        if (step == 2 && baseIndex >= 0 && baseIndex < items.size()
+                && materialIndex >= 0 && materialIndex < items.size()) {
+            Item base = items.get(baseIndex);
+            Item material = items.get(materialIndex);
             CustomShop.Preview prev = CustomShop.preview(base, material, floorEvent);
             if (prev == null) {
                 return;
@@ -1364,7 +1366,7 @@ final class MallOverlayRenderer {
             return;
         }
 
-        int visibleCount = Math.min(NPC_DEPOSIT_MAX_ROWS, Math.max(1, inventory.size()));
+        int visibleCount = Math.min(NPC_DEPOSIT_MAX_ROWS, Math.max(1, items.size()));
         float[] g = npcMenuGeometry(visibleCount);
         float x0 = g[0];
         float y0 = g[1];
@@ -1372,13 +1374,13 @@ final class MallOverlayRenderer {
         float panelH = g[3];
         float lineH = g[4];
 
-        int start = npcDepositWindowStart(selectedIndex, inventory.size());
+        int start = npcDepositWindowStart(selectedIndex, items.size());
         Item feeRef = null;
-        if (step == 1 && baseIndex >= 0 && baseIndex < inventory.size()) {
-            feeRef = inventory.get(baseIndex);
-        } else if (!inventory.isEmpty()) {
-            int sel = Math.max(0, Math.min(selectedIndex, inventory.size() - 1));
-            Item cand = inventory.get(sel);
+        if (step == 1 && baseIndex >= 0 && baseIndex < items.size()) {
+            feeRef = items.get(baseIndex);
+        } else if (!items.isEmpty()) {
+            int sel = Math.max(0, Math.min(selectedIndex, items.size() - 1));
+            Item cand = items.get(sel);
             if (CustomShop.isEligibleBase(cand)) {
                 feeRef = cand;
             }
@@ -1417,8 +1419,8 @@ final class MallOverlayRenderer {
             shapes.rect(bx, by, 2f, CUSTOM_REPAIR_BTN_H);
             shapes.rect(bx + CUSTOM_REPAIR_BTN_W - 2f, by, 2f, CUSTOM_REPAIR_BTN_H);
         }
-        if (!inventory.isEmpty()) {
-            int sel = Math.max(0, Math.min(selectedIndex, inventory.size() - 1));
+        if (!items.isEmpty()) {
+            int sel = Math.max(0, Math.min(selectedIndex, items.size() - 1));
             int visIdx = sel - start;
             if (visIdx >= 0 && visIdx < visibleCount) {
                 float selBaseline = npcDepositRowBaseline(y0, lineH, visIdx);
@@ -1459,14 +1461,14 @@ final class MallOverlayRenderer {
                 inventory.size(), MallScreen.MAX_INVENTORY), x0 + MENU_PAD_X, y0 - 82f);
 
         float textX = x0 + MENU_TEXT_X_OFFSET;
-        if (inventory.isEmpty()) {
+        if (items.isEmpty()) {
             hudFont.setColor(Color.LIGHT_GRAY);
             hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, npcDepositRowBaseline(y0, lineH, 0));
         } else {
-            int end = Math.min(inventory.size(), start + NPC_DEPOSIT_MAX_ROWS);
+            int end = Math.min(items.size(), start + NPC_DEPOSIT_MAX_ROWS);
             for (int i = start; i < end; i++) {
                 float rowY = npcDepositRowBaseline(y0, lineH, i - start);
-                Item it = inventory.get(i);
+                Item it = items.get(i);
                 boolean selected = (i == selectedIndex);
                 boolean equipped = (it == equippedWeapon || it == equippedArmor);
                 boolean selectable;
@@ -1477,7 +1479,7 @@ final class MallOverlayRenderer {
                 }
                 if (step == 0) {
                     boolean elig = CustomShop.isEligibleBase(it);
-                    selectable = CustomShop.isBaseRowSelectable(it, inventory.size(), playerGold, floorEvent);
+                    selectable = CustomShop.isBaseRowSelectable(it, items.size(), playerGold, floorEvent);
                     if (!elig) {
                         line.append(Localization.t("npc.tag_invalid"));
                     }
