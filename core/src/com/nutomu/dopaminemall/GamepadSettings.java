@@ -1,18 +1,18 @@
 package com.nutomu.dopaminemall;
 
 import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.Input;
 import com.badlogic.gdx.Preferences;
 
 /**
- * 設定画面で扱うゲームパッドのボタンレイアウト設定と入力リマップ（Issue #240）。
+ * 設定画面で扱うゲームパッドのパッド種別（ボタンレイアウト）設定（Issue #240）。
  * <ul>
  *   <li>既定は {@link Layout#NINTENDO}（右=A決定、下=Bキャンセル、上=X攻撃、左=Y向き変更）。</li>
- *   <li>{@link Layout#XBOX} 選択時、Android プラットフォームの {@code keyDown/keyUp} 入口で
- *       {@code BUTTON_A <-> BUTTON_B}・{@code BUTTON_X <-> BUTTON_Y} を入れ替える。</li>
+ *   <li>設定の意味は「使用しているパッド種別」であり、Web 版（{@code window.__gameState.gamepadLayout}
+ *       経由の {@code html/webapp/index.html} 側ボタン位置マッピング切替）と、設定・ヘルプの
+ *       ボタン位置表示に効く。</li>
+ *   <li>Android は刻印基準でキーコードが届くため（Xbox の下=A も Nintendo の右=A も
+ *       {@code BUTTON_A}）、Android 側でのボタン入れ替えは行わない。</li>
  *   <li>キーボード操作（M/N/J/H 等）や Fire TV リモコン（DPAD_CENTER 等）は設定の影響を受けない。</li>
- *   <li>Web 版は {@code window.__gameState.gamepadLayout} を経由して {@code html/webapp/index.html}
- *       側の物理配置マッピングを切り替える。</li>
  * </ul>
  * OpenGL 非依存・GWT 互換で単体テスト可能。
  */
@@ -23,7 +23,7 @@ public final class GamepadSettings {
     /** ボタンレイアウト設定の保存キー（"nintendo" / "xbox"）。 */
     public static final String KEY_GAMEPAD_LAYOUT = "gamepad_layout";
 
-    /** ゲームパッドのボタンレイアウト種別。 */
+    /** ゲームパッドのパッド種別（ボタンレイアウト）。 */
     public enum Layout {
         /** Nintendo 配置（既定）：右=決定(A)、下=キャンセル(B)、上=攻撃(X)、左=向き変更(Y)。 */
         NINTENDO("nintendo"),
@@ -59,30 +59,12 @@ public final class GamepadSettings {
     }
 
     /**
-     * Android ゲームパッド入力のキーコードをレイアウト設定に応じて入れ替える。
-     * <ul>
-     *   <li>{@code androidPlatform == true} かつ {@link Layout#XBOX} の場合のみ、
-     *       {@code BUTTON_A <-> BUTTON_B}・{@code BUTTON_X <-> BUTTON_Y} を交換する。</li>
-     *   <li>{@link Layout#NINTENDO} や非 Android（Web/Desktop）、キーボード（M/N/J/H 等）、
-     *       Fire TV リモコン（DPAD_CENTER/BACK/MENU 等）はそのまま返す。</li>
-     * </ul>
+     * Android ゲームパッド入力のキーコードをそのまま返す（仕様確定: パッド種別設定では入れ替えない）。
+     * Android は刻印基準でキーコードが届くため、レイアウト種別・プラットフォームによらず
+     * 入力キーコードを変更せず返す。
      */
     public static int remapAndroidGamepadKey(int keycode, Layout layout, boolean androidPlatform) {
-        if (!androidPlatform || layout != Layout.XBOX) {
-            return keycode;
-        }
-        switch (keycode) {
-            case Input.Keys.BUTTON_A:
-                return Input.Keys.BUTTON_B;
-            case Input.Keys.BUTTON_B:
-                return Input.Keys.BUTTON_A;
-            case Input.Keys.BUTTON_X:
-                return Input.Keys.BUTTON_Y;
-            case Input.Keys.BUTTON_Y:
-                return Input.Keys.BUTTON_X;
-            default:
-                return keycode;
-        }
+        return keycode;
     }
 
     /** Preferences（"dopamine-mall"）からボタンレイアウトを読み込む。既定は {@link Layout#NINTENDO}。 */

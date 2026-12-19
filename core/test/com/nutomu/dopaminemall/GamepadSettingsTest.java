@@ -28,24 +28,13 @@ public class GamepadSettingsTest {
     }
 
     @Test
-    public void androidXboxSwapsABAndXYOnly() {
-        assertEquals(Input.Keys.BUTTON_B,
-                GamepadSettings.remapAndroidGamepadKey(Input.Keys.BUTTON_A, GamepadSettings.Layout.XBOX, true));
-        assertEquals(Input.Keys.BUTTON_A,
-                GamepadSettings.remapAndroidGamepadKey(Input.Keys.BUTTON_B, GamepadSettings.Layout.XBOX, true));
-        assertEquals(Input.Keys.BUTTON_Y,
-                GamepadSettings.remapAndroidGamepadKey(Input.Keys.BUTTON_X, GamepadSettings.Layout.XBOX, true));
-        assertEquals(Input.Keys.BUTTON_X,
-                GamepadSettings.remapAndroidGamepadKey(Input.Keys.BUTTON_Y, GamepadSettings.Layout.XBOX, true));
-    }
-
-    @Test
-    public void androidNintendoAndNonAndroidDoNotSwapGamepadKeys() {
+    public void androidDoesNotSwapButtonsRegardlessOfLayout() {
         int[] faceButtons = {
                 Input.Keys.BUTTON_A, Input.Keys.BUTTON_B,
                 Input.Keys.BUTTON_X, Input.Keys.BUTTON_Y
         };
         for (int key : faceButtons) {
+            assertEquals(key, GamepadSettings.remapAndroidGamepadKey(key, GamepadSettings.Layout.XBOX, true));
             assertEquals(key, GamepadSettings.remapAndroidGamepadKey(key, GamepadSettings.Layout.NINTENDO, true));
             assertEquals(key, GamepadSettings.remapAndroidGamepadKey(key, GamepadSettings.Layout.XBOX, false));
             assertEquals(key, GamepadSettings.remapAndroidGamepadKey(key, GamepadSettings.Layout.NINTENDO, false));
