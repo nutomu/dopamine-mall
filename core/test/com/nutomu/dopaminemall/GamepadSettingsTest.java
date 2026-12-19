@@ -149,4 +149,28 @@ public class GamepadSettingsTest {
                 false, false, false, false, false, false, false, true,
                 false, false, false, false, false));
     }
+
+    @Test
+    public void twoDirectionPressComposesDiagonalWithoutR1() {
+        // Issue #245: 上＋右の2方向同時押しは斜め（移動・向き変更共通）。
+        org.junit.Assert.assertArrayEquals(new int[]{1, -1},
+                MallScreen.composeHeldDirection(1, -1, false));
+        org.junit.Assert.assertArrayEquals(new int[]{-1, 1},
+                MallScreen.composeHeldDirection(-1, 1, false));
+        // 1方向だけならその方向。
+        org.junit.Assert.assertArrayEquals(new int[]{0, -1},
+                MallScreen.composeHeldDirection(0, -1, false));
+        // 相殺・無入力は null。
+        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(0, 0, false));
+    }
+
+    @Test
+    public void r1AssistAllowsDiagonalOnly() {
+        // R1併用時は斜めのみ。1方向だけでは動かない（Q8）。
+        org.junit.Assert.assertArrayEquals(new int[]{1, -1},
+                MallScreen.composeHeldDirection(1, -1, true));
+        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(0, -1, true));
+        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(1, 0, true));
+        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(0, 0, true));
+    }
 }
