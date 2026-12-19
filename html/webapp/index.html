@@ -34,5 +34,109 @@ document.getElementById('embed-html').addEventListener('mouseup', handleMouseUp,
 document.getElementById('embed-html').addEventListener('wheel', function(evt) {
   evt.preventDefault();
 }, { passive: false });
+
+// Web版ゲームパッド対応（Issue #239）。html差分のみでcoreは無変更。
+// Gamepad APIをポーリングし、ボタンの押し/離しをキーボード等価キーの
+// keydown/keyupとして合成する。coreの長押し判定（heldKeys）は
+// keyDown/keyUpで維持されるため、合成イベントでそのまま動く。
+// マッピングはW3C標準マッピングの物理配置基準:
+//   下=M(A) 右=N(B) 左=J(X) 上=H(Y) L1=Y R1=U Select=Space Start=I
+(function () {
+  var BUTTON_KEYS = {
+    0: [77, 'm'], 1: [78, 'n'], 2: [74, 'j'], 3: [72, 'h'],
+    4: [89, 'y'], 5: [85, 'u'], 8: [32, ' '], 9: [73, 'i'],
+    12: [38, 'ArrowUp'], 13: [40, 'ArrowDown'],
+    14: [37, 'ArrowLeft'], 15: [39, 'ArrowRight']
+  };
+  var pressed = {}; // keyCode -> true
+  var axisDir = { left: false, right: false, up: false, down: false };
+  window.__gamepadState = { connected: false, id: null, mapping: null, pressed: [] };
+
+  function dispatch(type, keyCode, key) {
+    var target = document.querySelector('#embed-html canvas')
+      || document.getElementById('embed-html') || document.body;
+    var evt = new KeyboardEvent(type, {
+      key: key, code: key, bubbles: true, cancelable: true
+    });
+    Object.defineProperty(evt, 'keyCode', { get: function () { return keyCode; } });
+    Object.defineProperty(evt, 'which', { get: function () { return keyCode; } });
+    target.dispatchEvent(evt);
+  }
+
+  function setKey(keyCode, key, down) {
+    if (down && !pressed[keyCode]) {
+      pressed[keyCode] = true;
+      dispatch('keydown', keyCode, key);
+    } else if (!down && pressed[keyCode]) {
+      delete pressed[keyCode];
+      dispatch('keyup', keyCode, key);
+    }
+  }
+
+  function releaseAll() {
+    Object.keys(pressed).forEach(function (code) {
+      var keyCode = Number(code);
+      var key = '';
+      Object.keys(BUTTON_KEYS).forEach(function (b) {
+        if (BUTTON_KEYS[b][0] === keyCode) key = BUTTON_KEYS[b][1];
+      });
+      setKey(keyCode, key, false);
+    });
+    axisDir = { left: false, right: false, up: false, down: false };
+  }
+
+  function axisOn(value, wasOn) {
+    // ヒステリシス: ONは0.55超、OFFは0.35未満。
+    return wasOn ? value > 0.35 : value > 0.55;
+  }
+
+  function poll() {
+    requestAnimationFrame(poll);
+    if (!navigator.getGamepads) return;
+    var pad = null;
+    var pads = navigator.getGamepads();
+    for (var i = 0; i < pads.length; i++) {
+      if (pads[i] && pads[i].connected && pads[i].mapping === 'standard') {
+        pad = pads[i];
+        break;
+      }
+    }
+    window.__gamepadState.connected = !!pad;
+    window.__gamepadState.id = pad ? pad.id : null;
+    window.__gamepadState.mapping = pad ? pad.mapping : null;
+    if (!pad || document.hidden || !document.hasFocus()) {
+      if (Object.keys(pressed).length) releaseAll();
+      window.__gamepadState.pressed = [];
+      return;
+    }
+    var desired = {}; // keyCode -> key
+    Object.keys(BUTTON_KEYS).forEach(function (b) {
+      var btn = pad.buttons[Number(b)];
+      if (btn && btn.pressed) desired[BUTTON_KEYS[b][0]] = BUTTON_KEYS[b][1];
+    });
+    var ax = pad.axes[0] || 0;
+    var ay = pad.axes[1] || 0;
+    axisDir.left = axisOn(-ax, axisDir.left);
+    axisDir.right = axisOn(ax, axisDir.right);
+    axisDir.up = axisOn(-ay, axisDir.up);
+    axisDir.down = axisOn(ay, axisDir.down);
+    if (axisDir.left) desired[37] = 'ArrowLeft';
+    if (axisDir.right) desired[39] = 'ArrowRight';
+    if (axisDir.up) desired[38] = 'ArrowUp';
+    if (axisDir.down) desired[40] = 'ArrowDown';
+
+    Object.keys(desired).forEach(function (code) {
+      setKey(Number(code), desired[code], true);
+    });
+    Object.keys(pressed).forEach(function (code) {
+      if (!desired[code]) setKey(Number(code), '', false);
+    });
+    window.__gamepadState.pressed = Object.keys(pressed).map(Number);
+  }
+
+  window.addEventListener('gamepaddisconnected', releaseAll);
+  window.addEventListener('blur', releaseAll);
+  requestAnimationFrame(poll);
+})();
 </script>
 </html>
