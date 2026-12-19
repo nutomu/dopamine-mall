@@ -7351,8 +7351,84 @@ public class MallScreen implements Screen, InputProcessor {
         return false;
     }
 
+    /** マウスホイール縦回転量からスクロール方向（+1: 下 / -1: 上 / 0: なし）を返す（Issue #233）。 */
+    static int wheelScrollDirection(float amountY) {
+        if (amountY > 0f) {
+            return 1;
+        }
+        if (amountY < 0f) {
+            return -1;
+        }
+        return 0;
+    }
+
+    /** マウスホイール操作向けにインデックスを [0, size - 1] の範囲へクランプ移動する（ループしない、Issue #233）。 */
+    static int clampScrollIndex(int current, int delta, int size) {
+        if (size <= 0) {
+            return 0;
+        }
+        int next = current + delta;
+        if (next < 0) {
+            return 0;
+        }
+        if (next >= size) {
+            return size - 1;
+        }
+        return next;
+    }
+
     @Override
     public boolean scrolled(float amountX, float amountY) {
+        int dir = wheelScrollDirection(amountY);
+        if (dir == 0) {
+            return false;
+        }
+        if (showLog) {
+            int delta = dir * 3;
+            int next = MessageLog.clampScrollTop(logScrollTop + delta,
+                    messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
+            if (next != logScrollTop) {
+                logScrollTop = next;
+                sfx.playSelect();
+                recordLastAction(dir < 0 ? "log_up" : "log_down", true);
+            }
+            return true;
+        }
+        if (showEncyclopedia) {
+            int size = encyclopediaTab == 0
+                    ? Enemy.Kind.values().length
+                    : Encyclopedia.Title.values().length;
+            int next = clampScrollIndex(encyclopediaCursor, dir, size);
+            if (next != encyclopediaCursor) {
+                encyclopediaCursor = next;
+                sfx.playSelect();
+                recordLastAction(dir < 0 ? "encyclopedia_up" : "encyclopedia_down", true);
+            }
+            return true;
+        }
+        if (showNpcMenu) {
+            if (activeNpc != null && activeNpc.returning) {
+                return true;
+            }
+            if (isCustomShopOpen() && customStep == CUSTOM_STEP_PREVIEW) {
+                CustomShop.Preview prev = currentCustomPreview();
+                int size = prev != null ? prev.effectChoices.size() : 0;
+                int next = clampScrollIndex(customEffectChoice, dir, size);
+                if (next != customEffectChoice) {
+                    customEffectChoice = next;
+                    sfx.playSelect();
+                    recordLastAction(dir < 0 ? "npc_up" : "npc_down", true);
+                }
+                return true;
+            }
+            int next = clampScrollIndex(selectedNpcItem, dir, inventory.size());
+            if (next != selectedNpcItem) {
+                selectedNpcItem = next;
+                sfx.playSelect();
+                recordLastAction(dir < 0 ? "npc_up" : "npc_down", true);
+            }
+            return true;
+        }
         return false;
     }
 
