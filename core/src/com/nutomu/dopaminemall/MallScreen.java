@@ -3571,8 +3571,28 @@ public class MallScreen implements Screen, InputProcessor {
         return isHeld(Input.Keys.BUTTON_B) || isHeld(Input.Keys.N);
     }
 
+    /** 押下中の上下左右成分から方向を合成する（Issue #245）。
+     * 2方向同時押し（例: 上＋右）は斜めになる。以前は R1 なしの2方向を
+     * 「最後に押した1方向」に丸めていたため、ゲームパッドで斜め移動も
+     * 斜め向きも入力できず、斜めの隙間を通れなかった。
+     * r1Held のときは斜めのみ（1方向だけでは動かない、Q8 のアシスト）。 */
+    static int[] composeHeldDirection(int dx, int dy, boolean r1Held) {
+        if (dx > 1) dx = 1;
+        if (dx < -1) dx = -1;
+        if (dy > 1) dy = 1;
+        if (dy < -1) dy = -1;
+        if (dx == 0 && dy == 0) {
+            return null;
+        }
+        if (r1Held && (dx == 0 || dy == 0)) {
+            return null;
+        }
+        return new int[]{dx, dy};
+    }
+
     /** 今押されている方向キーから移動方向を決める。移動しない場合は null。
-     * Q/E/Z/C は単独で斜め。十字キー・W/X/A/D は R1 併用時のみ斜めにできる。 */
+     * Q/E/Z/C は単独で斜め。十字キー・W/X/A/D の2方向同時押しも斜め。
+     * R1 併用時は斜めのみ（1方向だけでは動かない）。 */
     private int[] heldDirection() {
         for (int k : new int[]{Input.Keys.Q, Input.Keys.E, Input.Keys.Z, Input.Keys.C}) {
             if (isHeld(k)) {
@@ -3581,7 +3601,6 @@ public class MallScreen implements Screen, InputProcessor {
         }
         int dx = 0;
         int dy = 0;
-        int count = 0;
         for (int k : new int[]{Input.Keys.UP, Input.Keys.DOWN,
                 Input.Keys.LEFT, Input.Keys.RIGHT,
                 Input.Keys.W, Input.Keys.X, Input.Keys.A, Input.Keys.D}) {
@@ -3589,45 +3608,41 @@ public class MallScreen implements Screen, InputProcessor {
                 int[] d = directionDelta(k);
                 dx += d[0];
                 dy += d[1];
-                count++;
             }
         }
-        if (count == 0 || (dx == 0 && dy == 0)) {
-            return null;
-        }
-        if (dx > 1) dx = 1;
-        if (dx < -1) dx = -1;
-        if (dy > 1) dy = 1;
-        if (dy < -1) dy = -1;
-        if (isR1Held()) {
-            // R1 併用時は斜めのみ。1 方向だけでは動かない。
-            if (dx != 0 && dy != 0) {
-                return new int[]{dx, dy};
-            }
-            return null;
-        }
-        if (dx != 0 && dy != 0) {
-            // R1 なしで 2 方向が押されているときは、最後に押した方向を優先する。
-            int[] last = directionDelta(lastDirectionKey);
-            if (last != null && isHeld(lastDirectionKey)) {
-                return last;
-            }
-            return null;
-        }
-        return new int[]{dx, dy};
+        return composeHeldDirection(dx, dy, isR1Held());
     }
 
-    /** R1 併用時の移動（Q8）。R1 が押されていれば、押されている方向キーを
-     * 合わせて斜めにしか動かない。1 方向だけでは動かない。 */
-    private boolean moveWithR1(int dx, int dy) {
-        if (!isR1Held()) {
-            return requestMove(dx, dy);
+    /** 向き変更用に、今押されている方向キーをそのまま合成する。
+     * R1 の有無で斜めを制限しない（Issue #245）。 */
+    private int[] heldFacingDirection() {
+        int dx = 0;
+        int dy = 0;
+        for (int k : new int[]{Input.Keys.UP, Input.Keys.DOWN,
+                Input.Keys.LEFT, Input.Keys.RIGHT,
+                Input.Keys.W, Input.Keys.X, Input.Keys.A, Input.Keys.D,
+                Input.Keys.Q, Input.Keys.E, Input.Keys.Z, Input.Keys.C}) {
+            if (isHeld(k)) {
+                int[] d = directionDelta(k);
+                dx += d[0];
+                dy += d[1];
+            }
         }
+        return composeHeldDirection(dx, dy, false);
+    }
+
+    /** 方向キーの keyDown での移動。押下中の方向を合成して決めるため、
+     * 2方向同時押し（2つ目の keyDown）で斜めに進む（Issue #245）。
+     * R1 併用時は斜めのみで、1方向だけでは動かない（Q8）。 */
+    private boolean moveWithR1(int dx, int dy) {
         int[] dir = heldDirection();
-        if (dir != null && dir[0] != 0 && dir[1] != 0) {
+        if (dir != null) {
             return requestMove(dir[0], dir[1]);
         }
-        return false;
+        if (isR1Held()) {
+            return false;
+        }
+        return requestMove(dx, dy);
     }
 
     /** Q11：Xボタンで向き先の隣接マスの敵を攻撃する（剣の挙動。矢・ガジェットは未実装）。
@@ -6575,7 +6590,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 押下中の方向を合成する（2026-12-19。後から押した方向で上書きされ
         // 斜め向きにならない不具合の修正）。
         if (isYHeld() && isDirectionKey(keycode)) {
-            int[] d = heldDirection();
+            int[] d = heldFacingDirection();
             if (d == null) {
                 d = directionDelta(keycode);
             }
