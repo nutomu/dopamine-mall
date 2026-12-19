@@ -15,6 +15,7 @@ final class GameStateSerializer {
         boolean titleScreen;
         boolean gameOver;
         boolean japanese;
+        String gamepadLayout;
         String subScreen;
         List<String> menuOptions;
         int focusedIndex;
@@ -77,7 +78,9 @@ final class GameStateSerializer {
         sb.append(s.titleScreen ? "title" : (s.gameOver ? "gameover" : "playing"));
         sb.append("\",\"lang\":\"");
         sb.append(s.japanese ? "ja" : "en");
-        sb.append("\",\"subScreen\":\"");
+        sb.append("\",\"gamepadLayout\":");
+        appendJsonString(sb, s.gamepadLayout != null ? s.gamepadLayout : GamepadSettings.Layout.NINTENDO.prefValue());
+        sb.append(",\"subScreen\":\"");
         sb.append(s.subScreen);
         sb.append("\",\"menuOptions\":[");
         if (s.menuOptions != null) {
