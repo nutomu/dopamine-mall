@@ -1749,6 +1749,11 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
+    /** カスタム屋・預かりNPCの候補一覧（装備中の武器・防具を先頭に含める、Issue #235）。 */
+    private java.util.List<Item> npcMenuItems() {
+        return DepositNpc.buildMenuItems(inventory, equippedWeapon, equippedArmor);
+    }
+
     private boolean isCustomShopOpen() {
         return showNpcMenu && activeNpc != null && activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH;
     }
@@ -1757,12 +1762,13 @@ public class MallScreen implements Screen, InputProcessor {
         if (!isCustomShopOpen() || customStep != CUSTOM_STEP_PREVIEW) {
             return null;
         }
-        if (customBaseIndex < 0 || customBaseIndex >= inventory.size()
-                || customMaterialIndex < 0 || customMaterialIndex >= inventory.size()) {
+        java.util.List<Item> items = npcMenuItems();
+        if (customBaseIndex < 0 || customBaseIndex >= items.size()
+                || customMaterialIndex < 0 || customMaterialIndex >= items.size()) {
             return null;
         }
         FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
-        return CustomShop.preview(inventory.get(customBaseIndex), inventory.get(customMaterialIndex), ev);
+        return CustomShop.preview(items.get(customBaseIndex), items.get(customMaterialIndex), ev);
     }
 
     /** NPCメニューのカーソルを上下に動かす（カスタム屋プレビュー時は効果候補を移動）。 */
@@ -1775,19 +1781,21 @@ public class MallScreen implements Screen, InputProcessor {
             customEffectChoice = (customEffectChoice + delta + prev.effectChoices.size()) % prev.effectChoices.size();
             return true;
         }
-        if (inventory.isEmpty()) {
+        java.util.List<Item> items = npcMenuItems();
+        if (items.isEmpty()) {
             return false;
         }
-        selectedNpcItem = (selectedNpcItem + delta + inventory.size()) % inventory.size();
+        selectedNpcItem = (selectedNpcItem + delta + items.size()) % items.size();
         return true;
     }
 
     /** カスタム屋メニューで1段階戻る／ベース選択中なら閉じる（Issue #200）。 */
     private void backOrCloseNpcMenu() {
         if (isCustomShopOpen()) {
+            java.util.List<Item> items = npcMenuItems();
             if (customStep == CUSTOM_STEP_PREVIEW) {
                 customStep = CUSTOM_STEP_MATERIAL;
-                selectedNpcItem = Math.max(0, Math.min(customMaterialIndex, Math.max(0, inventory.size() - 1)));
+                selectedNpcItem = Math.max(0, Math.min(customMaterialIndex, Math.max(0, items.size() - 1)));
                 customMaterialIndex = -1;
                 customEffectChoice = 0;
                 sfx.playCancel();
@@ -1795,7 +1803,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             if (customStep == CUSTOM_STEP_MATERIAL) {
                 customStep = CUSTOM_STEP_BASE;
-                selectedNpcItem = Math.max(0, Math.min(customBaseIndex, Math.max(0, inventory.size() - 1)));
+                selectedNpcItem = Math.max(0, Math.min(customBaseIndex, Math.max(0, items.size() - 1)));
                 customBaseIndex = -1;
                 sfx.playCancel();
                 return;
@@ -1815,18 +1823,19 @@ public class MallScreen implements Screen, InputProcessor {
         if (!isCustomShopOpen()) {
             return false;
         }
+        java.util.List<Item> items = npcMenuItems();
         FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
         if (customStep == CUSTOM_STEP_BASE) {
-            if (inventory.size() < 2) {
+            if (items.size() < 2) {
                 setMessage(Localization.t("custom.need_two_items"));
                 sfx.playCancel();
                 return false;
             }
-            if (index < 0 || index >= inventory.size()) {
+            if (index < 0 || index >= items.size()) {
                 sfx.playCancel();
                 return false;
             }
-            Item base = inventory.get(index);
+            Item base = items.get(index);
             if (!CustomShop.isEligibleBase(base)) {
                 setMessage(Localization.t("npc.not_enhanceable"));
                 sfx.playCancel();
@@ -1845,7 +1854,7 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (customStep == CUSTOM_STEP_MATERIAL) {
-            if (index < 0 || index >= inventory.size()) {
+            if (index < 0 || index >= items.size()) {
                 sfx.playCancel();
                 return false;
             }
@@ -1874,6 +1883,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         int baseIdx = customBaseIndex;
         int matIdx = customMaterialIndex;
+        Item material = (matIdx >= 0 && matIdx < items.size()) ? items.get(matIdx) : null;
         int choiceIdx = Math.max(0, Math.min(customEffectChoice, prev.effectChoices.size() - 1));
         showNpcMenu = false;
         activeNpc = null;
@@ -1887,7 +1897,7 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         CustomShop.Result res = CustomShop.execute(
-                inventory, baseIdx, matIdx, choiceIdx, replaceCombo,
+                items, baseIdx, matIdx, choiceIdx, replaceCombo,
                 equippedWeapon, equippedArmor, playerGold, ev, playRng);
         if (res.status != CustomShop.Status.OK) {
             sfx.playCancel();
@@ -1899,6 +1909,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (res.unequippedArmor) {
             equippedArmor = null;
+        }
+        if (material != null && !DepositNpc.containsIdentity(items, material)) {
+            DepositNpc.removeByIdentity(inventory, material);
         }
         depositNpcs.consumeFloorNpc(DepositNpc.NpcKind.BLACKSMITH);
         String fxSummary = CustomShop.formatEffectList(res.keptEffects);
@@ -1927,11 +1940,12 @@ public class MallScreen implements Screen, InputProcessor {
         if (!isCustomShopOpen() || customStep != CUSTOM_STEP_BASE) {
             return false;
         }
-        if (index < 0 || index >= inventory.size()) {
+        java.util.List<Item> items = npcMenuItems();
+        if (index < 0 || index >= items.size()) {
             sfx.playCancel();
             return false;
         }
-        Item target = inventory.get(index);
+        Item target = items.get(index);
         FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
         if (!CustomShop.isEligibleBase(target)) {
             setMessage(Localization.t("npc.not_enhanceable"));
@@ -1969,13 +1983,14 @@ public class MallScreen implements Screen, InputProcessor {
         if (activeNpc == null || activeNpc.returning) {
             return false;
         }
-        if (inventory.isEmpty()) {
+        java.util.List<Item> items = npcMenuItems();
+        if (items.isEmpty()) {
             setMessage(Localization.t("npc.empty_bag"));
             sfx.playCancel();
             return false;
         }
         FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
-        Item target = (index >= 0 && index < inventory.size()) ? inventory.get(index) : null;
+        Item target = (index >= 0 && index < items.size()) ? items.get(index) : null;
         DepositNpc.ActionStatus preCheck = depositNpcs.canDeposit(activeNpc.kind, target, playerGold, ev);
         if (preCheck != DepositNpc.ActionStatus.OK) {
             if (preCheck == DepositNpc.ActionStatus.INSUFFICIENT_GOLD) {
@@ -1999,7 +2014,7 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         DepositNpc.DepositResult res = depositNpcs.deposit(
-                npcKind, inventory, index, equippedWeapon, equippedArmor,
+                npcKind, items, index, equippedWeapon, equippedArmor,
                 playerGold, floorNumber, ev, playRng);
         if (res.status != DepositNpc.ActionStatus.OK) {
             sfx.playCancel();
@@ -2011,6 +2026,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (res.unequippedArmor) {
             equippedArmor = null;
+        }
+        if (target != null && !DepositNpc.containsIdentity(items, target)) {
+            DepositNpc.removeByIdentity(inventory, target);
         }
         String msgKey = npcKind == DepositNpc.NpcKind.BLACKSMITH
                 ? "npc.deposited_blacksmith" : "npc.deposited_trader";
@@ -6279,6 +6297,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             int index = numberKeyIndex(keycode);
+            int npcItemCount = npcMenuItems().size();
             if (isCustomShopOpen()) {
                 if (customStep == CUSTOM_STEP_PREVIEW) {
                     CustomShop.Preview prev = currentCustomPreview();
@@ -6286,11 +6305,11 @@ public class MallScreen implements Screen, InputProcessor {
                         customEffectChoice = index;
                         recordLastAction("custom_shop", confirmCustomShop(index));
                     }
-                } else if (index >= 0 && index < inventory.size()) {
+                } else if (index >= 0 && index < npcItemCount) {
                     selectedNpcItem = index;
                     recordLastAction("custom_shop", confirmCustomShop(index));
                 }
-            } else if (index >= 0 && index < inventory.size()) {
+            } else if (index >= 0 && index < npcItemCount) {
                 selectedNpcItem = index;
                 recordLastAction("npc_deposit", confirmNpcDeposit(index));
             }
@@ -7136,24 +7155,25 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 return true;
             }
-            int visibleCount = Math.min(MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS, Math.max(1, inventory.size()));
+            java.util.List<Item> npcItems = npcMenuItems();
+            int visibleCount = Math.min(MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS, Math.max(1, npcItems.size()));
             float[] g = overlayRenderer.npcMenuGeometry(visibleCount);
             if (v.x < g[0] || v.x > g[0] + g[2] || v.y < g[1] - g[3] || v.y > g[1]) {
                 backOrCloseNpcMenu();
                 recordLastAction("close_npc", true);
                 return true;
             }
-            if (isCustomShopOpen() && customStep == CUSTOM_STEP_BASE && !inventory.isEmpty()) {
-                int sel = Math.max(0, Math.min(selectedNpcItem, inventory.size() - 1));
-                Item selected = inventory.get(sel);
+            if (isCustomShopOpen() && customStep == CUSTOM_STEP_BASE && !npcItems.isEmpty()) {
+                int sel = Math.max(0, Math.min(selectedNpcItem, npcItems.size() - 1));
+                Item selected = npcItems.get(sel);
                 if (CustomShop.isRepairable(selected)
                         && MallOverlayRenderer.isCustomShopRepairButtonHit(g[0], g[1], g[2], v.x, v.y)) {
                     recordLastAction("custom_repair", repairInCustomShop(sel));
                     return true;
                 }
             }
-            int start = MallOverlayRenderer.npcDepositWindowStart(selectedNpcItem, inventory.size());
-            int end = Math.min(inventory.size(), start + MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS);
+            int start = MallOverlayRenderer.npcDepositWindowStart(selectedNpcItem, npcItems.size());
+            int end = Math.min(npcItems.size(), start + MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS);
             for (int i = start; i < end; i++) {
                 int visIdx = i - start;
                 float baseline = MallOverlayRenderer.npcDepositRowBaseline(g[1], g[4], visIdx);
@@ -7421,7 +7441,7 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 return true;
             }
-            int next = clampScrollIndex(selectedNpcItem, dir, inventory.size());
+            int next = clampScrollIndex(selectedNpcItem, dir, npcMenuItems().size());
             if (next != selectedNpcItem) {
                 selectedNpcItem = next;
                 sfx.playSelect();
@@ -8121,7 +8141,7 @@ public class MallScreen implements Screen, InputProcessor {
                     opts.add(DepositNpc.formatItemName(order.resultItem));
                 }
             } else {
-                for (Item it : inventory) {
+                for (Item it : npcMenuItems()) {
                     opts.add(DepositNpc.formatItemName(it));
                 }
             }
@@ -8165,7 +8185,8 @@ public class MallScreen implements Screen, InputProcessor {
             if (activeNpc != null && activeNpc.returning) {
                 return depositNpcs.getOrder(activeNpc.kind) != null ? 0 : -1;
             }
-            return inventory.isEmpty() ? -1 : Math.max(0, Math.min(selectedNpcItem, inventory.size() - 1));
+            int npcCount = npcMenuItems().size();
+            return npcCount <= 0 ? -1 : Math.max(0, Math.min(selectedNpcItem, npcCount - 1));
         }
         if (showInventory && !inventory.isEmpty()) {
             return Math.max(0, Math.min(selectedItem, inventory.size() - 1));
