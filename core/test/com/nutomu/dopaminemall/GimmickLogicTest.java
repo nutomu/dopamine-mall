@@ -274,4 +274,52 @@ public class GimmickLogicTest {
             assertEquals(0, f.roomId[t[0]][t[1]]);
         }
     }
+
+    @Test
+    public void enemySlipperyExpiresAfterDurationTurns() {
+        Floor f = new Floor(FloorType.TENANT, 10, 10);
+        f.markEnemySlippery(3, 4);
+        assertTrue(f.slippery[3][4]);
+        assertEquals(Floor.ENEMY_SLIPPERY_DURATION_TURNS, f.slipperyRemainingTurns[3][4]);
+
+        for (int t = 1; t < Floor.ENEMY_SLIPPERY_DURATION_TURNS; t++) {
+            assertEquals(0, f.tickTemporarySlippery());
+            assertTrue("Should remain slippery before expiry (turn " + t + ")", f.slippery[3][4]);
+        }
+        assertEquals(1, f.tickTemporarySlippery());
+        assertFalse("Enemy slippery tile should dry up after duration", f.slippery[3][4]);
+        assertEquals(0, f.slipperyRemainingTurns[3][4]);
+    }
+
+    @Test
+    public void permanentFloorSlipperyNeverExpiresEvenIfEnemyWalksOverIt() {
+        Floor f = new Floor(FloorType.TENANT, 10, 10);
+        f.slippery[5][5] = true; // フロア生成時の恒久ギミック（remainingTurns == 0）
+        f.markEnemySlippery(5, 5);
+        assertEquals(0, f.slipperyRemainingTurns[5][5]);
+
+        for (int t = 0; t < Floor.ENEMY_SLIPPERY_DURATION_TURNS + 20; t++) {
+            assertEquals(0, f.tickTemporarySlippery());
+            assertTrue("Permanent slippery tile must stay slippery", f.slippery[5][5]);
+        }
+    }
+
+    @Test
+    public void enemySlipperyRefreshesTimerAndIgnoresNonFloorTiles() {
+        Floor f = new Floor(FloorType.TENANT, 10, 10);
+        f.tiles[2][2] = Floor.Tile.STAIRS;
+        f.tiles[2][3] = Floor.Tile.WALL;
+        f.markEnemySlippery(2, 2);
+        f.markEnemySlippery(2, 3);
+        assertFalse(f.slippery[2][2]);
+        assertFalse(f.slippery[2][3]);
+
+        f.markEnemySlippery(6, 6, 5);
+        f.tickTemporarySlippery();
+        f.tickTemporarySlippery();
+        assertEquals(3, f.slipperyRemainingTurns[6][6]);
+        // 清掃員が再度通過したら残りターンが延長される
+        f.markEnemySlippery(6, 6, 5);
+        assertEquals(5, f.slipperyRemainingTurns[6][6]);
+    }
 }
