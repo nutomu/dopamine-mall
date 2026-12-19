@@ -242,6 +242,53 @@ public final class DepositNpc {
         return raw;
     }
 
+    /**
+     * カスタム屋・預かりNPCの候補一覧を組み立てる（Issue #235）。
+     * 装備中の武器・防具（inventory 外で保持されている場合）を先頭に含め、続けて inventory を並べる。
+     * 既に inventory 内に同一参照が含まれている場合は重複追加しない。
+     */
+    public static List<Item> buildMenuItems(List<Item> inventory, Item equippedWeapon, Item equippedArmor) {
+        List<Item> list = new ArrayList<Item>();
+        if (equippedWeapon != null && (inventory == null || !containsIdentity(inventory, equippedWeapon))) {
+            list.add(equippedWeapon);
+        }
+        if (equippedArmor != null && equippedArmor != equippedWeapon
+                && (inventory == null || !containsIdentity(inventory, equippedArmor))) {
+            list.add(equippedArmor);
+        }
+        if (inventory != null) {
+            list.addAll(inventory);
+        }
+        return list;
+    }
+
+    /** リスト内に指定インスタンス（== 同一参照）が含まれるかを返す（Issue #235）。 */
+    public static boolean containsIdentity(List<Item> list, Item target) {
+        if (list == null || target == null) {
+            return false;
+        }
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i) == target) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** リストから指定インスタンス（== 同一参照）を1件取り除く（Issue #235）。 */
+    public static boolean removeByIdentity(List<Item> list, Item target) {
+        if (list == null || target == null) {
+            return false;
+        }
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i) == target) {
+                list.remove(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** 指定アイテムが武器・防具かつ未最大強化かを判定する補助メソッド。 */
     public static ActionStatus checkBlacksmithEligibility(Item item) {
         if (item == null) {
