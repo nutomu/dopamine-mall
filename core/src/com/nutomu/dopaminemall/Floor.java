@@ -68,9 +68,16 @@ public class Floor {
     /** ドアのタイル（タスク44：部屋の出入口。buildRoom がドアを開ける際に
      * 記録する。描画で目立たせ、ミニマップにも表示するために使う）。 */
     public final boolean[][] doors;
-    /** 滑る床のタイル（2026-12-08実装：清掃員が通った跡が滑る床になる。
-     * フロアごとに持つので、階が変わればリセットされる）。 */
+    /** 敵（清掃員等）が生成した滑る床が乾いて元の床に戻るまでの既定ターン数（Issue #248）。 */
+    public static final int ENEMY_SLIPPERY_DURATION_TURNS = 25;
+
+    /** 滑る床のタイル（フロア生成時の恒久ギミックおよび清掃員等の一時的な跡）。 */
     public final boolean[][] slippery;
+    /**
+     * 敵が生成した一時的な滑る床の残りターン数（Issue #248）。
+     * 0 は一時的でないこと（{@code slippery[x][y] == true} なら生成時の恒久ギミック）を示す。
+     */
+    public final int[][] slipperyRemainingTurns;
 
     /** 床ギミックの種類（2026-12-13決定、スイッチ床は2026-12-14決定）。
      * 前方限定攻撃なし・向き変更ターン消費なしが前提で、体当たりで
@@ -295,6 +302,7 @@ public class Floor {
         roomId = new int[w][h];
         doors = new boolean[w][h];
         slippery = new boolean[w][h];
+        slipperyRemainingTurns = new int[w][h];
         for (int x = 0; x < w; x++) {
             for (int y = 0; y < h; y++) {
                 tiles[x][y] = Tile.FLOOR;
@@ -393,5 +401,55 @@ public class Floor {
             }
         }
         return new int[]{bx, by};
+    }
+
+    /**
+     * 敵（清掃員等）が床タイルを一時的な滑る床にする（Issue #248）。
+     * <ul>
+     *   <li>{@link Tile#FLOOR} 以外（階段・壁等）は無視する。</li>
+     *   <li>フロア生成時の恒久的な滑る床（{@code slippery == true && slipperyRemainingTurns == 0}）は
+     *       恒久のまま維持し、期限付きへ上書きしない。</li>
+     *   <li>既に敵由来の滑る床がある場合は残りターンを {@code durationTurns} まで延長する。</li>
+     * </ul>
+     */
+    public void markEnemySlippery(int x, int y, int durationTurns) {
+        if (!inBounds(x, y) || tiles[x][y] != Tile.FLOOR || durationTurns <= 0) {
+            return;
+        }
+        if (slippery[x][y] && slipperyRemainingTurns[x][y] == 0) {
+            return;
+        }
+        slippery[x][y] = true;
+        if (slipperyRemainingTurns[x][y] < durationTurns) {
+            slipperyRemainingTurns[x][y] = durationTurns;
+        }
+    }
+
+    /** 既定の持続ターン数（{@link #ENEMY_SLIPPERY_DURATION_TURNS}）で敵由来の滑る床を設置する。 */
+    public void markEnemySlippery(int x, int y) {
+        markEnemySlippery(x, y, ENEMY_SLIPPERY_DURATION_TURNS);
+    }
+
+    /**
+     * 敵由来の滑る床の残りターンを1ターン進め、0 になったタイルを通常の床に戻す（Issue #248）。
+     *
+     * @return このターンで乾いて解除されたタイル数
+     */
+    public int tickTemporarySlippery() {
+        int expired = 0;
+        for (int x = 0; x < w; x++) {
+            for (int y = 0; y < h; y++) {
+                int rem = slipperyRemainingTurns[x][y];
+                if (rem > 0) {
+                    rem--;
+                    slipperyRemainingTurns[x][y] = rem;
+                    if (rem == 0) {
+                        slippery[x][y] = false;
+                        expired++;
+                    }
+                }
+            }
+        }
+        return expired;
     }
 }
