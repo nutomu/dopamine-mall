@@ -293,4 +293,74 @@ public class CustomShopTest {
         Item drink = new Item(Item.Kind.DRINK, 0, 0);
         assertFalse(CustomShop.isBaseRowSelectable(drink, 2, 2000, FloorEvent.NONE));
     }
+
+    @Test
+    public void equippedItemsAppearInMenuAndSupportRepairOnlyBaseKeepAndMaterialUnequip() {
+        // 予備なし（inventory空）でも装備中のマイナス強化武器が候補に出て修理できる（Issue #235）
+        Item eqWpn = new Item(Item.Kind.UMBRELLA, 0, 0);
+        eqWpn.enhanceLevel = -3;
+        List<Item> emptyInv = new ArrayList<Item>();
+        List<Item> repairMenu = DepositNpc.buildMenuItems(emptyInv, eqWpn, null);
+        assertEquals(1, repairMenu.size());
+        assertEquals(eqWpn, repairMenu.get(0));
+        assertTrue(CustomShop.isBaseRowSelectable(eqWpn, repairMenu.size(), 500, FloorEvent.NONE));
+        CustomShop.RepairResult rep = CustomShop.repair(repairMenu.get(0), 500, FloorEvent.NONE);
+        assertEquals(CustomShop.Status.OK, rep.status);
+        assertEquals(0, eqWpn.enhanceLevel);
+
+        // ベースに装備中武器・素材にインベントリアイテムを選んだ場合：装備中は維持され素材のみinventoryから消費
+        Item eqArm = new Item(Item.Kind.JACKET, 0, 0);
+        Item mat = new Item(Item.Kind.DRINK, 0, 0);
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(mat);
+        List<Item> menu = DepositNpc.buildMenuItems(inv, eqWpn, eqArm);
+        assertEquals(3, menu.size());
+        assertEquals(eqWpn, menu.get(0));
+        assertEquals(eqArm, menu.get(1));
+        assertEquals(mat, menu.get(2));
+        CustomShop.Result baseRes = CustomShop.execute(
+                menu, 0, 2, 0, eqWpn, eqArm, 5000, FloorEvent.NONE, new Random(1L));
+        assertEquals(CustomShop.Status.OK, baseRes.status);
+        assertFalse(baseRes.unequippedWeapon);
+        assertFalse(baseRes.unequippedArmor);
+        assertFalse(DepositNpc.containsIdentity(menu, mat));
+        assertTrue(DepositNpc.removeByIdentity(inv, mat));
+        assertTrue(inv.isEmpty());
+
+        // 素材に装備中武器を選んだ場合：unequippedWeapon=true で装備解除、インベントリ側ベースは残る
+        Item bagWpn = new Item(Item.Kind.UMBRELLA, 0, 0);
+        inv.add(bagWpn);
+        List<Item> menu2 = DepositNpc.buildMenuItems(inv, eqWpn, eqArm);
+        CustomShop.Result matRes = CustomShop.execute(
+                menu2, 2, 0, 0, eqWpn, eqArm, 5000, FloorEvent.NONE, new Random(2L));
+        assertEquals(CustomShop.Status.OK, matRes.status);
+        assertTrue(matRes.unequippedWeapon);
+        assertFalse(matRes.unequippedArmor);
+        assertEquals(1, inv.size());
+        assertEquals(bagWpn, inv.get(0));
+
+        // 預かりNPCに装備中防具を預けた場合：unequippedArmor=true で装備解除、inventoryは影響なし
+        DepositNpc npcs = new DepositNpc();
+        List<Item> menu3 = DepositNpc.buildMenuItems(inv, null, eqArm);
+        DepositNpc.DepositResult depRes = npcs.deposit(
+                DepositNpc.NpcKind.TRADER, menu3, 0, null, eqArm,
+                5000, 3, FloorEvent.NONE, new Random(3L));
+        assertEquals(DepositNpc.ActionStatus.OK, depRes.status);
+        assertTrue(depRes.unequippedArmor);
+        assertFalse(depRes.unequippedWeapon);
+        assertEquals(1, inv.size());
+
+        // 持ち物24件＋装備2件＝最大26件でも表示ウィンドウ内に収まる
+        List<Item> fullInv = new ArrayList<Item>();
+        for (int i = 0; i < MallScreen.MAX_INVENTORY; i++) {
+            fullInv.add(new Item(Item.Kind.DRINK, 0, 0));
+        }
+        List<Item> maxMenu = DepositNpc.buildMenuItems(fullInv, eqWpn, eqArm);
+        assertEquals(MallScreen.MAX_INVENTORY + 2, maxMenu.size());
+        for (int c = 0; c < maxMenu.size(); c++) {
+            int start = MallOverlayRenderer.npcDepositWindowStart(c, maxMenu.size());
+            assertTrue(c >= start);
+            assertTrue(c < start + MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS);
+        }
+    }
 }
