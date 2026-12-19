@@ -5847,14 +5847,8 @@ public class MallScreen implements Screen, InputProcessor {
         loadFloor();
     }
 
-    /** 実行環境が Android プラットフォームかどうか（Issue #240）。 */
-    private static boolean isAndroidPlatform() {
-        return Gdx.app != null && Gdx.app.getType() == com.badlogic.gdx.Application.ApplicationType.Android;
-    }
-
     @Override
     public boolean keyDown(int keycode) {
-        keycode = GamepadSettings.remapAndroidGamepadKey(keycode, gamepadLayout, isAndroidPlatform());
         // OS／ブラウザのキーリピートを無視する。キーがすでに押されている
         // （heldKeys にある）状態での keyDown はリピートなので、移動・
         // 切り替え等のアクションを繰り返さない。基本の移動は1回押すごとに
@@ -7451,7 +7445,6 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public boolean keyUp(int keycode) {
-        keycode = GamepadSettings.remapAndroidGamepadKey(keycode, gamepadLayout, isAndroidPlatform());
         heldKeys.remove(Integer.valueOf(keycode));
         if (isDashKey(keycode)) {
             dashDoneDx = 0;
