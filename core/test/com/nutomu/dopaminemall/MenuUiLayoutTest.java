@@ -149,4 +149,29 @@ public class MenuUiLayoutTest {
         assertFalse(MallOverlayRenderer.isCustomShopRepairButtonHit(
                 panelX, panelTopY, panelW, bx + 10f, by + MallOverlayRenderer.CUSTOM_REPAIR_BTN_H + 1f));
     }
+
+    @Test
+    public void wheelScrollHelpersClampAndKeepSelectionWithinVisibleWindow() {
+        assertEquals(1, MallScreen.wheelScrollDirection(1.0f));
+        assertEquals(1, MallScreen.wheelScrollDirection(0.25f));
+        assertEquals(-1, MallScreen.wheelScrollDirection(-1.0f));
+        assertEquals(0, MallScreen.wheelScrollDirection(0.0f));
+
+        assertEquals(0, MallScreen.clampScrollIndex(0, -1, 24));
+        assertEquals(1, MallScreen.clampScrollIndex(0, 1, 24));
+        assertEquals(23, MallScreen.clampScrollIndex(23, 1, 24));
+        assertEquals(22, MallScreen.clampScrollIndex(23, -1, 24));
+        assertEquals(0, MallScreen.clampScrollIndex(5, 1, 0));
+
+        // 持ち物24件をホイールで端から端まで移動しても、選択行は常に表示ウィンドウ内に保たれる
+        int size = 24;
+        int cursor = 0;
+        for (int step = 0; step < 30; step++) {
+            cursor = MallScreen.clampScrollIndex(cursor, 1, size);
+            int start = MallOverlayRenderer.npcDepositWindowStart(cursor, size);
+            assertTrue(cursor >= start);
+            assertTrue(cursor < start + MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS);
+        }
+        assertEquals(size - 1, cursor);
+    }
 }
