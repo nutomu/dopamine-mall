@@ -2679,6 +2679,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         GimmickLogic.applyHealFloorToEnemies(
                 floor, enemies, HEAL_FLOOR_FRACTION_PER_TURN);
+        floor.tickTemporarySlippery();
     }
 
     /** 攻撃結果に応じた簡潔な効果タグ（2回攻撃・特効・クリティカル）を組み立てる（Issue #199）。 */
@@ -4925,7 +4926,7 @@ public class MallScreen implements Screen, InputProcessor {
             // 清掃員自身は滑らない（滑るのは主人公だけ）。
             if (e.kind == Enemy.Kind.CLEANER
                     && floor.tiles[e.x][e.y] == Floor.Tile.FLOOR) {
-                floor.slippery[e.x][e.y] = true;
+                floor.markEnemySlippery(e.x, e.y);
             }
             e.x += dx;
             e.y += dy;
