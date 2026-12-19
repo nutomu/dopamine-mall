@@ -40,7 +40,10 @@ final class MallOverlayRenderer {
     static final int TAB_LOG = 1;
     static final int TAB_ENCYCLOPEDIA = 2;
     static final int TAB_HELP = 3;
-    static final int START_MENU_TAB_COUNT = 4;
+    static final int TAB_SETTINGS = 4;
+    static final int START_MENU_TAB_COUNT = 5;
+    /** 設定画面の項目行数（ボタンレイアウト / 既読ストーリースキップ / サウンド / 言語。Issue #240）。 */
+    static final int SETTINGS_ROW_COUNT = 4;
 
     /** ログ履歴画面の1ページ表示行数（Issue #177）。 */
     static final int LOG_VISIBLE_ROWS = 12;
@@ -178,6 +181,7 @@ final class MallOverlayRenderer {
     private final float[] npcMenuGeom = new float[5];
     private final float[] encyclopediaGeom = new float[5];
     private final float[] logHistoryGeom = new float[5];
+    private final float[] settingsMenuGeom = new float[5];
     private final float[] startTabBarGeom = new float[4];
 
     /** 下部2行メッセージボックスの省略結果キャッシュ（毎フレームの計測・文字列生成を避ける。Issue #188）。 */
@@ -558,6 +562,7 @@ final class MallOverlayRenderer {
             Localization.t("menu.tab_log"),
             Localization.t("menu.tab_encyclopedia"),
             Localization.t("menu.tab_help"),
+            Localization.t("menu.tab_settings"),
         };
         BitmapFont font = Fonts.hudSmallFont;
         float textY = yBottom + barH / 2f + font.getCapHeight() / 2f;
@@ -579,6 +584,111 @@ final class MallOverlayRenderer {
             font.draw(batch, labels[i], lx, textY);
         }
         font.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    /** 設定画面パネルの矩形（{左端x, 上端y, 幅, 高さ, 行高}。Issue #240）。 */
+    float[] settingsMenuGeometry() {
+        float panelW = 780f;
+        float lineH = 42f;
+        float panelH = 84f + SETTINGS_ROW_COUNT * lineH + 92f;
+        float topLimit = camera.position.y + MallScreen.VIEW_H / 2f - 58f;
+        float y0 = Math.min(camera.position.y + panelH / 2f - 14f, topLimit);
+        settingsMenuGeom[0] = camera.position.x - panelW / 2f;
+        settingsMenuGeom[1] = y0;
+        settingsMenuGeom[2] = panelW;
+        settingsMenuGeom[3] = panelH;
+        settingsMenuGeom[4] = lineH;
+        return settingsMenuGeom;
+    }
+
+    static float settingsRowBaseline(float y0, float lineH, int row) {
+        return y0 - 94f - row * lineH;
+    }
+
+    /**
+     * 設定画面（スタートメニュー「設定」タブ）を描画する（Issue #240）。
+     */
+    void drawSettingsMenu(int selectedIndex, GamepadSettings.Layout gamepadLayout,
+                          boolean skipReadStory, boolean muted, boolean japanese) {
+        float[] g = settingsMenuGeometry();
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float lineH = g[4];
+        int sel = Math.max(0, Math.min(selectedIndex, SETTINGS_ROW_COUNT - 1));
+        GamepadSettings.Layout safeLayout = gamepadLayout != null
+                ? gamepadLayout : GamepadSettings.Layout.NINTENDO;
+
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        float topDividerY = y0 - 58f;
+        float descDividerY = settingsRowBaseline(y0, lineH, SETTINGS_ROW_COUNT) + 12f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0.03f, 0.04f, 0.08f, 0.90f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        shapes.setColor(MENU_DIVIDER_COLOR);
+        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
+        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        drawDivider(x0, panelW, topDividerY);
+        drawDivider(x0, panelW, descDividerY);
+
+        float selBaseline = settingsRowBaseline(y0, lineH, sel);
+        shapes.setColor(1f, 0.85f, 0.2f, 0.22f);
+        shapes.rect(x0 + 12f, selBaseline - 27f, panelW - 24f, lineH);
+        drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+                MENU_CURSOR_SIZE, Color.YELLOW);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        String[] labels = {
+            Localization.t("settings.gamepad_layout"),
+            Localization.t("settings.skip_read_story"),
+            Localization.t("settings.sound"),
+            Localization.t("settings.language"),
+        };
+        String[] values = {
+            safeLayout == GamepadSettings.Layout.XBOX
+                    ? Localization.t("settings.layout_xbox")
+                    : Localization.t("settings.layout_nintendo"),
+            skipReadStory ? Localization.t("settings.on") : Localization.t("settings.off"),
+            muted ? Localization.t("settings.off") : Localization.t("settings.on"),
+            japanese ? Localization.t("settings.lang_ja") : Localization.t("settings.lang_en"),
+        };
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        hudFont.setColor(Color.YELLOW);
+        hudFont.draw(batch, Localization.t("settings.title"), x0 + MENU_PAD_X, y0 - 24f);
+
+        float textX = x0 + MENU_TEXT_X_OFFSET;
+        for (int i = 0; i < SETTINGS_ROW_COUNT; i++) {
+            float rowY = settingsRowBaseline(y0, lineH, i);
+            boolean active = (i == sel);
+            hudFont.setColor(active ? Color.YELLOW : Color.WHITE);
+            hudFont.draw(batch, labels[i], textX, rowY);
+
+            String valText = "< " + values[i] + " >";
+            layout.setText(hudFont, valText);
+            if (active) { hudFont.setColor(Color.GOLD); } else { hudFont.setColor(0.78f, 0.86f, 0.96f, 1f); }
+            hudFont.draw(batch, valText, x0 + panelW - MENU_PAD_X - layout.width, rowY);
+        }
+
+        String layoutDesc = safeLayout == GamepadSettings.Layout.XBOX
+                ? Localization.t("settings.layout_xbox_desc")
+                : Localization.t("settings.layout_nintendo_desc");
+        smallFont.setColor(0.88f, 0.92f, 0.98f, 1f);
+        smallFont.draw(batch, layoutDesc, x0 + MENU_PAD_X, descDividerY - 18f);
+        smallFont.setColor(0.68f, 0.76f, 0.88f, 0.95f);
+        smallFont.draw(batch, Localization.t("settings.hint"), x0 + MENU_PAD_X, descDividerY - 46f);
+
+        hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
         batch.end();
     }
 

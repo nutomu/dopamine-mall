@@ -60,6 +60,28 @@ public final class Localization {
         put("menu.tab_log", "Log", "ログ");
         put("menu.tab_encyclopedia", "Records", "図鑑・称号");
         put("menu.tab_help", "Help", "ヘルプ");
+        put("menu.tab_settings", "Settings", "設定");
+        // 設定画面（Issue #240）
+        put("settings.title", "SETTINGS", "設定");
+        put("settings.gamepad_layout", "Button Layout", "ボタンレイアウト");
+        put("settings.layout_nintendo", "Nintendo", "Nintendo");
+        put("settings.layout_xbox", "Xbox", "Xbox");
+        put("settings.layout_nintendo_desc",
+                "Confirm: Right(A) / Cancel: Bottom(B) / Attack: Top(X) / Face: Left(Y)",
+                "決定: 右(A) / キャンセル: 下(B) / 攻撃: 上(X) / 向き: 左(Y)");
+        put("settings.layout_xbox_desc",
+                "Confirm: Bottom(A) / Cancel: Right(B) / Attack: Left(X) / Face: Top(Y)",
+                "決定: 下(A) / キャンセル: 右(B) / 攻撃: 左(X) / 向き: 上(Y)");
+        put("settings.skip_read_story", "Skip Read Story", "既読ストーリーをスキップ");
+        put("settings.sound", "Sound", "サウンド");
+        put("settings.language", "Language", "言語");
+        put("settings.on", "ON", "ON");
+        put("settings.off", "OFF", "OFF");
+        put("settings.lang_ja", "Japanese", "日本語");
+        put("settings.lang_en", "English", "English");
+        put("settings.hint",
+                "Up/Down: Select  Left/Right/Confirm: Toggle  Start/Esc: Close",
+                "上下: 選択  左右/決定: 切替  Start/Esc: 閉じる");
         put("menu.tab_hint", "L1/R1: Tab  /  Select: Minimap",
                 "L1・R1: タブ切替  /  Select: ミニマップ");
         put("log.title", "MESSAGE LOG  (%d/%d)", "ログ履歴  （%d/%d）");

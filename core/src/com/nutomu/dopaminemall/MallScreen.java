@@ -586,6 +586,11 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean showEncyclopedia = false;
     private int encyclopediaTab = 0;
     private int encyclopediaCursor = 0;
+    /** 設定画面（スタートメニュー「設定」タブ、Issue #240）。 */
+    private boolean showSettings = false;
+    private int selectedSetting = 0;
+    /** ゲームパッドのボタンレイアウト設定（既定 Nintendo、Issue #240）。 */
+    private GamepadSettings.Layout gamepadLayout = GamepadSettings.Layout.NINTENDO;
     /** 階段確認の選択（0=はい、1=いいえ）。開くたびに「はい」に戻す。 */
     private int stairsConfirmIndex = 0;
     /** デバッグメニュー（隠しコマンド：コナミコマンドで開く。テスト用）。
@@ -841,6 +846,7 @@ public class MallScreen implements Screen, InputProcessor {
         activeNpc = null;
         showEncyclopedia = false;
         showLog = false;
+        showSettings = false;
         defeatMoveGuardTimer = 0f;
         attackLungeTimer = 0f;
         slashTimer = 0f;
@@ -4229,6 +4235,9 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 今の細かい画面状態（__gameState 公開用）。 */
     private String subScreenName() {
+        if (showSettings) {
+            return "settings";
+        }
         if (showHelp) {
             return "help";
         }
@@ -5828,6 +5837,8 @@ public class MallScreen implements Screen, InputProcessor {
         debugDefenseOverride = null;
         debugMenu = false;
         showHelp = false;
+        showSettings = false;
+        selectedSetting = 0;
         faceReserved = false;
         spriteDebug = false;
         holdMoveBlocked = false;
@@ -5836,8 +5847,14 @@ public class MallScreen implements Screen, InputProcessor {
         loadFloor();
     }
 
+    /** 実行環境が Android プラットフォームかどうか（Issue #240）。 */
+    private static boolean isAndroidPlatform() {
+        return Gdx.app != null && Gdx.app.getType() == com.badlogic.gdx.Application.ApplicationType.Android;
+    }
+
     @Override
     public boolean keyDown(int keycode) {
+        keycode = GamepadSettings.remapAndroidGamepadKey(keycode, gamepadLayout, isAndroidPlatform());
         // OS／ブラウザのキーリピートを無視する。キーがすでに押されている
         // （heldKeys にある）状態での keyDown はリピートなので、移動・
         // 切り替え等のアクションを繰り返さない。基本の移動は1回押すごとに
@@ -5862,7 +5879,7 @@ public class MallScreen implements Screen, InputProcessor {
             faceReserved = false;
             if (isDirectionKey(keycode) && !titleScreen && !gameOver
                     && !spriteDebug && !debugMenu && !showInventory && !showLog
-                    && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia) {
+                    && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia && !showSettings) {
                 int[] d = directionDelta(keycode);
                 changeFacing(d[0], d[1]);
                 return true;
@@ -5908,6 +5925,42 @@ public class MallScreen implements Screen, InputProcessor {
         // （2026-12-08 キーボード配置変更：H キー → Tab キー、閉じる B キー → N キー）
         // ダンジョン内でStartメニュー（持ち物/ログ/図鑑/ヘルプ）が開いているときの共通タブ切替（Issue #177）。
         if (isStartMenuOpen() && handleStartMenuSharedKey(keycode)) {
+            return true;
+        }
+        // 設定画面（スタートメニュー「設定」タブ、Issue #240）。
+        // 現在のレイアウトが手元のパッドと合っていなくても操作できるよう、
+        // 左右キーおよび A/B どちらの決定ボタンでも値切替可能とする。
+        if (showSettings) {
+            if (keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK
+                    || keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.MENU
+                    || keycode == Input.Keys.I) {
+                showSettings = false;
+                sfx.playCancel();
+                recordLastAction("close_settings", true);
+                return true;
+            }
+            if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
+                selectedSetting = (selectedSetting + MallOverlayRenderer.SETTINGS_ROW_COUNT - 1)
+                        % MallOverlayRenderer.SETTINGS_ROW_COUNT;
+                sfx.playSelect();
+                recordLastAction("settings_up", true);
+                return true;
+            }
+            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
+                selectedSetting = (selectedSetting + 1) % MallOverlayRenderer.SETTINGS_ROW_COUNT;
+                sfx.playSelect();
+                recordLastAction("settings_down", true);
+                return true;
+            }
+            if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A
+                    || keycode == Input.Keys.RIGHT || keycode == Input.Keys.D
+                    || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.BUTTON_B
+                    || keycode == Input.Keys.M || keycode == Input.Keys.N
+                    || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
+                    || keycode == Input.Keys.DPAD_CENTER || keycode == Input.Keys.SPACE) {
+                toggleSettingRow(selectedSetting);
+                return true;
+            }
             return true;
         }
         if (showHelp) {
@@ -6638,10 +6691,10 @@ public class MallScreen implements Screen, InputProcessor {
     /** ダンジョン内でStartメニュー集約タブのいずれかが開いているか（Issue #177）。 */
     private boolean isStartMenuOpen() {
         return !titleScreen && !gameOver && !debugMenu && !spriteDebug
-                && (showInventory || showLog || showEncyclopedia || showHelp);
+                && (showInventory || showLog || showEncyclopedia || showHelp || showSettings);
     }
 
-    /** 現在開いているStartメニュータブ番号（0..3、閉じていれば -1。Issue #177）。 */
+    /** 現在開いているStartメニュータブ番号（0..4、閉じていれば -1。Issue #177 / #240）。 */
     private int activeStartMenuTab() {
         if (showInventory) {
             return MallOverlayRenderer.TAB_ITEMS;
@@ -6655,15 +6708,19 @@ public class MallScreen implements Screen, InputProcessor {
         if (showHelp) {
             return MallOverlayRenderer.TAB_HELP;
         }
+        if (showSettings) {
+            return MallOverlayRenderer.TAB_SETTINGS;
+        }
         return -1;
     }
 
-    /** 指定したStartメニュータブを開く（ログタブ時は最下端へ自動スクロール。Issue #177）。 */
+    /** 指定したStartメニュータブを開く（ログタブ時は最下端へ自動スクロール。Issue #177 / #240）。 */
     private void openStartMenuTab(int tab) {
         showInventory = false;
         showLog = false;
         showEncyclopedia = false;
         showHelp = false;
+        showSettings = false;
         switch (tab) {
             case MallOverlayRenderer.TAB_LOG:
                 showLog = true;
@@ -6676,10 +6733,43 @@ public class MallScreen implements Screen, InputProcessor {
             case MallOverlayRenderer.TAB_HELP:
                 showHelp = true;
                 break;
+            case MallOverlayRenderer.TAB_SETTINGS:
+                showSettings = true;
+                selectedSetting = Math.max(0, Math.min(selectedSetting,
+                        MallOverlayRenderer.SETTINGS_ROW_COUNT - 1));
+                break;
             case MallOverlayRenderer.TAB_ITEMS:
             default:
                 showInventory = true;
                 clampSelectedItem();
+                break;
+        }
+    }
+
+    /** 設定画面の指定行を切り替えて Preferences へ保存する（Issue #240）。 */
+    private void toggleSettingRow(int row) {
+        switch (row) {
+            case 0:
+                gamepadLayout = gamepadLayout.toggle();
+                GamepadSettings.saveLayout(gamepadLayout);
+                heldKeys.clear();
+                sfx.playSelect();
+                recordLastAction("settings_gamepad_layout:" + gamepadLayout.prefValue(), true);
+                break;
+            case 1:
+                storyManager.setSkipRead(!storyManager.isSkipRead());
+                sfx.playSelect();
+                recordLastAction("settings_skip_read:" + storyManager.isSkipRead(), true);
+                break;
+            case 2:
+                toggleMusic();
+                break;
+            case 3:
+                toggleLanguage();
+                sfx.playSelect();
+                recordLastAction("settings_language:" + (Localization.isJapanese() ? "ja" : "en"), true);
+                break;
+            default:
                 break;
         }
     }
@@ -6808,6 +6898,7 @@ public class MallScreen implements Screen, InputProcessor {
         titleScreen = false;
         showEncyclopedia = false;
         showLog = false;
+        showSettings = false;
         showNpcMenu = false;
         activeNpc = null;
         runTitle = encyclopedia.selectedTitle();
@@ -6959,6 +7050,28 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 return true;
             }
+        }
+        // 設定画面のタップ処理（枠外で閉じる、行タップで即切替。Issue #240）。
+        if (showSettings) {
+            Vector3 sv = new Vector3(screenX, screenY, 0);
+            viewport.unproject(sv);
+            float[] sg = overlayRenderer.settingsMenuGeometry();
+            if (sv.x < sg[0] || sv.x > sg[0] + sg[2] || sv.y < sg[1] - sg[3] || sv.y > sg[1]) {
+                showSettings = false;
+                sfx.playCancel();
+                recordLastAction("close_settings", true);
+                return true;
+            }
+            for (int i = 0; i < MallOverlayRenderer.SETTINGS_ROW_COUNT; i++) {
+                float baseline = MallOverlayRenderer.settingsRowBaseline(sg[1], sg[4], i);
+                float ry = baseline - 27f;
+                if (sv.y >= ry && sv.y < ry + sg[4]) {
+                    selectedSetting = i;
+                    toggleSettingRow(i);
+                    return true;
+                }
+            }
+            return true;
         }
         // ヘルプ表示中は画面タップで閉じる（タイトル画面・ダンジョン内共通）。
         if (showHelp) {
@@ -7338,6 +7451,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public boolean keyUp(int keycode) {
+        keycode = GamepadSettings.remapAndroidGamepadKey(keycode, gamepadLayout, isAndroidPlatform());
         heldKeys.remove(Integer.valueOf(keycode));
         if (isDashKey(keycode)) {
             dashDoneDx = 0;
@@ -7709,6 +7823,10 @@ public class MallScreen implements Screen, InputProcessor {
         if (debugMenu) {
             drawDebugMenu();
         }
+        if (showSettings) {
+            overlayRenderer.drawSettingsMenu(selectedSetting, gamepadLayout,
+                    storyManager.isSkipRead(), music.isMuted(), Localization.isJapanese());
+        }
         if (showHelp) {
             overlayRenderer.drawHelp(isStartMenuOpen());
         }
@@ -7760,6 +7878,9 @@ public class MallScreen implements Screen, InputProcessor {
         h = (h ^ (titleScreen ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (gameOver ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (Localization.isJapanese() ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ gamepadLayout.ordinal()) * 1099511628211L;
+        h = (h ^ (storyManager.isSkipRead() ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ (music.isMuted() ? 1L : 0L)) * 1099511628211L;
         h = (h ^ subScreenName().hashCode()) * 1099511628211L;
         h = (h ^ currentMenuFocus()) * 1099511628211L;
         h = (h ^ (playerMoving() ? 1L : 0L)) * 1099511628211L;
@@ -7816,6 +7937,7 @@ public class MallScreen implements Screen, InputProcessor {
         s.titleScreen = titleScreen;
         s.gameOver = gameOver;
         s.japanese = Localization.isJapanese();
+        s.gamepadLayout = gamepadLayout.prefValue();
         s.subScreen = subScreenName();
         s.menuOptions = currentMenuOptions();
         s.focusedIndex = currentMenuFocus();
@@ -7963,6 +8085,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (savedMinimap >= 0 && savedMinimap <= 2) {
                 minimapMode = savedMinimap;
             }
+            gamepadLayout = GamepadSettings.loadLayout();
         } catch (Exception e) {
             Gdx.app.log("MallScreen", "Could not load user preferences: " + e.getMessage());
         }
@@ -8155,6 +8278,9 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 現在開いているメニューで選んでいる位置（一覧サイズでクランプ）。メニューがなければ -1。 */
     private int currentMenuFocus() {
+        if (showSettings) {
+            return Math.max(0, Math.min(selectedSetting, MallOverlayRenderer.SETTINGS_ROW_COUNT - 1));
+        }
         if (showHelp || showLog || spriteDebug) {
             return -1;
         }

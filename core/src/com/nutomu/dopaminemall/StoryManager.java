@@ -22,6 +22,8 @@ public final class StoryManager {
     public static final String PREFS_NAME = "dopamine-mall";
     /** 既読ストーリーイベント一覧の保存キー。 */
     public static final String KEY_READ_EVENTS = "story_read_v1";
+    /** 既読ストーリーをスキップする設定の保存キー（Issue #238 / #240 共有、既定 OFF）。 */
+    public static final String KEY_SKIP_READ = "story_skip_read";
 
     /** ストーリー表示イベント。文章は Localization の story.<id>.title / story.<id>.body で管理する。 */
     public enum Event {
@@ -97,6 +99,8 @@ public final class StoryManager {
 
     private final Set<Event> readEvents = new HashSet<Event>();
     private Event activeEvent = null;
+    /** 既読のストーリーをスキップするか（既定 false＝OFF。Issue #238 / #240）。 */
+    private boolean skipRead = false;
 
     /** 指定イベントが既読かどうか。 */
     public boolean isRead(Event event) {
@@ -109,6 +113,17 @@ public final class StoryManager {
     }
 
     /** 現在ストーリー表示オーバーレイが開いているか。 */
+    /** 既読ストーリーのスキップ設定が ON かどうか（既定 false）。 */
+    public boolean isSkipRead() {
+        return skipRead;
+    }
+
+    /** 既読ストーリーのスキップ設定を更新し Preferences へ保存する（Issue #238 / #240）。 */
+    public void setSkipRead(boolean skipRead) {
+        this.skipRead = skipRead;
+        saveToPreferences();
+    }
+
     public boolean isShowing() {
         return activeEvent != null;
     }
@@ -190,6 +205,7 @@ public final class StoryManager {
             }
             Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
             deserialize(prefs.getString(KEY_READ_EVENTS, ""));
+            skipRead = prefs.getBoolean(KEY_SKIP_READ, false);
         } catch (Exception ignored) {
             readEvents.clear();
         }
@@ -203,6 +219,7 @@ public final class StoryManager {
             }
             Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
             prefs.putString(KEY_READ_EVENTS, serialize());
+            prefs.putBoolean(KEY_SKIP_READ, skipRead);
             prefs.flush();
         } catch (Exception ignored) {
             // ストレージ制限のある環境でもゲーム進行を止めない。
