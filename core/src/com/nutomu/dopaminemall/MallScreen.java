@@ -3935,12 +3935,34 @@ public class MallScreen implements Screen, InputProcessor {
      * 移動速度を落として押しっぱなしでも押しすぎ事故が起きないようにした
      * うえで、にゅーいちが押しっぱなし移動を前提に指摘したため変更
      * （2026-12-13）。 */
+    /** メニューや演出オーバーレイ表示中で、ダンジョン側の移動・操作を遮断すべきか（Issue #246）。 */
+    static boolean isGameplayInputBlocked(
+            boolean gameOver, boolean titleScreen, boolean spriteDebug,
+            boolean showInventory, boolean showLog, boolean debugMenu,
+            boolean showHelp, boolean showSettings, boolean showStairsConfirm,
+            boolean showShopMenu, boolean showNpcMenu, boolean showEncyclopedia,
+            boolean storyShowing) {
+        return gameOver || titleScreen || spriteDebug || showInventory || showLog
+                || debugMenu || showHelp || showSettings || showStairsConfirm
+                || showShopMenu || showNpcMenu || showEncyclopedia || storyShowing;
+    }
+
+    private boolean isGameplayInputBlocked() {
+        return isGameplayInputBlocked(gameOver, titleScreen, spriteDebug,
+                showInventory, showLog, debugMenu, showHelp, showSettings,
+                showStairsConfirm, showShopMenu, showNpcMenu, showEncyclopedia,
+                storyManager.isShowing());
+    }
+
     private void updateHeldInput(float delta) {
-        if (gameOver || titleScreen || spriteDebug || showInventory || showLog || debugMenu || showHelp
-                || showStairsConfirm || showShopMenu || showNpcMenu || showEncyclopedia || storyManager.isShowing()) {
+        if (isGameplayInputBlocked()) {
             dashBumpShown = false;
             dashDoneDx = 0;
             dashDoneDy = 0;
+            holdMoveTimer = 0f;
+            holdMoveDx = 0;
+            holdMoveDy = 0;
+            holdMoveBlocked = false;
             return;
         }
         if (isYHeld() || isLHeld()) {
@@ -4099,9 +4121,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (bufferedMoves.isEmpty()) {
             return;
         }
-        if (gameOver || titleScreen || spriteDebug || showInventory || showLog
-                || debugMenu || showHelp || showStairsConfirm || showShopMenu || showNpcMenu || showEncyclopedia
-                || storyManager.isShowing()
+        if (isGameplayInputBlocked()
                 || isBHeld() || isYHeld() || isLHeld()) {
             bufferedMoves.clear();
             return;
@@ -5921,13 +5941,11 @@ public class MallScreen implements Screen, InputProcessor {
         if (isStartMenuOpen() && handleStartMenuSharedKey(keycode)) {
             return true;
         }
-        // 設定画面（スタートメニュー「設定」タブ、Issue #240）。
-        // 現在のレイアウトが手元のパッドと合っていなくても操作できるよう、
-        // 左右キーおよび A/B どちらの決定ボタンでも値切替可能とする。
+        // 設定画面（スタートメニュー「設定」タブ、Issue #240 / #246）。
+        // 全項目の値切替は左右キー（＋十字キー左右）で統一し、B/Esc 等は閉じる操作とする。
+        // A（決定）等は値切替には使わず、設定画面表示中は他入力をゲーム側へ通さない。
         if (showSettings) {
-            if (keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK
-                    || keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.MENU
-                    || keycode == Input.Keys.I) {
+            if (isSettingsCloseKey(keycode)) {
                 showSettings = false;
                 sfx.playCancel();
                 recordLastAction("close_settings", true);
@@ -5946,12 +5964,7 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("settings_down", true);
                 return true;
             }
-            if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A
-                    || keycode == Input.Keys.RIGHT || keycode == Input.Keys.D
-                    || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.BUTTON_B
-                    || keycode == Input.Keys.M || keycode == Input.Keys.N
-                    || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
-                    || keycode == Input.Keys.DPAD_CENTER || keycode == Input.Keys.SPACE) {
+            if (isSettingsToggleKey(keycode)) {
                 toggleSettingRow(selectedSetting);
                 return true;
             }
@@ -6748,13 +6761,23 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 設定画面の指定行を切り替えて Preferences へ保存する（Issue #240）。 */
+    /** 設定画面で項目値を切り替えるキー（左右／A・D のみ、Issue #246）。 */
+    static boolean isSettingsToggleKey(int keycode) {
+        return keycode == Input.Keys.LEFT || keycode == Input.Keys.A
+                || keycode == Input.Keys.RIGHT || keycode == Input.Keys.D;
+    }
+
+    /** 設定画面を閉じるキー（Startメニュー共通の閉じるキー＋I、Issue #246）。 */
+    static boolean isSettingsCloseKey(int keycode) {
+        return isStartMenuCommonCloseKey(keycode) || keycode == Input.Keys.I;
+    }
+
+    /** 設定画面の指定行を切り替えて Preferences へ保存する（Issue #240 / #246）。 */
     private void toggleSettingRow(int row) {
         switch (row) {
             case 0:
                 gamepadLayout = gamepadLayout.toggle();
                 GamepadSettings.saveLayout(gamepadLayout);
-                heldKeys.clear();
                 sfx.playSelect();
                 recordLastAction("settings_gamepad_layout:" + gamepadLayout.prefValue(), true);
                 break;
@@ -7763,7 +7786,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (minimapMode != 0) {
             drawMinimap();
         }
-        if (!showInventory && !showLog && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia && !storyManager.isShowing() && !gameOver && !showHelp) {
+        if (!showInventory && !showLog && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia && !storyManager.isShowing() && !gameOver && !showHelp && !showSettings) {
             overlayRenderer.drawCenterBanner(notificationBanner);
             overlayRenderer.drawStatusMessageBox(notificationBanner);
         }
@@ -8232,6 +8255,13 @@ public class MallScreen implements Screen, InputProcessor {
     private java.util.List<String> currentMenuOptions() {
         java.util.List<String> opts = new java.util.ArrayList<String>();
         // subScreenName() と優先順位を揃える（help / debug / debugmenu / gameover / encyclopedia / title ...）。
+        if (showSettings) {
+            opts.add(Localization.t("settings.gamepad_layout"));
+            opts.add(Localization.t("settings.skip_read_story"));
+            opts.add(Localization.t("settings.sound"));
+            opts.add(Localization.t("settings.language"));
+            return opts;
+        }
         if (showHelp || showLog || spriteDebug) {
             return opts;
         }
