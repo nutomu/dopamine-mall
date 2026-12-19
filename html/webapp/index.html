@@ -67,6 +67,7 @@ document.getElementById('embed-html').addEventListener('wheel', function(evt) {
   var activeLayout = 'nintendo';
   var BUTTON_KEYS = buttonKeysFor(activeLayout);
   var pressed = {}; // keyCode -> true
+  var suppressedFace = {}; // 物理フェースボタン('0'..'3'): レイアウト切替時に離すまで再発火を抑止
   var axisDir = { left: false, right: false, up: false, down: false };
   window.__gamepadState = { connected: false, id: null, mapping: null, layout: activeLayout, pressed: [] };
 
@@ -108,15 +109,22 @@ document.getElementById('embed-html').addEventListener('wheel', function(evt) {
     return wasOn ? value > 0.35 : value > 0.55;
   }
 
+  function releaseFaceButtons(pad) {
+    var oldFace = FACE_KEYS[activeLayout] || FACE_KEYS.nintendo;
+    Object.keys(oldFace).forEach(function (b) {
+      var code = oldFace[b][0];
+      var key = oldFace[b][1];
+      if (pressed[code]) {
+        setKey(code, key, false);
+      }
+      if (pad && pad.buttons[Number(b)] && pad.buttons[Number(b)].pressed) {
+        suppressedFace[b] = true;
+      }
+    });
+  }
+
   function poll() {
     requestAnimationFrame(poll);
-    var nextLayout = currentLayout();
-    if (nextLayout !== activeLayout) {
-      if (Object.keys(pressed).length) releaseAll();
-      activeLayout = nextLayout;
-      BUTTON_KEYS = buttonKeysFor(activeLayout);
-      window.__gamepadState.layout = activeLayout;
-    }
     if (!navigator.getGamepads) return;
     var pad = null;
     var pads = navigator.getGamepads();
@@ -126,18 +134,32 @@ document.getElementById('embed-html').addEventListener('wheel', function(evt) {
         break;
       }
     }
+    var nextLayout = currentLayout();
+    if (nextLayout !== activeLayout) {
+      // 十字キーやスティック等の共通ボタンは解放せず維持し、押下中の再発火（高速トグル）を防ぐ（Issue #246）。
+      releaseFaceButtons(pad);
+      activeLayout = nextLayout;
+      BUTTON_KEYS = buttonKeysFor(activeLayout);
+      window.__gamepadState.layout = activeLayout;
+    }
     window.__gamepadState.connected = !!pad;
     window.__gamepadState.id = pad ? pad.id : null;
     window.__gamepadState.mapping = pad ? pad.mapping : null;
     if (!pad || document.hidden || !document.hasFocus()) {
       if (Object.keys(pressed).length) releaseAll();
+      suppressedFace = {};
       window.__gamepadState.pressed = [];
       return;
     }
     var desired = {}; // keyCode -> key
     Object.keys(BUTTON_KEYS).forEach(function (b) {
       var btn = pad.buttons[Number(b)];
-      if (btn && btn.pressed) desired[BUTTON_KEYS[b][0]] = BUTTON_KEYS[b][1];
+      var isDown = !!(btn && btn.pressed);
+      if (suppressedFace[b]) {
+        if (!isDown) delete suppressedFace[b];
+        return;
+      }
+      if (isDown) desired[BUTTON_KEYS[b][0]] = BUTTON_KEYS[b][1];
     });
     var ax = pad.axes[0] || 0;
     var ay = pad.axes[1] || 0;

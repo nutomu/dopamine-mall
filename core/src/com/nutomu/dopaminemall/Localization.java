@@ -80,8 +80,8 @@ public final class Localization {
         put("settings.lang_ja", "Japanese", "日本語");
         put("settings.lang_en", "English", "English");
         put("settings.hint",
-                "Up/Down: Select  Left/Right/Confirm: Toggle  Start/Esc: Close",
-                "上下: 選択  左右/決定: 切替  Start/Esc: 閉じる");
+                "Up/Down: Select  Left/Right: Toggle  B/Esc: Close",
+                "上下: 選択  左右: 切替  B・Esc: 閉じる");
         put("menu.tab_hint", "L1/R1: Tab  /  Select: Minimap",
                 "L1・R1: タブ切替  /  Select: ミニマップ");
         put("log.title", "MESSAGE LOG  (%d/%d)", "ログ履歴  （%d/%d）");
