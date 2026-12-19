@@ -94,4 +94,59 @@ public class GamepadSettingsTest {
         String defaultJson = serializer.serialize(snap);
         assertTrue(defaultJson.contains("\"gamepadLayout\":\"nintendo\""));
     }
+
+    @Test
+    public void settingsToggleAcceptsLeftRightOnlyAndRejectsABConfirm() {
+        assertTrue(MallScreen.isSettingsToggleKey(Input.Keys.LEFT));
+        assertTrue(MallScreen.isSettingsToggleKey(Input.Keys.RIGHT));
+        assertTrue(MallScreen.isSettingsToggleKey(Input.Keys.A));
+        assertTrue(MallScreen.isSettingsToggleKey(Input.Keys.D));
+
+        assertFalse(MallScreen.isSettingsToggleKey(Input.Keys.BUTTON_A));
+        assertFalse(MallScreen.isSettingsToggleKey(Input.Keys.BUTTON_B));
+        assertFalse(MallScreen.isSettingsToggleKey(Input.Keys.M));
+        assertFalse(MallScreen.isSettingsToggleKey(Input.Keys.N));
+        assertFalse(MallScreen.isSettingsToggleKey(Input.Keys.ENTER));
+        assertFalse(MallScreen.isSettingsToggleKey(Input.Keys.DPAD_CENTER));
+        assertFalse(MallScreen.isSettingsToggleKey(Input.Keys.SPACE));
+    }
+
+    @Test
+    public void settingsCloseAcceptsBAndCommonCloseKeysNotA() {
+        assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.BUTTON_B));
+        assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.N));
+        assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.ESCAPE));
+        assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.BACK));
+        assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.BUTTON_START));
+        assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.MENU));
+        assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.I));
+
+        assertFalse(MallScreen.isSettingsCloseKey(Input.Keys.BUTTON_A));
+        assertFalse(MallScreen.isSettingsCloseKey(Input.Keys.M));
+        assertFalse(MallScreen.isSettingsCloseKey(Input.Keys.LEFT));
+        assertFalse(MallScreen.isSettingsCloseKey(Input.Keys.RIGHT));
+    }
+
+    @Test
+    public void gameplayInputIsBlockedForAllStartMenuTabsIncludingSettings() {
+        assertFalse(MallScreen.isGameplayInputBlocked(
+                false, false, false, false, false, false, false, false,
+                false, false, false, false, false));
+        // 持ち物 / ログ / 図鑑 / ヘルプ / 設定 の全5タブでゲーム操作が遮断される
+        assertTrue(MallScreen.isGameplayInputBlocked(
+                false, false, false, true, false, false, false, false,
+                false, false, false, false, false));
+        assertTrue(MallScreen.isGameplayInputBlocked(
+                false, false, false, false, true, false, false, false,
+                false, false, false, false, false));
+        assertTrue(MallScreen.isGameplayInputBlocked(
+                false, false, false, false, false, false, false, false,
+                false, false, false, true, false));
+        assertTrue(MallScreen.isGameplayInputBlocked(
+                false, false, false, false, false, false, true, false,
+                false, false, false, false, false));
+        assertTrue(MallScreen.isGameplayInputBlocked(
+                false, false, false, false, false, false, false, true,
+                false, false, false, false, false));
+    }
 }
