@@ -6511,8 +6511,14 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         // H＋方向キーで向きだけ変える（Q9）。H は Yボタン（向き変更の修飾ボタン）。
+        // ゲームパッドの斜めは上＋右等の組み合わせで届くため、単キーでなく
+        // 押下中の方向を合成する（2026-12-19。後から押した方向で上書きされ
+        // 斜め向きにならない不具合の修正）。
         if (isYHeld() && isDirectionKey(keycode)) {
-            int[] d = directionDelta(keycode);
+            int[] d = heldDirection();
+            if (d == null) {
+                d = directionDelta(keycode);
+            }
             changeFacing(d[0], d[1]);
             return true;
         }
