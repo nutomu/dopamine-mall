@@ -173,4 +173,26 @@ public class GamepadSettingsTest {
         org.junit.Assert.assertNull(MallScreen.composeHeldDirection(1, 0, true));
         org.junit.Assert.assertNull(MallScreen.composeHeldDirection(0, 0, true));
     }
+
+    @Test
+    public void gamepadWaitComboRequiresSimultaneousAAndBInEitherOrder() {
+        // Android/Desktop パッド（BUTTON_A + BUTTON_B）
+        assertTrue(MallScreen.isGamepadWaitCombo(Input.Keys.BUTTON_A, true, true));
+        assertTrue(MallScreen.isGamepadWaitCombo(Input.Keys.BUTTON_B, true, true));
+        // Web 版合成キー（M=A, N=B）
+        assertTrue(MallScreen.isGamepadWaitCombo(Input.Keys.M, true, true));
+        assertTrue(MallScreen.isGamepadWaitCombo(Input.Keys.N, true, true));
+
+        // 単独押しでは発動しない
+        assertFalse(MallScreen.isGamepadWaitCombo(Input.Keys.BUTTON_A, true, false));
+        assertFalse(MallScreen.isGamepadWaitCombo(Input.Keys.BUTTON_B, false, true));
+        assertFalse(MallScreen.isGamepadWaitCombo(Input.Keys.M, true, false));
+        assertFalse(MallScreen.isGamepadWaitCombo(Input.Keys.N, false, true));
+
+        // A/B 以外のキー（攻撃・方向・決定キー等）は両方押下中でも誤発動しない
+        assertFalse(MallScreen.isGamepadWaitCombo(Input.Keys.BUTTON_X, true, true));
+        assertFalse(MallScreen.isGamepadWaitCombo(Input.Keys.UP, true, true));
+        assertFalse(MallScreen.isGamepadWaitCombo(Input.Keys.ENTER, true, true));
+        assertFalse(MallScreen.isGamepadWaitCombo(Input.Keys.DPAD_CENTER, true, true));
+    }
 }
