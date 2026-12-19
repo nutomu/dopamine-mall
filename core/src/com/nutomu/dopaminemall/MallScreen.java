@@ -5984,7 +5984,8 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         // デバッグメニューが開いているとき：上下で項目移動、左右で値を変更、
-        // Enter で適用する。N／Back／Esc で閉じる。
+        // Enter／M（Aボタン等価）で適用する。N／Back／Esc で閉じる。
+        // Web版ゲームパッドは決定を M キーとして送るため M が必須（2026-12-19）。
         // ゲーム本体への入力は通さない。
         // （2026-12-08 キーボード配置変更：閉じる B キー → N キー）
         if (debugMenu) {
@@ -6016,7 +6017,8 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             if (keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
-                    || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.SPACE
+                    || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                    || keycode == Input.Keys.SPACE
                     || keycode == Input.Keys.DPAD_CENTER) {
                 activateDebugRow();
                 sfx.playSelect();
