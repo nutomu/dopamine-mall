@@ -3567,9 +3567,25 @@ public class MallScreen implements Screen, InputProcessor {
         return isHeld(Input.Keys.BUTTON_R1) || isHeld(Input.Keys.U);
     }
 
-    /** Bボタン（ダッシュの修飾ボタン。キーボードは N キー）が押されているか。 */
+    /** Aボタン（決定ボタン。キーボード・Webパッド合成は M キー）が押されているか（Issue #250）。 */
+    private boolean isAHeld() {
+        return isHeld(Input.Keys.BUTTON_A) || isHeld(Input.Keys.M);
+    }
+
+    /** Bボタン（ダッシュの修飾ボタン。キーボード・Webパッド合成は N キー）が押されているか。 */
     private boolean isBHeld() {
         return isHeld(Input.Keys.BUTTON_B) || isHeld(Input.Keys.N);
+    }
+
+    /**
+     * ゲームパッドの待機（トルネコ式 A＋B 同時押し）入力かどうか（Issue #250）。
+     * B を押しながら A、または A を押しながら B のどちらの押下順でも成立する。
+     * Web 版ゲームパッドの合成キー（M＝A、N＝B）にも対応する。
+     */
+    static boolean isGamepadWaitCombo(int keycode, boolean aHeld, boolean bHeld) {
+        boolean isAKey = keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M;
+        boolean isBKey = keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N;
+        return (isAKey && bHeld) || (isBKey && aHeld);
     }
 
     /** 押下中の上下左右成分から方向を合成する（Issue #245）。
@@ -6534,6 +6550,12 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (isR1Held() && (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M)) {
             recordLastAction("tackle", tackle());
+            return true;
+        }
+        // A＋B 同時押し（トルネコ式足踏み）で1ターン待機（Issue #250）。
+        // L＋A（ダーツ）・R1＋A（体当たり）は上で処理済み。
+        if (isGamepadWaitCombo(keycode, isAHeld(), isBHeld())) {
+            recordLastAction("wait", waitTurn());
             return true;
         }
         // Aボタン（キーボードはM／Enter）：階段・エスカレーターの上では
