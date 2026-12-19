@@ -39,18 +39,36 @@ document.getElementById('embed-html').addEventListener('wheel', function(evt) {
 // Gamepad APIをポーリングし、ボタンの押し/離しをキーボード等価キーの
 // keydown/keyupとして合成する。coreの長押し判定（heldKeys）は
 // keyDown/keyUpで維持されるため、合成イベントでそのまま動く。
-// マッピングはW3C標準マッピングの物理配置基準:
-//   下=M(A) 右=N(B) 左=J(X) 上=H(Y) L1=Y R1=U Select=Space Start=I
+// マッピングはW3C標準マッピングの物理配置基準（Issue #240 で Nintendo/Xbox 切替対応、既定 Nintendo）:
+//   Nintendo: 右(1)=M(A決定) 下(0)=N(Bキャンセル) 上(3)=J(X攻撃) 左(2)=H(Y向き)
+//   Xbox:     下(0)=M(A決定) 右(1)=N(Bキャンセル) 左(2)=J(X攻撃) 上(3)=H(Y向き)
+//   共通:     L1=Y R1=U Select=Space Start=I 十字=矢印キー
 (function () {
-  var BUTTON_KEYS = {
-    0: [77, 'm'], 1: [78, 'n'], 2: [74, 'j'], 3: [72, 'h'],
+  var COMMON_BUTTON_KEYS = {
     4: [89, 'y'], 5: [85, 'u'], 8: [32, ' '], 9: [73, 'i'],
     12: [38, 'ArrowUp'], 13: [40, 'ArrowDown'],
     14: [37, 'ArrowLeft'], 15: [39, 'ArrowRight']
   };
+  var FACE_KEYS = {
+    nintendo: { 0: [78, 'n'], 1: [77, 'm'], 2: [72, 'h'], 3: [74, 'j'] },
+    xbox:     { 0: [77, 'm'], 1: [78, 'n'], 2: [74, 'j'], 3: [72, 'h'] }
+  };
+  function currentLayout() {
+    return (window.__gameState && window.__gameState.gamepadLayout === 'xbox')
+      ? 'xbox' : 'nintendo';
+  }
+  function buttonKeysFor(layout) {
+    var map = {};
+    var face = FACE_KEYS[layout] || FACE_KEYS.nintendo;
+    Object.keys(face).forEach(function (k) { map[k] = face[k]; });
+    Object.keys(COMMON_BUTTON_KEYS).forEach(function (k) { map[k] = COMMON_BUTTON_KEYS[k]; });
+    return map;
+  }
+  var activeLayout = 'nintendo';
+  var BUTTON_KEYS = buttonKeysFor(activeLayout);
   var pressed = {}; // keyCode -> true
   var axisDir = { left: false, right: false, up: false, down: false };
-  window.__gamepadState = { connected: false, id: null, mapping: null, pressed: [] };
+  window.__gamepadState = { connected: false, id: null, mapping: null, layout: activeLayout, pressed: [] };
 
   function dispatch(type, keyCode, key) {
     var target = document.querySelector('#embed-html canvas')
@@ -92,6 +110,13 @@ document.getElementById('embed-html').addEventListener('wheel', function(evt) {
 
   function poll() {
     requestAnimationFrame(poll);
+    var nextLayout = currentLayout();
+    if (nextLayout !== activeLayout) {
+      if (Object.keys(pressed).length) releaseAll();
+      activeLayout = nextLayout;
+      BUTTON_KEYS = buttonKeysFor(activeLayout);
+      window.__gamepadState.layout = activeLayout;
+    }
     if (!navigator.getGamepads) return;
     var pad = null;
     var pads = navigator.getGamepads();
