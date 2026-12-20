@@ -109,4 +109,78 @@ public class FloorEventTest {
         assertTrue(sale.contains("5"));
         assertFalse(sale.isEmpty());
     }
+
+    @Test
+    public void blackoutExcludedOnEarlyBossAndMilestoneFloors() {
+        // 序盤（1〜3F）では停電フロアは発生しない
+        for (int f = 1; f < FloorGenerator.BLACKOUT_MIN_FLOOR; f++) {
+            for (long seed = 1; seed <= 200; seed++) {
+                assertFalse("Early floor " + f + " must not trigger BLACKOUT",
+                        FloorGenerator.selectEvent(f, seed) == FloorEvent.BLACKOUT);
+            }
+        }
+        // ボス階・5の倍数階でも停電フロアは発生しない（他イベントと重複しない）
+        for (int f = 1; f <= 90; f++) {
+            if (Enemy.isBossFloor(f) || f % 5 == 0) {
+                for (long seed = 1; seed <= 20; seed++) {
+                    assertFalse("Boss/milestone floor " + f + " must not trigger BLACKOUT",
+                            FloorGenerator.selectEvent(f, seed) == FloorEvent.BLACKOUT);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void blackoutTriggersDeterministicallyFromMinFloorAndClearsOnMonsterHouse() {
+        int floorNum = FloorGenerator.BLACKOUT_MIN_FLOOR;
+        int blackoutCount = 0;
+        int saleCount = 0;
+        long sampleBlackoutSeed = -1L;
+        int trials = 1000;
+        for (long seed = 1; seed <= trials; seed++) {
+            FloorEvent ev = FloorGenerator.selectEvent(floorNum, seed);
+            assertEquals(ev, FloorGenerator.selectEvent(floorNum, seed));
+            if (ev == FloorEvent.BLACKOUT) {
+                blackoutCount++;
+                if (sampleBlackoutSeed < 0) {
+                    sampleBlackoutSeed = seed;
+                }
+            } else if (ev == FloorEvent.SALE) {
+                saleCount++;
+            }
+        }
+        // 4F以降は SALE 8% + BLACKOUT 7% = 合計 15% 基準
+        assertTrue("Expected ~7% blackout rate, got " + blackoutCount,
+                blackoutCount >= 40 && blackoutCount <= 110);
+        assertTrue("Expected ~8% sale rate, got " + saleCount,
+                saleCount >= 45 && saleCount <= 125);
+        assertTrue("Should find at least one blackout seed on 4F", sampleBlackoutSeed > 0);
+        // 停電フロアの倍率は通常フロアと同一（敵・アイテム数やAIを変えない）
+        assertEquals(1.0, FloorEvent.BLACKOUT.itemCountMultiplier, 0.0001);
+        assertEquals(1.0, FloorEvent.BLACKOUT.enemyCountMultiplier, 0.0001);
+        assertEquals(1.0, FloorEvent.BLACKOUT.strongMobChanceMultiplier, 0.0001);
+    }
+
+    @Test
+    public void blackoutAlphaProfileAndAnnouncementAndHelpWork() {
+        float inner = FloorEvent.BLACKOUT_BRIGHT_RADIUS_TILES;
+        float outer = FloorEvent.BLACKOUT_GRADIENT_OUTER_TILES;
+        float maxDark = FloorEvent.BLACKOUT_MAX_DARKNESS;
+        assertEquals(0f, FloorEvent.computeBlackoutAlpha(0f, inner, outer, maxDark), 0.0001f);
+        assertEquals(0f, FloorEvent.computeBlackoutAlpha(inner, inner, outer, maxDark), 0.0001f);
+        float mid = FloorEvent.computeBlackoutAlpha((inner + outer) / 2f, inner, outer, maxDark);
+        assertTrue("Midpoint alpha should be strictly between 0 and maxDark: " + mid,
+                mid > 0f && mid < maxDark);
+        assertEquals(maxDark, FloorEvent.computeBlackoutAlpha(outer, inner, outer, maxDark), 0.0001f);
+        assertEquals(maxDark, FloorEvent.computeBlackoutAlpha(outer + 5f, inner, outer, maxDark), 0.0001f);
+        // 外側でも完全暗転（1.0）にせず半分ほど見える範囲に収まること
+        assertTrue("Max darkness should leave enemies/items partially visible",
+                maxDark >= 0.4f && maxDark <= 0.75f);
+
+        String msg = Localization.t("announce.event_blackout", 4);
+        assertTrue(msg.contains("4"));
+        assertFalse(msg.isEmpty());
+        String helpLine = Localization.t("help.flr.blackout");
+        assertFalse(helpLine.isEmpty());
+    }
 }

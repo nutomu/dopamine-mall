@@ -971,6 +971,7 @@ final class MallOverlayRenderer {
                     Localization.t("help.flr.ranged1"),
                     Localization.t("help.flr.ranged2"),
                     Localization.t("help.flr.cart"),
+                    Localization.t("help.flr.blackout"),
                 };
             case HELP_SECTION_GAMEPAD:
             default: {
