@@ -884,6 +884,8 @@ public class MallScreen implements Screen, InputProcessor {
         // フロアイベント告知（セール等）は色変え重要メッセージとして下部2行＋ログへ流す（Issue #176）。
         if (!titleScreen && floor.event == FloorEvent.SALE) {
             setImportantMessage(Localization.t("announce.event_sale", floorNumber));
+        } else if (!titleScreen && floor.event == FloorEvent.BLACKOUT) {
+            setImportantMessage(Localization.t("announce.event_blackout", floorNumber));
         }
         // 2階以降はフロアアップのきらめきを散らす。
         if (floorNumber > 1) {
@@ -904,6 +906,8 @@ public class MallScreen implements Screen, InputProcessor {
         String subtitle = floor.type.label();
         if (isBossFloor) {
             subtitle += " / " + Localization.t("hud.boss_floor");
+        } else if (floor.event != null && floor.event != FloorEvent.NONE) {
+            subtitle += " / " + floor.event.label();
         }
         notificationBanner.showCenter(title, subtitle);
     }
@@ -7037,6 +7041,8 @@ public class MallScreen implements Screen, InputProcessor {
         clearMessage();
         if (floor != null && floor.event == FloorEvent.SALE) {
             setImportantMessage(Localization.t("announce.event_sale", floorNumber));
+        } else if (floor != null && floor.event == FloorEvent.BLACKOUT) {
+            setImportantMessage(Localization.t("announce.event_blackout", floorNumber));
         }
         storyManager.triggerGameStart();
         updateMusic();
@@ -7902,6 +7908,8 @@ public class MallScreen implements Screen, InputProcessor {
 
         // 霧テクスチャパーティクル・敵状態異常ラベル・NPCラベルを同一ワールド座標バッチへ統合（Issue #216）。
         drawWorldOverlaySpritesAndLabels();
+        // 停電フロア用の暗転マスク（HUD・ミニマップより下に描画し、点滅は入れない。Issue #266）。
+        drawBlackoutOverlay(pcx, pcy);
         drawHud();
         if (minimapMode != 0) {
             drawMinimap();
@@ -9423,6 +9431,50 @@ public class MallScreen implements Screen, InputProcessor {
      * ワールド座標系の後半オーバーレイ描画（霧テクスチャパーティクル → 敵の状態異常ラベル → NPCラベル）を
      * 単一の SpriteBatch.begin()/end() に統合し、描画対象が0件のフレームでは begin() 自体を省略する（Issue #216）。
      */
+    /**
+     * 停電フロア用の暗転マスクを描画する（Issue #266）。
+     * 起動時に1回生成した円形グラデーションマスクと外縁1x1テクスチャを流用し、
+     * 主人公中心 3x3 目安を明るく、外側を薄暗く覆う。HUD・ミニマップより手前（下層）で描画する。
+     */
+    private void drawBlackoutOverlay(float pcx, float pcy) {
+        if (floor == null || floor.event != FloorEvent.BLACKOUT || sprites == null) {
+            return;
+        }
+        float r = FloorEvent.BLACKOUT_GRADIENT_OUTER_TILES * TILE;
+        float mx = pcx - r;
+        float my = pcy - r;
+        float size = r * 2f;
+        float vx = camera.position.x - VIEW_W / 2f;
+        float vy = camera.position.y - VIEW_H / 2f;
+        float vx2 = vx + VIEW_W;
+        float vy2 = vy + VIEW_H;
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        batch.setColor(Color.WHITE);
+        batch.draw(sprites.blackoutMask, mx, my, size, size);
+        // マスク矩形の外側（画面四隅・上下左右の余白）を同色・同アルファで隙間なく覆う
+        float topY = my + size;
+        if (topY < vy2) {
+            batch.draw(sprites.blackoutSolid, vx, topY, VIEW_W, vy2 - topY);
+        }
+        if (my > vy) {
+            batch.draw(sprites.blackoutSolid, vx, vy, VIEW_W, my - vy);
+        }
+        float midBottom = Math.max(vy, my);
+        float midTop = Math.min(vy2, topY);
+        if (midTop > midBottom) {
+            if (mx > vx) {
+                batch.draw(sprites.blackoutSolid, vx, midBottom, mx - vx, midTop - midBottom);
+            }
+            float rightX = mx + size;
+            if (rightX < vx2) {
+                batch.draw(sprites.blackoutSolid, rightX, midBottom, vx2 - rightX, midTop - midBottom);
+            }
+        }
+        batch.end();
+    }
+
     private void drawWorldOverlaySpritesAndLabels() {
         boolean batchStarted = false;
         // 1. 霧のテクスチャパーティクル（オーバーレイの上に薄く漂わせる）

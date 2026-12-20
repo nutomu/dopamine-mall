@@ -105,6 +105,10 @@ public class Sprites {
     public final TextureRegion hitstar;
     /** キャラクターの足元の柔らかい影（Pixmap で生成した楕円グラデーション）。 */
     public final Texture shadow;
+    /** 停電フロア用の円形グラデーション暗転マスク（起動時1回のみ生成・流用。Issue #266）。 */
+    public final Texture blackoutMask;
+    /** 停電フロア用のマスク外縁塗りつぶし1x1テクスチャ（Issue #266）。 */
+    public final Texture blackoutSolid;
     /** 床のオートタイル：壁際の影（Pixmap で生成したグラデーション）。
      * 壁に面する辺から内側へ薄くなる。4方向分を1枚のアトラス
      * （256x64、左から0=北、1=東、2=南、3=西）にまとめ、描画時の
@@ -169,6 +173,8 @@ public class Sprites {
         slash = worldRegion("slash");
         hitstar = worldRegion("hitstar");
         shadow = makeShadowTexture();
+        blackoutMask = makeBlackoutMaskTexture();
+        blackoutSolid = makeBlackoutSolidTexture();
         floorShadowAtlas = makeFloorShadowAtlas();
         for (int i = 0; i < floorShadow.length; i++) {
             floorShadow[i] = new TextureRegion(floorShadowAtlas, i * 64, 0, 64, 64);
@@ -201,6 +207,43 @@ public class Sprites {
     /** スプライト名に対応する実測値を返す。なければ null（等倍で描く）。 */
     public Norm normOf(String name) {
         return norm.get(name);
+    }
+
+    /** 停電フロア用の円形グラデーション暗転マスクを1回だけ生成する（Issue #266）。 */
+    private Texture makeBlackoutMaskTexture() {
+        int size = 128;
+        float half = (size - 1) / 2f;
+        float outer = FloorEvent.BLACKOUT_GRADIENT_OUTER_TILES;
+        float inner = FloorEvent.BLACKOUT_BRIGHT_RADIUS_TILES;
+        float maxDark = FloorEvent.BLACKOUT_MAX_DARKNESS;
+        Pixmap pm = new Pixmap(size, size, Pixmap.Format.RGBA8888);
+        pm.setBlending(Pixmap.Blending.None);
+        for (int py = 0; py < size; py++) {
+            float dy = (py - half) / half;
+            for (int px = 0; px < size; px++) {
+                float dx = (px - half) / half;
+                float distTiles = (float) Math.sqrt(dx * dx + dy * dy) * outer;
+                float a = FloorEvent.computeBlackoutAlpha(distTiles, inner, outer, maxDark);
+                pm.drawPixel(px, py, com.badlogic.gdx.graphics.Color.rgba8888(0.02f, 0.03f, 0.08f, a));
+            }
+        }
+        Texture t = new Texture(pm);
+        pm.dispose();
+        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        all.add(t);
+        return t;
+    }
+
+    /** 停電フロア用のマスク外縁（画面四隅）を埋める 1x1 暗転テクスチャを生成する（Issue #266）。 */
+    private Texture makeBlackoutSolidTexture() {
+        Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+        pm.setBlending(Pixmap.Blending.None);
+        pm.drawPixel(0, 0, com.badlogic.gdx.graphics.Color.rgba8888(
+                0.02f, 0.03f, 0.08f, FloorEvent.BLACKOUT_MAX_DARKNESS));
+        Texture t = new Texture(pm);
+        pm.dispose();
+        all.add(t);
+        return t;
     }
 
     /** 足元の影テクスチャを作る（黒い楕円が中心から外へ薄くなる）。 */
