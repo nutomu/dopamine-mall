@@ -215,8 +215,8 @@ public final class Localization {
 
         // 1. 操作：ゲームパッド
         put("help.gp.move",
-                "Move: D-pad (Diagonals: 2 dirs or R1+dir. Web also supports Left Stick)",
-                "移動：十字キー（ななめは2方向同時押し、またはR1＋方向。Web版は左スティックも可）");
+                "Move: D-pad (Diagonals: 2 dirs together. Web also supports Left Stick)",
+                "移動：十字キー（ななめは2方向同時押し。Web版は左スティックも可）");
         put("help.gp.attack",
                 "Attack: %s  (Moving into an enemy also attacks)",
                 "攻撃：%s。敵のいるマスへ移動しても攻撃になる");
@@ -233,14 +233,14 @@ public final class Localization {
                 "Wait: %s + %s together  (Hold to keep waiting in place)",
                 "待機：%s＋%s同時押し（押しっぱなしで連続待機・足踏み）");
         put("help.gp.switch1",
-                "Quick Switch: L1+%s Weapon / L1+%s Gadget / L1+%s Thrown / L1+%s Other",
-                "切り替え：L1＋%s 武器 ／ L1＋%s ガジェット ／ L1＋%s 投げ物 ／ L1＋%s その他");
+                "L1 Items: Hold L1 + D-pad (Up:Weapon/Right:Ranged/Down:Gadget/Left:Other) -> %s",
+                "L1アイテム：L1長押し＋方向（上:武器 右:遠距離 下:ガジェット 左:その他）→%s発動");
         put("help.gp.switch2",
-                "  L1 + R1: Cycle through 5 recently used items",
-                "　L1＋R1：最近使った5つを順に切り替え");
+                "  Same dir: Cycle  /  %s: Step back  /  Release L1: Cancel",
+                "　同方向で切替 ／ %sで1つ戻る ／ L1を離すとキャンセル");
         put("help.gp.dp",
-                "DP Actions: R1+%s Hit-and-Away (DP-10%) / R1+%s Tackle (DP-12%)",
-                "DPアクション：R1＋%s ヒットアンドアウェイ(DP-10%) ／ R1＋%s 体当たり(DP-12%)");
+                "R1 DP Actions: Hold R1 + D-pad (Up:Hit-and-Away 10% / Right:Tackle 12%) -> %s",
+                "R1 DPアクション：R1長押し＋方向（上:ヒットアンドアウェイ10% 右:体当たり12%）→%s発動");
         put("help.gp.menu",
                 "Menu: START (L1/R1 tabs, layout in Settings)  /  Minimap: SELECT",
                 "メニュー：START（L1／R1でタブ切替、設定で配置変更可）／ ミニマップ：SELECT");
@@ -279,17 +279,17 @@ public final class Localization {
                 "Face Only: H + direction  (or press F then direction)",
                 "向きだけ変更：H＋方向（Fで予約してから方向キー）");
         put("help.kb.diagwait",
-                "Diagonals Only: U + 2 directions  /  Wait: S / .",
-                "ななめのみ移動：U＋方向キー2つ ／ 待機：S／.");
+                "Wait: S / .  (Hold to wait continuously)",
+                "待機：S／.（押しっぱなしで連続待機）");
         put("help.kb.switch",
-                "Quick Switch: Y+H Weapon / Y+N Gadget / Y+M Thrown / Y+J Other / Y+U Recent 5",
-                "切り替え：Y＋H 武器 ／ Y＋N ガジェット ／ Y＋M 投げ物 ／ Y＋J その他 ／ Y＋U 最近5つ");
+                "L1 Items: Hold Y + Arrows (Up:Weapon/Right:Ranged/Down:Gadget/Left:Other) -> M",
+                "L1アイテム：Y長押し＋方向（上:武器 右:遠距離 下:ガジェット 左:その他）→M発動");
         put("help.kb.num",
-                "Number Keys: 1-5 Quick Switch  /  6-7 DP Actions",
-                "数字キー：1〜5でアイテム切り替え ／ 6・7でDPアクション");
+                "Number Keys: 1-4 Quick Item  /  6-7 DP Actions",
+                "数字キー：1〜4でアイテム ／ 6・7でDPアクション");
         put("help.kb.dp",
-                "DP Actions: U+J Hit-and-Away (DP-10%) / U+M Tackle (DP-12%)",
-                "DPアクション：U＋J ヒットアンドアウェイ(DP-10%) ／ U＋M 体当たり(DP-12%)");
+                "R1 DP Actions: Hold U + Arrows (Up:Hit-and-Away 10% / Right:Tackle 12%) -> M",
+                "R1 DPアクション：U長押し＋方向（上:ヒットアンドアウェイ10% 右:体当たり12%）→M発動");
         put("help.kb.menu",
                 "Menu: I (Y/U tabs) / Log: L / Records: K / Help: Tab",
                 "メニュー：I（Y／Uでタブ切替）／ ログ L ／ 図鑑・称号 K ／ ヘルプ Tab");
@@ -642,6 +642,30 @@ public final class Localization {
         put("msg.inv_max_carry", "You cannot carry more %s.",
                 "%sはこれ以上持てない。");
         put("msg.no_consumable", "No consumable item.", "使うアイテムがない。");
+        // L1/R1 統一クロス選択UI（Issue #261）
+        put("quick.l1.title", "L1 ITEM SELECT", "L1 アイテム選択");
+        put("quick.r1.title", "R1 DP ACTION", "R1 DPアクション");
+        put("quick.cat.weapon", "Weapon", "武器");
+        put("quick.cat.ranged", "Ranged", "遠距離");
+        put("quick.cat.gadget", "Gadget", "ガジェット");
+        put("quick.cat.other", "Other", "その他");
+        put("quick.dp.hit_and_away", "Hit-and-Away", "ヒットアンドアウェイ");
+        put("quick.dp.tackle", "Tackle", "体当たり");
+        put("quick.dp.empty", "---", "---");
+        put("quick.empty", "No item", "対象なし");
+        put("quick.usable", "Ready", "使用可");
+        put("quick.disabled", "Unavailable", "使用不可");
+        put("quick.dp.cost", "DP -%d%%", "DP消費 %d%%");
+        put("quick.dp.hit_and_away_desc", "Attack enemy 2 tiles ahead (no move)", "2マス先の敵を攻撃（移動なし）");
+        put("quick.dp.tackle_desc", "Attack + knock enemy back 2 tiles", "隣接の敵を攻撃して吹き飛ばす");
+        put("quick.dp.empty_desc", "Future DP action slot", "将来の拡張スロット");
+        put("quick.item.weapon_meta", "ATK +%d / Range 1 (1-shot, keep equip)", "攻撃+%d ／ 射程1（装備せず1回攻撃）");
+        put("quick.item.weapon_range_note", "Range 1 (1-shot, keep equip)", "射程1（装備せず1回攻撃）");
+        put("quick.item.ranged_meta", "Qty %d / Range %d", "残数 %d ／ 射程 %dマス");
+        put("quick.item.ranged_qty", "Qty %d", "残数 %d");
+        put("quick.item.other_meta", "Qty %d / Self", "残数 %d ／ 自分に使用");
+        put("quick.hint", "D-pad: Select/Cycle  A: Use  B: Back  Release: Cancel",
+                "方向: 選択・切替  A: 発動  B: 戻る  離す: キャンセル");
         put("msg.no_recent", "No recently used items.", "最近使ったアイテムがない。");
         put("msg.no_recent_item", "That item is no longer carried.",
                 "そのアイテムはもう持っていない。");
