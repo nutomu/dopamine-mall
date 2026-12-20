@@ -2412,12 +2412,18 @@ final class MallOverlayRenderer {
     }
 
     /**
-     * 最小限のストーリー表示オーバーレイを描く（Issue #169）。
-     * - ゲーム開始時・ボス撃破時のみ表示。
-     * - 専用スプラッシュがあればそれを描画し、未配置のボスは正面スプライトを仮絵として表示する。
+     * ストーリー表示オーバーレイを描く（Issue #169 / #238）。
+     * - 戦闘前（PRE_BATTLE）および 49F 店長撃破後は対峙レイアウト（左ボス・右主人公・下部会話枠、話者強調／非話者減光）。
+     * - 導入（intro）およびその他の撃破後は主人公立ち絵＋下部会話枠（89F 撃破後は天界風景プレースホルダ枠付き）。
+     * - 専用スプラッシュは上半身トリミングで描画し、未配置ボスは正面スプライトへフォールバックする。
      */
-    void drawStory(StoryManager.Event event, Sprites sprites) {
-        if (event == null) {
+    void drawStory(StoryManager storyManager, Sprites sprites) {
+        if (storyManager == null || !storyManager.isShowing()) {
+            return;
+        }
+        StoryManager.Event event = storyManager.activeEvent();
+        StoryManager.Line line = storyManager.currentLine();
+        if (event == null || line == null) {
             return;
         }
         float cx = camera.position.x;
@@ -2425,93 +2431,149 @@ final class MallOverlayRenderer {
         float viewLeft = cx - MallScreen.VIEW_W / 2f;
         float viewBottom = cy - MallScreen.VIEW_H / 2f;
 
-        float panelW = 760f;
-        float panelH = 300f;
-        float panelX = cx - panelW / 2f;
-        float panelY = cy - panelH / 2f;
+        boolean faceOff = event.isFaceOff();
+        boolean bossActive = line.speaker == StoryManager.Speaker.BOSS;
+        boolean heroActive = line.speaker == StoryManager.Speaker.HERO;
 
-        float artPad = 24f;
-        float artBoxW = 200f;
-        float artBoxH = panelH - artPad * 2f;
-        float artBoxX = panelX + artPad;
-        float artBoxY = panelY + artPad;
+        // 下部会話ボックス
+        float boxW = 860f;
+        float boxH = 180f;
+        float boxX = cx - boxW / 2f;
+        float boxY = cy - 260f;
+
+        // 上部立ち絵枠（対峙は左右2枠、モノローグは右主人公枠＋89F天界背景枠）
+        float artH = 260f;
+        float artW = 240f;
+        float artY = boxY + boxH + 18f;
+        float bossBoxX = boxX + 24f;
+        float heroBoxX = boxX + boxW - artW - 24f;
+        float heavenX = boxX;
+        float heavenW = boxW;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
+
         // 画面全体を暗く落とす
-        shapes.setColor(0.02f, 0.02f, 0.05f, 0.80f);
+        shapes.setColor(0.02f, 0.02f, 0.05f, 0.82f);
         shapes.rect(viewLeft, viewBottom, MallScreen.VIEW_W, MallScreen.VIEW_H);
-        // パネル本体
+
+        // 89F 撃破後：天界風景プレースホルダ枠（アート差し替え前提のグラデーション帯）
+        if (event.heavenBackdrop) {
+            int bands = 12;
+            float bandH = artH / bands;
+            for (int i = 0; i < bands; i++) {
+                float t = (float) i / (float) (bands - 1);
+                // 下（黄金の雲海）から上（澄んだ青空）へのグラデーション
+                float r = 0.96f * (1f - t) + 0.34f * t;
+                float g = 0.90f * (1f - t) + 0.64f * t;
+                float b = 0.72f * (1f - t) + 0.96f * t;
+                shapes.setColor(r, g, b, 0.90f);
+                shapes.rect(heavenX, artY + i * bandH, heavenW, bandH + 0.5f);
+            }
+            // 天界枠の金縁
+            drawRectBorder(heavenX, artY, heavenW, artH, 2f, 0.96f, 0.86f, 0.48f, 0.92f);
+        }
+
+        // 左側：ボス立ち絵枠（対峙時のみ）
+        if (faceOff) {
+            shapes.setColor(0.04f, 0.05f, 0.09f, bossActive ? 0.94f : 0.72f);
+            shapes.rect(bossBoxX, artY, artW, artH);
+            if (bossActive) {
+                drawRectBorder(bossBoxX, artY, artW, artH, 3f, 0.94f, 0.78f, 0.38f, 0.96f);
+            } else {
+                drawRectBorder(bossBoxX, artY, artW, artH, 2f, 0.36f, 0.38f, 0.46f, 0.65f);
+            }
+        }
+
+        // 右側：主人公立ち絵枠（常時表示）
+        shapes.setColor(0.04f, 0.05f, 0.09f, heroActive ? 0.94f : 0.72f);
+        shapes.rect(heroBoxX, artY, artW, artH);
+        if (heroActive) {
+            drawRectBorder(heroBoxX, artY, artW, artH, 3f, 0.94f, 0.78f, 0.38f, 0.96f);
+        } else {
+            drawRectBorder(heroBoxX, artY, artW, artH, 2f, 0.36f, 0.38f, 0.46f, 0.65f);
+        }
+
+        // 下部会話ボックス本体＋金枠
         shapes.setColor(0.06f, 0.07f, 0.11f, 0.96f);
-        shapes.rect(panelX, panelY, panelW, panelH);
-        // イラスト枠背景
-        shapes.setColor(0.03f, 0.04f, 0.07f, 0.95f);
-        shapes.rect(artBoxX, artBoxY, artBoxW, artBoxH);
-        // 金の細枠
-        shapes.setColor(0.88f, 0.74f, 0.36f, 0.88f);
-        shapes.rect(panelX, panelY + panelH - 2f, panelW, 2f);
-        shapes.rect(panelX, panelY, panelW, 2f);
-        shapes.rect(panelX, panelY, 2f, panelH);
-        shapes.rect(panelX + panelW - 2f, panelY, 2f, panelH);
+        shapes.rect(boxX, boxY, boxW, boxH);
+        drawRectBorder(boxX, boxY, boxW, boxH, 2f, 0.88f, 0.74f, 0.36f, 0.90f);
+
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        // 左側：専用スプラッシュまたは仮絵（ボス正面スプライト／主人公立ち絵）
-        Texture splash = sprites != null ? sprites.loadOptionalSplash(event.splashPath) : null;
-        if (splash != null) {
-            float tw = splash.getWidth();
-            float th = splash.getHeight();
-            if (tw > 0f && th > 0f) {
-                float scale = Math.min((artBoxW - 12f) / tw, (artBoxH - 12f) / th);
-                float dw = tw * scale;
-                float dh = th * scale;
-                batch.draw(splash,
-                        artBoxX + (artBoxW - dw) / 2f,
-                        artBoxY + (artBoxH - dh) / 2f,
-                        dw, dh);
-            }
-        } else if (sprites != null && event.bossKind != null) {
-            TextureRegion portrait = sprites.enemyPortrait(event.bossKind, true);
-            if (portrait != null && portrait.getRegionWidth() > 0 && portrait.getRegionHeight() > 0) {
-                float rw = portrait.getRegionWidth();
-                float rh = portrait.getRegionHeight();
-                float scale = Math.min((artBoxW - 20f) / rw, (artBoxH - 20f) / rh);
-                float dw = rw * scale;
-                float dh = rh * scale;
-                batch.draw(portrait,
-                        artBoxX + (artBoxW - dw) / 2f,
-                        artBoxY + (artBoxH - dh) / 2f,
-                        dw, dh);
+
+        // 左側：ボス立ち絵（専用スプラッシュ上半身トリミング or 正面スプライトフォールバック）
+        if (faceOff && sprites != null) {
+            float tint = bossActive ? 1.0f : 0.46f;
+            float alpha = bossActive ? 1.0f : 0.88f;
+            batch.setColor(tint, tint, bossActive ? 1.0f : 0.54f, alpha);
+            Texture bossSplash = sprites.loadOptionalSplash(event.splashPath);
+            if (bossSplash != null) {
+                drawUpperBodySplash(bossSplash, bossBoxX + 8f, artY + 8f, artW - 16f, artH - 16f);
+            } else if (event.bossKind != null) {
+                TextureRegion portrait = sprites.enemyPortrait(event.bossKind, true);
+                drawCenteredRegion(portrait, bossBoxX + 12f, artY + 12f, artW - 24f, artH - 24f);
             }
         }
 
-        // 右側：タイトル・短文・スキップ案内
-        float textX = artBoxX + artBoxW + 28f;
-        float textW = panelX + panelW - textX - 28f;
-        float titleY = panelY + panelH - 36f;
+        // 右側：主人公立ち絵（splash/hero.png の上半身トリミング）
+        if (sprites != null) {
+            float tint = heroActive ? 1.0f : 0.46f;
+            float alpha = heroActive ? 1.0f : 0.88f;
+            batch.setColor(tint, tint, heroActive ? 1.0f : 0.54f, alpha);
+            Texture heroSplash = sprites.loadOptionalSplash(StoryManager.HERO_SPLASH_PATH);
+            if (heroSplash != null) {
+                drawUpperBodySplash(heroSplash, heroBoxX + 8f, artY + 8f, artW - 16f, artH - 16f);
+            }
+        }
+        batch.setColor(Color.WHITE);
 
-        BitmapFont titleFont = Fonts.font;
+        // 会話ボックス内：話者名・ページ表示・セリフ・操作案内
+        float textPadX = 28f;
+        float textX = boxX + textPadX;
+        float textW = boxW - textPadX * 2f;
+
+        BitmapFont speakerFont = Fonts.font;
         BitmapFont bodyFont = Fonts.hudFont;
 
-        titleFont.setColor(1f, 0.90f, 0.56f, 1f);
-        layout.setText(titleFont, event.title(), titleFont.getColor(), textW, com.badlogic.gdx.utils.Align.left, true);
-        titleFont.draw(batch, layout, textX, titleY);
+        // 話者名（ボスは赤金、主人公は白金）
+        if (bossActive) {
+            speakerFont.setColor(1f, 0.78f, 0.42f, 1f);
+        } else {
+            speakerFont.setColor(0.82f, 0.94f, 1f, 1f);
+        }
+        String speakerText = line.speakerName();
+        float speakerY = boxY + boxH - 22f;
+        speakerFont.draw(batch, speakerText, textX, speakerY);
 
-        float bodyY = titleY - layout.height - 22f;
-        bodyFont.setColor(0.94f, 0.95f, 0.98f, 1f);
-        layout.setText(bodyFont, event.body(), bodyFont.getColor(), textW, com.badlogic.gdx.utils.Align.left, true);
+        // 複数行のページインジケータ（例: 1 / 2）
+        if (event.lineCount() > 1) {
+            String pageStr = (storyManager.currentLineIndex() + 1) + " / " + event.lineCount();
+            bodyFont.setColor(0.72f, 0.76f, 0.84f, 1f);
+            layout.setText(bodyFont, pageStr);
+            bodyFont.draw(batch, pageStr, boxX + boxW - layout.width - textPadX, speakerY - 4f);
+        }
+
+        // セリフ本文
+        float bodyY = speakerY - 40f;
+        bodyFont.setColor(0.96f, 0.97f, 0.99f, 1f);
+        layout.setText(bodyFont, line.text(), bodyFont.getColor(), textW, com.badlogic.gdx.utils.Align.left, true);
         bodyFont.draw(batch, layout, textX, bodyY);
 
-        String hint = Localization.t("story.hint");
-        bodyFont.setColor(0.70f, 0.74f, 0.82f, 1f);
+        // 右下：次へ／進むヒント
+        String hint = storyManager.hasNextLine()
+                ? Localization.t("story.hint_next")
+                : Localization.t("story.hint");
+        bodyFont.setColor(0.74f, 0.78f, 0.86f, 1f);
         layout.setText(bodyFont, hint);
-        bodyFont.draw(batch, hint, panelX + panelW - layout.width - 28f, panelY + 34f);
+        bodyFont.draw(batch, hint, boxX + boxW - layout.width - textPadX, boxY + 30f);
 
-        titleFont.setColor(Color.WHITE);
+        speakerFont.setColor(Color.WHITE);
         bodyFont.setColor(Color.WHITE);
         batch.end();
     }
@@ -2729,6 +2791,51 @@ final class MallOverlayRenderer {
                 return layout.width;
             }
         };
+    }
+
+    /** スプラッシュ画像の上半身（上部 65%）をアスペクト比維持で枠内へ描画する。 */
+    private void drawUpperBodySplash(Texture tex, float x, float y, float w, float h) {
+        int tw = tex.getWidth();
+        int th = tex.getHeight();
+        if (tw <= 0 || th <= 0) {
+            return;
+        }
+        int cropH = Math.max(1, Math.round(th * 0.65f));
+        float scale = Math.min(w / tw, h / cropH);
+        float dw = tw * scale;
+        float dh = cropH * scale;
+        batch.draw(tex,
+                x + (w - dw) / 2f,
+                y + (h - dh) / 2f,
+                dw, dh,
+                0, 0, tw, cropH,
+                false, false);
+    }
+
+    /** TextureRegion をアスペクト比維持で枠内中央に描画する。 */
+    private void drawCenteredRegion(TextureRegion region, float x, float y, float w, float h) {
+        if (region == null || region.getRegionWidth() <= 0 || region.getRegionHeight() <= 0) {
+            return;
+        }
+        float rw = region.getRegionWidth();
+        float rh = region.getRegionHeight();
+        float scale = Math.min(w / rw, h / rh);
+        float dw = rw * scale;
+        float dh = rh * scale;
+        batch.draw(region,
+                x + (w - dw) / 2f,
+                y + (h - dh) / 2f,
+                dw, dh);
+    }
+
+    /** ShapeRenderer（Filled）で矩形の細枠を描く。 */
+    private void drawRectBorder(float x, float y, float w, float h, float t,
+                                float r, float g, float b, float a) {
+        shapes.setColor(r, g, b, a);
+        shapes.rect(x, y + h - t, w, t);
+        shapes.rect(x, y, w, t);
+        shapes.rect(x, y, t, h);
+        shapes.rect(x + w - t, y, t, h);
     }
 
     private void drawCentered(BitmapFont f, String text, float cx, float y) {
