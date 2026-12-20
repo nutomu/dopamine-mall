@@ -12,80 +12,154 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * StoryManager（Issue #169：ゲーム開始＋ボス撃破の最小限ストーリー表示と既読管理）の単体テスト。
+ * StoryManager（Issue #169 / #238：導入・戦闘前掛け合い・ボス撃破後の表示制御、
+ * 1行送り、既読スキップ設定、74F 狂乱副店長通貨ボーナス）の単体テスト。
  */
 public class StoryManagerTest {
 
     @Test
-    public void gameStartShowsOnceAndSkipsSecondTime() {
+    public void defaultAlwaysShowsEvenWhenAlreadyRead() {
         StoryManager sm = new StoryManager();
+        assertFalse(sm.isSkipRead());
         assertFalse(sm.isShowing());
         assertFalse(sm.isRead(StoryManager.Event.GAME_START));
 
+        // 初回表示
         assertTrue(sm.triggerGameStart());
         assertTrue(sm.isShowing());
         assertEquals(StoryManager.Event.GAME_START, sm.activeEvent());
         assertTrue(sm.isRead(StoryManager.Event.GAME_START));
-
-        sm.dismiss();
+        assertFalse(sm.advance());
         assertFalse(sm.isShowing());
         assertNull(sm.activeEvent());
-        assertTrue(sm.isRead(StoryManager.Event.GAME_START));
 
-        // 2回目以降は表示しない
-        assertFalse(sm.triggerGameStart());
-        assertFalse(sm.isShowing());
+        // 既定（skipRead=false）では既読でも2回目も表示される
+        assertTrue(sm.triggerGameStart());
+        assertTrue(sm.isShowing());
+        assertEquals(StoryManager.Event.GAME_START, sm.activeEvent());
+        assertEquals(1, sm.readCount());
     }
 
     @Test
-    public void bossDefeatTriggersOncePerBossAndIgnoresNonBoss() {
+    public void skipReadSettingSkipsOnlyWhenEnabled() {
         StoryManager sm = new StoryManager();
-        assertFalse(sm.triggerBossDefeated(Enemy.Kind.DOPAKID_MALE));
-        assertFalse(sm.triggerBossDefeated(null));
-        assertFalse(sm.isShowing());
+        sm.setSkipRead(true);
+        assertTrue(sm.isSkipRead());
 
-        assertTrue(sm.triggerBossDefeated(Enemy.Kind.PART_TIMER));
-        assertEquals(StoryManager.Event.BOSS_PART_TIMER, sm.activeEvent());
+        // 未読は1回目表示される
+        assertTrue(sm.triggerGameStart());
+        assertTrue(sm.isShowing());
         sm.dismiss();
 
-        // 同じボスの2回目撃破は表示しない
-        assertFalse(sm.triggerBossDefeated(Enemy.Kind.PART_TIMER));
+        // 既読かつ skipRead=true なら2回目はスキップ
+        assertFalse(sm.triggerGameStart());
         assertFalse(sm.isShowing());
 
-        // 別ボスは初回のみ表示される
-        assertTrue(sm.triggerBossDefeated(Enemy.Kind.MANAGER));
-        assertEquals(StoryManager.Event.BOSS_MANAGER, sm.activeEvent());
-        assertEquals(2, sm.readCount());
+        // skipRead=false に戻すと既読でも再び表示される
+        sm.setSkipRead(false);
+        assertTrue(sm.triggerGameStart());
+        assertTrue(sm.isShowing());
     }
 
     @Test
-    public void allBossFloorsHaveDistinctStoryEvents() {
+    public void preBattleDialogueAdvancesLineByLineAndIgnoresNonBoss() {
+        StoryManager sm = new StoryManager();
+        assertFalse(sm.triggerBossPreBattle(Enemy.Kind.DOPAKID_MALE));
+        assertFalse(sm.triggerBossPreBattle(null));
+        assertFalse(sm.isShowing());
+
+        assertTrue(sm.triggerBossPreBattle(Enemy.Kind.PART_TIMER));
+        assertTrue(sm.isShowing());
+        assertEquals(StoryManager.Event.PRE_BOSS_PART_TIMER, sm.activeEvent());
+        assertTrue(sm.activeEvent().isFaceOff());
+        assertEquals(0, sm.currentLineIndex());
+        assertEquals(StoryManager.Speaker.BOSS, sm.currentLine().speaker);
+        assertTrue(sm.hasNextLine());
+
+        // 1回目 advance で2行目（主人公）へ進む
+        assertTrue(sm.advance());
+        assertTrue(sm.isShowing());
+        assertEquals(1, sm.currentLineIndex());
+        assertEquals(StoryManager.Speaker.HERO, sm.currentLine().speaker);
+        assertFalse(sm.hasNextLine());
+
+        // 2回目 advance で閉じる
+        assertFalse(sm.advance());
+        assertFalse(sm.isShowing());
+        assertNull(sm.currentLine());
+    }
+
+    @Test
+    public void bossDefeatSkipReadAndManagerPostDialogueAndHeavenBackdrop() {
+        StoryManager sm = new StoryManager();
+        sm.setSkipRead(true);
+        assertFalse(sm.triggerBossDefeated(Enemy.Kind.DOPAKID_MALE));
+        assertFalse(sm.triggerBossDefeated(null));
+
+        // 9F 撃破後は1行モノローグ
+        assertTrue(sm.triggerBossDefeated(Enemy.Kind.PART_TIMER));
+        assertEquals(StoryManager.Event.BOSS_PART_TIMER, sm.activeEvent());
+        assertFalse(sm.activeEvent().isFaceOff());
+        assertEquals(1, sm.activeEvent().lineCount());
+        assertFalse(sm.advance());
+        // skipRead=true なので2回目はスキップ
+        assertFalse(sm.triggerBossDefeated(Enemy.Kind.PART_TIMER));
+
+        // 49F 店長撃破後は掛け合い2行（対峙レイアウト）
+        assertTrue(sm.triggerBossDefeated(Enemy.Kind.MANAGER));
+        assertEquals(StoryManager.Event.BOSS_MANAGER, sm.activeEvent());
+        assertTrue(sm.activeEvent().isFaceOff());
+        assertEquals(2, sm.activeEvent().lineCount());
+        assertEquals(StoryManager.Speaker.BOSS, sm.currentLine().speaker);
+        assertTrue(sm.advance());
+        assertEquals(StoryManager.Speaker.HERO, sm.currentLine().speaker);
+        assertFalse(sm.advance());
+
+        // 89F 大天使撃破後は天界背景枠フラグが立つ
+        assertTrue(sm.triggerBossDefeated(Enemy.Kind.ARCHANGEL));
+        assertTrue(sm.activeEvent().heavenBackdrop);
+        assertEquals(3, sm.readCount());
+    }
+
+    @Test
+    public void allBossFloorsHaveDistinctPreAndPostStoryEvents() {
         int[] bossFloors = {9, 19, 29, 44, 49, 59, 64, 69, 74, 79, 84, 89};
-        Set<StoryManager.Event> seen = new HashSet<StoryManager.Event>();
+        Set<StoryManager.Event> preSeen = new HashSet<StoryManager.Event>();
+        Set<StoryManager.Event> postSeen = new HashSet<StoryManager.Event>();
         for (int floor : bossFloors) {
             Enemy.Kind kind = Enemy.bossKind(floor);
             assertNotNull("Boss kind should exist for floor " + floor, kind);
-            StoryManager.Event event = StoryManager.Event.forBoss(kind);
-            assertNotNull("Story event should exist for boss " + kind, event);
-            assertTrue("Duplicate story event for floor " + floor, seen.add(event));
+
+            StoryManager.Event pre = StoryManager.Event.forBossPreBattle(kind);
+            assertNotNull("Pre-battle story event should exist for boss " + kind, pre);
+            assertTrue("Pre-battle event should be face-off for " + kind, pre.isFaceOff());
+            assertEquals("Pre-battle event should have 2 lines for " + kind, 2, pre.lineCount());
+            assertTrue("Duplicate pre-battle event for floor " + floor, preSeen.add(pre));
+
+            StoryManager.Event post = StoryManager.Event.forBoss(kind);
+            assertNotNull("Post-battle story event should exist for boss " + kind, post);
+            assertTrue("Duplicate post-battle event for floor " + floor, postSeen.add(post));
         }
-        assertEquals(bossFloors.length, seen.size());
+        assertEquals(bossFloors.length, preSeen.size());
+        assertEquals(bossFloors.length, postSeen.size());
     }
 
     @Test
     public void serializeAndDeserializeRoundTripAndIgnoreCorruptTokens() {
         StoryManager sm = new StoryManager();
         sm.triggerGameStart();
+        sm.triggerBossPreBattle(Enemy.Kind.PART_TIMER);
         sm.triggerBossDefeated(Enemy.Kind.PART_TIMER);
         sm.triggerBossDefeated(Enemy.Kind.ARCHANGEL);
 
         String saved = sm.serialize();
-        assertEquals("intro,boss_part_timer,boss_archangel", saved);
+        assertEquals("intro,pre_boss_part_timer,boss_part_timer,boss_archangel", saved);
 
         StoryManager loaded = new StoryManager();
         loaded.deserialize(" ,unknown_event," + saved + ",bad_token, ");
-        assertEquals(3, loaded.readCount());
+        assertEquals(4, loaded.readCount());
         assertTrue(loaded.isRead(StoryManager.Event.GAME_START));
+        assertTrue(loaded.isRead(StoryManager.Event.PRE_BOSS_PART_TIMER));
         assertTrue(loaded.isRead(StoryManager.Event.BOSS_PART_TIMER));
         assertTrue(loaded.isRead(StoryManager.Event.BOSS_ARCHANGEL));
         assertFalse(loaded.isRead(StoryManager.Event.BOSS_MANAGER));
@@ -98,19 +172,31 @@ public class StoryManagerTest {
         try {
             for (Localization.Language lang : Localization.Language.values()) {
                 Localization.setLanguage(lang);
-                assertFalse("story.hint missing in " + lang,
-                        Localization.t("story.hint").equals("story.hint"));
-                for (StoryManager.Event e : StoryManager.Event.values()) {
-                    assertFalse("Missing title for " + e + " in " + lang,
-                            e.title().equals(e.titleKey()));
-                    assertFalse("Missing body for " + e + " in " + lang,
-                            e.body().equals(e.bodyKey()));
-                    assertTrue("Empty title for " + e, !e.title().isEmpty());
-                    assertTrue("Empty body for " + e, !e.body().isEmpty());
+                for (String key : StoryManager.allLocalizedKeys()) {
+                    String val = Localization.t(key);
+                    assertFalse("Missing localization for " + key + " in " + lang, val.equals(key));
+                    assertTrue("Empty localization for " + key + " in " + lang, !val.isEmpty());
                 }
             }
+            // 確定稿（ヌトム修正反映分）のピン留め確認
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            assertEquals("仕事の責任感で止めに来ただけだろうな。。。ぶちのめしたら、ちょっと楽しくなってきた",
+                    StoryManager.Event.BOSS_PART_TIMER.lineAt(0).text());
+            assertEquals("田中がやられた？……お前か、暴れてる客ってのは",
+                    StoryManager.Event.PRE_BOSS_SHIFT_LEADER.lineAt(0).text());
+            assertEquals("やっば、超広いじゃん。ここには何がいるの？何が起こるの？上がる⤴",
+                    StoryManager.Event.BOSS_ARCHANGEL.lineAt(0).text());
         } finally {
             Localization.setLanguage(prev);
         }
+    }
+
+    @Test
+    public void madAssistantManager74fDropsGenerousVaultBonusGold() {
+        int normalBossGold = MallScreen.calculateEnemyGoldDrop(Enemy.Kind.MAD_MANAGER, true, 74, 0);
+        int madAsstGold = MallScreen.calculateEnemyGoldDrop(Enemy.Kind.MAD_ASSISTANT_MANAGER, true, 74, 0);
+        assertEquals(normalBossGold + MallScreen.MAD_ASSISTANT_MANAGER_VAULT_BONUS_GOLD, madAsstGold);
+        assertTrue("74F Mad Assistant Manager should drop >= 10000 bonus gold",
+                MallScreen.MAD_ASSISTANT_MANAGER_VAULT_BONUS_GOLD >= 10000);
     }
 }
