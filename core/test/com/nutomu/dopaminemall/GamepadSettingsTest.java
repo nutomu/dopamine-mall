@@ -195,4 +195,16 @@ public class GamepadSettingsTest {
         assertFalse(MallScreen.isGamepadWaitCombo(Input.Keys.ENTER, true, true));
         assertFalse(MallScreen.isGamepadWaitCombo(Input.Keys.DPAD_CENTER, true, true));
     }
+
+    @Test
+    public void holdWaitSlowsNearEnemiesAndStopsWhenAdjacent() {
+        // 隣接したら繰り返し停止（押しっぱなしで殴られ続けない）
+        assertTrue(MallScreen.holdWaitInterval(1) < 0f);
+        assertTrue(MallScreen.holdWaitInterval(0) < 0f);
+        // 近いほどゆっくり、遠ければ高速
+        assertTrue(MallScreen.holdWaitInterval(2) > MallScreen.holdWaitInterval(3));
+        assertTrue(MallScreen.holdWaitInterval(3) > MallScreen.holdWaitInterval(4));
+        assertEquals(MallScreen.holdWaitInterval(4),
+                MallScreen.holdWaitInterval(Integer.MAX_VALUE), 0.0001f);
+    }
 }

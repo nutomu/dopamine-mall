@@ -451,6 +451,12 @@ public class MallScreen implements Screen, InputProcessor {
     private int holdMoveDy = 0;
     /** 押しっぱなしで壁・敵に当たって止まった方向（離すまで再試行しない）。 */
     private boolean holdMoveBlocked = false;
+    /** A＋B押しっぱなし足踏み（Issue #255）の経過時間と、連続待機に入ったか。
+     * 押した瞬間の1ターンはkeyDown側で処理するので、ここでは少し置いてから
+     * 繰り返し、短い同時押しで2ターン進んでしまう事故を防ぐ。 */
+    private float holdWaitTimer = 0f;
+    private boolean holdWaitRepeating = false;
+    private static final float HOLD_WAIT_INITIAL_DELAY = 0.35f;
     /** 連打移動の入力バッファ（Issue #15、2026-12-14）。
      * 方向キーの連打が描画補間（0.40秒/タイル）より速いと、論理位置だけが
      * 先行して描画の遅れが蓄積し、追いつき速度で急に飛んで見えた。
@@ -3588,6 +3594,65 @@ public class MallScreen implements Screen, InputProcessor {
         return (isAKey && bHeld) || (isBKey && aHeld);
     }
 
+    /**
+     * A＋B押しっぱなし足踏みの繰り返し間隔（秒、Issue #255）。
+     * トルネコ式に、敵が近いほどゆっくりにし、隣接したら止める
+     * （押しっぱなしのまま殴られ続ける事故を防ぐ）。
+     * 距離はチェビシェフ距離。-1 は繰り返し停止。
+     */
+    static float holdWaitInterval(int nearestEnemyDistance) {
+        if (nearestEnemyDistance <= 1) {
+            return -1f;
+        }
+        if (nearestEnemyDistance == 2) {
+            return 0.30f;
+        }
+        if (nearestEnemyDistance == 3) {
+            return 0.15f;
+        }
+        return 0.07f;
+    }
+
+    /** 見えている敵までの最短チェビシェフ距離。いなければ大きな値。
+     * 見えていない敵（壁の向こう・未探索）で間隔が変わると索敵に
+     * 使えてしまうため、表示済みの敵だけを対象にする。 */
+    private int nearestVisibleEnemyDistance() {
+        int best = Integer.MAX_VALUE;
+        for (Enemy e : enemies) {
+            if (!enemyVisible(e)) {
+                continue;
+            }
+            int dx = Math.max(Math.max(e.x - playerX,
+                    playerX - (e.x + e.tileWidth() - 1)), 0);
+            int dy = Math.max(Math.max(e.y - playerY,
+                    playerY - (e.y + e.tileHeight() - 1)), 0);
+            best = Math.min(best, Math.max(dx, dy));
+        }
+        return best;
+    }
+
+    private void resetHoldWait() {
+        holdWaitTimer = 0f;
+        holdWaitRepeating = false;
+    }
+
+    /** A＋B押しっぱなしの高速足踏み（Issue #255）。方向入力がある間は
+     * B＋方向ダッシュを優先するため、ここは方向なしのときだけ呼ばれる。 */
+    private void updateHoldWait(float delta) {
+        float interval = holdWaitInterval(nearestVisibleEnemyDistance());
+        if (interval < 0f) {
+            resetHoldWait();
+            return;
+        }
+        holdWaitTimer += delta;
+        float threshold = holdWaitRepeating ? interval : HOLD_WAIT_INITIAL_DELAY;
+        if (holdWaitTimer >= threshold) {
+            holdWaitTimer = 0f;
+            holdWaitRepeating = true;
+            recordLastAction("wait", waitTurn());
+        }
+    }
+
     /** 押下中の上下左右成分から方向を合成する（Issue #245）。
      * 2方向同時押し（例: 上＋右）は斜めになる。以前は R1 なしの2方向を
      * 「最後に押した1方向」に丸めていたため、ゲームパッドで斜め移動も
@@ -3995,13 +4060,16 @@ public class MallScreen implements Screen, InputProcessor {
             holdMoveDx = 0;
             holdMoveDy = 0;
             holdMoveBlocked = false;
+            resetHoldWait();
             return;
         }
         if (isYHeld() || isLHeld()) {
             dashBumpShown = false;
+            resetHoldWait();
             return;
         }
         if (!isBHeld()) {
+            resetHoldWait();
             dashBumpShown = false;
             dashLastDx = 0;
             dashLastDy = 0;
@@ -4019,8 +4087,15 @@ public class MallScreen implements Screen, InputProcessor {
             dashBumpShown = false;
             dashDoneDx = 0;
             dashDoneDy = 0;
+            // A＋B押しっぱなしで高速足踏み（Issue #255）。
+            if (isAHeld()) {
+                updateHoldWait(delta);
+            } else {
+                resetHoldWait();
+            }
             return;
         }
+        resetHoldWait();
         // 方向が変わったら、壁ぶつかりの反応を改めて出す（別の壁にぶつかったため）。
         if (dir[0] != dashLastDx || dir[1] != dashLastDy) {
             dashBumpShown = false;
