@@ -103,8 +103,16 @@ public class NotificationBannerTest {
         assertEquals("タイムセール開催中！", banner.bottomLine(1));
         assertEquals(NotificationBanner.IMPORTANT_G, banner.bottomLineG(1), 0.0001f);
 
-        // 3件目で最古行が押し出される
-        banner.showStatusRecovered("HPが20回復した！");
+        // 3件目は待機キューへ積まれ、▼送り（advanceStatus）で最古行が押し出される（Issue #251）
+        assertFalse(banner.hasPendingMessages());
+        assertTrue(banner.showStatusRecovered("HPが20回復した！"));
+        assertTrue(banner.hasPendingMessages());
+        assertEquals(1, banner.pendingMessageCount());
+        assertEquals("1行目", banner.bottomLine(0));
+        assertEquals("タイムセール開催中！", banner.bottomLine(1));
+
+        assertTrue(banner.advanceStatus());
+        assertFalse(banner.hasPendingMessages());
         assertEquals(2, banner.bottomLineCount());
         assertEquals("タイムセール開催中！", banner.bottomLine(0));
         assertEquals("HPが20回復した！", banner.bottomLine(1));
@@ -120,6 +128,91 @@ public class NotificationBannerTest {
         banner.showNormal("新しいメッセージ");
         assertEquals(1, banner.bottomLineCount());
         assertEquals("新しいメッセージ", banner.bottomLine(0));
+    }
+
+
+    @Test
+    public void consecutiveDuplicateMessagesAreSuppressedWhileActive() {
+        NotificationBanner banner = new NotificationBanner();
+        assertTrue(banner.showNormal("店員がサボっている。"));
+        assertFalse(banner.showNormal("店員がサボっている。"));
+        assertEquals(1, banner.bottomLineCount());
+        assertFalse(banner.hasPendingMessages());
+
+        // 別メッセージが挟まれば2行目として受理される
+        assertTrue(banner.showNormal("スライムに10ダメージ！"));
+        assertFalse(banner.showNormal("スライムに10ダメージ！"));
+        assertEquals(2, banner.bottomLineCount());
+
+        // 3件目（待機キュー末尾）と同一の連続メッセージも抑制される
+        assertTrue(banner.showNormal("スライムを倒した！"));
+        assertFalse(banner.showNormal("スライムを倒した！"));
+        assertEquals(1, banner.pendingMessageCount());
+
+        // 完全にフェードアウトした後なら同じメッセージを再表示できる
+        assertTrue(banner.advanceStatus());
+        for (int i = 0; i < 14; i++) {
+            banner.update(0.25f);
+        }
+        assertFalse(banner.isStatusActive());
+        assertTrue(banner.showNormal("スライムを倒した！"));
+        assertEquals(1, banner.bottomLineCount());
+    }
+
+    @Test
+    public void threeOrMoreMessagesQueueWithPendingIndicatorAndAutoScroll() {
+        NotificationBanner banner = new NotificationBanner();
+        assertTrue(banner.showNormal("店員に12ダメージ！"));
+        assertFalse(banner.hasPendingMessages());
+        assertEquals(0f, banner.pendingIndicatorAlpha(), 0.0001f);
+
+        assertTrue(banner.showNormal("店員を倒した！"));
+        assertFalse(banner.hasPendingMessages());
+
+        // 3件目・4件目で待機キューに入り▼インジケータが有効になる
+        assertTrue(banner.showImportant("120Gを手に入れた！"));
+        assertTrue(banner.showStatusRecovered("レベルが2に上がった！"));
+        assertTrue(banner.hasPendingMessages());
+        assertEquals(2, banner.pendingMessageCount());
+        assertTrue(banner.pendingIndicatorAlpha() > 0f);
+        assertEquals("店員に12ダメージ！", banner.bottomLine(0));
+        assertEquals("店員を倒した！", banner.bottomLine(1));
+
+        // 自動スクロール間隔を超えると自動で1行送られる
+        for (int i = 0; i < 5; i++) {
+            banner.update(0.25f);
+        }
+        assertEquals(1, banner.pendingMessageCount());
+        assertEquals("店員を倒した！", banner.bottomLine(0));
+        assertEquals("120Gを手に入れた！", banner.bottomLine(1));
+
+        // 次の自動スクロールで4件目も反映され、▼待ちが解消する
+        for (int i = 0; i < 5; i++) {
+            banner.update(0.25f);
+        }
+        assertFalse(banner.hasPendingMessages());
+        assertEquals("120Gを手に入れた！", banner.bottomLine(0));
+        assertEquals("レベルが2に上がった！", banner.bottomLine(1));
+
+        // キュー消化後は通常通りフェードアウトする
+        for (int i = 0; i < 14; i++) {
+            banner.update(0.25f);
+        }
+        assertFalse(banner.isStatusActive());
+    }
+
+    @Test
+    public void wallBumpThresholdRequiresThreeConsecutiveBumps() {
+        assertEquals(3, NotificationBanner.WALL_BUMP_SHOW_THRESHOLD);
+        assertTrue(NotificationBanner.isWallBumpKey("msg.wall_bump"));
+        assertFalse(NotificationBanner.isWallBumpKey("msg.bump_shelf"));
+        assertFalse(NotificationBanner.isWallBumpKey(null));
+
+        assertFalse(NotificationBanner.shouldShowWallBump(0));
+        assertFalse(NotificationBanner.shouldShowWallBump(1));
+        assertFalse(NotificationBanner.shouldShowWallBump(2));
+        assertTrue(NotificationBanner.shouldShowWallBump(3));
+        assertTrue(NotificationBanner.shouldShowWallBump(4));
     }
 
     @Test

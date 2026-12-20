@@ -2276,6 +2276,7 @@ final class MallOverlayRenderer {
         float ar = banner.statusAccentR();
         float ag = banner.statusAccentG();
         float ab = banner.statusAccentB();
+        boolean hasPending = banner.hasPendingMessages();
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -2290,6 +2291,19 @@ final class MallOverlayRenderer {
         shapes.rect(boxX + boxW - 1.5f, boxY, 1.5f, boxH);
         shapes.setColor(ar, ag, ab, 0.92f * alpha);
         shapes.rect(boxX, boxY, 5f, boxH);
+        // 3行以上たまって送り待ちがあるときのみ右下に▼三角を描画（フォントグリフ非依存、Issue #251）
+        if (hasPending) {
+            float pulse = banner.pendingIndicatorAlpha() * alpha;
+            float triCx = boxX + boxW - 14f;
+            float triCy = boxY + 14f;
+            float triHalfW = 5.5f;
+            float triH = 6.5f;
+            shapes.setColor(1.0f, 0.92f, 0.45f, pulse);
+            shapes.triangle(
+                    triCx - triHalfW, triCy + triH * 0.5f,
+                    triCx + triHalfW, triCy + triH * 0.5f,
+                    triCx, triCy - triH * 0.5f);
+        }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
@@ -2297,6 +2311,7 @@ final class MallOverlayRenderer {
         batch.begin();
         float textX = boxX + STATUS_BOX_H_PADDING;
         float maxTextW = boxW - STATUS_BOX_H_PADDING * 2f;
+        float bottomMaxTextW = hasPending ? Math.max(80f, maxTextW - 18f) : maxTextW;
         float lineHeight = boxFont.getCapHeight();
         if (lineCount == 1) {
             String msg = fitStatusLine(0, boxFont, banner.bottomLine(0), maxTextW);
@@ -2308,7 +2323,7 @@ final class MallOverlayRenderer {
             float topLineY = boxY + boxH - 12f;
             float bottomLineY = boxY + 12f + lineHeight;
             String topMsg = fitStatusLine(0, boxFont, banner.bottomLine(0), maxTextW);
-            String bottomMsg = fitStatusLine(1, boxFont, banner.bottomLine(1), maxTextW);
+            String bottomMsg = fitStatusLine(1, boxFont, banner.bottomLine(1), bottomMaxTextW);
             drawShadowedMessageLine(boxFont, topMsg, textX, topLineY,
                     banner.bottomLineR(0), banner.bottomLineG(0), banner.bottomLineB(0), 0.88f * alpha);
             drawShadowedMessageLine(boxFont, bottomMsg, textX, bottomLineY,
