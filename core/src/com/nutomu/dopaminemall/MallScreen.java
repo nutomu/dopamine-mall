@@ -252,8 +252,8 @@ public class MallScreen implements Screen, InputProcessor {
      * ターン進行は止めない（表示だけの演出）。 */
     private String heroAction = null;
     private float heroActionTimer = 0f;
-    /** アクション再生時間（秒）。8フレームで1フレーム0.08秒。 */
-    private static final float HERO_ACTION_TIME = 0.64f;
+    /** アクション再生時間（秒）。8フレームで1フレーム0.12秒（歩行と同じ）。 */
+    private static final float HERO_ACTION_TIME = 0.96f;
     private static final int HERO_ACTION_FRAMES = 8;
     // floorNumber／gameOver／message／inventory／MAX_INVENTORY は
     // DebugActions（デバッグメニューと window.__gameDebug の共通コア）から
@@ -520,6 +520,29 @@ public class MallScreen implements Screen, InputProcessor {
     private int blockedCartDx = 0;
     private int blockedCartDy = 0;
     private int blockedCartTurn = -1;
+    /** 進行中のカート突き飛ばしアニメーション一覧（Issue #249）。 */
+    private final List<ProjectileAndCartLogic.CartPushAnim> activeCartAnims =
+            new ArrayList<ProjectileAndCartLogic.CartPushAnim>();
+    /** カート敵衝突・壁衝突の視覚エフェクト一覧（Issue #249）。 */
+    private final List<CartImpactEffect> cartImpactEffects = new ArrayList<CartImpactEffect>();
+    private final int[] cartHitBufX = new int[16];
+    private final int[] cartHitBufY = new int[16];
+
+    private static final class CartImpactEffect {
+        final float x;
+        final float y;
+        final boolean enemyHit;
+        final float duration;
+        float timer;
+
+        CartImpactEffect(float x, float y, boolean enemyHit, float duration) {
+            this.x = x;
+            this.y = y;
+            this.enemyHit = enemyHit;
+            this.duration = duration;
+            this.timer = duration;
+        }
+    }
     private boolean monsterHouseAnnounced = false;
     /** 施設の案内メッセージ（Q6・Q15：案内所とトイレのふるまい）。階ごとに1回だけ出す。 */
     private boolean infoDeskAnnounced = false;
@@ -688,6 +711,7 @@ public class MallScreen implements Screen, InputProcessor {
         static final int KIND_ENEMY = 3;
         static final int KIND_PLAYER = 4;
         static final int KIND_NPC = 5;
+        static final int KIND_CART = 6;
 
         int kind;
         /** 足元の画面座標（ワールド座標、y-up。北ほど大きい）。ソートキー。 */
@@ -702,6 +726,7 @@ public class MallScreen implements Screen, InputProcessor {
         Item item;
         Prop prop;
         DepositNpc.FloorNpc npc;
+        Floor.Cart cart;
     }
 
     /** 足元Yソート用コンパレータ（1インスタンスを使い回す）。
@@ -877,6 +902,8 @@ public class MallScreen implements Screen, InputProcessor {
         playerStuckStage = 0;
         blockedCartTarget = null;
         blockedCartTurn = -1;
+        activeCartAnims.clear();
+        cartImpactEffects.clear();
         monsterHouseAnnounced = false;
         infoDeskAnnounced = false;
         toiletAnnounced = false;
@@ -1399,25 +1426,12 @@ public class MallScreen implements Screen, InputProcessor {
             if (enemyAt(preNx, preNy) == null) {
                 Floor.Cart preCart = floor.cartAt(preNx, preNy);
                 if (preCart != null) {
-                    if (!canPushCart(preCart, dx, dy)) {
-                        if (blockedCartTarget == preCart
-                                && blockedCartDx == dx
-                                && blockedCartDy == dy
-                                && blockedCartTurn == turn) {
-                            smashBlockedCart = true;
-                        } else {
-                            blockedCartTarget = preCart;
-                            blockedCartDx = dx;
-                            blockedCartDy = dy;
-                            blockedCartTurn = turn;
-                            playerFacing = directionOf(dx, dy);
-                            setMessage(Localization.t("msg.cart_blocked"));
-                            sfx.playBump();
-                            return false;
-                        }
-                    } else {
-                        blockedCartTarget = null;
-                    }
+                    // にゅーいち決定（2026-12-20、Issue #249）：方向キー単独ではカートを押さない（攻撃で押す）。
+                    blockedCartTarget = null;
+                    playerFacing = directionOf(dx, dy);
+                    setMessage(Localization.t("msg.bump_cart"));
+                    sfx.playBump();
+                    return false;
                 } else if (!floor.isWalkable(preNx, preNy)) {
                     blockedCartTarget = null;
                     playerFacing = directionOf(dx, dy);
@@ -1461,35 +1475,18 @@ public class MallScreen implements Screen, InputProcessor {
             openNpcMenu(bumpedNpc);
             return false;
         }
-        // ショッピングカート（2026-12-15決定）：ぶつかると押されて
-        // 転がる。主人公はその場に残り、1ターン消費する。
+        // ショッピングカート（Issue #249）：方向キー単独移動では押さず障害物として止める（攻撃で押す）。
         Floor.Cart cart = floor.cartAt(nx, ny);
         if (cart != null) {
-            if (smashBlockedCart) {
-                destroyCart(cart, nx, ny);
-                return true;
-            }
-            if (playerStuckStage > 0 && !tryEscapeAdhesivePlayer()) {
+            setMessage(Localization.t("msg.bump_cart"));
+            sfx.playBump();
+            if (confused) {
                 turn++;
                 pendingTurnAction = TURN_ACTION_WAIT;
                 enemyTurn();
                 return true;
             }
-            if (!pushCart(cart, dx, dy)) {
-                setMessage(Localization.t("msg.cart_blocked"));
-                sfx.playBump();
-                if (confused) {
-                    turn++;
-                    pendingTurnAction = TURN_ACTION_WAIT;
-                    enemyTurn();
-                    return true;
-                }
-                return false;
-            }
-            turn++;
-            pendingTurnAction = TURN_ACTION_WALK;
-            enemyTurn();
-            return true;
+            return false;
         }
         if (!floor.isWalkable(nx, ny)) {
             // タスク25／Issue #148／#251：障害物の種類ごとに衝突メッセージを出し分ける（「壁だ。」は3回連続衝突で表示）。
@@ -2199,6 +2196,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (boss != null) {
             setMessage(Localization.t("msg.boss_room_enter", boss.label()));
+            storyManager.triggerBossPreBattle(boss.kind);
         }
         recordEvent("boss_room_enter");
         sfx.play(SoundEffects.Se.BOSS_APPEAR);
@@ -2870,6 +2868,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     private boolean pushCart(Floor.Cart cart, int dx, int dy) {
+        boolean initialFacingLeft = (dx < 0) ? true : (dx > 0 ? false : cart.facingLeft);
         ProjectileAndCartLogic.CartPushResult res = ProjectileAndCartLogic.simulateCartPush(
                 floor, cart, dx, dy, playerX, playerY, depositNpcs, enemies, playRng,
                 new ProjectileAndCartLogic.CartHitHandler() {
@@ -2887,9 +2886,19 @@ public class MallScreen implements Screen, InputProcessor {
                         recordEvent("cart_spin");
                     }
                 });
-        if (res.moved && res.hitCount == 0 && !res.spun) {
-            setMessage(Localization.t("msg.cart_push"));
-            recordEvent("cart_push");
+        if (res.moved) {
+            // 同一カートの旧アニメーションがあれば置き換えて最新の突き飛ばし演出を再生する（Issue #249）
+            for (int i = activeCartAnims.size() - 1; i >= 0; i--) {
+                if (activeCartAnims.get(i).cart == cart) {
+                    activeCartAnims.remove(i);
+                }
+            }
+            activeCartAnims.add(new ProjectileAndCartLogic.CartPushAnim(
+                    cart, res, initialFacingLeft));
+            if (res.hitCount == 0 && !res.spun) {
+                setMessage(Localization.t("msg.cart_push"));
+                recordEvent("cart_push");
+            }
         }
         return res.moved;
     }
@@ -3137,11 +3146,8 @@ public class MallScreen implements Screen, InputProcessor {
         if (target.isBoss) {
             exp *= 5;
         }
-        // お金ドロップ（Q38・決定71：Phase 1。Issue #196 で10倍＋円表記）。
-        int gold = (2 + floorNumber + playRng.nextInt(3)) * 10;
-        if (target.isBoss) {
-            gold *= 5;
-        }
+        // お金ドロップ（Q38・決定71：Phase 1。Issue #196 で10倍＋円表記。Issue #238 で 74F 狂乱副店長に金庫ボーナス追加）。
+        int gold = calculateEnemyGoldDrop(target.kind, target.isBoss, floorNumber, playRng.nextInt(3));
         playerGold += gold;
         setMessage(Localization.t("msg.gold_gained", Localization.formatCurrency(gold)));
         recordEvent("gold_gained");
@@ -3150,6 +3156,21 @@ public class MallScreen implements Screen, InputProcessor {
         if (levelsGained > 0) {
             onLevelUp(levelsGained);
         }
+    }
+
+    /** 74F 狂乱副店長（金庫イベント）撃破時の追加通貨ボーナス（Issue #238）。 */
+    static final int MAD_ASSISTANT_MANAGER_VAULT_BONUS_GOLD = 10000;
+
+    /** 敵撃破時の獲得通貨量を計算する（74F 狂乱副店長はセリフに合わせた多額ボーナスを加算）。 */
+    static int calculateEnemyGoldDrop(Enemy.Kind kind, boolean isBoss, int floorNumber, int rngRoll0To2) {
+        int gold = (2 + floorNumber + rngRoll0To2) * 10;
+        if (isBoss) {
+            gold *= 5;
+            if (kind == Enemy.Kind.MAD_ASSISTANT_MANAGER) {
+                gold += MAD_ASSISTANT_MANAGER_VAULT_BONUS_GOLD;
+            }
+        }
+        return gold;
     }
 
     /** 経験値を加算する。上がったレベル数を返す（複数レベル上がることもある）。 */
@@ -3778,7 +3799,17 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (cart != null) {
-            destroyCart(cart, nx, ny);
+            // 明示的な攻撃アクションでカートを突き飛ばす。押せない位置なら破壊・撤去する（Issue #249）。
+            if (canPushCart(cart, dx, dy) && pushCart(cart, dx, dy)) {
+                attackLungeTimer = ATTACK_LUNGE_TIME;
+                attackDir = playerFacing;
+                sfx.play(SoundEffects.Se.ATTACK);
+                turn++;
+                pendingTurnAction = TURN_ACTION_WALK;
+                enemyTurn();
+            } else {
+                destroyCart(cart, nx, ny);
+            }
             return true;
         }
         if (confused) {
@@ -6273,9 +6304,9 @@ public class MallScreen implements Screen, InputProcessor {
                     || keycode == Input.Keys.DPAD_CENTER
                     || keycode == Input.Keys.M || keycode == Input.Keys.N
                     || keycode == Input.Keys.Z || keycode == Input.Keys.X) {
-                storyManager.dismiss();
+                boolean stillShowing = storyManager.advance();
                 sfx.playSelect();
-                recordLastAction("close_story", true);
+                recordLastAction(stillShowing ? "advance_story" : "close_story", true);
             }
             return true;
         }
@@ -7418,11 +7449,11 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // ストーリー表示中は画面タップで即閉じる（Issue #169）。
+        // ストーリー表示中は画面タップで1行送り／最終行で閉じる（Issue #169 / #238）。
         if (storyManager.isShowing()) {
-            storyManager.dismiss();
+            boolean stillShowing = storyManager.advance();
             sfx.playSelect();
-            recordLastAction("close_story", true);
+            recordLastAction(stillShowing ? "advance_story" : "close_story", true);
             return true;
         }
         // デバッグメニュー／スプライト確認画面の表示中は、背後（タイトル画面／
@@ -7949,6 +7980,7 @@ public class MallScreen implements Screen, InputProcessor {
         updateParticles(delta);
         mineExplosions.update(delta);
         updatePickupEffects(delta);
+        updateCartPushAnims(delta);
         // 入力を先に処理してから補間を進める。逆順だと、そのフレームで
         // 出した一歩が次のフレームまで描画に現れず、1マスごとに
         // 1フレーム止まって見える（2026-12-13指摘）。
@@ -8041,6 +8073,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             batch.setColor(1f, 1f, 1f, 1f);
         }
+        drawCartImpactBatchEffects();
         batch.end();
 
         // 階層別の雰囲気オーバーレイ＋光＋パーティクル
@@ -8071,6 +8104,8 @@ public class MallScreen implements Screen, InputProcessor {
         drawEnemyHpBars();
         // 地雷爆発の3x3範囲フラッシュ（Issue #160）
         drawMineExplosions();
+        // カートの敵衝突・壁衝突リング演出（Issue #249）
+        drawCartImpactShapeEffects();
         // パーティクル（きらめき・撃破時の破片。霧はテクスチャ付きなので後で描く）
         for (Particle p : particles) {
             if (p.tex != null) {
@@ -8132,7 +8167,7 @@ public class MallScreen implements Screen, InputProcessor {
             overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, true, runTitle);
         }
         if (storyManager.isShowing()) {
-            overlayRenderer.drawStory(storyManager.activeEvent(), sprites);
+            overlayRenderer.drawStory(storyManager, sprites);
         }
         if (gameOver) {
             drawGameOver();
@@ -8245,7 +8280,7 @@ public class MallScreen implements Screen, InputProcessor {
         h = (h ^ (showHelp ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showStairsConfirm ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showEncyclopedia ? (encyclopediaTab + 1L) : 0L)) * 1099511628211L;
-        h = (h ^ (storyManager.isShowing() ? (storyManager.activeEvent().ordinal() + 1L) : 0L)) * 1099511628211L;
+        h = (h ^ (storyManager.isShowing() ? ((storyManager.activeEvent().ordinal() + 1L) * 16L + storyManager.currentLineIndex()) : 0L)) * 1099511628211L;
         h = (h ^ (bossRoomActivated ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (message != null ? message.hashCode() : 0)) * 1099511628211L;
         h = (h ^ (debugAttackOverride != null ? debugAttackOverride.intValue() + 1 : 0)) * 1099511628211L;
@@ -8705,8 +8740,110 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** スプライトを足元中心 (cx, baseY) に、高さ height で描く。 */
     private void drawAnchored(TextureRegion tex, float cx, float baseY, float height) {
+        drawAnchored(tex, cx, baseY, height, false);
+    }
+
+    private void drawAnchored(TextureRegion tex, float cx, float baseY, float height, boolean flipX) {
         float w = height * tex.getRegionWidth() / (float) tex.getRegionHeight();
-        batch.draw(tex, cx - w / 2f, baseY, w, height);
+        if (flipX) {
+            batch.draw(tex, cx + w / 2f, baseY, -w, height);
+        } else {
+            batch.draw(tex, cx - w / 2f, baseY, w, height);
+        }
+    }
+
+    /** 横向き1方向ショッピングカートを左右反転併用で描画する（Issue #249）。 */
+    private void drawCart(Floor.Cart cart, float px, float py) {
+        if (cart == null) {
+            return;
+        }
+        ProjectileAndCartLogic.CartPushAnim anim = findCartAnim(cart);
+        boolean flipLeft = anim != null ? anim.facingLeft() : cart.facingLeft;
+        drawAnchored(sprites.cartTexture(), px, py, 53f * TILE / 102f, flipLeft);
+    }
+
+    private ProjectileAndCartLogic.CartPushAnim findCartAnim(Floor.Cart cart) {
+        for (int i = 0; i < activeCartAnims.size(); i++) {
+            ProjectileAndCartLogic.CartPushAnim a = activeCartAnims.get(i);
+            if (a.cart == cart) {
+                return a;
+            }
+        }
+        return null;
+    }
+
+    private void updateCartPushAnims(float delta) {
+        for (int i = activeCartAnims.size() - 1; i >= 0; i--) {
+            ProjectileAndCartLogic.CartPushAnim a = activeCartAnims.get(i);
+            a.update(delta);
+            int hits = a.consumeNewlyReachedEnemyHits(cartHitBufX, cartHitBufY);
+            for (int h = 0; h < hits; h++) {
+                cartImpactEffects.add(new CartImpactEffect(
+                        cartHitBufX[h], cartHitBufY[h], true, 0.24f));
+                sfx.play(SoundEffects.Se.DAMAGE);
+            }
+            if (a.consumeWallImpactTriggered()) {
+                float ix = (a.pathX[a.pathX.length - 1] + a.impactX) * 0.5f;
+                float iy = (a.pathY[a.pathY.length - 1] + a.impactY) * 0.5f;
+                cartImpactEffects.add(new CartImpactEffect(ix, iy, false, 0.22f));
+                sfx.playBump();
+            }
+            if (a.isFinished()) {
+                activeCartAnims.remove(i);
+            }
+        }
+        for (int i = cartImpactEffects.size() - 1; i >= 0; i--) {
+            CartImpactEffect ef = cartImpactEffects.get(i);
+            ef.timer -= delta;
+            if (ef.timer <= 0f) {
+                cartImpactEffects.remove(i);
+            }
+        }
+    }
+
+    /** カート敵衝突時のヒットスター演出（SpriteBatch パス、Issue #249）。 */
+    private void drawCartImpactBatchEffects() {
+        if (cartImpactEffects.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < cartImpactEffects.size(); i++) {
+            CartImpactEffect ef = cartImpactEffects.get(i);
+            if (!ef.enemyHit) {
+                continue;
+            }
+            float t = Math.max(0f, ef.timer / ef.duration);
+            float scale = 0.65f + (1f - t) * 0.45f;
+            float size = TILE * scale;
+            float fx = tileX(ef.x);
+            float fy = tileY(ef.y);
+            batch.setColor(1f, 0.88f, 0.35f, t);
+            batch.draw(sprites.hitstar, fx - size / 2f, fy - size / 2f, size, size);
+        }
+        batch.setColor(1f, 1f, 1f, 1f);
+    }
+
+    /** カートの敵衝突・壁衝突の衝撃リング演出（ShapeRenderer パス、Issue #249）。 */
+    private void drawCartImpactShapeEffects() {
+        if (cartImpactEffects.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < cartImpactEffects.size(); i++) {
+            CartImpactEffect ef = cartImpactEffects.get(i);
+            float t = Math.max(0f, ef.timer / ef.duration);
+            float progress = 1f - t;
+            float cx = tileX(ef.x);
+            float cy = tileY(ef.y);
+            if (ef.enemyHit) {
+                shapes.setColor(1f, 0.65f, 0.20f, 0.55f * t);
+                shapes.circle(cx, cy, TILE * (0.20f + progress * 0.48f), 18);
+            } else {
+                // 壁衝突の砂埃・衝撃波リング
+                shapes.setColor(0.95f, 0.90f, 0.72f, 0.60f * t);
+                shapes.circle(cx, cy, TILE * (0.14f + progress * 0.38f), 16);
+                shapes.setColor(1f, 0.85f, 0.45f, 0.45f * t);
+                shapes.circle(cx, cy, TILE * (0.08f + progress * 0.20f), 14);
+            }
+        }
     }
 
     /** 地形スプライトをタイルの位置に描く（高さつきの立体物として）。 */
@@ -9179,22 +9316,7 @@ public class MallScreen implements Screen, InputProcessor {
                         renderables.add(r);
                     }
                 }
-                // ショッピングカート（2026-12-15決定）：押せる実体。
-                // 絵は装飾小物だったカート絵を流用する。
-                if (visited && floor.cartAt(x, y) != null) {
-                    Renderable r = obtainRenderable();
-                    r.kind = Renderable.KIND_TERRAIN;
-                    r.footX = tileX(x);
-                    r.footY = tileY(y);
-                    r.x = x;
-                    r.y = y;
-                    r.id = y * 10000 + x;
-                    r.shade = roomShade(x, y);
-                    cartRenderProp.x = x;
-                    cartRenderProp.y = y;
-                    r.prop = cartRenderProp;
-                    renderables.add(r);
-                }
+                // ショッピングカートは突き飛ばしアニメーション座標で描画するため下の専用ループで追加する（Issue #249）。
                 Item it = itemAt(x, y);
                 if (it != null && visited) {
                     Renderable r = obtainRenderable();
@@ -9208,6 +9330,30 @@ public class MallScreen implements Screen, InputProcessor {
                     renderables.add(r);
                 }
             }
+        }
+        for (int i = 0; i < floor.carts.size(); i++) {
+            Floor.Cart c = floor.carts.get(i);
+            ProjectileAndCartLogic.CartPushAnim anim = findCartAnim(c);
+            float crx = anim != null ? anim.renderX() : c.x;
+            float cry = anim != null ? anim.renderY() : c.y;
+            int tx = Math.max(0, Math.min(floor.w - 1, Math.round(crx)));
+            int ty = Math.max(0, Math.min(floor.h - 1, Math.round(cry)));
+            if (!floor.visited[tx][ty] && !floor.visited[c.x][c.y]) {
+                continue;
+            }
+            if (tx < rx0 - 1 || tx > rx1 + 1 || ty < ry0 - 1 || ty > ry1 + 1) {
+                continue;
+            }
+            Renderable r = obtainRenderable();
+            r.kind = Renderable.KIND_CART;
+            r.footX = tileX(crx);
+            r.footY = tileY(cry);
+            r.x = tx;
+            r.y = ty;
+            r.id = 200000 + i;
+            r.shade = roomShade(tx, ty);
+            r.cart = c;
+            renderables.add(r);
         }
         for (int i = 0; i < enemies.size(); i++) {
             Enemy e = enemies.get(i);
@@ -9282,6 +9428,9 @@ public class MallScreen implements Screen, InputProcessor {
                 break;
             case Renderable.KIND_NPC:
                 drawNpc(r.npc);
+                break;
+            case Renderable.KIND_CART:
+                drawCart(r.cart, r.footX, r.footY);
                 break;
             case Renderable.KIND_PLAYER:
             default:

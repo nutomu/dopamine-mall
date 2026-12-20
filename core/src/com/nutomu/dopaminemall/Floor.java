@@ -210,6 +210,8 @@ public class Floor {
     public static class Cart {
         public int x;
         public int y;
+        /** 横向き1方向スプライトの左右反転フラグ（false=右向き、true=左向き。Issue #249）。 */
+        public boolean facingLeft = false;
 
         public Cart(int x, int y) {
             this.x = x;
