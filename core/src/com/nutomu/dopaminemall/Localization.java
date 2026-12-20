@@ -351,6 +351,9 @@ public final class Localization {
         put("help.flr.cart",
                 "Push a shopping cart to roll it into enemies. Spin floors bend dashes and carts.",
                 "ショッピングカートは押すと転がって敵に当たる。回転床はダッシュと転がる物の向きを曲げる");
+        put("help.flr.blackout",
+                "Blackout Floor: Bright around you, dim outside (enemies & minimap stay normal).",
+                "停電フロア：主人公の周囲だけ明るく、外側は薄暗くなる（敵・ミニマップは通常どおり）");
 
         put("debug.title",
                 "SPRITE VIEWER",
@@ -744,6 +747,9 @@ public final class Localization {
         put("announce.event_sale",
                 "Time Sale on %dF! Extra items and excited crowds!",
                 "ピンポンパンポーン！%d階タイムセール中！商品も客も増量！");
+        put("announce.event_blackout",
+                "Blackout on %dF! Use your phone light to find your way!",
+                "停電発生！%d階が真っ暗だ！ライトの明かりを頼りに進もう！");
 
         // ストーリー表示（Issue #169：仮テキスト。文章は後から差し替えやすいようキー管理）
         put("story.hint", "Press any button / click to continue",
