@@ -204,4 +204,101 @@ public class ProjectileAndCartLogicTest {
         assertTrue(res.spun);
         assertTrue(spinCalls[0] >= 1);
     }
+
+    @Test
+    public void cartPushResultRecordsPathEnemyHitsAndWallImpact() {
+        Floor f = makeOpenFloor(10, 10);
+        Floor.Cart cart = new Floor.Cart(2, 5);
+        f.carts.add(cart);
+
+        final List<Enemy> enemies = new ArrayList<Enemy>();
+        final Enemy e1 = new Enemy(Enemy.Kind.DOPAKID_MALE, 5, 5, 1);
+        enemies.add(e1);
+
+        ProjectileAndCartLogic.CartPushResult res = ProjectileAndCartLogic.simulateCartPush(
+                f, cart, 1, 0, 1, 5, null, enemies, new Random(1L),
+                new ProjectileAndCartLogic.CartHitHandler() {
+                    @Override
+                    public void onHit(Enemy target, int x, int y) {
+                        enemies.remove(target);
+                    }
+                }, null);
+
+        assertTrue(res.moved);
+        assertTrue(res.hitWall);
+        assertEquals(8, cart.x);
+        assertEquals(5, cart.y);
+        assertEquals(9, res.impactX);
+        assertEquals(5, res.impactY);
+        assertFalse(cart.facingLeft);
+        // 経路は開始(2,5)から最終(8,5)まで7点
+        assertEquals(7, res.pathX.length);
+        assertEquals(2, res.pathX[0]);
+        assertEquals(8, res.pathX[res.pathX.length - 1]);
+        // 敵衝突地点(5,5)が記録されている
+        assertEquals(1, res.hitXs.length);
+        assertEquals(5, res.hitXs[0]);
+        assertEquals(5, res.hitYs[0]);
+    }
+
+    @Test
+    public void cartPushAnimInterpolatesFlipsHorizontallyAndTriggersImpacts() {
+        Floor f = makeOpenFloor(10, 10);
+        Floor.Cart cart = new Floor.Cart(7, 5);
+        f.carts.add(cart);
+
+        final List<Enemy> enemies = new ArrayList<Enemy>();
+        final Enemy e1 = new Enemy(Enemy.Kind.DOPAKID_MALE, 4, 5, 1);
+        enemies.add(e1);
+
+        ProjectileAndCartLogic.CartPushResult res = ProjectileAndCartLogic.simulateCartPush(
+                f, cart, -1, 0, 8, 5, null, enemies, new Random(1L),
+                new ProjectileAndCartLogic.CartHitHandler() {
+                    @Override
+                    public void onHit(Enemy target, int x, int y) {
+                        enemies.remove(target);
+                    }
+                }, null);
+
+        assertTrue(cart.facingLeft);
+        ProjectileAndCartLogic.CartPushAnim anim =
+                new ProjectileAndCartLogic.CartPushAnim(cart, res, true);
+        assertFalse(anim.isFinished());
+        assertTrue(anim.facingLeft());
+        assertEquals(7f, anim.renderX(), 0.001f);
+
+        int[] hx = new int[4];
+        int[] hy = new int[4];
+        int enemyHitEvents = 0;
+        int wallHitEvents = 0;
+        for (int i = 0; i < 40 && !anim.isFinished(); i++) {
+            anim.update(0.03f);
+            enemyHitEvents += anim.consumeNewlyReachedEnemyHits(hx, hy);
+            if (anim.consumeWallImpactTriggered()) {
+                wallHitEvents++;
+            }
+        }
+        assertTrue(anim.isFinished());
+        assertEquals(1, enemyHitEvents);
+        assertEquals(4, hx[0]);
+        assertEquals(5, hy[0]);
+        assertEquals(1, wallHitEvents);
+        assertEquals(1f, anim.renderX(), 0.01f);
+        assertEquals(5f, anim.renderY(), 0.01f);
+    }
+
+    @Test
+    public void verticalCartPushPreservesExistingHorizontalFacing() {
+        Floor f = makeOpenFloor(10, 10);
+        Floor.Cart cart = new Floor.Cart(5, 2);
+        cart.facingLeft = true;
+        f.carts.add(cart);
+
+        ProjectileAndCartLogic.CartPushResult res = ProjectileAndCartLogic.simulateCartPush(
+                f, cart, 0, 1, 5, 1, null, Collections.<Enemy>emptyList(),
+                new Random(1L), null, null);
+
+        assertTrue(res.moved);
+        assertTrue("Vertical push should preserve previous horizontal facing", cart.facingLeft);
+    }
 }
