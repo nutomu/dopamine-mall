@@ -1,6 +1,7 @@
 package com.nutomu.dopaminemall;
 
 import org.junit.After;
+import com.badlogic.gdx.Input;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -336,5 +337,37 @@ public class MenuUiLayoutTest {
                 bar[0] - 5f, midY, panel[0], panel[1], panel[2]));
         assertEquals(-1, MallOverlayRenderer.hitTestHelpSectionBar(
                 bar[0] + 10f, bar[1] - 5f, panel[0], panel[1], panel[2]));
+    }
+
+    @Test
+    public void logTabLeftRightScrollsPageInsteadOfTabSwitchAndOmitsSelectMinimapHint() {
+        assertEquals(-1, MallScreen.logScrollDeltaForKey(Input.Keys.UP));
+        assertEquals(-1, MallScreen.logScrollDeltaForKey(Input.Keys.W));
+        assertEquals(1, MallScreen.logScrollDeltaForKey(Input.Keys.DOWN));
+        assertEquals(1, MallScreen.logScrollDeltaForKey(Input.Keys.S));
+        assertEquals(-MallScreen.LOG_PAGE_SCROLL_STEP, MallScreen.logScrollDeltaForKey(Input.Keys.LEFT));
+        assertEquals(-MallScreen.LOG_PAGE_SCROLL_STEP, MallScreen.logScrollDeltaForKey(Input.Keys.A));
+        assertEquals(-MallScreen.LOG_PAGE_SCROLL_STEP, MallScreen.logScrollDeltaForKey(Input.Keys.PAGE_UP));
+        assertEquals(MallScreen.LOG_PAGE_SCROLL_STEP, MallScreen.logScrollDeltaForKey(Input.Keys.RIGHT));
+        assertEquals(MallScreen.LOG_PAGE_SCROLL_STEP, MallScreen.logScrollDeltaForKey(Input.Keys.D));
+        assertEquals(MallScreen.LOG_PAGE_SCROLL_STEP, MallScreen.logScrollDeltaForKey(Input.Keys.PAGE_DOWN));
+        assertEquals(0, MallScreen.logScrollDeltaForKey(Input.Keys.BUTTON_L1));
+
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            for (Localization.Language lang : Localization.Language.values()) {
+                Localization.setLanguage(lang);
+                String logHint = Localization.t("log.hint");
+                String tabHint = Localization.t("menu.tab_hint");
+                assertTrue("log.hint must not mention Select/Minimap: " + logHint,
+                        !logHint.contains("Select") && !logHint.contains("ミニマップ") && !logHint.contains("Minimap"));
+                assertTrue("menu.tab_hint must not mention Select/Minimap: " + tabHint,
+                        !tabHint.contains("Select") && !tabHint.contains("ミニマップ") && !tabHint.contains("Minimap"));
+                assertTrue("log.hint must not claim Left/Right switches tabs: " + logHint,
+                        !logHint.contains("L1・R1・左右") && !logHint.contains("Left,Right: Tab"));
+            }
+        } finally {
+            Localization.setLanguage(prev);
+        }
     }
 }
