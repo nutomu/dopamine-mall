@@ -870,10 +870,10 @@ final class MallOverlayRenderer {
             }
         }
 
-        // 下部フッタに Select: ミニマップ等の発見性ヒントを添える
+        // 下部フッタ（最小限の操作案内のみ。Issue #260：Selectミニマップ案内は表示しない）
         float footerY = y0 - panelH + 22f;
         rowFont.setColor(0.62f, 0.68f, 0.78f, 0.90f);
-        rowFont.draw(batch, Localization.t("menu.tab_hint"), x0 + 24f, footerY);
+        rowFont.draw(batch, Localization.t("log.hint"), x0 + 24f, footerY);
 
         titleFont.setColor(Color.WHITE);
         rowFont.setColor(Color.WHITE);
