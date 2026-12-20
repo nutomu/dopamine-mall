@@ -1161,7 +1161,11 @@ public class FloorGenerator {
             // 部屋の北側の辺（y=y0）にだけ置く — 北側に置けば正面が部屋の中を向く。
             // テーブルは向きが気にならないので、部屋の端ならどこでも置く。
             // フードコートの椅子はテーブルの北側に置く（南向きに座ってテーブルに向く）。
-            int furniture = kind.furnitureCount();
+            // ゲームセンターが北側の壁に接している場合は壁デカールのみで表現し、
+            // 壁際の行（y0）に筐体オブジェクトを重ねない（Issue #244）。
+            boolean skipNorthFurniture = (kind == Facility.GAME_CENTER
+                    && hasFacilityWallRun(floor, x0, x1, y0 - 1));
+            int furniture = skipNorthFurniture ? 0 : kind.furnitureCount();
             for (int i = 0; i < furniture; i++) {
                 int fx;
                 int fy;
@@ -1194,5 +1198,22 @@ public class FloorGenerator {
             floor.facilities.add(new FacilityPlacement(kind, x0, y0, x1, y1));
             return;
         }
+    }
+
+    /**
+     * 施設の範囲 {@code x0..x1} に接する行 {@code wallY} に、壁デカールを貼れる長さ
+     * （2タイル以上）の壁があるかどうかを返す（Issue #244）。
+     */
+    static boolean hasFacilityWallRun(Floor floor, int x0, int x1, int wallY) {
+        if (floor == null || wallY < 0 || wallY >= floor.h) {
+            return false;
+        }
+        int run = 0;
+        for (int x = x0; x <= x1; x++) {
+            if (floor.inBounds(x, wallY) && floor.tiles[x][wallY] == Floor.Tile.WALL) {
+                run++;
+            }
+        }
+        return run >= 2;
     }
 }
