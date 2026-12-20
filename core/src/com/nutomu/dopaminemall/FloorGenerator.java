@@ -20,14 +20,21 @@ public class FloorGenerator {
      * - 1〜2階：テナント／スーパー中心。
      * - 3階以上：テナント／スーパー均等寄り。
      */
-    /** 通常階でのフロアイベント発生率（Issue #152：10〜15%の中央値として 12%）。 */
+    /** 序盤階（2〜3F）でのタイムセール発生率（Issue #152：12%）。 */
     private static final double NORMAL_FLOOR_EVENT_CHANCE = 0.12;
+    /** 停電フロアが発生し始める最小階層（序盤1〜3Fを除外。Issue #266）。 */
+    public static final int BLACKOUT_MIN_FLOOR = 4;
+    /** 4F以降の通常階でのタイムセール発生率（8%。停電7%と合わせて総イベント率15%に抑制）。 */
+    private static final double LATE_NORMAL_SALE_CHANCE = 0.08;
+    /** 4F以降の通常階での停電フロア発生率（7%。Issue #266）。 */
+    private static final double BLACKOUT_EVENT_CHANCE = 0.07;
 
     /**
-     * フロアごとの特別イベントを決定論的に抽選する（Issue #152）。
+     * フロアごとの特別イベントを決定論的に抽選する（Issue #152 / #266）。
      * 1F（導入階）およびボス階では競合防止のため {@link FloorEvent#NONE} とする。
-     * 非ボスかつ 5 の倍数階では確定で {@link FloorEvent#SALE}、それ以外の通常階では
-     * {@link #NORMAL_FLOOR_EVENT_CHANCE} の確率で {@link FloorEvent#SALE} を発生させる。
+     * 非ボスかつ 5 の倍数階では確定で {@link FloorEvent#SALE}。
+     * それ以外の通常階では 2〜3F は 12% で {@link FloorEvent#SALE}、
+     * 4F 以降は 8% で {@link FloorEvent#SALE}・7% で {@link FloorEvent#BLACKOUT}（計15%）を発生させる。
      */
     public static FloorEvent selectEvent(int floorNumber, long seed) {
         if (floorNumber <= 1 || Enemy.isBossFloor(floorNumber)) {
@@ -37,8 +44,17 @@ public class FloorGenerator {
             return FloorEvent.SALE;
         }
         Random eventRng = new Random(seed * 0x9E3779B97F4A7C15L ^ (floorNumber * 0x517CC1B727220A95L));
-        return eventRng.nextDouble() < NORMAL_FLOOR_EVENT_CHANCE
-                ? FloorEvent.SALE : FloorEvent.NONE;
+        double roll = eventRng.nextDouble();
+        if (floorNumber < BLACKOUT_MIN_FLOOR) {
+            return roll < NORMAL_FLOOR_EVENT_CHANCE ? FloorEvent.SALE : FloorEvent.NONE;
+        }
+        if (roll < LATE_NORMAL_SALE_CHANCE) {
+            return FloorEvent.SALE;
+        }
+        if (roll < LATE_NORMAL_SALE_CHANCE + BLACKOUT_EVENT_CHANCE) {
+            return FloorEvent.BLACKOUT;
+        }
+        return FloorEvent.NONE;
     }
 
     public static FloorType selectType(int floorNumber, Random random) {
