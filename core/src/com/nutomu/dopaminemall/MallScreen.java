@@ -304,6 +304,8 @@ public class MallScreen implements Screen, InputProcessor {
     final StatusEffect.Holder playerStatus = new StatusEffect.Holder();
     /** 中央フロア／施設オーバーレイと下部状態変化ボックスの状態（Issue #147）。 */
     private final NotificationBanner notificationBanner = new NotificationBanner();
+    /** L1（アイテム）／R1（DPアクション）統一クロス選択状態（Issue #261）。 */
+    private final QuickActionSelector quickActionSelector = new QuickActionSelector();
     /** 連続で壁にぶつかった回数（3回連続で「壁だ。」を表示、移動成功でリセット。Issue #251）。 */
     private int consecutiveWallBumps = 0;
     /** 現在プレイヤーが入っている施設（同一施設内での再通知を防ぐ、Issue #147）。 */
@@ -908,6 +910,7 @@ public class MallScreen implements Screen, InputProcessor {
         currentFacility = facilityAt(playerX, playerY);
         monsterHouseMusic = false;
         // 前の階の下部バナーが残らないようにする（ログ履歴自体はフロアを跨いで保持。Issue #177）。
+        quickActionSelector.reset();
         clearBannerMessage();
         updateVisibility();
         // フロアイベント告知（セール等）は色変え重要メッセージとして下部2行＋ログへ流す（Issue #176）。
@@ -4104,7 +4107,7 @@ public class MallScreen implements Screen, InputProcessor {
             resetHoldWait();
             return;
         }
-        if (isYHeld() || isLHeld()) {
+        if (isYHeld() || isLHeld() || isR1Held() || quickActionSelector.isOpen()) {
             dashBumpShown = false;
             resetHoldWait();
             return;
@@ -4270,7 +4273,7 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         if (isGameplayInputBlocked()
-                || isBHeld() || isYHeld() || isLHeld()) {
+                || isBHeld() || isYHeld() || isLHeld() || isR1Held() || quickActionSelector.isOpen()) {
             bufferedMoves.clear();
             return;
         }
@@ -4392,6 +4395,7 @@ public class MallScreen implements Screen, InputProcessor {
         consecutiveWallBumps = 0;
         messageLog.clear();
         notificationBanner.clearStatus();
+        quickActionSelector.reset();
     }
 
     /** 方向 (dx, dy) の名前（lastAction 用）。 */
@@ -4462,6 +4466,139 @@ public class MallScreen implements Screen, InputProcessor {
             return "inventory";
         }
         return "playing";
+    }
+
+    /** 向いている隣接1マス先に攻撃対象（敵またはカート）がいるか（Issue #261）。 */
+    private boolean hasAdjacentAttackTarget() {
+        int nx = playerX + DIR_DXY[playerFacing][0];
+        int ny = playerY + DIR_DXY[playerFacing][1];
+        return enemyAt(nx, ny) != null || floor.cartAt(nx, ny) != null;
+    }
+
+    /** ヒットアンドアウェイの射程（2マス先、1マス先は障害物なし）に敵がいるか（Issue #261）。 */
+    private boolean hasHitAndAwayTarget() {
+        int dx = DIR_DXY[playerFacing][0];
+        int dy = DIR_DXY[playerFacing][1];
+        int midX = playerX + dx;
+        int midY = playerY + dy;
+        int tx = playerX + dx * 2;
+        int ty = playerY + dy * 2;
+        if (!floor.isWalkable(midX, midY) || floor.cartAt(midX, midY) != null) {
+            return false;
+        }
+        return enemyAt(tx, ty) != null;
+    }
+
+    /** 体当たりの射程（隣接1マス先）に敵がいるか（Issue #261）。 */
+    private boolean hasTackleTarget() {
+        int nx = playerX + DIR_DXY[playerFacing][0];
+        int ny = playerY + DIR_DXY[playerFacing][1];
+        return enemyAt(nx, ny) != null;
+    }
+
+    /**
+     * L1/R1 統一クロス選択モードで A を押したときの発動処理（Issue #261）。
+     * 使えない項目（グレー表示）は無反応・ターン非消費で false を返す。
+     */
+    private boolean executeQuickActionSelection() {
+        if (gameOver || !quickActionSelector.isOpen()) {
+            return false;
+        }
+        if (quickActionSelector.mode() == QuickActionSelector.Mode.R1_DP) {
+            int slot = quickActionSelector.selectedSlot();
+            if (!QuickActionSelector.isDpSlotUsable(
+                    slot, dopamine, hasHitAndAwayTarget(), hasTackleTarget())) {
+                return false;
+            }
+            boolean ok = false;
+            if (slot == QuickActionSelector.DP_SLOT_HIT_AND_AWAY) {
+                ok = hitAndAway();
+            } else if (slot == QuickActionSelector.DP_SLOT_TACKLE) {
+                ok = tackle();
+            }
+            if (ok) {
+                quickActionSelector.markActivatedR1(slot);
+            }
+            return ok;
+        }
+        // L1_ITEM
+        int slot = quickActionSelector.selectedSlot();
+        Item sel = quickActionSelector.selectedItem(inventory, equippedWeapon);
+        if (!QuickActionSelector.isItemUsable(sel, equippedWeapon, hasAdjacentAttackTarget())) {
+            return false;
+        }
+        Item.Kind usedKind = sel.kind;
+        if (sel.kind.type == Item.Type.WEAPON) {
+            // 装備変更せずその場で1回攻撃（Issue #261）
+            boolean ok = attackFacingWithTemporaryWeapon(sel);
+            if (ok) {
+                quickActionSelector.markActivatedL1(slot, usedKind);
+            }
+            return ok;
+        }
+        int invIdx = inventory.indexOf(sel);
+        if (invIdx < 0) {
+            return false;
+        }
+        if (sel.kind.type == Item.Type.ARROW) {
+            if (!beginPlayerAction()) {
+                quickActionSelector.markActivatedL1(slot, usedKind);
+                return true;
+            }
+            if (throwDartAt(invIdx, true)) {
+                turn++;
+                enemyTurn();
+                quickActionSelector.markActivatedL1(slot, usedKind);
+                return true;
+            }
+            return false;
+        }
+        boolean ok = useItem(invIdx);
+        if (ok) {
+            quickActionSelector.markActivatedL1(slot, usedKind);
+        }
+        return ok;
+    }
+
+    /** 装備中武器を変えずに、指定武器でその場1回攻撃する（Issue #261）。 */
+    private boolean attackFacingWithTemporaryWeapon(Item tempWeapon) {
+        if (gameOver || tempWeapon == null) {
+            return false;
+        }
+        int dx = DIR_DXY[playerFacing][0];
+        int dy = DIR_DXY[playerFacing][1];
+        int nx = playerX + dx;
+        int ny = playerY + dy;
+        Enemy target = enemyAt(nx, ny);
+        Floor.Cart cart = floor.cartAt(nx, ny);
+        if (target == null && cart == null) {
+            return false;
+        }
+        if (!beginPlayerAction()) {
+            return true;
+        }
+        if (target != null) {
+            Item prevWeapon = equippedWeapon;
+            equippedWeapon = tempWeapon;
+            try {
+                attackEnemyAt(nx, ny, target, true);
+            } finally {
+                equippedWeapon = prevWeapon;
+            }
+            return true;
+        }
+        // 目の前がカートの場合は通常攻撃と同じく押し出し／破壊
+        if (canPushCart(cart, dx, dy) && pushCart(cart, dx, dy)) {
+            attackLungeTimer = ATTACK_LUNGE_TIME;
+            attackDir = playerFacing;
+            sfx.play(SoundEffects.Se.ATTACK);
+            turn++;
+            pendingTurnAction = TURN_ACTION_WALK;
+            enemyTurn();
+        } else {
+            destroyCart(cart, nx, ny);
+        }
+        return true;
     }
 
     /** Q12：L+Y＝武器を切り替える（持ち物の武器を順に装備する）。 */
@@ -6585,35 +6722,48 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // ---- ダンジョン内：修飾ボタン（Q8/Q9/Q11/Q12/Q13） ----
-        // Lボタン（キーボードは Y キー）＋フェイスボタンで切り替え（Q12）。Lボタンは修飾ボタン。
-        // （2026-12-08 キーボード配置変更：Y＋H 武器、Y＋N 杖、Y＋M 矢、Y＋J その他、Y＋U 最近）
-        if (isLHeld()) {
-            if (keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.H) {
-                recordLastAction("switch_weapon", switchWeapon());
-                return true;
+        // ---- L1（アイテム）／R1（DPアクション）統一選択モード（Issue #261） ----
+        if (keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y) {
+            if (!quickActionSelector.isOpen() && quickActionSelector.openL1(inventory, equippedWeapon)) {
+                sfx.playSelect();
+                recordLastAction("quick_l1_open", true);
             }
-            if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N) {
-                recordLastAction("switch_staff", switchStaff());
-                return true;
-            }
-            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M) {
-                recordLastAction("switch_arrow", switchArrow());
-                return true;
-            }
-            if (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.J) {
-                recordLastAction("switch_other", switchOther());
-                return true;
-            }
-            if (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U) {
-                recordLastAction("cycle_recent", cycleRecent());
-                return true;
-            }
+            return true;
         }
-        // ---- 単押しエイリアス（タスク43）：同時押し操作の別な押し方。常時有効。 ----
-        // 数字キー 1〜5 は L＋フェイスボタンの切り替えのエイリアス。
-        // 持ち物画面では数字キーはアイテム選択に使うため、ここには来ない
-        // （持ち物一覧の分岐が先にあって処理する）。
+        if (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U) {
+            if (!quickActionSelector.isOpen() && quickActionSelector.openR1()) {
+                sfx.playSelect();
+                recordLastAction("quick_r1_open", true);
+            }
+            return true;
+        }
+        if (quickActionSelector.isOpen()) {
+            // 選択モード中は他操作を遮断し、方向（斜め無視）・B（1つ戻る）・A（発動）のみ処理する。
+            if (isDirectionKey(keycode)) {
+                int[] d = directionDelta(keycode);
+                if (quickActionSelector.onDirection(d[0], d[1], inventory, equippedWeapon)) {
+                    sfx.playSelect();
+                    recordLastAction("quick_select", true);
+                }
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
+                    || keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK) {
+                if (quickActionSelector.onBack(inventory, equippedWeapon)) {
+                    sfx.playCancel();
+                    recordLastAction("quick_back", true);
+                }
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                    || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
+                    || keycode == Input.Keys.DPAD_CENTER) {
+                recordLastAction("quick_confirm", executeQuickActionSelection());
+                return true;
+            }
+            return true;
+        }
+        // ---- 単押しエイリアス（キーボード補助） ----
         if (keycode == Input.Keys.NUM_1) {
             recordLastAction("switch_weapon", switchWeapon());
             return true;
@@ -6630,26 +6780,11 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("switch_other", switchOther());
             return true;
         }
-        if (keycode == Input.Keys.NUM_5) {
-            recordLastAction("cycle_recent", cycleRecent());
-            return true;
-        }
-        // 数字キー 6・7 はDPアクション（R1＋X／R1＋A）の単押しエイリアス。
         if (keycode == Input.Keys.NUM_6) {
             recordLastAction("hit_and_away", hitAndAway());
             return true;
         }
         if (keycode == Input.Keys.NUM_7) {
-            recordLastAction("tackle", tackle());
-            return true;
-        }
-        // DPアクション（2026-12-13決定）：R1＋X＝ヒットアンドアウェイ、
-        // R1＋A＝体当たり。R1＋方向の斜め移動とは競合しない。
-        if (isR1Held() && (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.J)) {
-            recordLastAction("hit_and_away", hitAndAway());
-            return true;
-        }
-        if (isR1Held() && (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M)) {
             recordLastAction("tackle", tackle());
             return true;
         }
@@ -7668,6 +7803,18 @@ public class MallScreen implements Screen, InputProcessor {
             dashDoneDx = 0;
             dashDoneDy = 0;
         }
+        if (quickActionSelector.mode() == QuickActionSelector.Mode.L1_ITEM
+                && (keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y)
+                && !isLHeld()) {
+            quickActionSelector.cancel();
+            sfx.playCancel();
+        } else if (quickActionSelector.mode() == QuickActionSelector.Mode.R1_DP
+                && (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U)
+                && !isR1Held()) {
+            quickActionSelector.cancel();
+            sfx.playCancel();
+        }
+        quickActionSelector.updateReleaseLock(isLHeld(), isR1Held(), isAHeld());
         return false;
     }
 
@@ -7982,6 +8129,11 @@ public class MallScreen implements Screen, InputProcessor {
         if (!showInventory && !showLog && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia && !storyManager.isShowing() && !gameOver && !showHelp && !showSettings) {
             overlayRenderer.drawCenterBanner(notificationBanner);
             overlayRenderer.drawStatusMessageBox(notificationBanner);
+            if (quickActionSelector.isOpen()) {
+                overlayRenderer.drawQuickActionSelector(
+                        quickActionSelector, inventory, equippedWeapon, dopamine,
+                        hasAdjacentAttackTarget(), hasHitAndAwayTarget(), hasTackleTarget());
+            }
         }
         if (showInventory) {
             drawInventory();
