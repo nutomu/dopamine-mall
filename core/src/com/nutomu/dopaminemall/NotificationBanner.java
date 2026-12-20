@@ -3,8 +3,13 @@ package com.nutomu.dopaminemall;
 /**
  * 画面中央のフロア／施設バナーと、画面下の2行メッセージボックス（通常メッセージ・
  * 状態変化・回復・重要放送を一本化）の表示状態・タイマー・フェードアルファを管理する
- * 純粋ロジッククラス（Issue #147 / Issue #176）。
- * 入力を一切ブロックしない非同期オーバーレイとして動作し、OpenGL 非依存で単体テスト可能。
+ * 純粋ロジッククラス（Issue #147 / Issue #176 / Issue #251）。
+ * <ul>
+ *   <li>同一メッセージの連続表示を抑制する（Issue #251）。</li>
+ *   <li>直近2行を自動表示し、3行以上たまるときのみ待機キューへ積んで「▼」送り
+ *       （ボタン送り＋自動スクロール併用）を行う（Issue #251）。</li>
+ *   <li>入力を必須ブロックしない非同期オーバーレイとして動作し、OpenGL 非依存で単体テスト可能。</li>
+ * </ul>
  */
 public final class NotificationBanner {
 
@@ -24,6 +29,18 @@ public final class NotificationBanner {
 
     /** 下部メッセージボックスの最大表示行数（Issue #176）。 */
     public static final int MAX_BOTTOM_LINES = 2;
+
+    /** 3行以上たまったときの待機キュー上限（Issue #251）。 */
+    public static final int MAX_PENDING_MESSAGES = 16;
+
+    /** 待機メッセージがあるときの自動スクロール間隔（秒。テンポを落とさず送りボタンと併用、Issue #251）。 */
+    public static final float AUTO_SCROLL_INTERVAL = 1.1f;
+
+    /** 「壁だ。」を表示する連続衝突回数のしきい値（Issue #251）。 */
+    public static final int WALL_BUMP_SHOW_THRESHOLD = 3;
+
+    /** 「壁だ。」のローカライズキー。 */
+    public static final String WALL_BUMP_KEY = "msg.wall_bump";
 
     /** 通常メッセージの色（白）。 */
     public static final float NORMAL_R = 1.00f;
@@ -68,6 +85,14 @@ public final class NotificationBanner {
     private final float[] bottomG = new float[MAX_BOTTOM_LINES];
     private final float[] bottomB = new float[MAX_BOTTOM_LINES];
     private int bottomCount = 0;
+
+    private final String[] pendingLines = new String[MAX_PENDING_MESSAGES];
+    private final float[] pendingR = new float[MAX_PENDING_MESSAGES];
+    private final float[] pendingG = new float[MAX_PENDING_MESSAGES];
+    private final float[] pendingB = new float[MAX_PENDING_MESSAGES];
+    private int pendingHead = 0;
+    private int pendingCount = 0;
+
     private float statusElapsed = STATUS_DURATION;
 
     /** 状態異常の HUD バッジ背景色（{r, g, b}）を返す。 */
@@ -80,6 +105,16 @@ public final class NotificationBanner {
         return STATUS_BORDER_COLORS[kind.ordinal()];
     }
 
+    /** 指定メッセージキーが壁衝突（「壁だ。」）か判定する（Issue #251）。 */
+    public static boolean isWallBumpKey(String messageKey) {
+        return WALL_BUMP_KEY.equals(messageKey);
+    }
+
+    /** 連続壁衝突回数が表示しきい値（3回）に達しているか判定する（Issue #251）。 */
+    public static boolean shouldShowWallBump(int consecutiveWallBumps) {
+        return consecutiveWallBumps >= WALL_BUMP_SHOW_THRESHOLD;
+    }
+
     /** 中央オーバーレイを表示する（表示中なら上書きしてタイマーをリセット）。 */
     public void showCenter(String title, String subtitle) {
         if (title == null || title.isEmpty()) {
@@ -90,38 +125,53 @@ public final class NotificationBanner {
         this.centerElapsed = 0f;
     }
 
-    /** 下部2行メッセージボックスに通常メッセージ（白）を追加表示する（Issue #176）。 */
-    public void showNormal(String message) {
-        showStatus(message, NORMAL_R, NORMAL_G, NORMAL_B);
+    /** 下部2行メッセージボックスに通常メッセージ（白）を追加表示する（Issue #176 / #251）。 */
+    public boolean showNormal(String message) {
+        return showStatus(message, NORMAL_R, NORMAL_G, NORMAL_B);
     }
 
-    /** 下部2行メッセージボックスに重要放送・称号解放（金／黄）を追加表示する（Issue #176）。 */
-    public void showImportant(String message) {
-        showStatus(message, IMPORTANT_R, IMPORTANT_G, IMPORTANT_B);
+    /** 下部2行メッセージボックスに重要放送・称号解放（金／黄）を追加表示する（Issue #176 / #251）。 */
+    public boolean showImportant(String message) {
+        return showStatus(message, IMPORTANT_R, IMPORTANT_G, IMPORTANT_B);
     }
 
     /** 下部メッセージボックスに状態異常の付与を表示する。 */
-    public void showStatusApplied(StatusEffect.Kind kind, String message) {
+    public boolean showStatusApplied(StatusEffect.Kind kind, String message) {
         float[] accent = statusBorderColor(kind);
-        showStatus(message, accent[0], accent[1], accent[2]);
+        return showStatus(message, accent[0], accent[1], accent[2]);
     }
 
     /** 下部メッセージボックスに状態異常の回復・解除・HP/DP回復を表示する。 */
-    public void showStatusRecovered(String message) {
-        showStatus(message, RECOVERY_R, RECOVERY_G, RECOVERY_B);
+    public boolean showStatusRecovered(String message) {
+        return showStatus(message, RECOVERY_R, RECOVERY_G, RECOVERY_B);
     }
 
     /**
-     * 下部2行メッセージボックスへ指定色でメッセージを追加表示する。
-     * 表示中なら直近2行を維持して古い行を押し出し、非表示中なら1行目から新しく始める。
-     * 順番待ちはせず即座に反映し、表示タイマーをリセットする（Issue #176）。
+     * 下部2行メッセージボックスへ指定色でメッセージを追加表示する（Issue #176 / #251）。
+     * <ul>
+     *   <li>表示中または待機中の最新メッセージと同一テキストなら連続表示を抑制し {@code false} を返す。</li>
+     *   <li>非表示中なら1行目から新しく始め、1行表示中なら2行目へ追加する（▼待ちなし）。</li>
+     *   <li>2行埋まっている状態で3行目以降が来た場合は待機キューへ積み、▼送り＋自動スクロールで順次送る。</li>
+     * </ul>
+     *
+     * @return 新規メッセージとして受理した場合 {@code true}、空文字または連続重複で抑制した場合 {@code false}
      */
-    public void showStatus(String message, float r, float g, float b) {
+    public boolean showStatus(String message, float r, float g, float b) {
         if (message == null || message.isEmpty()) {
-            return;
+            return false;
         }
         if (!isStatusActive()) {
             bottomCount = 0;
+            clearPendingQueue();
+        } else {
+            String latest = latestQueuedOrVisibleMessage();
+            if (message.equals(latest)) {
+                // 連続重複は新規追加せず、表示中ならフェードアウトしないよう維持する
+                if (statusElapsed > STATUS_FADE_IN) {
+                    statusElapsed = STATUS_FADE_IN;
+                }
+                return false;
+            }
         }
         if (bottomCount < MAX_BOTTOM_LINES) {
             bottomLines[bottomCount] = message;
@@ -129,20 +179,38 @@ public final class NotificationBanner {
             bottomG[bottomCount] = g;
             bottomB[bottomCount] = b;
             bottomCount++;
-        } else {
-            for (int i = 0; i < MAX_BOTTOM_LINES - 1; i++) {
-                bottomLines[i] = bottomLines[i + 1];
-                bottomR[i] = bottomR[i + 1];
-                bottomG[i] = bottomG[i + 1];
-                bottomB[i] = bottomB[i + 1];
-            }
-            int last = MAX_BOTTOM_LINES - 1;
-            bottomLines[last] = message;
-            bottomR[last] = r;
-            bottomG[last] = g;
-            bottomB[last] = b;
+            this.statusElapsed = 0f;
+            return true;
         }
-        this.statusElapsed = 0f;
+        // 3行以上たまった場合は待機キューへ積む（上限超過時のみ最古を1行送り出して最新を失わない）
+        if (pendingCount >= MAX_PENDING_MESSAGES) {
+            shiftAndPopPending();
+        }
+        boolean wasEmpty = (pendingCount == 0);
+        int tail = (pendingHead + pendingCount) % MAX_PENDING_MESSAGES;
+        pendingLines[tail] = message;
+        pendingR[tail] = r;
+        pendingG[tail] = g;
+        pendingB[tail] = b;
+        pendingCount++;
+        if (wasEmpty && statusElapsed > STATUS_FADE_IN) {
+            statusElapsed = STATUS_FADE_IN;
+        }
+        return true;
+    }
+
+    /**
+     * 待機中のメッセージを1行分だけ下部2行ボックスへスクロール反映する（▼送りボタン／自動スクロール共通）。
+     *
+     * @return 1行送った場合 {@code true}、待機メッセージがない場合 {@code false}
+     */
+    public boolean advanceStatus() {
+        if (!hasPendingMessages()) {
+            return false;
+        }
+        shiftAndPopPending();
+        this.statusElapsed = STATUS_FADE_IN;
+        return true;
     }
 
     /** 経過時間（秒）を進める。負値や異常に大きな値は無視・クランプする。 */
@@ -154,8 +222,15 @@ public final class NotificationBanner {
         if (centerElapsed < CENTER_DURATION) {
             centerElapsed = Math.min(CENTER_DURATION, centerElapsed + step);
         }
-        if (statusElapsed < STATUS_DURATION) {
-            statusElapsed = Math.min(STATUS_DURATION, statusElapsed + step);
+        if (bottomCount > 0 && statusElapsed < STATUS_DURATION) {
+            statusElapsed += step;
+            if (pendingCount > 0) {
+                if (statusElapsed >= AUTO_SCROLL_INTERVAL) {
+                    advanceStatus();
+                }
+            } else if (statusElapsed > STATUS_DURATION) {
+                statusElapsed = STATUS_DURATION;
+            }
         }
     }
 
@@ -166,13 +241,14 @@ public final class NotificationBanner {
         centerSubtitle = "";
     }
 
-    /** 下部メッセージボックスを即座に消す。 */
+    /** 下部メッセージボックスと待機キューを即座に消す。 */
     public void clearStatus() {
         statusElapsed = STATUS_DURATION;
         bottomCount = 0;
         for (int i = 0; i < MAX_BOTTOM_LINES; i++) {
             bottomLines[i] = null;
         }
+        clearPendingQueue();
     }
 
     /** 両方の表示を即座に消す。 */
@@ -209,6 +285,24 @@ public final class NotificationBanner {
             return 0f;
         }
         return computeAlpha(statusElapsed, STATUS_DURATION, STATUS_FADE_IN, STATUS_FADE_OUT);
+    }
+
+    /** 3行以上たまって▼送り待ちのメッセージがあるか（Issue #251）。 */
+    public boolean hasPendingMessages() {
+        return isStatusActive() && pendingCount > 0;
+    }
+
+    /** 待機中のメッセージ件数を返す（Issue #251）。 */
+    public int pendingMessageCount() {
+        return isStatusActive() ? pendingCount : 0;
+    }
+
+    /** ▼インジケータの点滅アルファ（0〜1）。待機メッセージがない場合は 0。 */
+    public float pendingIndicatorAlpha() {
+        if (!hasPendingMessages()) {
+            return 0f;
+        }
+        return 0.55f + 0.45f * (float) Math.sin(statusElapsed * 8.0f);
     }
 
     /** 現在保持している下部メッセージ行数（0〜2）。 */
@@ -248,6 +342,42 @@ public final class NotificationBanner {
 
     public float statusAccentB() {
         return bottomCount > 0 ? bottomB[bottomCount - 1] : NORMAL_B;
+    }
+
+    private String latestQueuedOrVisibleMessage() {
+        if (pendingCount > 0) {
+            int lastIdx = (pendingHead + pendingCount - 1) % MAX_PENDING_MESSAGES;
+            return pendingLines[lastIdx];
+        }
+        if (bottomCount > 0) {
+            return bottomLines[bottomCount - 1];
+        }
+        return null;
+    }
+
+    private void shiftAndPopPending() {
+        for (int i = 0; i < MAX_BOTTOM_LINES - 1; i++) {
+            bottomLines[i] = bottomLines[i + 1];
+            bottomR[i] = bottomR[i + 1];
+            bottomG[i] = bottomG[i + 1];
+            bottomB[i] = bottomB[i + 1];
+        }
+        int last = MAX_BOTTOM_LINES - 1;
+        bottomLines[last] = pendingLines[pendingHead];
+        bottomR[last] = pendingR[pendingHead];
+        bottomG[last] = pendingG[pendingHead];
+        bottomB[last] = pendingB[pendingHead];
+        pendingLines[pendingHead] = null;
+        pendingHead = (pendingHead + 1) % MAX_PENDING_MESSAGES;
+        pendingCount--;
+    }
+
+    private void clearPendingQueue() {
+        for (int i = 0; i < MAX_PENDING_MESSAGES; i++) {
+            pendingLines[i] = null;
+        }
+        pendingHead = 0;
+        pendingCount = 0;
     }
 
     static float computeAlpha(float elapsed, float duration, float fadeIn, float fadeOut) {

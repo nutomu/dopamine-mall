@@ -304,6 +304,8 @@ public class MallScreen implements Screen, InputProcessor {
     final StatusEffect.Holder playerStatus = new StatusEffect.Holder();
     /** 中央フロア／施設オーバーレイと下部状態変化ボックスの状態（Issue #147）。 */
     private final NotificationBanner notificationBanner = new NotificationBanner();
+    /** 連続で壁にぶつかった回数（3回連続で「壁だ。」を表示、移動成功でリセット。Issue #251）。 */
+    private int consecutiveWallBumps = 0;
     /** 現在プレイヤーが入っている施設（同一施設内での再通知を防ぐ、Issue #147）。 */
     private FacilityPlacement currentFacility = null;
     /** 倍速時の敵ターン省略トグル（隔回で敵が行動しない＝2回行動）。 */
@@ -1416,7 +1418,7 @@ public class MallScreen implements Screen, InputProcessor {
                 } else if (!floor.isWalkable(preNx, preNy)) {
                     blockedCartTarget = null;
                     playerFacing = directionOf(dx, dy);
-                    setMessage(Localization.t(floor.bumpMessageKeyAt(preNx, preNy)));
+                    showBumpMessage(floor.bumpMessageKeyAt(preNx, preNy));
                     sfx.playBump();
                     return false;
                 } else {
@@ -1487,8 +1489,8 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (!floor.isWalkable(nx, ny)) {
-            // タスク25／Issue #148：障害物の種類ごとに衝突メッセージを出し分ける。
-            setMessage(Localization.t(floor.bumpMessageKeyAt(nx, ny)));
+            // タスク25／Issue #148／#251：障害物の種類ごとに衝突メッセージを出し分ける（「壁だ。」は3回連続衝突で表示）。
+            showBumpMessage(floor.bumpMessageKeyAt(nx, ny));
             sfx.playBump();
             if (confused) {
                 turn++;
@@ -1510,6 +1512,7 @@ public class MallScreen implements Screen, InputProcessor {
         moveDist = (float) Math.sqrt(dx * dx + dy * dy);
         playerX = nx;
         playerY = ny;
+        consecutiveWallBumps = 0;
         turn++;
         pendingTurnAction = TURN_ACTION_WALK;
         updateVisibility();
@@ -3815,7 +3818,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (!dashBumpShown && enemyAt(nx, ny) == null && depositNpcs.npcAt(nx, ny) == null) {
                 String bumpKey = !floor.isWalkable(nx, ny)
                         ? floor.bumpMessageKeyAt(nx, ny) : "msg.bump_cart";
-                setMessage(Localization.t(bumpKey));
+                showBumpMessage(bumpKey);
                 sfx.playBump();
                 dashBumpShown = true;
             }
@@ -3832,6 +3835,7 @@ public class MallScreen implements Screen, InputProcessor {
         moveDist = (float) Math.sqrt(dx * dx + dy * dy);
         playerX = nx;
         playerY = ny;
+        consecutiveWallBumps = 0;
         // ダッシュが1マス進めたら、次に壁にぶつかったとき改めて反応を出す。
         dashBumpShown = false;
         turn++;
@@ -4320,22 +4324,41 @@ public class MallScreen implements Screen, InputProcessor {
                 NotificationBanner.IMPORTANT_G, NotificationBanner.IMPORTANT_B);
     }
 
-    /** 色指定でメッセージ履歴と下部2行メッセージボックスを同時更新する（Issue #176 / #177）。 */
+    /**
+     * 障害物・壁衝突時のメッセージ出力（Issue #148 / #251）。
+     * 「壁だ。」は3回連続衝突したときだけ表示し、家具等の他障害物は即表示しつつ壁衝突カウントをリセットする。
+     */
+    private void showBumpMessage(String bumpKey) {
+        if (NotificationBanner.isWallBumpKey(bumpKey)) {
+            consecutiveWallBumps++;
+            if (NotificationBanner.shouldShowWallBump(consecutiveWallBumps)) {
+                setMessage(Localization.t(bumpKey));
+            }
+            return;
+        }
+        consecutiveWallBumps = 0;
+        setMessage(Localization.t(bumpKey));
+    }
+
+    /** 色指定でメッセージ履歴と下部2行メッセージボックスを同時更新する（Issue #176 / #177 / #251）。 */
     private void setMessage(String text, float r, float g, float b) {
-        message = text;
-        messageLog.add(floorNumber, text, r, g, b);
-        notificationBanner.showStatus(text, r, g, b);
+        if (notificationBanner.showStatus(text, r, g, b)) {
+            message = text;
+            messageLog.add(floorNumber, text, r, g, b);
+        }
     }
 
     /** 下部バナー表示中のメッセージのみ消す（階遷移時。ログ履歴は保持する。Issue #177）。 */
     private void clearBannerMessage() {
         message = "";
+        consecutiveWallBumps = 0;
         notificationBanner.clearStatus();
     }
 
     /** メッセージと履歴をすべて消す（新規ラン開始・リスタート時）。 */
     private void clearMessage() {
         message = "";
+        consecutiveWallBumps = 0;
         messageLog.clear();
         notificationBanner.clearStatus();
     }
@@ -6611,6 +6634,13 @@ public class MallScreen implements Screen, InputProcessor {
         if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                 || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
                 || keycode == Input.Keys.DPAD_CENTER) {
+            // 3行以上たまって▼送り待ちがあるときはA/決定で1行送る（ターン非消費、Issue #251）。
+            if (notificationBanner.hasPendingMessages()) {
+                notificationBanner.advanceStatus();
+                sfx.playSelect();
+                recordLastAction("message_advance", true);
+                return true;
+            }
             if (onStairsTile()) {
                 recordLastAction("stairs_confirm_open", openStairsConfirm());
             } else if (openNpcMenuInFront()) {
