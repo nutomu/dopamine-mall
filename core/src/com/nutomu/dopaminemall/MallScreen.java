@@ -252,8 +252,8 @@ public class MallScreen implements Screen, InputProcessor {
      * ターン進行は止めない（表示だけの演出）。 */
     private String heroAction = null;
     private float heroActionTimer = 0f;
-    /** アクション再生時間（秒）。8フレームで1フレーム0.08秒。 */
-    private static final float HERO_ACTION_TIME = 0.64f;
+    /** アクション再生時間（秒）。8フレームで1フレーム0.12秒（歩行と同じ）。 */
+    private static final float HERO_ACTION_TIME = 0.96f;
     private static final int HERO_ACTION_FRAMES = 8;
     // floorNumber／gameOver／message／inventory／MAX_INVENTORY は
     // DebugActions（デバッグメニューと window.__gameDebug の共通コア）から
