@@ -148,8 +148,74 @@ final class MallOverlayRenderer {
         return Localization.t("inv.rarity", it.kind.rarityLabel(), it.kind.rarity).trim();
     }
 
+    /** 持ち物画面ヘッダ高さ（タイトル＋武器行＋防具行＋区切り、装備の有無によらず固定。Issue #237）。 */
+    static final float INVENTORY_HEADER_H = 128f;
+    /** 持ち物画面下部説明エリア高さ（区切り含む）。 */
+    static final float INVENTORY_DESC_H = 86f;
+    /** 持ち物画面ヘッダの区切り線 Y オフセット（上端 y0 からの距離）。 */
+    static final float INVENTORY_TOP_DIVIDER_OFFSET = 108f;
+    /** 持ち物画面ヘッダ 武器行／防具行のベースライン Y オフセット。 */
+    static final float INVENTORY_HEADER_WPN_OFFSET = 54f;
+    static final float INVENTORY_HEADER_ARM_OFFSET = 78f;
+
+    /**
+     * 持ち物画面ヘッダの装備1行（武器／防具）を整形する（Issue #237 案A）。
+     * <ul>
+     *   <li>装備中の強化値・基本ボーナス・付与効果（{@link Item#formatEffectsSummary()}）・
+     *       特殊武器発動情報・組み合わせ効果（{@code [効果名 発動率%]}）を1行で表示する。</li>
+     *   <li>幅が足りない場合でも、組み合わせ効果サフィックスが切り捨てで消えないよう
+     *       先に前半（名前・基本情報）側を切り詰める。</li>
+     * </ul>
+     */
+    static String formatEquippedHeaderLine(String slotLabel, Item it,
+                                           float maxW, TextWidthMeasurer measurer) {
+        if (it == null) {
+            return slotLabel + ": -";
+        }
+        StringBuilder prefix = new StringBuilder();
+        prefix.append(slotLabel).append(": ").append(it.kind.label())
+                .append(Item.formatEnhanceTag(it.enhanceLevel));
+        if (it.kind.type == Item.Type.WEAPON) {
+            prefix.append(" (").append(Localization.t("inv.atk", it.effectiveAttackBonus()))
+                    .append(Item.formatEnhancePercentTag(it.enhanceLevel)).append(")");
+        } else {
+            prefix.append(" (").append(Localization.t("inv.def", it.effectiveDefenseBonus()))
+                    .append(Item.formatEnhancePercentTag(it.enhanceLevel)).append(")");
+        }
+        String fx = it.formatEffectsSummary();
+        if (!fx.isEmpty()) {
+            prefix.append("  ").append(fx);
+        }
+        if (it.kind.type == Item.Type.WEAPON && it.kind.specialWeapon) {
+            prefix.append(Localization.t("inv.special",
+                    (int) Math.round(it.kind.procChance() * 100),
+                    it.kind.procFixedDamage()));
+        }
+        String suffix = it.comboEffect != null
+                ? "  [" + it.comboEffect.labelWithRate(it.comboBonusPercent) + "]"
+                : "";
+        String full = prefix.toString() + suffix;
+        if (measurer == null || maxW <= 0f || measurer.measure(full) <= maxW) {
+            return full;
+        }
+        if (suffix.isEmpty()) {
+            return truncateToWidth(full, maxW, measurer);
+        }
+        float suffixW = measurer.measure(suffix);
+        if (suffixW >= maxW) {
+            return truncateToWidth(suffix.trim(), maxW, measurer);
+        }
+        String fittedPrefix = truncateToWidth(prefix.toString(), maxW - suffixW, measurer);
+        return fittedPrefix + suffix;
+    }
+
+    /** 持ち物パネルの合計高さを計算する（装備の有無によらず一定。Issue #237）。 */
+    static float inventoryPanelHeight(int itemRows, float lineH) {
+        return INVENTORY_HEADER_H + itemRows * lineH + INVENTORY_DESC_H;
+    }
+
     static float inventoryRowBaseline(float y0, float lineH, int row) {
-        return y0 - 108f - row * lineH;
+        return y0 - 132f - row * lineH;
     }
 
     static float encyclopediaRowBaseline(float y0, float lineH, int row) {
@@ -249,8 +315,8 @@ final class MallOverlayRenderer {
         // トルネコ式（名前のみ一覧＋下部説明）により2列でも860px（タブバー幅と統一）に余裕で収まる（Issue #182）。
         float panelW = columns == 2 ? 860f : 680f;
         float colW = (panelW - 32f) / columns;
-        // ヘッダ(タイトル+装備+区切り) 104px + アイテム行 + 下部説明2行(区切り含む) 86px
-        float panelH = 104f + itemRows * lineH + 86f;
+        // ヘッダ(タイトル+武器行+防具行+区切り) 128px + アイテム行 + 下部説明2行(区切り含む) 86px
+        float panelH = inventoryPanelHeight(itemRows, lineH);
         float topLimit = cy + MallScreen.VIEW_H / 2f - 58f;
         float y0 = Math.min(cy + panelH / 2f - 14f, topLimit);
         inventoryGeom[0] = cx - panelW / 2f;
@@ -958,7 +1024,7 @@ final class MallOverlayRenderer {
 
         BitmapFont hudFont = Fonts.hudFont;
         final BitmapFont smallFont = Fonts.hudSmallFont;
-        float topDividerY = y0 - 84f;
+        float topDividerY = y0 - INVENTORY_TOP_DIVIDER_OFFSET;
         float descDividerY = inventoryRowBaseline(y0, lineH, itemRows) + 8f;
         int clampedSel = inventory.isEmpty() ? -1 : Math.max(0, Math.min(selectedItem, inventory.size() - 1));
 
@@ -993,22 +1059,30 @@ final class MallOverlayRenderer {
         hudFont.setColor(Color.YELLOW);
         hudFont.draw(batch, Localization.t("inv.title", inventory.size(), MallScreen.MAX_INVENTORY),
                 x0 + MENU_PAD_X, y0 - 24f);
-        smallFont.setColor(0.76f, 0.84f, 0.94f, 0.96f);
-        String wpn = equippedWeapon != null
-                ? equippedWeapon.kind.label()
-                + Item.formatEnhanceTag(equippedWeapon.enhanceLevel)
-                + " (" + Localization.t("inv.atk", equippedWeapon.effectiveAttackBonus())
-                + Item.formatEnhancePercentTag(equippedWeapon.enhanceLevel) + ")"
-                : "-";
-        String arm = equippedArmor != null
-                ? equippedArmor.kind.label()
-                + Item.formatEnhanceTag(equippedArmor.enhanceLevel)
-                + " (" + Localization.t("inv.def", equippedArmor.effectiveDefenseBonus())
-                + Item.formatEnhancePercentTag(equippedArmor.enhanceLevel) + ")"
-                : "-";
-        smallFont.draw(batch, Localization.t("hud.wpn") + ": " + wpn
-                        + "    " + Localization.t("hud.arm") + ": " + arm,
-                x0 + MENU_PAD_X, y0 - 56f);
+        float headerMaxW = panelW - MENU_PAD_X * 2f;
+        TextWidthMeasurer headerMeasurer = new TextWidthMeasurer() {
+            @Override
+            public float measure(String s) {
+                layout.setText(smallFont, s);
+                return layout.width;
+            }
+        };
+        String wpnLine = formatEquippedHeaderLine(
+                Localization.t("hud.wpn"), equippedWeapon, headerMaxW, headerMeasurer);
+        String armLine = formatEquippedHeaderLine(
+                Localization.t("hud.arm"), equippedArmor, headerMaxW, headerMeasurer);
+        if (equippedWeapon != null && equippedWeapon.enhanceLevel < 0) {
+            smallFont.setColor(Color.SALMON);
+        } else {
+            smallFont.setColor(0.76f, 0.84f, 0.94f, 0.96f);
+        }
+        smallFont.draw(batch, wpnLine, x0 + MENU_PAD_X, y0 - INVENTORY_HEADER_WPN_OFFSET);
+        if (equippedArmor != null && equippedArmor.enhanceLevel < 0) {
+            smallFont.setColor(Color.SALMON);
+        } else {
+            smallFont.setColor(0.76f, 0.84f, 0.94f, 0.96f);
+        }
+        smallFont.draw(batch, armLine, x0 + MENU_PAD_X, y0 - INVENTORY_HEADER_ARM_OFFSET);
 
         // 選択肢階層（アイテム一覧）：固定X座標で名前・強化・個数・装備マークのみ表示
         final BitmapFont listFont = hudFont;
