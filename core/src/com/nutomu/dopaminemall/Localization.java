@@ -82,11 +82,11 @@ public final class Localization {
         put("settings.hint",
                 "Up/Down: Select  Left/Right: Toggle  B/Esc: Close",
                 "上下: 選択  左右: 切替  B・Esc: 閉じる");
-        put("menu.tab_hint", "L1/R1: Tab  /  Select: Minimap",
-                "L1・R1: タブ切替  /  Select: ミニマップ");
+        put("menu.tab_hint", "L1/R1: Tabs",
+                "L1・R1: タブ切替");
         put("log.title", "MESSAGE LOG  (%d/%d)", "ログ履歴  （%d/%d）");
-        put("log.hint", "Up/Down: Scroll / L1,R1,Left,Right: Tab / B,Esc: Close",
-                "上下: スクロール / L1・R1・左右: タブ切替 / B・Esc: 閉じる");
+        put("log.hint", "Up/Down: Scroll  /  Left/Right: Page  /  L1/R1: Tabs  /  B/Esc: Close",
+                "上下: スクロール  /  左右: ページ移動  /  L1・R1: タブ切替  /  B・Esc: 閉じる");
         put("log.empty", "(no log entries yet)", "（まだログがありません）");
         put("enc.unseen", "Undiscovered", "未発見");
         put("enc.floor_range", "Floors: %dF-%dF", "出現: %dF〜%dF");

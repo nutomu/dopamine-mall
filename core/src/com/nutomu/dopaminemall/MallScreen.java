@@ -6292,7 +6292,8 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // ログ履歴画面が開いているとき（Issue #177）：上下でスクロール、左右/L1/R1でタブ切替。
+        // ログ履歴画面が開いているとき（Issue #177 / #260）：上下で1行、左右/PageUp/PageDownでページスクロール。
+        // タブ切替は L1/R1（handleStartMenuSharedKey）に統一し、左右入力ではタブ移動しない。
         if (showLog) {
             if (keycode == Input.Keys.L || isStartMenuCommonCloseKey(keycode)) {
                 showLog = false;
@@ -6300,56 +6301,19 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_log", true);
                 return true;
             }
-            if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
-                int next = MessageLog.clampScrollTop(logScrollTop - 1,
+            int scrollDelta = logScrollDeltaForKey(keycode);
+            if (scrollDelta != 0) {
+                int next = MessageLog.clampScrollTop(logScrollTop + scrollDelta,
                         messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
                 boolean moved = next != logScrollTop;
                 logScrollTop = next;
                 if (moved) {
                     sfx.playSelect();
                 }
-                recordLastAction("log_up", moved);
-                return true;
-            }
-            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
-                int next = MessageLog.clampScrollTop(logScrollTop + 1,
-                        messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
-                boolean moved = next != logScrollTop;
-                logScrollTop = next;
-                if (moved) {
-                    sfx.playSelect();
-                }
-                recordLastAction("log_down", moved);
-                return true;
-            }
-            if (keycode == Input.Keys.PAGE_UP) {
-                int next = MessageLog.clampScrollTop(logScrollTop - 6,
-                        messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
-                boolean moved = next != logScrollTop;
-                logScrollTop = next;
-                if (moved) {
-                    sfx.playSelect();
-                }
-                recordLastAction("log_page_up", moved);
-                return true;
-            }
-            if (keycode == Input.Keys.PAGE_DOWN) {
-                int next = MessageLog.clampScrollTop(logScrollTop + 6,
-                        messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
-                boolean moved = next != logScrollTop;
-                logScrollTop = next;
-                if (moved) {
-                    sfx.playSelect();
-                }
-                recordLastAction("log_page_down", moved);
-                return true;
-            }
-            if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
-                switchStartMenuTab(-1);
-                return true;
-            }
-            if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
-                switchStartMenuTab(1);
+                String action = scrollDelta == -1 ? "log_up"
+                        : scrollDelta == 1 ? "log_down"
+                        : scrollDelta < 0 ? "log_page_up" : "log_page_down";
+                recordLastAction(action, moved);
                 return true;
             }
             return true;
@@ -6876,6 +6840,29 @@ public class MallScreen implements Screen, InputProcessor {
                 clampSelectedItem();
                 break;
         }
+    }
+
+    /** ログタブの1ページ移動行数（左右 / PageUp / PageDown 共通。Issue #260）。 */
+    static final int LOG_PAGE_SCROLL_STEP = 6;
+
+    /**
+     * ログタブのスクロール量（行単位）を返す（Issue #260）。
+     * 上下は1行、左右および PageUp/PageDown はページ移動（タブ移動は L1/R1 に統一）。
+     */
+    static int logScrollDeltaForKey(int keycode) {
+        if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
+            return -1;
+        }
+        if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
+            return 1;
+        }
+        if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A || keycode == Input.Keys.PAGE_UP) {
+            return -LOG_PAGE_SCROLL_STEP;
+        }
+        if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D || keycode == Input.Keys.PAGE_DOWN) {
+            return LOG_PAGE_SCROLL_STEP;
+        }
+        return 0;
     }
 
     /** 設定画面で項目値を切り替えるキー（左右／A・D のみ、Issue #246）。 */
