@@ -160,6 +160,20 @@ final class MallOverlayRenderer {
         return desc;
     }
 
+    /** L1クロス選択詳細パネルのメタ行（残数・使用可否など、効果行と重複しない情報。Issue #261）。 */
+    static String formatQuickActionItemMeta(Item sel, int qty, boolean usable) {
+        if (sel.kind.type == Item.Type.WEAPON) {
+            return Localization.t("quick.item.weapon_range_note")
+                    + "  /  " + Localization.t(usable ? "quick.usable" : "quick.disabled");
+        } else if (sel.kind.type == Item.Type.ARROW) {
+            return Localization.t("quick.item.ranged_qty", qty)
+                    + "  /  " + Localization.t("quick.usable");
+        } else {
+            return Localization.t("quick.item.other_meta", qty)
+                    + "  /  " + Localization.t(usable ? "quick.usable" : "quick.disabled");
+        }
+    }
+
     /** 持ち物下部説明エリア2行目（レアリティ表示を説明側へ移動。Issue #182）。 */
     static String formatInventoryMetaLine(Item it) {
         return Localization.t("inv.rarity", it.kind.rarityLabel(), it.kind.rarity).trim();
@@ -2665,18 +2679,8 @@ final class MallOverlayRenderer {
                         ? " (" + (selector.selectedIndex() + 1) + "/" + list.size() + ")" : "";
                 detailTitle = sel.kind.label() + Item.formatEnhanceTag(sel.enhanceLevel) + idxTag;
                 int qty = QuickActionSelector.countKindInSlot(selSlot, sel.kind, inventory, equippedWeapon);
-                if (sel.kind.type == Item.Type.WEAPON) {
-                    detailMeta = Localization.t("quick.item.weapon_meta", sel.effectiveAttackBonus());
-                    detailDesc = selUsable ? Localization.t("quick.usable")
-                            : Localization.t("quick.disabled");
-                } else if (sel.kind.type == Item.Type.ARROW) {
-                    detailMeta = Localization.t("quick.item.ranged_meta", qty, sel.kind.throwRange);
-                    detailDesc = Localization.t("quick.usable");
-                } else {
-                    detailMeta = Localization.t("quick.item.other_meta", qty);
-                    detailDesc = selUsable ? Localization.t("quick.usable")
-                            : Localization.t("quick.disabled");
-                }
+                detailMeta = formatQuickActionItemMeta(sel, qty, selUsable);
+                detailDesc = formatInventoryEffectLine(sel);
             }
         } else {
             if (selSlot == QuickActionSelector.DP_SLOT_HIT_AND_AWAY) {

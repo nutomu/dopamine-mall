@@ -312,8 +312,9 @@ public final class QuickActionSelector {
         List<Item> list = itemsForSlot(slot, inventory, equippedWeapon);
         int count = 0;
         for (int i = 0; i < list.size(); i++) {
-            if (list.get(i).kind == kind) {
-                count++;
+            Item it = list.get(i);
+            if (it.kind == kind) {
+                count += Math.max(0, it.count);
             }
         }
         return count;
