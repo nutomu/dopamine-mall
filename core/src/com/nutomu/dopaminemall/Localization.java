@@ -349,8 +349,8 @@ public final class Localization {
                 "Bowling Ball pierces through enemies (max 2 carried).",
                 "ボーリング玉は敵を通り抜けて当たる（最大2個まで）");
         put("help.flr.cart",
-                "Push a shopping cart to roll it into enemies. Spin floors bend dashes and carts.",
-                "ショッピングカートは押すと転がって敵に当たる。回転床はダッシュと転がる物の向きを曲げる");
+                "Attack a shopping cart to push it into enemies. Spin floors bend dashes and carts.",
+                "ショッピングカートは攻撃で押すと転がって敵に当たる。回転床はダッシュと転がる物の向きを曲げる");
         put("help.flr.blackout",
                 "Blackout Floor: Bright around you, dim outside (enemies & minimap stay normal).",
                 "停電フロア：主人公の周囲だけ明るく、外側は薄暗くなる（敵・ミニマップは通常どおり）");
@@ -501,7 +501,7 @@ public final class Localization {
         put("msg.bump_counter", "A counter blocks the way.", "カウンターがあって通れない。");
         put("msg.bump_stage", "A stage blocks the way.", "ステージがあって通れない。");
         put("msg.bump_seat", "Seats block the way.", "座席があって通れない。");
-        put("msg.bump_cart", "A shopping cart is in the way.", "ショッピングカートが止まっている。");
+        put("msg.bump_cart", "A shopping cart is in the way. Attack to push it.", "ショッピングカートが止まっている。攻撃で押せる。");
         // 階段確認（2026-12-14決定、シレン方式）：乗っただけでは移動せず、
         // Aボタンで確認ダイアログを出す。全角？はフォント未収録のため半角。
         put("msg.stairs_hint",

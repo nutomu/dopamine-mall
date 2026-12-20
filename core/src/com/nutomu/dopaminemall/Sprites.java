@@ -905,7 +905,7 @@ public class Sprites {
             case TRASH:
                 return cachedRegion("trash");
             case CART:
-                return cachedRegion("cart");
+                return cartTexture();
             case SIGN:
                 return cachedRegion("sign");
             case BENCH:
@@ -917,6 +917,11 @@ public class Sprites {
             default:
                 return cachedRegion("plant");
         }
+    }
+
+    /** 横向きショッピングカートのスプライト（右向き基準、左押し時は描画側で左右反転。Issue #249）。 */
+    public TextureRegion cartTexture() {
+        return cachedRegion("cart_side");
     }
 
     /** 指定した敵種別の全方向・全歩行フレームを事前にキャッシュへ読み込む（Issue #87）。 */
