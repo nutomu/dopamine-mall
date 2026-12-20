@@ -197,8 +197,8 @@ public final class Localization {
                 "Minimap: SPACE / SELECT (Full / Corner / Off)",
                 "ミニマップ：Space／Select（全体図／角／OFF）");
         put("help.wait",
-                "Wait: S / . / A+B  (1 turn)",
-                "待機：S／.／A+B（1ターン待つ）");
+                "Wait: S / . / A+B  (hold A+B to keep waiting)",
+                "待機：S／.／A+B（A+B押しっぱなしで足踏み）");
         put("help.music",
                 "Music on/off: debug menu",
                 "音楽 ON／OFF：デバッグメニューで切り替え");
