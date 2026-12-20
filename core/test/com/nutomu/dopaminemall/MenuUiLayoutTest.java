@@ -241,4 +241,100 @@ public class MenuUiLayoutTest {
             prevBottom = ry;
         }
     }
+
+    @Test
+    public void helpSectionCyclingWrapsAcrossAllFiveSections() {
+        assertEquals(MallOverlayRenderer.HELP_SECTION_FIRE_TV,
+                MallOverlayRenderer.cycleHelpSection(MallOverlayRenderer.HELP_SECTION_GAMEPAD, 1));
+        assertEquals(MallOverlayRenderer.HELP_SECTION_FLOOR,
+                MallOverlayRenderer.cycleHelpSection(MallOverlayRenderer.HELP_SECTION_GAMEPAD, -1));
+        assertEquals(MallOverlayRenderer.HELP_SECTION_GAMEPAD,
+                MallOverlayRenderer.cycleHelpSection(MallOverlayRenderer.HELP_SECTION_FLOOR, 1));
+        assertEquals(MallOverlayRenderer.HELP_SECTION_FIRE_TV,
+                MallOverlayRenderer.cycleHelpSection(-1, 1));
+    }
+
+    @Test
+    public void helpSectionsFitViewportWithoutScrollInBothLanguagesAndLayouts() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            float cy = MallScreen.VIEW_H / 2f;
+            for (boolean withTabs : new boolean[] {false, true}) {
+                float[] panel = MallOverlayRenderer.computeHelpPanelGeometry(
+                        MallScreen.VIEW_W / 2f, cy, withTabs, new float[4]);
+                float y0 = panel[1];
+                float panelH = panel[3];
+                float panelBottom = y0 - panelH;
+                assertTrue("Help panel top must stay below viewport/tab limit",
+                        y0 <= MallScreen.VIEW_H - (withTabs ? 58f : 0f) + 0.001f);
+                assertTrue("Help panel bottom must stay inside viewport", panelBottom >= 0f);
+                float footerDividerY = y0 - panelH + MallOverlayRenderer.HELP_FOOTER_DIVIDER_OFFSET;
+
+                for (Localization.Language lang : Localization.Language.values()) {
+                    Localization.setLanguage(lang);
+                    for (GamepadSettings.Layout layout : GamepadSettings.Layout.values()) {
+                        for (int sec = 0; sec < MallOverlayRenderer.HELP_SECTION_COUNT; sec++) {
+                            String tab = MallOverlayRenderer.helpSectionTabLabel(sec);
+                            String head = MallOverlayRenderer.helpSectionHeading(sec, layout);
+                            String[] rows = MallOverlayRenderer.helpSectionRows(sec, layout);
+                            assertTrue("Tab label non-empty", tab != null && !tab.isEmpty());
+                            assertTrue("Heading non-empty", head != null && !head.isEmpty());
+                            assertTrue("Rows non-empty", rows.length > 0);
+                            float lastRowY = y0 - MallOverlayRenderer.HELP_BODY_TOP_OFFSET
+                                    - (rows.length - 1) * MallOverlayRenderer.HELP_LINE_H;
+                            assertTrue("Section " + sec + " (" + lang + ") must fit above footer divider",
+                                    lastRowY - 16f > footerDividerY);
+                            for (String row : rows) {
+                                assertTrue("Row non-empty", row != null && !row.isEmpty());
+                                assertTrue("Debug menu music note removed",
+                                        !row.contains("デバッグメニュー") && !row.contains("debug menu"));
+                                assertTrue("Debug state overlay O removed",
+                                        !row.contains("ゲーム状態：O") && !row.contains("Game state overlay"));
+                                assertTrue("Uses gadget terminology instead of staff/杖",
+                                        !row.contains("杖") && !row.contains("staff"));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Nintendo vs Xbox でゲームパッド節のボタン位置表記が切り替わること（#240 連動）
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            String ninHead = MallOverlayRenderer.helpSectionHeading(
+                    MallOverlayRenderer.HELP_SECTION_GAMEPAD, GamepadSettings.Layout.NINTENDO);
+            String xboxHead = MallOverlayRenderer.helpSectionHeading(
+                    MallOverlayRenderer.HELP_SECTION_GAMEPAD, GamepadSettings.Layout.XBOX);
+            assertTrue(ninHead.contains("Nintendo"));
+            assertTrue(xboxHead.contains("Xbox"));
+            String[] ninRows = MallOverlayRenderer.helpSectionRows(
+                    MallOverlayRenderer.HELP_SECTION_GAMEPAD, GamepadSettings.Layout.NINTENDO);
+            String[] xboxRows = MallOverlayRenderer.helpSectionRows(
+                    MallOverlayRenderer.HELP_SECTION_GAMEPAD, GamepadSettings.Layout.XBOX);
+            assertTrue("Nintendo confirm is A(右): " + ninRows[2], ninRows[2].contains("A(右)"));
+            assertTrue("Xbox confirm is A(下): " + xboxRows[2], xboxRows[2].contains("A(下)"));
+            assertTrue("Nintendo attack is X(上): " + ninRows[1], ninRows[1].contains("X(上)"));
+            assertTrue("Xbox attack is X(左): " + xboxRows[1], xboxRows[1].contains("X(左)"));
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
+
+    @Test
+    public void helpSectionBarHitTestSelectsExactSectionAndRejectsOutside() {
+        float[] panel = MallOverlayRenderer.computeHelpPanelGeometry(
+                MallScreen.VIEW_W / 2f, MallScreen.VIEW_H / 2f, true, new float[4]);
+        float[] bar = MallOverlayRenderer.computeHelpSectionBarGeometry(
+                panel[0], panel[1], panel[2], new float[4]);
+        float tabW = bar[2] / MallOverlayRenderer.HELP_SECTION_COUNT;
+        float midY = bar[1] + bar[3] / 2f;
+        for (int i = 0; i < MallOverlayRenderer.HELP_SECTION_COUNT; i++) {
+            float midX = bar[0] + (i + 0.5f) * tabW;
+            assertEquals(i, MallOverlayRenderer.hitTestHelpSectionBar(
+                    midX, midY, panel[0], panel[1], panel[2]));
+        }
+        assertEquals(-1, MallOverlayRenderer.hitTestHelpSectionBar(
+                bar[0] - 5f, midY, panel[0], panel[1], panel[2]));
+        assertEquals(-1, MallOverlayRenderer.hitTestHelpSectionBar(
+                bar[0] + 10f, bar[1] - 5f, panel[0], panel[1], panel[2]));
+    }
 }

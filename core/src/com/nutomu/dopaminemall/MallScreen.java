@@ -557,6 +557,8 @@ public class MallScreen implements Screen, InputProcessor {
      * 全操作のキーマッピングを表示する。ターンは消費しない。
      * 開いている間は閉じるキー（Tab／N／Esc）以外の入力を受け付けない。 */
     private boolean showHelp = false;
+    /** ヘルプ画面で現在表示中のセクション番号（0..4、Issue #241）。 */
+    private int helpSection = MallOverlayRenderer.HELP_SECTION_GAMEPAD;
     private final Prop cartRenderProp = new Prop(0, 0, Sprites.Prop.CART);
     /** 階段確認ダイアログ（2026-12-14決定、シレン方式）：階段・
      * エスカレーターの上でAボタンを押すと開く。開いている間は
@@ -6084,15 +6086,17 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_help", true);
                 return true;
             }
-            if (!titleScreen && !gameOver && !debugMenu && !spriteDebug) {
-                if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
-                    switchStartMenuTab(-1);
-                    return true;
-                }
-                if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
-                    switchStartMenuTab(1);
-                    return true;
-                }
+            if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
+                helpSection = MallOverlayRenderer.cycleHelpSection(helpSection, -1);
+                sfx.playSelect();
+                recordLastAction("help_section", true);
+                return true;
+            }
+            if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
+                helpSection = MallOverlayRenderer.cycleHelpSection(helpSection, 1);
+                sfx.playSelect();
+                recordLastAction("help_section", true);
+                return true;
             }
             return true;
         }
@@ -7211,11 +7215,27 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // ヘルプ表示中は画面タップで閉じる（タイトル画面・ダンジョン内共通）。
+        // ヘルプ表示中のタップ処理（セクションバーで切替、枠外タップで閉じる。Issue #241）。
         if (showHelp) {
-            showHelp = false;
-            sfx.playCancel();
-            recordLastAction("close_help", true);
+            Vector3 hv = new Vector3(screenX, screenY, 0);
+            viewport.unproject(hv);
+            boolean withTabs = isStartMenuOpen();
+            int tappedSec = overlayRenderer.hitTestHelpSection(hv.x, hv.y, withTabs);
+            if (tappedSec >= 0) {
+                if (tappedSec != helpSection) {
+                    helpSection = tappedSec;
+                    sfx.playSelect();
+                    recordLastAction("help_section", true);
+                }
+                return true;
+            }
+            float[] hg = overlayRenderer.helpPanelGeometry(withTabs);
+            if (hv.x < hg[0] || hv.x > hg[0] + hg[2] || hv.y < hg[1] - hg[3] || hv.y > hg[1]) {
+                showHelp = false;
+                sfx.playCancel();
+                recordLastAction("close_help", true);
+                return true;
+            }
             return true;
         }
         // ログ履歴画面のタップ処理（枠外で閉じる、上半分/下半分タップでスクロール。Issue #177）。
@@ -7965,7 +7985,7 @@ public class MallScreen implements Screen, InputProcessor {
                     storyManager.isSkipRead(), music.isMuted(), Localization.isJapanese());
         }
         if (showHelp) {
-            overlayRenderer.drawHelp(isStartMenuOpen());
+            overlayRenderer.drawHelp(isStartMenuOpen(), helpSection, gamepadLayout);
         }
         if (isStartMenuOpen()) {
             overlayRenderer.drawStartMenuTabBar(activeStartMenuTab());
@@ -8304,7 +8324,7 @@ public class MallScreen implements Screen, InputProcessor {
      * デバッグメニューの表示（コナミコマンド）は載せない。プレイヤー向けの
      * ヘルプなので、デバッグ用の情報は出さない。 */
     private void drawHelp() {
-        overlayRenderer.drawHelp();
+        overlayRenderer.drawHelp(false, helpSection, gamepadLayout);
     }
 
     /** デバッグメニューの描画（MallDebugRenderer へ委譲）。 */
