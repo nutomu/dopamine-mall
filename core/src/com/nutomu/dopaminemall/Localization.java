@@ -660,7 +660,9 @@ public final class Localization {
         put("quick.dp.tackle_desc", "Attack + knock enemy back 2 tiles", "隣接の敵を攻撃して吹き飛ばす");
         put("quick.dp.empty_desc", "Future DP action slot", "将来の拡張スロット");
         put("quick.item.weapon_meta", "ATK +%d / Range 1 (1-shot, keep equip)", "攻撃+%d ／ 射程1（装備せず1回攻撃）");
+        put("quick.item.weapon_range_note", "Range 1 (1-shot, keep equip)", "射程1（装備せず1回攻撃）");
         put("quick.item.ranged_meta", "Qty %d / Range %d", "残数 %d ／ 射程 %dマス");
+        put("quick.item.ranged_qty", "Qty %d", "残数 %d");
         put("quick.item.other_meta", "Qty %d / Self", "残数 %d ／ 自分に使用");
         put("quick.hint", "D-pad: Select/Cycle  A: Use  B: Back  Release: Cancel",
                 "方向: 選択・切替  A: 発動  B: 戻る  離す: キャンセル");

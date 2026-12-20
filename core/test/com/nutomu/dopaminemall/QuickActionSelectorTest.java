@@ -164,4 +164,50 @@ public class QuickActionSelectorTest {
         assertTrue(QuickActionSelector.isItemUsable(polish, pan, false));
         assertNull(sel.selectedItem(null, null));
     }
+
+    @Test
+    public void countKindInSlotSumsStackedItemCounts() {
+        Item dartsStack1 = new Item(Item.Kind.DARTS, 0, 0, 5);
+        Item dartsStack2 = new Item(Item.Kind.DARTS, 0, 0, 3);
+        Item singleDrink = new Item(Item.Kind.DRINK, 0, 0);
+        Item drinkStack = new Item(Item.Kind.DRINK, 0, 0, 2);
+
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(dartsStack1);
+        inv.add(dartsStack2);
+        inv.add(singleDrink);
+        inv.add(drinkStack);
+
+        assertEquals(8, QuickActionSelector.countKindInSlot(
+                QuickActionSelector.DIR_RIGHT, Item.Kind.DARTS, inv, null));
+        assertEquals(3, QuickActionSelector.countKindInSlot(
+                QuickActionSelector.DIR_LEFT, Item.Kind.DRINK, inv, null));
+        assertEquals(0, QuickActionSelector.countKindInSlot(
+                QuickActionSelector.DIR_RIGHT, Item.Kind.DRINK, inv, null));
+    }
+
+    @Test
+    public void detailPanelMetaAndEffectReuseInventoryEffectLine() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+
+        Item darts = new Item(Item.Kind.DARTS, 0, 0, 5);
+        String dartsMeta = MallOverlayRenderer.formatQuickActionItemMeta(darts, 5, true);
+        String dartsEffect = MallOverlayRenderer.formatInventoryEffectLine(darts);
+        assertTrue("残数5が含まれること: " + dartsMeta, dartsMeta.contains("残数 5"));
+        assertTrue("使用可が含まれること: " + dartsMeta, dartsMeta.contains("使用可"));
+        assertTrue("射程が表示されること: " + dartsEffect, dartsEffect.contains("射程"));
+
+        Item drink = new Item(Item.Kind.DRINK, 0, 0, 2);
+        String drinkMeta = MallOverlayRenderer.formatQuickActionItemMeta(drink, 2, true);
+        String drinkEffect = MallOverlayRenderer.formatInventoryEffectLine(drink);
+        assertTrue("残数2が含まれること: " + drinkMeta, drinkMeta.contains("残数 2"));
+        assertTrue("回復量が表示されること: " + drinkEffect, drinkEffect.contains("回復"));
+
+        Item pan = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        String panMeta = MallOverlayRenderer.formatQuickActionItemMeta(pan, 1, false);
+        String panEffect = MallOverlayRenderer.formatInventoryEffectLine(pan);
+        assertTrue("使用不可が含まれること: " + panMeta, panMeta.contains("使用不可"));
+        assertTrue("攻撃力が重複しないこと: " + panMeta, !panMeta.contains("攻撃+") && !panMeta.contains("攻撃 +"));
+        assertTrue("攻撃力が効果行に表示されること: " + panEffect, panEffect.contains("攻撃"));
+    }
 }
