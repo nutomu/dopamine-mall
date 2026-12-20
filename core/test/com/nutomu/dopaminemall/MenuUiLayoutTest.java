@@ -174,4 +174,71 @@ public class MenuUiLayoutTest {
         }
         assertEquals(size - 1, cursor);
     }
+
+    @Test
+    public void equippedHeaderLineShowsEffectsAndPreservesComboOnTruncation() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        assertEquals("武器: -", MallOverlayRenderer.formatEquippedHeaderLine("武器", null, 800f, null));
+
+        Item sword = new Item(Item.Kind.UMBRELLA, 0, 0);
+        sword.enhanceLevel = 3;
+        sword.effects.add(ItemEffect.crit(10));
+        sword.comboEffect = ComboEffect.fromCustomization(sword, new Item(Item.Kind.DRINK, 0, 0));
+        sword.comboBonusPercent = 10;
+        String full = MallOverlayRenderer.formatEquippedHeaderLine("武器", sword, 9999f, null);
+        assertTrue(full.contains(sword.kind.label()));
+        assertTrue(full.contains("+3"));
+        assertTrue(full.contains(sword.formatEffectsSummary()));
+        String comboTag = "[" + sword.comboEffect.labelWithRate(sword.comboBonusPercent) + "]";
+        assertTrue("Combo effect must be shown: " + full, full.contains(comboTag));
+
+        // 狭い幅でも組み合わせ効果タグが切り捨てで消えないこと（Issue #237 条件1）
+        MallOverlayRenderer.TextWidthMeasurer fixedWidth = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String s) {
+                return s.length() * 10f;
+            }
+        };
+        float narrowMaxW = (comboTag.length() + 10) * 10f;
+        String narrowed = MallOverlayRenderer.formatEquippedHeaderLine("武器", sword, narrowMaxW, fixedWidth);
+        assertTrue("Combo tag must survive truncation: " + narrowed, narrowed.contains(comboTag));
+        assertTrue("Truncated width must not exceed maxW", fixedWidth.measure(narrowed) <= narrowMaxW + 0.001f);
+    }
+
+    @Test
+    public void inventoryMax24RowsFitViewportWithFixedHeaderAndValidTapBounds() {
+        float lineH = 34f;
+        int itemRows = MallOverlayRenderer.inventoryItemRows(MallScreen.MAX_INVENTORY);
+        assertEquals(12, itemRows);
+        assertEquals(2, MallOverlayRenderer.inventoryColumns(MallScreen.MAX_INVENTORY));
+
+        float panelH = MallOverlayRenderer.inventoryPanelHeight(itemRows, lineH);
+        assertEquals(622f, panelH, 0.001f);
+
+        // VIEW_H=720 の中央配置（cy=360）で上下ともに画面内に収まること
+        float cy = MallScreen.VIEW_H / 2f;
+        float topLimit = cy + MallScreen.VIEW_H / 2f - 58f;
+        float y0 = Math.min(cy + panelH / 2f - 14f, topLimit);
+        float panelBottom = y0 - panelH;
+        assertTrue("Panel top must stay below tab bar limit", y0 <= topLimit + 0.001f);
+        assertTrue("Panel bottom must stay inside viewport", panelBottom >= 0f);
+
+        float topDividerY = y0 - MallOverlayRenderer.INVENTORY_TOP_DIVIDER_OFFSET;
+        float descDividerY = MallOverlayRenderer.inventoryRowBaseline(y0, lineH, itemRows) + 8f;
+        // 装備ヘッダ2行目が上区切り線より上に収まること
+        float armBaseline = y0 - MallOverlayRenderer.INVENTORY_HEADER_ARM_OFFSET;
+        assertTrue("Armor header line must sit above top divider", armBaseline > topDividerY);
+
+        // 最大24枠すべてのタップ判定矩形が上区切り線〜下区切り線に収まり、行同士が重ならないこと
+        float prevBottom = topDividerY + 100f;
+        for (int row = 0; row < itemRows; row++) {
+            float baseline = MallOverlayRenderer.inventoryRowBaseline(y0, lineH, row);
+            float ry = baseline - 23f;
+            float rTop = ry + lineH;
+            assertTrue("Row " + row + " top must be below header divider", rTop <= topDividerY + 0.001f);
+            assertTrue("Row " + row + " bottom must be above desc divider", ry >= descDividerY - 0.001f);
+            assertTrue("Row " + row + " must not overlap previous row", rTop <= prevBottom + 0.001f);
+            prevBottom = ry;
+        }
+    }
 }
