@@ -751,74 +751,216 @@ public final class Localization {
                 "Blackout on %dF! Use your phone light to find your way!",
                 "停電発生！%d階が真っ暗だ！ライトの明かりを頼りに進もう！");
 
-        // ストーリー表示（Issue #169：仮テキスト。文章は後から差し替えやすいようキー管理）
+        // ストーリー表示（Issue #238：確定稿＋戦闘前掛け合い＋撃破後）
         put("story.hint", "Press any button / click to continue",
                 "ボタン・クリックで進む");
+        put("story.hint_next", "Press any button / click for next",
+                "ボタン・クリックで次へ");
+
+        // 話者名
+        put("story.speaker.hero", "Hero", "主人公");
+        put("story.speaker.part_timer", "Tanaka", "田中");
+        put("story.speaker.shift_leader", "Shift Leader", "リーダー");
+        put("story.speaker.employee", "Executive Candidate", "幹部候補");
+        put("story.speaker.assistant_manager", "Assistant Manager", "副店長");
+        put("story.speaker.manager", "Manager", "店長");
+        put("story.speaker.mad_part_timer", "Tanaka", "田中");
+        put("story.speaker.mad_shift_leader", "Shift Leader", "リーダー");
+        put("story.speaker.mad_employee", "Executive Candidate", "幹部候補");
+        put("story.speaker.mad_assistant_manager", "Assistant Manager", "副店長");
+        put("story.speaker.mad_manager", "Manager", "店長");
+        put("story.speaker.angel", "Angel", "天使");
+        put("story.speaker.archangel", "Archangel", "大天使");
+
+        // 導入
         put("story.intro.title", "INTO THE DOPAMINE MALL",
                 "ドーパミン・モールへ");
-        put("story.intro.body",
-                "An endless shopping mall glowing with neon. Keep your dopamine up and climb to the top.",
-                "ネオンが光る巨大なモール。ドーパミンを保ちながら、最上階をめざして進もう。");
+        put("story.intro.line1",
+                "Bored... Oh, a huge mall. Might as well look around.",
+                "暇だ。。。でかいモールがあったな。適当に回ってみよう");
+
+        // 9F アルバイト 田中
+        put("story.pre_boss_part_timer.title", "9F BOSS: PART-TIMER TANAKA",
+                "9F ボス：アルバイト 田中");
+        put("story.pre_boss_part_timer.line1",
+                "Hey, quit rampaging!",
+                "おい、お前たち暴れるな！");
+        put("story.pre_boss_part_timer.line2",
+                "Huh? I'm not rampaging.",
+                "は？別に暴れてないし");
         put("story.boss_part_timer.title", "PART-TIMER TANAKA DEFEATED",
                 "アルバイト 田中 撃破");
-        put("story.boss_part_timer.body",
-                "The first floor boss is down. Deeper floors and tougher staff await ahead.",
-                "最初のボスをたおした。この先にはさらに強い店員たちが待っている。");
+        put("story.boss_part_timer.line1",
+                "He was probably just doing his job, being responsible and all... Beating him up was kind of fun, though.",
+                "仕事の責任感で止めに来ただけだろうな。。。ぶちのめしたら、ちょっと楽しくなってきた");
+
+        // 19F バイトリーダー
+        put("story.pre_boss_shift_leader.title", "19F BOSS: SHIFT LEADER",
+                "19F ボス：バイトリーダー");
+        put("story.pre_boss_shift_leader.line1",
+                "Tanaka got taken out? ...You're the rampaging customer?",
+                "田中がやられた？……お前か、暴れてる客ってのは");
+        put("story.pre_boss_shift_leader.line2",
+                "I'm not rampaging. That guy came at me on his own.",
+                "暴れてないって。あいつが勝手に止めに来ただけ");
         put("story.boss_shift_leader.title", "SHIFT LEADER DEFEATED",
                 "バイトリーダー 撃破");
-        put("story.boss_shift_leader.body",
-                "You broke through the shift leader's line. The mall's upper floors grow busier.",
-                "バイトリーダーを突破した。モールの空気はさらに変わっていく。");
+        put("story.boss_shift_leader.line1",
+                "Is everyone judging by appearances? I'm not rampaging... Ahh, this is fun.",
+                "みんな見た目で判断してるのか？暴れてないって。。。あぁ、楽しい");
+
+        // 29F 幹部候補社員
+        put("story.pre_boss_employee.title", "29F BOSS: EXECUTIVE CANDIDATE",
+                "29F ボス：幹部候補社員");
+        put("story.pre_boss_employee.line1",
+                "Are you the one inciting this commotion? Cease this foolishness at once.",
+                "君がこの騒ぎを扇動しているのか？直ちに馬鹿げたことをやめたまえ");
+        put("story.pre_boss_employee.line2",
+                "(These people have it completely wrong...)",
+                "（こいつら、完全に勘違いしている。。。）");
         put("story.boss_employee.title", "EXECUTIVE CANDIDATE DEFEATED",
                 "幹部候補社員 撃破");
-        put("story.boss_employee.body",
-                "A core staff member falls. Management is starting to notice your climb.",
-                "幹部候補社員を退けた。上の階の管理側もこちらに気づき始めている。");
+        put("story.boss_employee.line1",
+                "Yeehawww, that felt good.",
+                "ひゃっはーーー、気持ちいい");
+
+        // 44F 副店長
+        put("story.pre_boss_assistant_manager.title", "44F BOSS: ASSISTANT MANAGER",
+                "44F ボス：副店長");
+        put("story.pre_boss_assistant_manager.line1",
+                "This is a problem. ...You're scheduled to have an 'accident' here.",
+                "困りますねえ。……君は、ここで『事故』に遭うことになっています");
+        put("story.pre_boss_assistant_manager.line2",
+                "Huh? What accident?",
+                "は？事故ってなに？");
         put("story.boss_assistant_manager.title", "ASSISTANT MANAGER DEFEATED",
                 "副店長 撃破");
-        put("story.boss_assistant_manager.body",
-                "The assistant manager stepped aside. The manager's office is just ahead.",
-                "副店長をたおした。店長の待つフロアはもう目の前だ。");
+        put("story.boss_assistant_manager.line1",
+                "The assistant manager was fiddling with the safe. Looting during the chaos?",
+                "副店長は金庫でなにかゴソゴソしてたな。火事場泥棒か？");
+
+        // 49F 店長
+        put("story.pre_boss_manager.title", "49F BOSS: MANAGER",
+                "49F ボス：店長");
+        put("story.pre_boss_manager.line1",
+                "No one goes past here. Go home.",
+                "ここから先は通せない。帰ってくれ");
+        put("story.pre_boss_manager.line2",
+                "Why? What's back there? Hey, tell me.",
+                "なんで？奥に、なにがあるの？ねぇ？");
         put("story.boss_manager.title", "MANAGER DEFEATED",
                 "店長 撃破");
-        put("story.boss_manager.body",
-                "You defeated the mall manager. Beyond this floor lies a wilder, deeper zone.",
-                "店長を打ちたおした。しかしモールの奥には、さらに異様な階層が広がっている。");
+        put("story.boss_manager.line1",
+                "Turn back. You might still be able to escape...",
+                "引き返してくれ、まだ逃げられるかもしれない。。。");
+        put("story.boss_manager.line2",
+                "Huh? What's that mean? Whatever, let's go.",
+                "は？どういう意味？まぁ、いいや、レッツゴー");
+
+        // 59F 狂乱バイト（田中）
+        put("story.pre_boss_mad_part_timer.title", "59F BOSS: MAD PART-TIMER",
+                "59F ボス：狂乱バイト");
+        put("story.pre_boss_mad_part_timer.line1",
+                "Welcome. Welcome. ...Customers who rampage in the store will be asked to leave.",
+                "いらっしゃいませ。いらっしゃいませ。……店内で暴れるお客様は、退店していただきます");
+        put("story.pre_boss_mad_part_timer.line2",
+                "Scary? His eyes aren't smiling.",
+                "こわ？目が笑ってないじゃん");
         put("story.boss_mad_part_timer.title", "MAD PART-TIMER DEFEATED",
                 "狂乱バイト 撃破");
-        put("story.boss_mad_part_timer.body",
-                "Even the frenzied staff could not stop you. Keep pushing upward.",
-                "狂乱したバイトを退けた。立ち止まらず上へ進もう。");
+        put("story.boss_mad_part_timer.line1",
+                "That part-timer I beat up before? He's politer than last time, but something's off.",
+                "前にぶちのめしたバイトか？この前より丁寧だけど、なんだか様子がおかしいな");
+
+        // 64F 狂乱バイトリーダー
+        put("story.pre_boss_mad_shift_leader.title", "64F BOSS: MAD SHIFT LEADER",
+                "64F ボス：狂乱バイトリーダー");
+        put("story.pre_boss_mad_shift_leader.line1",
+                "You're the one who got Tanaka. ...A leader avenges his own.",
+                "田中をやったのはお前か。……部下の仇は、リーダーが取る");
+        put("story.pre_boss_mad_shift_leader.line2",
+                "Tanaka? Who?",
+                "田中？誰？");
         put("story.boss_mad_shift_leader.title", "MAD SHIFT LEADER DEFEATED",
                 "狂乱バイトリーダー 撃破");
-        put("story.boss_mad_shift_leader.body",
-                "The frenzied leader is down. The mall's rules are breaking down further.",
-                "狂乱バイトリーダーをたおした。モールの空気はいっそう激しくなっている。");
+        put("story.boss_mad_shift_leader.line1",
+                "Something's definitely wrong here. It's like another world. Now we're getting somewhere!",
+                "やっぱりおかしい。異世界みたいじゃん。盛り上がってきたね！");
+
+        // 69F 狂乱社員（幹部候補）
+        put("story.pre_boss_mad_employee.title", "69F BOSS: MAD EMPLOYEE",
+                "69F ボス：狂乱社員");
+        put("story.pre_boss_mad_employee.line1",
+                "Don't look down on me, commoner. ...I'll have to teach you your place.",
+                "私を見下すな、凡人。……わからせてやらないといけないな");
+        put("story.pre_boss_mad_employee.line2",
+                "Ooh, nice. Let's go.",
+                "おぉ、いいね。やろうぜ");
         put("story.boss_mad_employee.title", "MAD EMPLOYEE DEFEATED",
                 "狂乱社員 撃破");
-        put("story.boss_mad_employee.body",
-                "You cleared another frenzied barrier. Only the highest ranks remain.",
-                "狂乱社員を突破した。残るは上層の奥のみ。");
+        put("story.boss_mad_employee.line1",
+                "Things are getting pretty inhuman around here. Can't wait to see what's next.",
+                "だいぶん人間離れしてきたな。この先が楽しみだ");
+
+        // 74F 狂乱副店長
+        put("story.pre_boss_mad_assistant_manager.title", "74F BOSS: MAD ASSISTANT MANAGER",
+                "74F ボス：狂乱副店長");
+        put("story.pre_boss_mad_assistant_manager.line1",
+                "Don't touch my money! ...You're after the safe too, aren't you?",
+                "私の金に触るな！……君も、金庫を狙いに来たんだろう");
+        put("story.pre_boss_mad_assistant_manager.line2",
+                "Not really. Well, taking it from a monster is fair game.",
+                "狙ってないけど。まぁ化け物から奪うなら問題ないか");
         put("story.boss_mad_assistant_manager.title", "MAD ASSISTANT MANAGER DEFEATED",
                 "狂乱副店長 撃破");
-        put("story.boss_mad_assistant_manager.body",
-                "The frenzied assistant manager fell. The mad manager awaits at the next peak.",
-                "狂乱副店長を退けた。その先で狂乱店長が待っている。");
+        put("story.boss_mad_assistant_manager.line1",
+                "That's a lot. What should I buy...",
+                "結構あるね。何買おうかな。。。");
+
+        // 79F 狂乱店長
+        put("story.pre_boss_mad_manager.title", "79F BOSS: MAD MANAGER",
+                "79F ボス：狂乱店長");
+        put("story.pre_boss_mad_manager.line1",
+                "NO ONE... SHALL... PASS...",
+                "ナンピトモ、ココヲ、トオシテハ、ナラン");
+        put("story.pre_boss_mad_manager.line2",
+                "Manager...? The one who told me to run?",
+                "店長……？あの時、逃げろって言ってた人？");
         put("story.boss_mad_manager.title", "MAD MANAGER DEFEATED",
                 "狂乱店長 撃破");
-        put("story.boss_mad_manager.body",
-                "The mad manager is defeated. Above the mall, a surreal upper realm opens.",
-                "狂乱店長を打ちたおした。モールのさらに上、人知を超えた領域が開ける。");
+        put("story.boss_mad_manager.line1",
+                "The manager was trying to keep me away from all this madness. Well, I'm going anyway.",
+                "店長は、この狂った状況から遠ざけようとしてくれたんだね。まぁ、言われても行くけど");
+
+        // 84F 天使
+        put("story.pre_boss_angel.title", "84F BOSS: ANGEL",
+                "84F ボス：天使");
+        put("story.pre_boss_angel.line1",
+                "You are the child from below? Ohh, how ugly... (Shall I hit it? Carve it up?)",
+                "おまえが、下界の子か？おぉ、醜い。。。（叩いてみようか？刻んでみようか？）");
+        put("story.pre_boss_angel.line2",
+                "(Wow, so beautiful.)",
+                "（わぁ、綺麗な人）");
         put("story.boss_angel.title", "ANGEL DEFEATED",
                 "天使 撃破");
-        put("story.boss_angel.body",
-                "You overcame the golden angel. The final guardian waits at the summit.",
-                "金色の天使を退けた。最上階には最後の番人が待っている。");
+        put("story.boss_angel.line1",
+                "Whoa, that thing was out for blood. Too bad for it.",
+                "あぶねぇ、殺る気満々じゃん。返り討ちだよ、馬鹿が");
+
+        // 89F 大天使
+        put("story.pre_boss_archangel.title", "89F BOSS: ARCHANGEL",
+                "89F ボス：大天使");
+        put("story.pre_boss_archangel.line1",
+                "Welcome, child from below. ...One day, you will be one of us.",
+                "よく来た、下界の子。……おまえは、いずれ我々の仲間になるだろう");
+        put("story.pre_boss_archangel.line2",
+                "One of you? Gross. (Probably dangerous, like that last angel.)",
+                "仲間？きもっ（どうせさっきの天使と一緒で危ない奴だろうよ）");
         put("story.boss_archangel.title", "ARCHANGEL DEFEATED",
                 "大天使 撃破");
-        put("story.boss_archangel.body",
-                "The archangel has fallen. You stand victorious at the summit of the Dopamine Mall.",
-                "大天使をたおした。あなたはドーパミン・モールの頂点に立った。");
+        put("story.boss_archangel.line1",
+                "Whoa, it's huge. What's here? What happens here? I'm so hyped.",
+                "やっば、超広いじゃん。ここには何がいるの？何が起こるの？上がる⤴");
     }
 
     private Localization() {

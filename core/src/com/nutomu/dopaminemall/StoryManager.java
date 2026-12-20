@@ -9,11 +9,10 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * ストーリー表示（最小限：ゲーム開始＋ボス撃破）のイベント定義と既読管理を担うクラス（Issue #169）。
- * - 表示場面は「ゲーム開始時（GAME_START）」と「ボス撃破時（BOSS_*）」の2種類のみ。
- * - 区切りの階数（10階ごと・階層境界）では表示しない。
- * - 一度表示したイベントは既読として Preferences（"dopamine-mall"）へ3プラットフォーム共通で保存し、
- *   2回目以降は再表示しない。
+ * ストーリー表示（ゲーム開始・ボス戦闘前掛け合い・ボス撃破後）のイベント定義と既読管理を担うクラス（Issue #169 / #238）。
+ * - 既定では毎回表示し、設定「既読ストーリーをスキップ」（skipRead）が ON のときのみ既読イベントをスキップする。
+ * - 既読状態・スキップ設定は Preferences（"dopamine-mall"）へ3プラットフォーム共通で永続化する。
+ * - 複数行の掛け合い（戦闘前 2 行、49F 店長撃破後 2 行）を 1 行ずつ送る状態を管理する。
  * - OpenGL 非依存で単体テスト可能、かつ GWT 互換。
  */
 public final class StoryManager {
@@ -24,34 +23,182 @@ public final class StoryManager {
     public static final String KEY_READ_EVENTS = "story_read_v1";
     /** 既読ストーリーをスキップする設定の保存キー（Issue #238 / #240 共有、既定 OFF）。 */
     public static final String KEY_SKIP_READ = "story_skip_read";
+    /** 主人公スプラッシュ画像の内部パス。 */
+    public static final String HERO_SPLASH_PATH = "splash/hero.png";
 
-    /** ストーリー表示イベント。文章は Localization の story.<id>.title / story.<id>.body で管理する。 */
+    /** ストーリーイベントの場面種別。 */
+    public enum Phase {
+        INTRO,
+        PRE_BATTLE,
+        POST_BATTLE
+    }
+
+    /** 話者側（対峙レイアウトでは BOSS＝左、HERO＝右）。 */
+    public enum Speaker {
+        HERO,
+        BOSS
+    }
+
+    /** 1 行分のセリフ定義。 */
+    public static final class Line {
+        public final Speaker speaker;
+        public final String speakerKey;
+        public final String textKey;
+
+        public Line(Speaker speaker, String speakerKey, String textKey) {
+            this.speaker = speaker;
+            this.speakerKey = speakerKey;
+            this.textKey = textKey;
+        }
+
+        public String speakerName() {
+            return Localization.t(speakerKey);
+        }
+
+        public String text() {
+            return Localization.t(textKey);
+        }
+    }
+
+    private static Line heroLine(String textKey) {
+        return new Line(Speaker.HERO, "story.speaker.hero", textKey);
+    }
+
+    private static Line bossLine(String speakerKey, String textKey) {
+        return new Line(Speaker.BOSS, speakerKey, textKey);
+    }
+
+    /** ストーリー表示イベント。文章は Localization で日英管理する。 */
     public enum Event {
-        GAME_START("intro", null, "splash/hero.png"),
-        BOSS_PART_TIMER("boss_part_timer", Enemy.Kind.PART_TIMER, "splash/boss_part_timer.png"),
-        BOSS_SHIFT_LEADER("boss_shift_leader", Enemy.Kind.SHIFT_LEADER, "splash/boss_shift_leader.png"),
-        BOSS_EMPLOYEE("boss_employee", Enemy.Kind.EMPLOYEE, "splash/boss_employee.png"),
-        BOSS_ASSISTANT_MANAGER("boss_assistant_manager", Enemy.Kind.ASSISTANT_MANAGER, "splash/boss_assistant_manager.png"),
-        BOSS_MANAGER("boss_manager", Enemy.Kind.MANAGER, "splash/boss_manager.png"),
-        BOSS_MAD_PART_TIMER("boss_mad_part_timer", Enemy.Kind.MAD_PART_TIMER, "splash/boss_mad_part_timer.png"),
-        BOSS_MAD_SHIFT_LEADER("boss_mad_shift_leader", Enemy.Kind.MAD_SHIFT_LEADER, "splash/boss_mad_shift_leader.png"),
-        BOSS_MAD_EMPLOYEE("boss_mad_employee", Enemy.Kind.MAD_EMPLOYEE, "splash/boss_mad_employee.png"),
-        BOSS_MAD_ASSISTANT_MANAGER("boss_mad_assistant_manager", Enemy.Kind.MAD_ASSISTANT_MANAGER, "splash/boss_mad_assistant_manager.png"),
-        BOSS_MAD_MANAGER("boss_mad_manager", Enemy.Kind.MAD_MANAGER, "splash/boss_mad_manager.png"),
-        BOSS_ANGEL("boss_angel", Enemy.Kind.ANGEL, "splash/boss_angel.png"),
-        BOSS_ARCHANGEL("boss_archangel", Enemy.Kind.ARCHANGEL, "splash/boss_archangel.png");
+        GAME_START("intro", Phase.INTRO, null, HERO_SPLASH_PATH, false,
+                heroLine("story.intro.line1")),
+
+        // 戦闘前掛け合い（ボス部屋進入時）
+        PRE_BOSS_PART_TIMER("pre_boss_part_timer", Phase.PRE_BATTLE, Enemy.Kind.PART_TIMER,
+                "splash/boss_part_timer.png", false,
+                bossLine("story.speaker.part_timer", "story.pre_boss_part_timer.line1"),
+                heroLine("story.pre_boss_part_timer.line2")),
+        PRE_BOSS_SHIFT_LEADER("pre_boss_shift_leader", Phase.PRE_BATTLE, Enemy.Kind.SHIFT_LEADER,
+                "splash/boss_shift_leader.png", false,
+                bossLine("story.speaker.shift_leader", "story.pre_boss_shift_leader.line1"),
+                heroLine("story.pre_boss_shift_leader.line2")),
+        PRE_BOSS_EMPLOYEE("pre_boss_employee", Phase.PRE_BATTLE, Enemy.Kind.EMPLOYEE,
+                "splash/boss_employee.png", false,
+                bossLine("story.speaker.employee", "story.pre_boss_employee.line1"),
+                heroLine("story.pre_boss_employee.line2")),
+        PRE_BOSS_ASSISTANT_MANAGER("pre_boss_assistant_manager", Phase.PRE_BATTLE, Enemy.Kind.ASSISTANT_MANAGER,
+                "splash/boss_assistant_manager.png", false,
+                bossLine("story.speaker.assistant_manager", "story.pre_boss_assistant_manager.line1"),
+                heroLine("story.pre_boss_assistant_manager.line2")),
+        PRE_BOSS_MANAGER("pre_boss_manager", Phase.PRE_BATTLE, Enemy.Kind.MANAGER,
+                "splash/boss_manager.png", false,
+                bossLine("story.speaker.manager", "story.pre_boss_manager.line1"),
+                heroLine("story.pre_boss_manager.line2")),
+        PRE_BOSS_MAD_PART_TIMER("pre_boss_mad_part_timer", Phase.PRE_BATTLE, Enemy.Kind.MAD_PART_TIMER,
+                "splash/boss_mad_part_timer.png", false,
+                bossLine("story.speaker.mad_part_timer", "story.pre_boss_mad_part_timer.line1"),
+                heroLine("story.pre_boss_mad_part_timer.line2")),
+        PRE_BOSS_MAD_SHIFT_LEADER("pre_boss_mad_shift_leader", Phase.PRE_BATTLE, Enemy.Kind.MAD_SHIFT_LEADER,
+                "splash/boss_mad_shift_leader.png", false,
+                bossLine("story.speaker.mad_shift_leader", "story.pre_boss_mad_shift_leader.line1"),
+                heroLine("story.pre_boss_mad_shift_leader.line2")),
+        PRE_BOSS_MAD_EMPLOYEE("pre_boss_mad_employee", Phase.PRE_BATTLE, Enemy.Kind.MAD_EMPLOYEE,
+                "splash/boss_mad_employee.png", false,
+                bossLine("story.speaker.mad_employee", "story.pre_boss_mad_employee.line1"),
+                heroLine("story.pre_boss_mad_employee.line2")),
+        PRE_BOSS_MAD_ASSISTANT_MANAGER("pre_boss_mad_assistant_manager", Phase.PRE_BATTLE, Enemy.Kind.MAD_ASSISTANT_MANAGER,
+                "splash/boss_mad_assistant_manager.png", false,
+                bossLine("story.speaker.mad_assistant_manager", "story.pre_boss_mad_assistant_manager.line1"),
+                heroLine("story.pre_boss_mad_assistant_manager.line2")),
+        PRE_BOSS_MAD_MANAGER("pre_boss_mad_manager", Phase.PRE_BATTLE, Enemy.Kind.MAD_MANAGER,
+                "splash/boss_mad_manager.png", false,
+                bossLine("story.speaker.mad_manager", "story.pre_boss_mad_manager.line1"),
+                heroLine("story.pre_boss_mad_manager.line2")),
+        PRE_BOSS_ANGEL("pre_boss_angel", Phase.PRE_BATTLE, Enemy.Kind.ANGEL,
+                "splash/boss_angel.png", false,
+                bossLine("story.speaker.angel", "story.pre_boss_angel.line1"),
+                heroLine("story.pre_boss_angel.line2")),
+        PRE_BOSS_ARCHANGEL("pre_boss_archangel", Phase.PRE_BATTLE, Enemy.Kind.ARCHANGEL,
+                "splash/boss_archangel.png", false,
+                bossLine("story.speaker.archangel", "story.pre_boss_archangel.line1"),
+                heroLine("story.pre_boss_archangel.line2")),
+
+        // ボス撃破後（49F 店長のみ掛け合い 2 行、その他は主人公モノローグ 1 行）
+        BOSS_PART_TIMER("boss_part_timer", Phase.POST_BATTLE, Enemy.Kind.PART_TIMER,
+                "splash/boss_part_timer.png", false,
+                heroLine("story.boss_part_timer.line1")),
+        BOSS_SHIFT_LEADER("boss_shift_leader", Phase.POST_BATTLE, Enemy.Kind.SHIFT_LEADER,
+                "splash/boss_shift_leader.png", false,
+                heroLine("story.boss_shift_leader.line1")),
+        BOSS_EMPLOYEE("boss_employee", Phase.POST_BATTLE, Enemy.Kind.EMPLOYEE,
+                "splash/boss_employee.png", false,
+                heroLine("story.boss_employee.line1")),
+        BOSS_ASSISTANT_MANAGER("boss_assistant_manager", Phase.POST_BATTLE, Enemy.Kind.ASSISTANT_MANAGER,
+                "splash/boss_assistant_manager.png", false,
+                heroLine("story.boss_assistant_manager.line1")),
+        BOSS_MANAGER("boss_manager", Phase.POST_BATTLE, Enemy.Kind.MANAGER,
+                "splash/boss_manager.png", false,
+                bossLine("story.speaker.manager", "story.boss_manager.line1"),
+                heroLine("story.boss_manager.line2")),
+        BOSS_MAD_PART_TIMER("boss_mad_part_timer", Phase.POST_BATTLE, Enemy.Kind.MAD_PART_TIMER,
+                "splash/boss_mad_part_timer.png", false,
+                heroLine("story.boss_mad_part_timer.line1")),
+        BOSS_MAD_SHIFT_LEADER("boss_mad_shift_leader", Phase.POST_BATTLE, Enemy.Kind.MAD_SHIFT_LEADER,
+                "splash/boss_mad_shift_leader.png", false,
+                heroLine("story.boss_mad_shift_leader.line1")),
+        BOSS_MAD_EMPLOYEE("boss_mad_employee", Phase.POST_BATTLE, Enemy.Kind.MAD_EMPLOYEE,
+                "splash/boss_mad_employee.png", false,
+                heroLine("story.boss_mad_employee.line1")),
+        BOSS_MAD_ASSISTANT_MANAGER("boss_mad_assistant_manager", Phase.POST_BATTLE, Enemy.Kind.MAD_ASSISTANT_MANAGER,
+                "splash/boss_mad_assistant_manager.png", false,
+                heroLine("story.boss_mad_assistant_manager.line1")),
+        BOSS_MAD_MANAGER("boss_mad_manager", Phase.POST_BATTLE, Enemy.Kind.MAD_MANAGER,
+                "splash/boss_mad_manager.png", false,
+                heroLine("story.boss_mad_manager.line1")),
+        BOSS_ANGEL("boss_angel", Phase.POST_BATTLE, Enemy.Kind.ANGEL,
+                "splash/boss_angel.png", false,
+                heroLine("story.boss_angel.line1")),
+        BOSS_ARCHANGEL("boss_archangel", Phase.POST_BATTLE, Enemy.Kind.ARCHANGEL,
+                "splash/boss_archangel.png", true,
+                heroLine("story.boss_archangel.line1"));
 
         /** 既読永続化および Localization キーに使う安定識別子。 */
         public final String id;
-        /** ボス撃破イベントの場合は対応する Enemy.Kind、ゲーム開始時は null。 */
+        /** 場面種別（導入・戦闘前・撃破後）。 */
+        public final Phase phase;
+        /** ボスイベントの場合は対応する Enemy.Kind、ゲーム開始時は null。 */
         public final Enemy.Kind bossKind;
         /** 原案スプラッシュ画像の内部パス（未配置時は描画側で既存スプライトへフォールバック）。 */
         public final String splashPath;
+        /** 89F 撃破後の天界風景背景枠を表示するか。 */
+        public final boolean heavenBackdrop;
+        /** 表示するセリフ配列（1行または2行）。 */
+        public final Line[] lines;
 
-        Event(String id, Enemy.Kind bossKind, String splashPath) {
+        Event(String id, Phase phase, Enemy.Kind bossKind, String splashPath,
+              boolean heavenBackdrop, Line... lines) {
             this.id = id;
+            this.phase = phase;
             this.bossKind = bossKind;
             this.splashPath = splashPath;
+            this.heavenBackdrop = heavenBackdrop;
+            this.lines = lines;
+        }
+
+        /** 対峙レイアウト（左ボス＋右主人公）で表示するイベントか。 */
+        public boolean isFaceOff() {
+            return phase == Phase.PRE_BATTLE || this == BOSS_MANAGER;
+        }
+
+        public int lineCount() {
+            return lines.length;
+        }
+
+        public Line lineAt(int index) {
+            if (index < 0 || index >= lines.length) {
+                return null;
+            }
+            return lines[index];
         }
 
         public String titleKey() {
@@ -59,7 +206,7 @@ public final class StoryManager {
         }
 
         public String bodyKey() {
-            return "story." + id + ".body";
+            return lines[0].textKey;
         }
 
         public String title() {
@@ -67,16 +214,29 @@ public final class StoryManager {
         }
 
         public String body() {
-            return Localization.t(bodyKey());
+            return lines[0].text();
         }
 
-        /** ボスの Enemy.Kind に対応するストーリーイベントを返す。非ボス種は null。 */
+        /** ボスの Enemy.Kind に対応する戦闘前イベントを返す。非ボス種は null。 */
+        public static Event forBossPreBattle(Enemy.Kind kind) {
+            if (kind == null) {
+                return null;
+            }
+            for (Event e : values()) {
+                if (e.phase == Phase.PRE_BATTLE && e.bossKind == kind) {
+                    return e;
+                }
+            }
+            return null;
+        }
+
+        /** ボスの Enemy.Kind に対応する撃破後イベントを返す。非ボス種は null。 */
         public static Event forBoss(Enemy.Kind kind) {
             if (kind == null) {
                 return null;
             }
             for (Event e : values()) {
-                if (e.bossKind == kind) {
+                if (e.phase == Phase.POST_BATTLE && e.bossKind == kind) {
                     return e;
                 }
             }
@@ -99,7 +259,8 @@ public final class StoryManager {
 
     private final Set<Event> readEvents = new HashSet<Event>();
     private Event activeEvent = null;
-    /** 既読のストーリーをスキップするか（既定 false＝OFF。Issue #238 / #240）。 */
+    private int activeLineIndex = 0;
+    /** 既読のストーリーをスキップするか（既定 false＝毎回表示。Issue #238 / #240）。 */
     private boolean skipRead = false;
 
     /** 指定イベントが既読かどうか。 */
@@ -112,7 +273,6 @@ public final class StoryManager {
         return readEvents.size();
     }
 
-    /** 現在ストーリー表示オーバーレイが開いているか。 */
     /** 既読ストーリーのスキップ設定が ON かどうか（既定 false）。 */
     public boolean isSkipRead() {
         return skipRead;
@@ -124,6 +284,7 @@ public final class StoryManager {
         saveToPreferences();
     }
 
+    /** 現在ストーリー表示オーバーレイが開いているか。 */
     public boolean isShowing() {
         return activeEvent != null;
     }
@@ -133,39 +294,90 @@ public final class StoryManager {
         return activeEvent;
     }
 
+    /** 現在表示中の行インデックス（0 始まり）。 */
+    public int currentLineIndex() {
+        return activeLineIndex;
+    }
+
+    /** 現在表示中のセリフ行（非表示時は null）。 */
+    public Line currentLine() {
+        return activeEvent != null ? activeEvent.lineAt(activeLineIndex) : null;
+    }
+
+    /** 次のセリフ行が残っているか。 */
+    public boolean hasNextLine() {
+        return activeEvent != null && activeLineIndex + 1 < activeEvent.lineCount();
+    }
+
     /**
-     * 未読の場合のみストーリーを表示状態にし、既読フラグを立てて保存する。
-     * 既に既読または null の場合は何もせず false を返す。
+     * ストーリーを表示状態にし、既読フラグを立てて保存する（Issue #238）。
+     * - skipRead が false（既定）のときは既読でも毎回表示する。
+     * - skipRead が true かつ既読のときはスキップして false を返す。
      */
-    public boolean triggerIfUnread(Event event) {
-        if (event == null || readEvents.contains(event)) {
+    public boolean trigger(Event event) {
+        if (event == null) {
             return false;
         }
-        readEvents.add(event);
+        if (skipRead && readEvents.contains(event)) {
+            return false;
+        }
+        boolean newlyRead = readEvents.add(event);
         activeEvent = event;
-        saveToPreferences();
+        activeLineIndex = 0;
+        if (newlyRead) {
+            saveToPreferences();
+        }
         return true;
     }
 
-    /** ゲーム開始時の導入ストーリーを未読時のみ表示する。 */
-    public boolean triggerGameStart() {
-        return triggerIfUnread(Event.GAME_START);
+    /** 後方互換エイリアス（trigger と同義）。 */
+    public boolean triggerIfUnread(Event event) {
+        return trigger(event);
     }
 
-    /** ボス撃破時のストーリーを未読時のみ表示する。 */
+    /** ゲーム開始時の導入ストーリーを表示する（skipRead ON かつ既読ならスキップ）。 */
+    public boolean triggerGameStart() {
+        return trigger(Event.GAME_START);
+    }
+
+    /** ボス戦闘前の掛け合いストーリーを表示する（skipRead ON かつ既読ならスキップ）。 */
+    public boolean triggerBossPreBattle(Enemy.Kind bossKind) {
+        return trigger(Event.forBossPreBattle(bossKind));
+    }
+
+    /** ボス撃破後のストーリーを表示する（skipRead ON かつ既読ならスキップ）。 */
     public boolean triggerBossDefeated(Enemy.Kind bossKind) {
-        return triggerIfUnread(Event.forBoss(bossKind));
+        return trigger(Event.forBoss(bossKind));
+    }
+
+    /**
+     * セリフを 1 行進める。次行があれば true を返して表示継続し、
+     * 最終行ならオーバーレイを閉じて false を返す。
+     */
+    public boolean advance() {
+        if (activeEvent == null) {
+            return false;
+        }
+        if (activeLineIndex + 1 < activeEvent.lineCount()) {
+            activeLineIndex++;
+            return true;
+        }
+        activeEvent = null;
+        activeLineIndex = 0;
+        return false;
     }
 
     /** 表示中のストーリーを即座に閉じる（既読フラグは保持する）。 */
     public void dismiss() {
         activeEvent = null;
+        activeLineIndex = 0;
     }
 
     /** 既読状態と表示中状態をすべて初期化する。 */
     public void clear() {
         readEvents.clear();
         activeEvent = null;
+        activeLineIndex = 0;
     }
 
     /** 既読イベント一覧をカンマ区切り文字列へシリアライズする（宣言順で決定論的）。 */
@@ -197,7 +409,7 @@ public final class StoryManager {
         }
     }
 
-    /** Preferences（"dopamine-mall"）から既読フラグを読み込む（3プラットフォーム共通）。 */
+    /** Preferences（"dopamine-mall"）から既読フラグとスキップ設定を読み込む（3プラットフォーム共通）。 */
     public void loadFromPreferences() {
         try {
             if (Gdx.app == null) {
@@ -211,7 +423,7 @@ public final class StoryManager {
         }
     }
 
-    /** Preferences（"dopamine-mall"）へ既読フラグを保存する（3プラットフォーム共通）。 */
+    /** Preferences（"dopamine-mall"）へ既読フラグとスキップ設定を保存する（3プラットフォーム共通）。 */
     public void saveToPreferences() {
         try {
             if (Gdx.app == null) {
@@ -226,13 +438,17 @@ public final class StoryManager {
         }
     }
 
-    /** 全ストーリーの日本語文字列（タイトル・本文）を返す（テスト・フォント確認用）。 */
+    /** 全ストーリーのローカライズキー一覧を返す（テスト・フォント確認用）。 */
     public static List<String> allLocalizedKeys() {
         List<String> keys = new ArrayList<String>();
         keys.add("story.hint");
+        keys.add("story.hint_next");
         for (Event e : Event.values()) {
             keys.add(e.titleKey());
-            keys.add(e.bodyKey());
+            for (Line line : e.lines) {
+                keys.add(line.speakerKey);
+                keys.add(line.textKey);
+            }
         }
         return keys;
     }
