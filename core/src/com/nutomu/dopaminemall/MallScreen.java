@@ -2193,6 +2193,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (boss != null) {
             setMessage(Localization.t("msg.boss_room_enter", boss.label()));
+            storyManager.triggerBossPreBattle(boss.kind);
         }
         recordEvent("boss_room_enter");
         sfx.play(SoundEffects.Se.BOSS_APPEAR);
@@ -3142,11 +3143,8 @@ public class MallScreen implements Screen, InputProcessor {
         if (target.isBoss) {
             exp *= 5;
         }
-        // お金ドロップ（Q38・決定71：Phase 1。Issue #196 で10倍＋円表記）。
-        int gold = (2 + floorNumber + playRng.nextInt(3)) * 10;
-        if (target.isBoss) {
-            gold *= 5;
-        }
+        // お金ドロップ（Q38・決定71：Phase 1。Issue #196 で10倍＋円表記。Issue #238 で 74F 狂乱副店長に金庫ボーナス追加）。
+        int gold = calculateEnemyGoldDrop(target.kind, target.isBoss, floorNumber, playRng.nextInt(3));
         playerGold += gold;
         setMessage(Localization.t("msg.gold_gained", Localization.formatCurrency(gold)));
         recordEvent("gold_gained");
@@ -3155,6 +3153,21 @@ public class MallScreen implements Screen, InputProcessor {
         if (levelsGained > 0) {
             onLevelUp(levelsGained);
         }
+    }
+
+    /** 74F 狂乱副店長（金庫イベント）撃破時の追加通貨ボーナス（Issue #238）。 */
+    static final int MAD_ASSISTANT_MANAGER_VAULT_BONUS_GOLD = 10000;
+
+    /** 敵撃破時の獲得通貨量を計算する（74F 狂乱副店長はセリフに合わせた多額ボーナスを加算）。 */
+    static int calculateEnemyGoldDrop(Enemy.Kind kind, boolean isBoss, int floorNumber, int rngRoll0To2) {
+        int gold = (2 + floorNumber + rngRoll0To2) * 10;
+        if (isBoss) {
+            gold *= 5;
+            if (kind == Enemy.Kind.MAD_ASSISTANT_MANAGER) {
+                gold += MAD_ASSISTANT_MANAGER_VAULT_BONUS_GOLD;
+            }
+        }
+        return gold;
     }
 
     /** 経験値を加算する。上がったレベル数を返す（複数レベル上がることもある）。 */
@@ -6154,9 +6167,9 @@ public class MallScreen implements Screen, InputProcessor {
                     || keycode == Input.Keys.DPAD_CENTER
                     || keycode == Input.Keys.M || keycode == Input.Keys.N
                     || keycode == Input.Keys.Z || keycode == Input.Keys.X) {
-                storyManager.dismiss();
+                boolean stillShowing = storyManager.advance();
                 sfx.playSelect();
-                recordLastAction("close_story", true);
+                recordLastAction(stillShowing ? "advance_story" : "close_story", true);
             }
             return true;
         }
@@ -7301,11 +7314,11 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // ストーリー表示中は画面タップで即閉じる（Issue #169）。
+        // ストーリー表示中は画面タップで1行送り／最終行で閉じる（Issue #169 / #238）。
         if (storyManager.isShowing()) {
-            storyManager.dismiss();
+            boolean stillShowing = storyManager.advance();
             sfx.playSelect();
-            recordLastAction("close_story", true);
+            recordLastAction(stillShowing ? "advance_story" : "close_story", true);
             return true;
         }
         // デバッグメニュー／スプライト確認画面の表示中は、背後（タイトル画面／
@@ -8002,7 +8015,7 @@ public class MallScreen implements Screen, InputProcessor {
             overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, true, runTitle);
         }
         if (storyManager.isShowing()) {
-            overlayRenderer.drawStory(storyManager.activeEvent(), sprites);
+            overlayRenderer.drawStory(storyManager, sprites);
         }
         if (gameOver) {
             drawGameOver();
@@ -8115,7 +8128,7 @@ public class MallScreen implements Screen, InputProcessor {
         h = (h ^ (showHelp ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showStairsConfirm ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showEncyclopedia ? (encyclopediaTab + 1L) : 0L)) * 1099511628211L;
-        h = (h ^ (storyManager.isShowing() ? (storyManager.activeEvent().ordinal() + 1L) : 0L)) * 1099511628211L;
+        h = (h ^ (storyManager.isShowing() ? ((storyManager.activeEvent().ordinal() + 1L) * 16L + storyManager.currentLineIndex()) : 0L)) * 1099511628211L;
         h = (h ^ (bossRoomActivated ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (message != null ? message.hashCode() : 0)) * 1099511628211L;
         h = (h ^ (debugAttackOverride != null ? debugAttackOverride.intValue() + 1 : 0)) * 1099511628211L;
