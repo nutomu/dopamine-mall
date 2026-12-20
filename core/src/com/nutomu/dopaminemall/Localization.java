@@ -155,110 +155,202 @@ public final class Localization {
                 "ビルド ");
 
         // 操作説明のヘルプオーバーレイ（Tab キー。タスク45）。
-        // N/H の同時押し操作も含め、全操作のキーマッピングを表示する。
-        // （2026-12-08 キーボード配置変更）
+        // セクション分けヘルプ画面（Issue #241：デバイス別操作説明＋システム＋フロア・ギミック）
         put("help.title",
-                "CONTROLS",
-                "操作説明");
+                "HELP",
+                "ヘルプ");
         put("help.hint",
-                "Tab / N / Esc: close",
-                "Tab／N／Esc：閉じる");
-        put("help.move",
-                "Move: Arrow keys / QWE / ASD / ZXC  (1 key = 1 tile)",
-                "移動：矢印キー／QWE・ASD・ZXC（1キー1マス）");
-        put("help.diag",
-                "Diagonals: Q / E / Z / C",
-                "ななめ移動：Q／E／Z／C");
-        put("help.attack",
-                "Attack: J  (front and diagonals)",
-                "攻撃：J（正面・ななめ）");
-        put("help.dash",
-                "Dash: N + direction  (until you hit something)",
-                "ダッシュ：N＋方向キー（ぶつかるまで進む）");
-        put("help.face",
-                "Face only: H + direction  (no move)",
-                "向きだけ変更：H＋方向キー（移動しない）");
-        put("help.diagonly",
-                "Diagonals only: U / R1 + 2 directions",
-                "ななめのみ移動：U／R1＋方向キー2つ");
-        put("help.switch1",
-                "Switch weapon/item: Y+H weapon, Y+N staff, Y+M dart",
-                "武器・アイテム切り替え：Y＋H 武器、Y＋N 杖、Y＋M ダーツ");
-        put("help.switch2",
-                "  Y+J other, Y+U recent 5 in order",
-                "　Y＋J その他、Y＋U 最近使った5つを順に切り替え");
-        put("help.alias",
-                "Number keys 1-5: weapon / staff / dart / other / recent",
-                "数字キー1〜5：武器／杖／ダーツ／その他／最近の切り替え");
-        put("help.inventory",
-                "Menu (Items/Log/Records/Help): START / I  (L1/R1: tabs)",
-                "メニュー（持ち物・ログ・図鑑・ヘルプ）：START／I（L1・R1で切替）");
-        put("help.minimap",
-                "Minimap: SPACE / SELECT (Full / Corner / Off)",
-                "ミニマップ：Space／Select（全体図／角／OFF）");
-        put("help.wait",
-                "Wait: S / . / A+B  (hold A+B to keep waiting)",
-                "待機：S／.／A+B（A+B押しっぱなしで足踏み）");
-        put("help.music",
-                "Music on/off: debug menu",
-                "音楽 ON／OFF：デバッグメニューで切り替え");
-        put("help.state",
-                "Game state overlay: O",
-                "ゲーム状態：O");
-        put("help.dopamine1",
-                "DP (dopamine) drains over time. Refill it by defeating enemies,",
-                "DP（ドーパミン）は時間で減る。敵を倒す・フロアを登る・");
-        put("help.dopamine2",
-                "climbing floors, or using drinks and sweets. Over 100%: ATK up, DEF down.",
-                "ドリンクやスイーツで回復。100%超えで攻撃上昇・防御低下。");
-        put("help.dopamine3",
-                "At 0% HP stops recovering and walking hurts. HP recovers by walking/waiting.",
-                "0%では自然回復が止まり歩行でHPが減る。HPは歩行・待機で少しずつ回復。");
-        put("help.dpaction1",
-                "DP actions: U+J (R1+X) hit-and-away, DP-10%. Attacks 2 tiles ahead.",
-                "DPアクション：U＋J（R1＋X）ヒットアンドアウェイ、DP-10%。2マス先を攻撃。");
-        put("help.dpaction2",
-                "  U+M (R1+A) tackle, DP-12%. Knocks the enemy back. Keys 6 / 7 also work.",
-                "　U＋M（R1＋A）体当たり、DP-12%。敵を飛ばす。数字キー6／7でも可。");
-        put("help.status1",
-                "Status effects: sleep/paralysis/confusion/poison/haste/slow.",
-                "状態異常：睡眠・麻痺・混乱・毒・倍速・鈍足。投げて当てるアイテムで付く。");
-        put("help.status2",
-                "  Bosses shake them off in half the time. ATK/DEF change only via DP.",
-                "　ボスには持続半分で効く。攻撃・防御の変化はDPのみ。");
-        put("help.fast1",
-                "Fast enemies (escaped dog/monkey) move 2 tiles per turn but are fragile.",
-                "速い敵（逃げ出した犬・サル）は1ターンに2歩動くが紙装甲。");
-        put("help.fast2",
-                "  They attack only if already next to you when their turn starts.",
-                "　攻撃はターン開始時に隣接していたときだけ。先に殴れる。");
-        put("help.gimmick1",
-                "Floor gimmicks: slippery/adhesive/mine/spin/heal/DP floors.",
-                "床ギミック：滑る床・吸着床・地雷・回転床・回復床・DP床。");
-        put("help.giant1",
-                "Giant bosses occupy 2x2 tiles: red=weapon, gold=weak point, blue-gray=invincible.",
-                "巨大ボスは2×2マス：赤＝武器部位、金＝弱点部位、青灰＝無敵部位。");
-        put("help.giant2",
-                "  It attacks only when a weapon tile is next to you. Circle behind it!",
-                "　武器部位が隣接したときだけ攻撃してくる。背後に回り込もう。");
-        put("help.gimmick2",
-                "  From 51F: pitfalls, launch pads, warp floors (paired/one-way/random).",
-                "　51階から落とし穴・跳ね上げ床・ワープ床（2点／一方通行／ランダム）。");
-        put("help.gimmick_switch1",
-                "Switch floors: step on one and something happens. Color tells the odds.",
-                "スイッチ床：踏むまで何が起きるか分からない。色で当たる・外れる割合が違う。");
-        put("help.ranged1",
-                "Thrown: darts/marble/battery/golf ball. Bowling ball pierces, max 2 carried.",
-                "投擲：ダーツ・ビー玉・乾電池・ゴルフボール。ボーリング玉は通り抜けて当たる。最大2個。");
-        put("help.ranged2",
-                "  Push a shopping cart to roll it into enemies. Spin floors bend dashes and rolling things.",
-                "　ショッピングカートは押すと転がって敵に当たる。回転床はダッシュと転がる物の方向を曲げる。");
-        put("help.gimmick_switch2",
-                "  Blue is usually good, red is usually bad. Each switch works once.",
-                "　青は当たり多め、赤は外れ多め。1回だけ発動する。");
-        put("help.help",
-                "Help: Tab  (open / close)",
-                "ヘルプ：Tab（開く／閉じる）");
+                "Left/Right: Section  /  B / Esc / Tab: Close",
+                "左右：セクション切替 ／ B・Esc・Tab：閉じる");
+        put("help.hint_tabs",
+                "Left/Right: Section  /  L1/R1: Tabs  /  B / Esc / Tab: Close",
+                "左右：セクション切替 ／ L1・R1：タブ切替 ／ B・Esc・Tab：閉じる");
+
+        // セクションタブ見出し（5セクション）
+        put("help.sec.gamepad.tab",
+                "Gamepad",
+                "ゲームパッド");
+        put("help.sec.firetv.tab",
+                "Fire TV",
+                "Fire TV");
+        put("help.sec.keyboard.tab",
+                "Keyboard",
+                "キーボード");
+        put("help.sec.system.tab",
+                "Systems",
+                "システム");
+        put("help.sec.floor.tab",
+                "Floor",
+                "フロア");
+
+        // セクション本文見出し
+        put("help.sec.gamepad.head_nintendo",
+                "Controls: Gamepad (Nintendo Layout)",
+                "操作：ゲームパッド（Nintendo配置）");
+        put("help.sec.gamepad.head_xbox",
+                "Controls: Gamepad (Xbox Layout)",
+                "操作：ゲームパッド（Xbox配置）");
+        put("help.sec.firetv.head",
+                "Controls: Fire TV Remote",
+                "操作：Fire TVリモコン");
+        put("help.sec.keyboard.head",
+                "Controls: Keyboard & Mouse",
+                "操作：キーボード＋マウス");
+        put("help.sec.system.head",
+                "Game Systems",
+                "システム");
+        put("help.sec.floor.head",
+                "Floor & Gimmicks",
+                "フロア・ギミック");
+
+        // ボタン位置ラベル（#240 パッド配置設定に連動）
+        put("help.pad.nintendo.a", "A(Right)", "A(右)");
+        put("help.pad.nintendo.b", "B(Down)", "B(下)");
+        put("help.pad.nintendo.x", "X(Up)", "X(上)");
+        put("help.pad.nintendo.y", "Y(Left)", "Y(左)");
+        put("help.pad.xbox.a", "A(Down)", "A(下)");
+        put("help.pad.xbox.b", "B(Right)", "B(右)");
+        put("help.pad.xbox.x", "X(Left)", "X(左)");
+        put("help.pad.xbox.y", "Y(Up)", "Y(上)");
+
+        // 1. 操作：ゲームパッド
+        put("help.gp.move",
+                "Move: D-pad (Diagonals: 2 dirs or R1+dir. Web also supports Left Stick)",
+                "移動：十字キー（ななめは2方向同時押し、またはR1＋方向。Web版は左スティックも可）");
+        put("help.gp.attack",
+                "Attack: %s  (Moving into an enemy also attacks)",
+                "攻撃：%s。敵のいるマスへ移動しても攻撃になる");
+        put("help.gp.confirm",
+                "Confirm / Inspect / Stairs: %s",
+                "決定・調べる・階段：%s");
+        put("help.gp.dash",
+                "Cancel / Dash: %s  (Hold %s + direction to dash)",
+                "キャンセル／ダッシュ：%s（%s＋方向でダッシュ）");
+        put("help.gp.face",
+                "Face Only: %s + direction  (Turn without moving)",
+                "向きだけ変更：%s＋方向（移動せずに向きを変える）");
+        put("help.gp.wait",
+                "Wait: %s + %s together  (Hold to keep waiting in place)",
+                "待機：%s＋%s同時押し（押しっぱなしで連続待機・足踏み）");
+        put("help.gp.switch1",
+                "Quick Switch: L1+%s Weapon / L1+%s Gadget / L1+%s Thrown / L1+%s Other",
+                "切り替え：L1＋%s 武器 ／ L1＋%s ガジェット ／ L1＋%s 投げ物 ／ L1＋%s その他");
+        put("help.gp.switch2",
+                "  L1 + R1: Cycle through 5 recently used items",
+                "　L1＋R1：最近使った5つを順に切り替え");
+        put("help.gp.dp",
+                "DP Actions: R1+%s Hit-and-Away (DP-10%) / R1+%s Tackle (DP-12%)",
+                "DPアクション：R1＋%s ヒットアンドアウェイ(DP-10%) ／ R1＋%s 体当たり(DP-12%)");
+        put("help.gp.menu",
+                "Menu: START (L1/R1 tabs, layout in Settings)  /  Minimap: SELECT",
+                "メニュー：START（L1／R1でタブ切替、設定で配置変更可）／ ミニマップ：SELECT");
+
+        // 2. 操作：Fire TV リモコン
+        put("help.tv.move",
+                "Move: D-pad (4 directions). Moving into an enemy attacks.",
+                "移動：十字キー（4方向）。敵のいるマスへ移動で攻撃");
+        put("help.tv.confirm",
+                "Confirm / Inspect / Stairs: Center button",
+                "決定・調べる・階段：中央ボタン");
+        put("help.tv.back",
+                "Back / Close: Back button",
+                "戻る／閉じる：Back");
+        put("help.tv.menu",
+                "Menu: Menu button  (Rewind / Fast-Forward to switch tabs)",
+                "メニュー：メニューボタン（早戻し／早送りでタブ切替）");
+        put("help.tv.section",
+                "Switch Help Section: Left / Right",
+                "ヘルプのセクション切替：左右キー");
+        put("help.tv.note",
+                "Note: Diagonals, dash, wait, and DP actions require a gamepad or keyboard.",
+                "※ ななめ移動・ダッシュ・待機・DPアクション等はゲームパッド／キーボード対応");
+
+        // 3. 操作：キーボード＋マウス
+        put("help.kb.move",
+                "Move: Arrows / W,A,X,D  |  Diagonals: Q / E / Z / C (1 key = 1 tile)",
+                "移動：矢印キー ／ W・A・X・D、ななめ Q／E／Z／C（1キー1マス）");
+        put("help.kb.attack",
+                "Attack: J (front & diagonals)  /  Confirm & Stairs: M / Enter",
+                "攻撃：J（正面・ななめ） ／ 決定・調べる・階段：M／Enter");
+        put("help.kb.dash",
+                "Dash: N + direction  (V to dash forward)",
+                "ダッシュ：N＋方向（Vで向いている方向へ）");
+        put("help.kb.face",
+                "Face Only: H + direction  (or press F then direction)",
+                "向きだけ変更：H＋方向（Fで予約してから方向キー）");
+        put("help.kb.diagwait",
+                "Diagonals Only: U + 2 directions  /  Wait: S / .",
+                "ななめのみ移動：U＋方向キー2つ ／ 待機：S／.");
+        put("help.kb.switch",
+                "Quick Switch: Y+H Weapon / Y+N Gadget / Y+M Thrown / Y+J Other / Y+U Recent 5",
+                "切り替え：Y＋H 武器 ／ Y＋N ガジェット ／ Y＋M 投げ物 ／ Y＋J その他 ／ Y＋U 最近5つ");
+        put("help.kb.num",
+                "Number Keys: 1-5 Quick Switch  /  6-7 DP Actions",
+                "数字キー：1〜5でアイテム切り替え ／ 6・7でDPアクション");
+        put("help.kb.dp",
+                "DP Actions: U+J Hit-and-Away (DP-10%) / U+M Tackle (DP-12%)",
+                "DPアクション：U＋J ヒットアンドアウェイ(DP-10%) ／ U＋M 体当たり(DP-12%)");
+        put("help.kb.menu",
+                "Menu: I (Y/U tabs) / Log: L / Records: K / Help: Tab",
+                "メニュー：I（Y／Uでタブ切替）／ ログ L ／ 図鑑・称号 K ／ ヘルプ Tab");
+        put("help.kb.minimap",
+                "Minimap: Space (Full / Corner / Off)",
+                "ミニマップ：Space（全体図／角／OFF）");
+        put("help.kb.mouse",
+                "Mouse: Click menus & items, scroll wheel to browse lists",
+                "マウス：メニュー・持ち物のクリック選択、スクロール");
+
+        // 4. システム
+        put("help.sys.dp1",
+                "DP (Dopamine) drains over time. Refill via defeats, stairs, drinks, or sweets.",
+                "DP（ドーパミン）は時間で減る。敵撃破・階段上昇・ドリンクやスイーツで回復");
+        put("help.sys.dp2",
+                "Over 100% DP: ATK up, DEF down. At 0%: no HP regen and walking hurts.",
+                "DP100%超えで攻撃上昇・防御低下。0%では自然回復が止まり歩行でHPが減る");
+        put("help.sys.hp",
+                "HP recovers gradually as you walk or wait.",
+                "HPは歩行・待機で少しずつ回復する");
+        put("help.sys.status1",
+                "Status Effects: Sleep, Paralysis, Confusion, Poison, Haste, Slow (via items).",
+                "状態異常：睡眠・麻痺・混乱・毒・倍速・鈍足（投げて当てるアイテムで付与）");
+        put("help.sys.status2",
+                "Bosses halve status duration. Only DP changes ATK and DEF.",
+                "ボスには状態異常の持続が半分。攻撃・防御の変化はDPのみ");
+        put("help.sys.fast",
+                "Fast enemies move 2 tiles/turn with low DEF. They attack only if adjacent at turn start.",
+                "速い敵は1ターンに2歩動くが紙装甲。ターン開始時に隣接していたときだけ攻撃");
+        put("help.sys.giant1",
+                "Giant Bosses (2x2): Red = Weapon, Gold = Weak Point, Blue-Gray = Invincible.",
+                "巨大ボスは2×2マス：赤＝武器部位、金＝弱点部位、青灰＝無敵部位");
+        put("help.sys.giant2",
+                "They attack only when a weapon tile is adjacent. Circle behind them!",
+                "武器部位が隣接したときだけ攻撃してくる。背後に回り込もう");
+        put("help.sys.settings",
+                "Settings tab lets you change gamepad layout, story skip, sound, and language.",
+                "設定タブでパッド配置・既読ストーリースキップ・音・言語を変更できる");
+
+        // 5. フロア・ギミック
+        put("help.flr.gimmick1",
+                "Floor Gimmicks: Slippery, Adhesive, Mine, Spin, Heal, and DP floors.",
+                "床ギミック：滑る床・吸着床・地雷・回転床・回復床・DP床");
+        put("help.flr.gimmick2",
+                "From 51F: Pitfalls, Launch Pads, and Warp floors (paired / one-way / random).",
+                "51階から追加：落とし穴・跳ね上げ床・ワープ床（2点／一方通行／ランダム）");
+        put("help.flr.switch1",
+                "Switch Floors: Stepping on one triggers a surprise effect (once per switch).",
+                "スイッチ床：踏むまで何が起きるか分からない（1回だけ発動）");
+        put("help.flr.switch2",
+                "Switch Color: Blue favors good outcomes; Red favors bad outcomes.",
+                "スイッチ床の色：青は当たり多め、赤は外れ多め");
+        put("help.flr.ranged1",
+                "Thrown Items: Darts, Marble, Battery, Golf Ball.",
+                "投擲：ダーツ・ビー玉・乾電池・ゴルフボール");
+        put("help.flr.ranged2",
+                "Bowling Ball pierces through enemies (max 2 carried).",
+                "ボーリング玉は敵を通り抜けて当たる（最大2個まで）");
+        put("help.flr.cart",
+                "Push a shopping cart to roll it into enemies. Spin floors bend dashes and carts.",
+                "ショッピングカートは押すと転がって敵に当たる。回転床はダッシュと転がる物の向きを曲げる");
 
         put("debug.title",
                 "SPRITE VIEWER",
