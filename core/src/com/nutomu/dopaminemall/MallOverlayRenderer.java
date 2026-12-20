@@ -45,6 +45,23 @@ final class MallOverlayRenderer {
     /** 設定画面の項目行数（ボタンレイアウト / 既読ストーリースキップ / サウンド / 言語。Issue #240）。 */
     static final int SETTINGS_ROW_COUNT = 4;
 
+    /** ヘルプ画面のセクション定数（Issue #241：デバイス別操作説明＋システム＋フロア）。 */
+    static final int HELP_SECTION_GAMEPAD = 0;
+    static final int HELP_SECTION_FIRE_TV = 1;
+    static final int HELP_SECTION_KEYBOARD = 2;
+    static final int HELP_SECTION_SYSTEM = 3;
+    static final int HELP_SECTION_FLOOR = 4;
+    static final int HELP_SECTION_COUNT = 5;
+    static final float HELP_PANEL_W = 900f;
+    static final float HELP_PANEL_H = 588f;
+    static final float HELP_SECTION_BAR_TOP_OFFSET = 52f;
+    static final float HELP_SECTION_BAR_H = 32f;
+    static final float HELP_TOP_DIVIDER_OFFSET = 94f;
+    static final float HELP_HEADING_OFFSET = 112f;
+    static final float HELP_BODY_TOP_OFFSET = 148f;
+    static final float HELP_LINE_H = 32f;
+    static final float HELP_FOOTER_DIVIDER_OFFSET = 46f;
+
     /** ログ履歴画面の1ページ表示行数（Issue #177）。 */
     static final int LOG_VISIBLE_ROWS = 12;
 
@@ -249,6 +266,8 @@ final class MallOverlayRenderer {
     private final float[] logHistoryGeom = new float[5];
     private final float[] settingsMenuGeom = new float[5];
     private final float[] startTabBarGeom = new float[4];
+    private final float[] helpPanelGeom = new float[4];
+    private final float[] helpSectionBarGeom = new float[4];
 
     /** 下部2行メッセージボックスの省略結果キャッシュ（毎フレームの計測・文字列生成を避ける。Issue #188）。 */
     private final String[] cachedStatusRaw = new String[NotificationBanner.MAX_BOTTOM_LINES];
@@ -861,83 +880,281 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
-    /** 操作説明（ヘルプ）のオーバーレイ描画。デバッグ用の情報は出さない。 */
-    void drawHelp() {
-        drawHelp(false);
+    /** ヘルプ画面のセクションインデックスを循環移動する（Issue #241）。 */
+    static int cycleHelpSection(int current, int delta) {
+        int base = (current < 0 || current >= HELP_SECTION_COUNT) ? HELP_SECTION_GAMEPAD : current;
+        return ((base + delta) % HELP_SECTION_COUNT + HELP_SECTION_COUNT) % HELP_SECTION_COUNT;
     }
 
-    /** 操作説明（ヘルプ）のオーバーレイ描画（Startメニュータブ併用時は上端余白を確保。Issue #177）。 */
-    void drawHelp(boolean withStartTabs) {
-        float cx = camera.position.x;
-        float cy = camera.position.y;
-        float panelW = 900;
-        float lineH = withStartTabs ? 18.2f : 19.5f;
-        String[] rows = {
-            Localization.t("help.move"),
-            Localization.t("help.diag"),
-            Localization.t("help.attack"),
-            Localization.t("help.dash"),
-            Localization.t("help.face"),
-            Localization.t("help.diagonly"),
-            Localization.t("help.switch1"),
-            Localization.t("help.switch2"),
-            Localization.t("help.alias"),
-            Localization.t("help.inventory"),
-            Localization.t("help.minimap"),
-            Localization.t("help.wait"),
-            Localization.t("help.dopamine1"),
-            Localization.t("help.dopamine2"),
-            Localization.t("help.dopamine3"),
-            Localization.t("help.dpaction1"),
-            Localization.t("help.dpaction2"),
-            Localization.t("help.status1"),
-            Localization.t("help.status2"),
-            Localization.t("help.fast1"),
-            Localization.t("help.fast2"),
-            Localization.t("help.giant1"),
-            Localization.t("help.giant2"),
-            Localization.t("help.gimmick1"),
-            Localization.t("help.gimmick2"),
-            Localization.t("help.ranged1"),
-            Localization.t("help.ranged2"),
-            Localization.t("help.gimmick_switch1"),
-            Localization.t("help.gimmick_switch2"),
-            Localization.t("help.music"),
-            Localization.t("help.state"),
-            Localization.t("help.help"),
-        };
-        // 行：見出し1行＋操作各行＋閉じる案内1行。
-        int lines = 2 + rows.length;
-        float panelH = (withStartTabs ? 26f : 30f) + lines * lineH + (withStartTabs ? 12f : 16f);
-        float x0 = cx - panelW / 2f;
+    /** ヘルプ画面のセクションタブ表示名（Issue #241）。 */
+    static String helpSectionTabLabel(int section) {
+        switch (section) {
+            case HELP_SECTION_FIRE_TV:
+                return Localization.t("help.sec.firetv.tab");
+            case HELP_SECTION_KEYBOARD:
+                return Localization.t("help.sec.keyboard.tab");
+            case HELP_SECTION_SYSTEM:
+                return Localization.t("help.sec.system.tab");
+            case HELP_SECTION_FLOOR:
+                return Localization.t("help.sec.floor.tab");
+            case HELP_SECTION_GAMEPAD:
+            default:
+                return Localization.t("help.sec.gamepad.tab");
+        }
+    }
+
+    /** ヘルプ画面のセクション本文見出し（ゲームパッド節は現在レイアウトを明示。Issue #241）。 */
+    static String helpSectionHeading(int section, GamepadSettings.Layout layout) {
+        GamepadSettings.Layout safe = layout != null ? layout : GamepadSettings.Layout.NINTENDO;
+        switch (section) {
+            case HELP_SECTION_FIRE_TV:
+                return Localization.t("help.sec.firetv.head");
+            case HELP_SECTION_KEYBOARD:
+                return Localization.t("help.sec.keyboard.head");
+            case HELP_SECTION_SYSTEM:
+                return Localization.t("help.sec.system.head");
+            case HELP_SECTION_FLOOR:
+                return Localization.t("help.sec.floor.head");
+            case HELP_SECTION_GAMEPAD:
+            default:
+                return safe == GamepadSettings.Layout.XBOX
+                        ? Localization.t("help.sec.gamepad.head_xbox")
+                        : Localization.t("help.sec.gamepad.head_nintendo");
+        }
+    }
+
+    /** ヘルプ画面の各セクション本文行リスト（1画面収容・GWT互換・OpenGL非依存。Issue #241）。 */
+    static String[] helpSectionRows(int section, GamepadSettings.Layout layout) {
+        GamepadSettings.Layout safe = layout != null ? layout : GamepadSettings.Layout.NINTENDO;
+        switch (section) {
+            case HELP_SECTION_FIRE_TV:
+                return new String[] {
+                    Localization.t("help.tv.move"),
+                    Localization.t("help.tv.confirm"),
+                    Localization.t("help.tv.back"),
+                    Localization.t("help.tv.menu"),
+                    Localization.t("help.tv.section"),
+                    Localization.t("help.tv.note"),
+                };
+            case HELP_SECTION_KEYBOARD:
+                return new String[] {
+                    Localization.t("help.kb.move"),
+                    Localization.t("help.kb.attack"),
+                    Localization.t("help.kb.dash"),
+                    Localization.t("help.kb.face"),
+                    Localization.t("help.kb.diagwait"),
+                    Localization.t("help.kb.switch"),
+                    Localization.t("help.kb.num"),
+                    Localization.t("help.kb.dp"),
+                    Localization.t("help.kb.menu"),
+                    Localization.t("help.kb.minimap"),
+                    Localization.t("help.kb.mouse"),
+                };
+            case HELP_SECTION_SYSTEM:
+                return new String[] {
+                    Localization.t("help.sys.dp1"),
+                    Localization.t("help.sys.dp2"),
+                    Localization.t("help.sys.hp"),
+                    Localization.t("help.sys.status1"),
+                    Localization.t("help.sys.status2"),
+                    Localization.t("help.sys.fast"),
+                    Localization.t("help.sys.giant1"),
+                    Localization.t("help.sys.giant2"),
+                    Localization.t("help.sys.settings"),
+                };
+            case HELP_SECTION_FLOOR:
+                return new String[] {
+                    Localization.t("help.flr.gimmick1"),
+                    Localization.t("help.flr.gimmick2"),
+                    Localization.t("help.flr.switch1"),
+                    Localization.t("help.flr.switch2"),
+                    Localization.t("help.flr.ranged1"),
+                    Localization.t("help.flr.ranged2"),
+                    Localization.t("help.flr.cart"),
+                };
+            case HELP_SECTION_GAMEPAD:
+            default: {
+                String prefix = safe == GamepadSettings.Layout.XBOX
+                        ? "help.pad.xbox." : "help.pad.nintendo.";
+                String btnA = Localization.t(prefix + "a");
+                String btnB = Localization.t(prefix + "b");
+                String btnX = Localization.t(prefix + "x");
+                String btnY = Localization.t(prefix + "y");
+                return new String[] {
+                    Localization.t("help.gp.move"),
+                    Localization.t("help.gp.attack", btnX),
+                    Localization.t("help.gp.confirm", btnA),
+                    Localization.t("help.gp.dash", btnB, btnB),
+                    Localization.t("help.gp.face", btnY),
+                    Localization.t("help.gp.wait", btnA, btnB),
+                    Localization.t("help.gp.switch1", btnY, btnB, btnA, btnX),
+                    Localization.t("help.gp.switch2"),
+                    Localization.t("help.gp.dp", btnX, btnA),
+                    Localization.t("help.gp.menu"),
+                };
+            }
+        }
+    }
+
+    /** ヘルプパネルの矩形（{左端x, 上端y, 幅, 高さ}。Issue #241）。 */
+    static float[] computeHelpPanelGeometry(float cx, float cy, boolean withStartTabs, float[] out) {
+        float x0 = cx - HELP_PANEL_W / 2f;
         float y0 = withStartTabs
-                ? (cy + MallScreen.VIEW_H / 2f - 54f)
-                : (cy + panelH / 2f);
+                ? (cy + MallScreen.VIEW_H / 2f - 58f)
+                : (cy + HELP_PANEL_H / 2f);
+        out[0] = x0;
+        out[1] = y0;
+        out[2] = HELP_PANEL_W;
+        out[3] = HELP_PANEL_H;
+        return out;
+    }
+
+    /** ヘルプ内セクションバーの矩形（{左端x, 下端y, 幅, 高さ}。Issue #241）。 */
+    static float[] computeHelpSectionBarGeometry(float x0, float y0, float panelW, float[] out) {
+        float pad = 20f;
+        out[0] = x0 + pad;
+        out[1] = y0 - HELP_SECTION_BAR_TOP_OFFSET - HELP_SECTION_BAR_H;
+        out[2] = panelW - pad * 2f;
+        out[3] = HELP_SECTION_BAR_H;
+        return out;
+    }
+
+    /** ヘルプ内セクションバーのタップ判定（該当セクション0..4、外なら-1。Issue #241）。 */
+    static int hitTestHelpSectionBar(float wx, float wy, float x0, float y0, float panelW) {
+        float[] bar = computeHelpSectionBarGeometry(x0, y0, panelW, new float[4]);
+        float bx = bar[0];
+        float by = bar[1];
+        float bw = bar[2];
+        float bh = bar[3];
+        if (wy < by || wy > by + bh || wx < bx || wx > bx + bw) {
+            return -1;
+        }
+        int idx = (int) ((wx - bx) / (bw / HELP_SECTION_COUNT));
+        return Math.max(0, Math.min(HELP_SECTION_COUNT - 1, idx));
+    }
+
+    /** 現在のカメラ位置に対するヘルプパネル矩形（{左端x, 上端y, 幅, 高さ}）。 */
+    float[] helpPanelGeometry(boolean withStartTabs) {
+        return computeHelpPanelGeometry(camera.position.x, camera.position.y,
+                withStartTabs, helpPanelGeom);
+    }
+
+    /** ヘルプ画面のセクションバータップ判定（0..4、外なら-1。Issue #241）。 */
+    int hitTestHelpSection(float wx, float wy, boolean withStartTabs) {
+        float[] g = helpPanelGeometry(withStartTabs);
+        return hitTestHelpSectionBar(wx, wy, g[0], g[1], g[2]);
+    }
+
+    /** 操作説明（ヘルプ）のオーバーレイ描画。デバッグ用の情報は出さない。 */
+    void drawHelp() {
+        drawHelp(false, HELP_SECTION_GAMEPAD, GamepadSettings.Layout.NINTENDO);
+    }
+
+    /** 操作説明（ヘルプ）のオーバーレイ描画（Startメニュータブ併用時は上端余白を確保。Issue #177 / #241）。 */
+    void drawHelp(boolean withStartTabs) {
+        drawHelp(withStartTabs, HELP_SECTION_GAMEPAD, GamepadSettings.Layout.NINTENDO);
+    }
+
+    /** セクション分けされたヘルプ画面を描画する（Issue #241）。 */
+    void drawHelp(boolean withStartTabs, int section, GamepadSettings.Layout gamepadLayout) {
+        int safeSec = (section < 0 || section >= HELP_SECTION_COUNT) ? HELP_SECTION_GAMEPAD : section;
+        float[] g = helpPanelGeometry(withStartTabs);
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float[] bar = computeHelpSectionBarGeometry(x0, y0, panelW, helpSectionBarGeom);
+        float barX = bar[0];
+        float barY = bar[1];
+        float barW = bar[2];
+        float barH = bar[3];
+        float tabW = barW / HELP_SECTION_COUNT;
+        float topDividerY = y0 - HELP_TOP_DIVIDER_OFFSET;
+        float footerDividerY = y0 - panelH + HELP_FOOTER_DIVIDER_OFFSET;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.85f);
+        shapes.setColor(0.03f, 0.04f, 0.08f, 0.90f);
         shapes.rect(x0, y0 - panelH, panelW, panelH);
+        shapes.setColor(MENU_DIVIDER_COLOR);
+        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
+        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        // セクションバー背景とアクティブハイライト
+        shapes.setColor(0.08f, 0.10f, 0.17f, 0.92f);
+        shapes.rect(barX, barY, barW, barH);
+        float activeTabX = barX + safeSec * tabW;
+        shapes.setColor(1f, 0.85f, 0.28f, 0.22f);
+        shapes.rect(activeTabX + 2f, barY + 2f, tabW - 4f, barH - 4f);
+        shapes.setColor(1f, 0.88f, 0.35f, 0.95f);
+        shapes.rect(activeTabX + 2f, barY, tabW - 4f, 3f);
+        drawDivider(x0, panelW, topDividerY);
+        drawDivider(x0, panelW, footerDividerY);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
+        BitmapFont titleFont = Fonts.hudFont;
+        final BitmapFont bodyFont = Fonts.hudSmallFont;
+        String[] rows = helpSectionRows(safeSec, gamepadLayout);
+        String heading = helpSectionHeading(safeSec, gamepadLayout);
+
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        BitmapFont helpFont = Fonts.hudSmallFont;
-        float ty = y0 - 22;
-        helpFont.setColor(Color.YELLOW);
-        helpFont.draw(batch, Localization.t("help.title"), x0 + 16, ty);
-        for (int i = 0; i < rows.length; i++) {
-            ty -= lineH;
-            helpFont.setColor(Color.WHITE);
-            helpFont.draw(batch, rows[i], x0 + 16, ty);
+        // タイトル行 + ページ表示
+        float titleY = y0 - 20f;
+        titleFont.setColor(Color.YELLOW);
+        titleFont.draw(batch, Localization.t("help.title"), x0 + MENU_PAD_X, titleY);
+        String pageLabel = "< " + (safeSec + 1) + " / " + HELP_SECTION_COUNT + " >";
+        layout.setText(bodyFont, pageLabel);
+        bodyFont.setColor(0.76f, 0.84f, 0.95f, 0.95f);
+        bodyFont.draw(batch, pageLabel, x0 + panelW - MENU_PAD_X - layout.width, titleY - 2f);
+
+        // セクションタブ見出し
+        float tabTextY = barY + barH / 2f + bodyFont.getCapHeight() / 2f;
+        for (int i = 0; i < HELP_SECTION_COUNT; i++) {
+            String lbl = helpSectionTabLabel(i);
+            layout.setText(bodyFont, lbl);
+            float lx = barX + i * tabW + (tabW - layout.width) / 2f;
+            if (i == safeSec) {
+                bodyFont.setColor(1f, 0.94f, 0.55f, 1f);
+            } else {
+                bodyFont.setColor(0.74f, 0.79f, 0.88f, 0.90f);
+            }
+            bodyFont.draw(batch, lbl, lx, tabTextY);
         }
-        ty -= lineH;
-        helpFont.setColor(Color.LIGHT_GRAY);
-        helpFont.draw(batch, Localization.t("help.hint"), x0 + 16, ty);
-        helpFont.setColor(Color.WHITE);
+
+        // セクション本文見出し
+        titleFont.setColor(0.65f, 0.90f, 1f, 1f);
+        titleFont.draw(batch, heading, x0 + MENU_PAD_X + 4f, y0 - HELP_HEADING_OFFSET);
+
+        // 本文行（行間・余白を確保し、幅超過時は安全に省略）
+        float textX = x0 + MENU_PAD_X + 12f;
+        float maxBodyW = panelW - (textX - x0) - MENU_PAD_X;
+        TextWidthMeasurer measurer = new TextWidthMeasurer() {
+            @Override
+            public float measure(String s) {
+                layout.setText(bodyFont, s);
+                return layout.width;
+            }
+        };
+        float ty = y0 - HELP_BODY_TOP_OFFSET;
+        for (int i = 0; i < rows.length; i++) {
+            bodyFont.setColor(0.94f, 0.96f, 0.99f, 1f);
+            String fitted = truncateToWidth(rows[i], maxBodyW, measurer);
+            bodyFont.draw(batch, fitted, textX, ty);
+            ty -= HELP_LINE_H;
+        }
+
+        // フッタ操作案内
+        float footerY = y0 - panelH + 28f;
+        bodyFont.setColor(0.68f, 0.76f, 0.88f, 0.95f);
+        bodyFont.draw(batch,
+                Localization.t(withStartTabs ? "help.hint_tabs" : "help.hint"),
+                x0 + MENU_PAD_X, footerY);
+
+        titleFont.setColor(Color.WHITE);
+        bodyFont.setColor(Color.WHITE);
         batch.end();
     }
 
