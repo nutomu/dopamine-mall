@@ -11008,3 +11008,17 @@ archangel
   orig: 141, 160
   offset: 0, 0
   index: -1
+npc_custom_shop
+  rotate: false
+  xy: 1228, 1194
+  size: 115, 208
+  orig: 115, 208
+  offset: 0, 0
+  index: -1
+npc_reseller
+  rotate: false
+  xy: 1228, 1406
+  size: 94, 208
+  orig: 94, 208
+  offset: 0, 0
+  index: -1
