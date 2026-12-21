@@ -5,11 +5,17 @@ android {
     namespace 'com.nutomu.dopaminemall'
     compileSdk 34
 
+    def debugKeystorePath = System.getenv('DEBUG_KEYSTORE_PATH')
+    def debugKeystoreFile = debugKeystorePath ? file(debugKeystorePath) : null
+    def hasFixedDebugKey = debugKeystoreFile != null && debugKeystoreFile.exists()
+    def envVersionCode = System.getenv('ANDROID_VERSION_CODE')
+    def buildVersionCode = (envVersionCode != null && envVersionCode.isInteger()) ? envVersionCode.toInteger() : 1
+
     defaultConfig {
         applicationId 'com.nutomu.dopaminemall'
         minSdk 21
         targetSdk 34
-        versionCode 1
+        versionCode buildVersionCode
         versionName '1.0'
     }
 
@@ -19,7 +25,22 @@ android {
         encoding = 'UTF-8'
     }
 
+    signingConfigs {
+        debug {
+            // CI で復元した固定 debug 鍵が存在する場合のみ適用し、ローカルでは標準の ~/.android/debug.keystore へフォールバックする（Issue #275）
+            if (hasFixedDebugKey) {
+                storeFile debugKeystoreFile
+                storePassword System.getenv('DEBUG_KEYSTORE_PASSWORD') ?: 'android'
+                keyAlias System.getenv('DEBUG_KEY_ALIAS') ?: 'androiddebugkey'
+                keyPassword System.getenv('DEBUG_KEY_PASSWORD') ?: 'android'
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
         }
