@@ -9742,7 +9742,8 @@ public class MallScreen implements Screen, InputProcessor {
                 px, py, height);
     }
 
-    /** 預かりNPCを店員スプライト＋識別カラーで描画する（Issue #151）。 */
+    /** NPCを専用スプラッシュ（正面のみ、歩行なし）で描画する。
+     * 画像が読めない場合は従来の店員スプライト＋識別カラーへフォールバックする。 */
     private void drawNpc(DepositNpc.FloorNpc npc) {
         if (npc == null) {
             return;
@@ -9750,6 +9751,16 @@ public class MallScreen implements Screen, InputProcessor {
         float px = tileX(npc.x);
         float py = tileY(npc.y);
         sprites.drawShadow(batch, px, py, TILE * 0.625f);
+        String splashPath = npc.kind == DepositNpc.NpcKind.BLACKSMITH
+                ? "splash/npc_custom_shop.png" : "splash/npc_reseller.png";
+        Texture splash = sprites.loadOptionalSplash(splashPath);
+        if (splash != null) {
+            float h = TILE;
+            float w = h * splash.getWidth() / (float) splash.getHeight();
+            batch.setColor(1f, 1f, 1f, 1f);
+            batch.draw(splash, px - w / 2f, py, w, h);
+            return;
+        }
         Enemy.Kind spriteKind = npc.kind == DepositNpc.NpcKind.BLACKSMITH
                 ? Enemy.Kind.CHARISMATIC_CLERK : Enemy.Kind.MEDDLESOME_CLERK;
         batch.setColor(npc.kind.r, npc.kind.g, npc.kind.b, 1f);
