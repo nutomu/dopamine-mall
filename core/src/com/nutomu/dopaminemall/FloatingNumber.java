@@ -57,10 +57,15 @@ public final class FloatingNumber {
     public static final float STACK_OFFSET_Y = 18f;
     /** 同一タイルで縦ずらし判定を行う経過時間しきい値（秒）。 */
     public static final float STACK_WINDOW = 0.35f;
-    /** 同時表示数の上限（超えた場合は最古を削除して描画負荷を抑える）。 */
+    /** 同時表示数の上限（超えた場合は最古の通常ダメージを優先削除し、無ければ最古を削除して描画負荷を抑える）。 */
     public static final int MAX_POPUPS = 24;
 
     private final List<Entry> entries = new ArrayList<Entry>();
+
+    /** 上限超過時に優先保護すべき重要ポップ（会心・被弾・回復）かどうか。 */
+    public static boolean isImportant(Kind kind) {
+        return kind != null && kind != Kind.ENEMY_DAMAGE;
+    }
 
     public void spawnDamage(int tileX, int tileY, int amount, boolean critical, boolean toPlayer) {
         if (amount <= 0) {
@@ -83,6 +88,9 @@ public final class FloatingNumber {
         if (text == null || text.isEmpty() || kind == null) {
             return;
         }
+        if (entries.size() >= MAX_POPUPS) {
+            entries.remove(findEvictionIndex());
+        }
         int sameTileRecent = 0;
         for (int i = 0; i < entries.size(); i++) {
             Entry e = entries.get(i);
@@ -90,10 +98,16 @@ public final class FloatingNumber {
                 sameTileRecent++;
             }
         }
-        if (entries.size() >= MAX_POPUPS) {
-            entries.remove(0);
-        }
         entries.add(new Entry(tileX, tileY, text, kind, sameTileRecent * STACK_OFFSET_Y));
+    }
+
+    private int findEvictionIndex() {
+        for (int i = 0; i < entries.size(); i++) {
+            if (!isImportant(entries.get(i).kind)) {
+                return i;
+            }
+        }
+        return 0;
     }
 
     public void update(float delta) {
