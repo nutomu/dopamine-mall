@@ -78,6 +78,41 @@ public class FloatingNumberTest {
     }
 
     @Test
+    public void evictionPrioritizesOldestNormalDamageOverImportantPopups() {
+        FloatingNumber fn = new FloatingNumber();
+        // 先頭に重要ポップ3種（会心・被弾・回復）を登録
+        fn.spawnDamage(0, 0, 50, true, false);
+        fn.spawnDamage(1, 0, 12, false, true);
+        fn.spawnHeal(2, 0, 30);
+
+        // 通常ダメージで上限超過まで埋める（重要3 + 通常21 = 24件、さらに通常3件追加）
+        for (int i = 1; i <= FloatingNumber.MAX_POPUPS; i++) {
+            fn.spawnDamage(i, 1, i, false, false);
+        }
+        assertEquals(FloatingNumber.MAX_POPUPS, fn.size());
+
+        // 重要ポップ3種は先頭に残ったまま、最古の通常ダメージ(1, 2, 3)から順に削除される
+        assertEquals("50!", fn.get(0).text);
+        assertEquals(FloatingNumber.Kind.CRITICAL_DAMAGE, fn.get(0).kind);
+        assertEquals("12", fn.get(1).text);
+        assertEquals(FloatingNumber.Kind.PLAYER_DAMAGE, fn.get(1).kind);
+        assertEquals("+30", fn.get(2).text);
+        assertEquals(FloatingNumber.Kind.HEAL, fn.get(2).kind);
+        assertEquals("4", fn.get(3).text);
+        assertEquals(FloatingNumber.Kind.ENEMY_DAMAGE, fn.get(3).kind);
+
+        // 通常ダメージが1件も無い状態で上限超過した場合は、最古の重要ポップが削除される
+        fn.clear();
+        for (int i = 1; i <= FloatingNumber.MAX_POPUPS; i++) {
+            fn.spawnDamage(i, 2, i, true, false);
+        }
+        fn.spawnHeal(0, 3, 99);
+        assertEquals(FloatingNumber.MAX_POPUPS, fn.size());
+        assertEquals("2!", fn.get(0).text);
+        assertEquals("+99", fn.get(FloatingNumber.MAX_POPUPS - 1).text);
+    }
+
+    @Test
     public void allKindsHaveValidColors() {
         for (FloatingNumber.Kind k : FloatingNumber.Kind.values()) {
             assertTrue(k.r >= 0f && k.r <= 1f);
