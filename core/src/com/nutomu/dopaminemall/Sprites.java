@@ -2,6 +2,7 @@ package com.nutomu.dopaminemall;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.glutils.FileTextureData;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
@@ -937,9 +938,24 @@ public class Sprites {
         }
     }
 
+    /** スプラッシュとして使えるアルファ付きフォーマットか（Issue #280）。 */
+    static boolean hasAlphaFormat(Pixmap.Format format) {
+        return format == Pixmap.Format.RGBA8888
+                || format == Pixmap.Format.RGBA4444
+                || format == Pixmap.Format.LuminanceAlpha;
+    }
+
+    /** ミップマップ生成が安全な2の冪サイズか（WebGL1 の NPOT 制約回避。Issue #280）。 */
+    static boolean isPowerOfTwo(int value) {
+        return value > 0 && (value & (value - 1)) == 0;
+    }
+
     /**
-     * ストーリー表示用のスプラッシュ画像を遅延読み込みする（Issue #169）。
-     * 画像ファイルが未配置の場合は null をキャッシュして返す（例外を投げない）。
+     * ストーリー表示用のスプラッシュ画像を遅延読み込みする（Issue #169 / #280）。
+     * - 未配置、またはアルファなし（背景矩形が出る）画像は null をキャッシュして返し、
+     *   描画側の既存フォールバックに任せる。透過版を配置すれば自動で使われる。
+     * - 縮小時のジャギー対策にミップマップを生成し MipMapLinearLinear を使う
+     *   （2の冪サイズのみ。ドット絵スプライト側のフィルタは変更しない）。
      */
     public Texture loadOptionalSplash(String path) {
         if (path == null || path.isEmpty()) {
@@ -951,7 +967,27 @@ public class Sprites {
         Texture loaded = null;
         try {
             if (Gdx.files != null && Gdx.files.internal(path).exists()) {
-                loaded = loadPath(path);
+                // アルファ有無とサイズだけ先に確認し、本体は FileHandle 経由で読む
+                // （GLコンテキスト復帰時の再アップロードを可能にするため）。
+                boolean usable = false;
+                boolean mipMaps = false;
+                Pixmap pixmap = new Pixmap(Gdx.files.internal(path));
+                try {
+                    usable = hasAlphaFormat(pixmap.getFormat());
+                    mipMaps = isPowerOfTwo(pixmap.getWidth())
+                            && isPowerOfTwo(pixmap.getHeight());
+                } finally {
+                    pixmap.dispose();
+                }
+                if (usable) {
+                    loaded = new Texture(new FileTextureData(
+                                Gdx.files.internal(path), null, null, mipMaps));
+                    loaded.setFilter(mipMaps
+                                    ? Texture.TextureFilter.MipMapLinearLinear
+                                    : Texture.TextureFilter.Linear,
+                            Texture.TextureFilter.Linear);
+                    all.add(loaded);
+                }
             }
         } catch (Exception ignored) {
             loaded = null;
