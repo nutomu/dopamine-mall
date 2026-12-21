@@ -954,7 +954,7 @@ public class Sprites {
      * ストーリー表示用のスプラッシュ画像を遅延読み込みする（Issue #169 / #280）。
      * - 未配置、またはアルファなし（背景矩形が出る）画像は null をキャッシュして返し、
      *   描画側の既存フォールバックに任せる。透過版を配置すれば自動で使われる。
-     * - 縮小時のジャギー対策にミップマップを生成し LinearMipmapLinear を使う
+     * - 縮小時のジャギー対策にミップマップを生成し MipMapLinearLinear を使う
      *   （2の冪サイズのみ。ドット絵スプライト側のフィルタは変更しない）。
      */
     public Texture loadOptionalSplash(String path) {
@@ -983,7 +983,7 @@ public class Sprites {
                     loaded = new Texture(new FileTextureData(
                                 Gdx.files.internal(path), null, null, mipMaps));
                     loaded.setFilter(mipMaps
-                                    ? Texture.TextureFilter.LinearMipmapLinear
+                                    ? Texture.TextureFilter.MipMapLinearLinear
                                     : Texture.TextureFilter.Linear,
                             Texture.TextureFilter.Linear);
                     all.add(loaded);
