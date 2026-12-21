@@ -35,11 +35,43 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Restore fixed debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::error::Secret DEBUG_KEYSTORE_BASE64 is not set."
+            exit 1
+          fi
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/debug.keystore"
+          echo "DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+
       - name: Build debug APK
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew :android:assembleDebug --stacktrace
+
+      - name: Remove temporary debug keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/debug.keystore"
 
       - name: Rename APK
         run: cp android/build/outputs/apk/debug/android-debug.apk dopamine-mall-debug.apk
+
+      - name: Print APK signing certificate digest
+        run: |
+          APKSIGNER=""
+          if [ -n "${ANDROID_SDK_ROOT:-}" ] && [ -d "$ANDROID_SDK_ROOT/build-tools" ]; then
+            APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          fi
+          if [ -z "$APKSIGNER" ] && [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/build-tools" ]; then
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          fi
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs dopamine-mall-debug.apk
+          else
+            keytool -printcert -jarfile dopamine-mall-debug.apk | head -n 20 || true
+          fi
 
       - name: Build desktop jar
         run: ./gradlew :desktop:dist --stacktrace
@@ -89,6 +121,7 @@ jobs:
             キーボードの矢印キー / WASD で遊べます。
 
             注意：開発中のバージョンです。動作が不安定な場合があります。
+            署名固定化後の初回のみ、旧版との署名不一致のため一度アンインストールしてからインストールしてください（以降は上書きインストール可能です）。
           files: |
             dopamine-mall-debug.apk
             dopamine-mall-desktop.jar
