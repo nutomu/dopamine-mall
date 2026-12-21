@@ -103,15 +103,9 @@ public class NotificationBannerTest {
         assertEquals("タイムセール開催中！", banner.bottomLine(1));
         assertEquals(NotificationBanner.IMPORTANT_G, banner.bottomLineG(1), 0.0001f);
 
-        // 3件目は待機キューへ積まれ、▼送り（advanceStatus）で最古行が押し出される（Issue #251）
+        // 先頭が通常文なら最新優先で即座に押し出される（Issue #279 第1段階）
         assertFalse(banner.hasPendingMessages());
         assertTrue(banner.showStatusRecovered("HPが20回復した！"));
-        assertTrue(banner.hasPendingMessages());
-        assertEquals(1, banner.pendingMessageCount());
-        assertEquals("1行目", banner.bottomLine(0));
-        assertEquals("タイムセール開催中！", banner.bottomLine(1));
-
-        assertTrue(banner.advanceStatus());
         assertFalse(banner.hasPendingMessages());
         assertEquals(2, banner.bottomLineCount());
         assertEquals("タイムセール開催中！", banner.bottomLine(0));
@@ -144,13 +138,13 @@ public class NotificationBannerTest {
         assertFalse(banner.showNormal("スライムに10ダメージ！"));
         assertEquals(2, banner.bottomLineCount());
 
-        // 3件目（待機キュー末尾）と同一の連続メッセージも抑制される
+        // 先頭が通常文なら3件目は即座に表示され、同じ連続メッセージも抑制される
         assertTrue(banner.showNormal("スライムを倒した！"));
         assertFalse(banner.showNormal("スライムを倒した！"));
-        assertEquals(1, banner.pendingMessageCount());
+        assertFalse(banner.hasPendingMessages());
+        assertEquals("スライムを倒した！", banner.bottomLine(1));
 
         // 完全にフェードアウトした後なら同じメッセージを再表示できる
-        assertTrue(banner.advanceStatus());
         for (int i = 0; i < 14; i++) {
             banner.update(0.25f);
         }
@@ -169,25 +163,19 @@ public class NotificationBannerTest {
         assertTrue(banner.showNormal("店員を倒した！"));
         assertFalse(banner.hasPendingMessages());
 
-        // 3件目・4件目で待機キューに入り▼インジケータが有効になる
+        // 3件目は先頭が通常文なので即表示され、4件目は先頭が重要文（倒した）の保証時間中のため待機キューに入る
         assertTrue(banner.showImportant("120Gを手に入れた！"));
-        assertTrue(banner.showStatusRecovered("レベルが2に上がった！"));
-        assertTrue(banner.hasPendingMessages());
-        assertEquals(2, banner.pendingMessageCount());
-        assertTrue(banner.pendingIndicatorAlpha() > 0f);
-        assertEquals("店員に12ダメージ！", banner.bottomLine(0));
-        assertEquals("店員を倒した！", banner.bottomLine(1));
-
-        // 自動スクロール間隔を超えると自動で1行送られる
-        for (int i = 0; i < 5; i++) {
-            banner.update(0.25f);
-        }
-        assertEquals(1, banner.pendingMessageCount());
+        assertFalse(banner.hasPendingMessages());
         assertEquals("店員を倒した！", banner.bottomLine(0));
         assertEquals("120Gを手に入れた！", banner.bottomLine(1));
 
-        // 次の自動スクロールで4件目も反映され、▼待ちが解消する
-        for (int i = 0; i < 5; i++) {
+        assertTrue(banner.showStatusRecovered("レベルが2に上がった！"));
+        assertTrue(banner.hasPendingMessages());
+        assertEquals(1, banner.pendingMessageCount());
+        assertTrue(banner.pendingIndicatorAlpha() > 0f);
+
+        // 重要文の最低表示保証時間（0.85秒）を超えると即座に次の重要文へ進む
+        for (int i = 0; i < 4; i++) {
             banner.update(0.25f);
         }
         assertFalse(banner.hasPendingMessages());
@@ -199,6 +187,61 @@ public class NotificationBannerTest {
             banner.update(0.25f);
         }
         assertFalse(banner.isStatusActive());
+    }
+
+    @Test
+    public void normalMessagesAdvanceImmediatelyWithoutLag() {
+        NotificationBanner banner = new NotificationBanner();
+        assertTrue(banner.showNormal("店員に10ダメージ！"));
+        assertTrue(banner.showNormal("10ダメージを受けた！"));
+        assertTrue(banner.showNormal("店員に12ダメージ！"));
+        assertTrue(banner.showNormal("12ダメージを受けた！"));
+
+        assertFalse(banner.hasPendingMessages());
+        assertEquals(0, banner.pendingMessageCount());
+        assertEquals("店員に12ダメージ！", banner.bottomLine(0));
+        assertEquals("12ダメージを受けた！", banner.bottomLine(1));
+    }
+
+    @Test
+    public void importantMessageIsProtectedAndDropsStaleNormalPending() {
+        NotificationBanner banner = new NotificationBanner();
+        assertTrue(banner.showImportant("タイムセール開催中！"));
+        assertTrue(banner.showNormal("店員に8ダメージ！"));
+        assertTrue(banner.showNormal("8ダメージを受けた！"));
+        assertTrue(banner.showNormal("店員に9ダメージ！"));
+        assertTrue(banner.showNormal("9ダメージを受けた！"));
+
+        // 重要文が最低表示時間内なので先頭に残る
+        assertEquals("タイムセール開催中！", banner.bottomLine(0));
+        // 未表示の古い通常文は間引かれ、最新の通常文だけが待機キューに残る
+        assertEquals(1, banner.pendingMessageCount());
+
+        // まだ0.85秒未満なので切り替わらない
+        banner.update(0.25f);
+        banner.update(0.25f);
+        assertEquals("タイムセール開催中！", banner.bottomLine(0));
+        assertTrue(banner.hasPendingMessages());
+
+        // 0.85秒を超えると最新文が即反映される
+        banner.update(0.25f);
+        banner.update(0.25f);
+        assertFalse(banner.hasPendingMessages());
+        assertEquals("9ダメージを受けた！", banner.bottomLine(1));
+    }
+
+    @Test
+    public void importantKeywordDetectionWorksForJaAndEn() {
+        assertTrue(NotificationBanner.isImportantMessage("会心の一撃！",
+                NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B));
+        assertTrue(NotificationBanner.isImportantMessage("店員を倒した！",
+                NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B));
+        assertTrue(NotificationBanner.isImportantMessage("Critical hit!",
+                NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B));
+        assertTrue(NotificationBanner.isImportantMessage("任意の放送",
+                NotificationBanner.IMPORTANT_R, NotificationBanner.IMPORTANT_G, NotificationBanner.IMPORTANT_B));
+        assertFalse(NotificationBanner.isImportantMessage("店員に8ダメージ！",
+                NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B));
     }
 
     @Test
