@@ -36,6 +36,9 @@ public final class NotificationBanner {
     /** 待機メッセージがあるときの自動スクロール間隔（秒。テンポを落とさず送りボタンと併用、Issue #251）。 */
     public static final float AUTO_SCROLL_INTERVAL = 1.1f;
 
+    /** 重要文（会心・撃破・入手・放送等）を最低限表示する保証時間（秒。Issue #279 第1段階）。 */
+    public static final float IMPORTANT_MIN_DISPLAY = 0.85f;
+
     /** 「壁だ。」を表示する連続衝突回数のしきい値（Issue #251）。 */
     public static final int WALL_BUMP_SHOW_THRESHOLD = 3;
 
@@ -84,12 +87,15 @@ public final class NotificationBanner {
     private final float[] bottomR = new float[MAX_BOTTOM_LINES];
     private final float[] bottomG = new float[MAX_BOTTOM_LINES];
     private final float[] bottomB = new float[MAX_BOTTOM_LINES];
+    private final boolean[] bottomImportant = new boolean[MAX_BOTTOM_LINES];
+    private final float[] bottomAge = new float[MAX_BOTTOM_LINES];
     private int bottomCount = 0;
 
     private final String[] pendingLines = new String[MAX_PENDING_MESSAGES];
     private final float[] pendingR = new float[MAX_PENDING_MESSAGES];
     private final float[] pendingG = new float[MAX_PENDING_MESSAGES];
     private final float[] pendingB = new float[MAX_PENDING_MESSAGES];
+    private final boolean[] pendingImportant = new boolean[MAX_PENDING_MESSAGES];
     private int pendingHead = 0;
     private int pendingCount = 0;
 
@@ -125,38 +131,74 @@ public final class NotificationBanner {
         this.centerElapsed = 0f;
     }
 
-    /** 下部2行メッセージボックスに通常メッセージ（白）を追加表示する（Issue #176 / #251）。 */
+    /** 重要文かどうかを色とキーワードから判定する（Issue #279 第1段階）。 */
+    public static boolean isImportantMessage(String message, float r, float g, float b) {
+        if (colorMatches(r, g, b, IMPORTANT_R, IMPORTANT_G, IMPORTANT_B)) {
+            return true;
+        }
+        if (message == null) {
+            return false;
+        }
+        return message.contains("会心")
+                || message.contains("倒した")
+                || message.contains("手に入れた")
+                || message.contains("拾った")
+                || message.contains("レベルが")
+                || message.contains("Critical")
+                || message.contains("critical")
+                || message.contains("defeated")
+                || message.contains("obtained")
+                || message.contains("picked up")
+                || message.contains("leveled up");
+    }
+
+    private static boolean colorMatches(float r1, float g1, float b1,
+                                        float r2, float g2, float b2) {
+        return Math.abs(r1 - r2) < 0.01f
+                && Math.abs(g1 - g2) < 0.01f
+                && Math.abs(b1 - b2) < 0.01f;
+    }
+
+    /** 下部2行メッセージボックスに通常メッセージ（白）を追加表示する（Issue #176 / #251 / #279）。 */
     public boolean showNormal(String message) {
-        return showStatus(message, NORMAL_R, NORMAL_G, NORMAL_B);
+        return showStatus(message, NORMAL_R, NORMAL_G, NORMAL_B,
+                isImportantMessage(message, NORMAL_R, NORMAL_G, NORMAL_B));
     }
 
-    /** 下部2行メッセージボックスに重要放送・称号解放（金／黄）を追加表示する（Issue #176 / #251）。 */
+    /** 下部2行メッセージボックスに重要放送・称号解放（金／黄）を追加表示する（Issue #176 / #251 / #279）。 */
     public boolean showImportant(String message) {
-        return showStatus(message, IMPORTANT_R, IMPORTANT_G, IMPORTANT_B);
+        return showStatus(message, IMPORTANT_R, IMPORTANT_G, IMPORTANT_B, true);
     }
 
-    /** 下部メッセージボックスに状態異常の付与を表示する。 */
+    /** 下部メッセージボックスに状態異常の付与を表示する（重要文として最低表示時間を保証）。 */
     public boolean showStatusApplied(StatusEffect.Kind kind, String message) {
         float[] accent = statusBorderColor(kind);
-        return showStatus(message, accent[0], accent[1], accent[2]);
+        return showStatus(message, accent[0], accent[1], accent[2], true);
     }
 
-    /** 下部メッセージボックスに状態異常の回復・解除・HP/DP回復を表示する。 */
+    /** 下部メッセージボックスに状態異常の回復・解除・HP/DP回復を表示する（重要文として最低表示時間を保証）。 */
     public boolean showStatusRecovered(String message) {
-        return showStatus(message, RECOVERY_R, RECOVERY_G, RECOVERY_B);
+        return showStatus(message, RECOVERY_R, RECOVERY_G, RECOVERY_B, true);
+    }
+
+    /** 色とメッセージ内容から重要度を自動判定して下部ボックスへ追加する（互換用）。 */
+    public boolean showStatus(String message, float r, float g, float b) {
+        return showStatus(message, r, g, b, isImportantMessage(message, r, g, b));
     }
 
     /**
-     * 下部2行メッセージボックスへ指定色でメッセージを追加表示する（Issue #176 / #251）。
+     * 下部2行メッセージボックスへ指定色・重要度でメッセージを追加表示する（Issue #176 / #251 / #279 第1段階）。
      * <ul>
      *   <li>表示中または待機中の最新メッセージと同一テキストなら連続表示を抑制し {@code false} を返す。</li>
-     *   <li>非表示中なら1行目から新しく始め、1行表示中なら2行目へ追加する（▼待ちなし）。</li>
-     *   <li>2行埋まっている状態で3行目以降が来た場合は待機キューへ積み、▼送り＋自動スクロールで順次送る。</li>
+     *   <li>最新優先：先頭行が重要文の最低表示保証時間（{@link #IMPORTANT_MIN_DISPLAY}）内でなければ、
+     *       即座に先頭行を押し出して最新行を表示する（未表示の古い通常文はログタブ行き）。</li>
+     *   <li>先頭行が重要文で保証時間内の場合は待機キューへ積み、未表示の古い通常文は最新文へ置き換えて
+     *       重要文と最新文が失われないようにする。</li>
      * </ul>
      *
      * @return 新規メッセージとして受理した場合 {@code true}、空文字または連続重複で抑制した場合 {@code false}
      */
-    public boolean showStatus(String message, float r, float g, float b) {
+    public boolean showStatus(String message, float r, float g, float b, boolean important) {
         if (message == null || message.isEmpty()) {
             return false;
         }
@@ -178,11 +220,20 @@ public final class NotificationBanner {
             bottomR[bottomCount] = r;
             bottomG[bottomCount] = g;
             bottomB[bottomCount] = b;
+            bottomImportant[bottomCount] = important;
+            bottomAge[bottomCount] = 0f;
             bottomCount++;
             this.statusElapsed = 0f;
             return true;
         }
-        // 3行以上たまった場合は待機キューへ積む（上限超過時のみ最古を1行送り出して最新を失わない）
+        // 最新優先：先頭行が重要文の最低表示保証中でなければ、待機させず即表示して遅れゼロにする
+        if (pendingCount == 0 && !isLineProtected(0)) {
+            shiftBottomAndAppend(message, r, g, b, important);
+            this.statusElapsed = STATUS_FADE_IN;
+            return true;
+        }
+        // 重要文が最低表示保証中の場合は待機キューへ積む。古い未表示の通常文が溜まらないよう整理する
+        pruneStaleNormalPending();
         if (pendingCount >= MAX_PENDING_MESSAGES) {
             shiftAndPopPending();
         }
@@ -192,6 +243,7 @@ public final class NotificationBanner {
         pendingR[tail] = r;
         pendingG[tail] = g;
         pendingB[tail] = b;
+        pendingImportant[tail] = important;
         pendingCount++;
         if (wasEmpty && statusElapsed > STATUS_FADE_IN) {
             statusElapsed = STATUS_FADE_IN;
@@ -224,8 +276,12 @@ public final class NotificationBanner {
         }
         if (bottomCount > 0 && statusElapsed < STATUS_DURATION) {
             statusElapsed += step;
+            for (int i = 0; i < bottomCount; i++) {
+                bottomAge[i] += step;
+            }
             if (pendingCount > 0) {
-                if (statusElapsed >= AUTO_SCROLL_INTERVAL) {
+                // 先頭行の重要文が最低表示時間を過ぎたら、自動スクロールを待たずに次の文を表示して遅れを防ぐ
+                if (!isLineProtected(0) || statusElapsed >= AUTO_SCROLL_INTERVAL) {
                     advanceStatus();
                 }
             } else if (statusElapsed > STATUS_DURATION) {
@@ -247,6 +303,8 @@ public final class NotificationBanner {
         bottomCount = 0;
         for (int i = 0; i < MAX_BOTTOM_LINES; i++) {
             bottomLines[i] = null;
+            bottomImportant[i] = false;
+            bottomAge[i] = 0f;
         }
         clearPendingQueue();
     }
@@ -355,19 +413,66 @@ public final class NotificationBanner {
         return null;
     }
 
-    private void shiftAndPopPending() {
+    private boolean isLineProtected(int index) {
+        return index >= 0 && index < bottomCount
+                && bottomImportant[index] && bottomAge[index] < IMPORTANT_MIN_DISPLAY;
+    }
+
+    private void shiftBottomAndAppend(String message, float r, float g, float b, boolean important) {
         for (int i = 0; i < MAX_BOTTOM_LINES - 1; i++) {
             bottomLines[i] = bottomLines[i + 1];
             bottomR[i] = bottomR[i + 1];
             bottomG[i] = bottomG[i + 1];
             bottomB[i] = bottomB[i + 1];
+            bottomImportant[i] = bottomImportant[i + 1];
+            bottomAge[i] = bottomAge[i + 1];
         }
         int last = MAX_BOTTOM_LINES - 1;
-        bottomLines[last] = pendingLines[pendingHead];
-        bottomR[last] = pendingR[pendingHead];
-        bottomG[last] = pendingG[pendingHead];
-        bottomB[last] = pendingB[pendingHead];
+        bottomLines[last] = message;
+        bottomR[last] = r;
+        bottomG[last] = g;
+        bottomB[last] = b;
+        bottomImportant[last] = important;
+        bottomAge[last] = 0f;
+    }
+
+    /** 待機キューから未表示の古い通常文を間引き、重要文だけを保持して最新優先にする。 */
+    private void pruneStaleNormalPending() {
+        if (pendingCount == 0) {
+            return;
+        }
+        int write = 0;
+        for (int i = 0; i < pendingCount; i++) {
+            int src = (pendingHead + i) % MAX_PENDING_MESSAGES;
+            if (pendingImportant[src]) {
+                int dst = (pendingHead + write) % MAX_PENDING_MESSAGES;
+                if (dst != src) {
+                    pendingLines[dst] = pendingLines[src];
+                    pendingR[dst] = pendingR[src];
+                    pendingG[dst] = pendingG[src];
+                    pendingB[dst] = pendingB[src];
+                    pendingImportant[dst] = true;
+                }
+                write++;
+            }
+        }
+        for (int i = write; i < pendingCount; i++) {
+            int idx = (pendingHead + i) % MAX_PENDING_MESSAGES;
+            pendingLines[idx] = null;
+            pendingImportant[idx] = false;
+        }
+        pendingCount = write;
+    }
+
+    private void shiftAndPopPending() {
+        shiftBottomAndAppend(
+                pendingLines[pendingHead],
+                pendingR[pendingHead],
+                pendingG[pendingHead],
+                pendingB[pendingHead],
+                pendingImportant[pendingHead]);
         pendingLines[pendingHead] = null;
+        pendingImportant[pendingHead] = false;
         pendingHead = (pendingHead + 1) % MAX_PENDING_MESSAGES;
         pendingCount--;
     }
@@ -375,6 +480,7 @@ public final class NotificationBanner {
     private void clearPendingQueue() {
         for (int i = 0; i < MAX_PENDING_MESSAGES; i++) {
             pendingLines[i] = null;
+            pendingImportant[i] = false;
         }
         pendingHead = 0;
         pendingCount = 0;
