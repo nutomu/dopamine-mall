@@ -9,3 +9,6 @@ android/assets/version.txt
 .DS_Store
 
 samples/
+# 署名鍵はリポジトリに含めない（Issue #275）
+*.keystore
+*.jks
