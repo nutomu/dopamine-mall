@@ -61,6 +61,57 @@ public class StoryDialogueLayoutTest {
     }
 
     @Test
+    public void fadeDurationsAreShortAndProgressIsMonotonic() {
+        // 3場面フェードの目安：入場・退場 0.2〜0.3秒、行切替クロスフェード 0.15〜0.2秒
+        assertTrue(MallOverlayRenderer.STORY_ENTER_FADE_SECONDS >= 0.2f);
+        assertTrue(MallOverlayRenderer.STORY_ENTER_FADE_SECONDS <= 0.3f);
+        assertTrue(MallOverlayRenderer.STORY_CROSSFADE_SECONDS >= 0.15f);
+        assertTrue(MallOverlayRenderer.STORY_CROSSFADE_SECONDS <= 0.2f);
+        assertTrue(MallOverlayRenderer.STORY_EXIT_FADE_SECONDS >= 0.2f);
+        assertTrue(MallOverlayRenderer.STORY_EXIT_FADE_SECONDS <= 0.3f);
+        float duration = MallOverlayRenderer.STORY_CROSSFADE_SECONDS;
+        assertEquals(0f, MallOverlayRenderer.storyFadeProgress(0f, duration), 0.001f);
+        assertEquals(0f, MallOverlayRenderer.storyFadeProgress(-1f, duration), 0.001f);
+        float mid = MallOverlayRenderer.storyFadeProgress(duration / 2f, duration);
+        assertTrue(mid > 0f && mid < 1f);
+        assertEquals(1f, MallOverlayRenderer.storyFadeProgress(duration, duration), 0.001f);
+        assertEquals(1f, MallOverlayRenderer.storyFadeProgress(10f, duration), 0.001f);
+    }
+
+    @Test
+    public void nextIndicatorBlinksWithinBar() {
+        // ▼点滅アルファは下部メッセージ▼と同じ 0.10〜1.00 の範囲
+        for (float t = 0f; t < 3f; t += 0.05f) {
+            float a = MallOverlayRenderer.storyNextIndicatorAlpha(t);
+            assertTrue(a >= 0.10f && a <= 1.00f);
+        }
+        // ▼は白バーの内側・右下（本文右端に揃う位置）に収まる
+        assertTrue(MallOverlayRenderer.STORY_NEXT_CENTER_Y_FROM_BAR_BOTTOM
+                - MallOverlayRenderer.STORY_NEXT_H / 2f > 0f);
+        assertTrue(MallOverlayRenderer.STORY_NEXT_CENTER_Y_FROM_BAR_BOTTOM
+                + MallOverlayRenderer.STORY_NEXT_H / 2f
+                < MallOverlayRenderer.STORY_BAR_H);
+        // 名前・本文ベースラインも白バーの内側
+        assertTrue(MallOverlayRenderer.STORY_NAME_BASELINE_FROM_BAR_TOP > 0f);
+        assertTrue(MallOverlayRenderer.STORY_NAME_BASELINE_FROM_BAR_TOP
+                + MallOverlayRenderer.STORY_BODY_BASELINE_FROM_NAME
+                < MallOverlayRenderer.STORY_BAR_H);
+    }
+
+    @Test
+    public void heroSpeakerNameIsNamiKido() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            assertEquals("城戸 波深", Localization.t("story.speaker.hero"));
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            assertEquals("Nami Kido", Localization.t("story.speaker.hero"));
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
+
+    @Test
     public void mipMapsOnlyForPowerOfTwoSizes() {
         assertTrue(Sprites.isPowerOfTwo(512));
         assertTrue(Sprites.isPowerOfTwo(1024));

@@ -4092,7 +4092,9 @@ public class MallScreen implements Screen, InputProcessor {
         return isGameplayInputBlocked(gameOver, titleScreen, spriteDebug,
                 showInventory, showLog, debugMenu, showHelp, showSettings,
                 showStairsConfirm, showShopMenu, showNpcMenu, showEncyclopedia,
-                storyManager.isShowing());
+                // 会話モード終了のフェードアウト中も入力を受け付けない
+                storyManager.isShowing()
+                        || (overlayRenderer != null && overlayRenderer.isStoryExiting()));
     }
 
     private void updateHeldInput(float delta) {
@@ -6310,6 +6312,10 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
+        // 会話モード終了のフェードアウト中はキー入力を受け付けない（貫通防止）
+        if (overlayRenderer != null && overlayRenderer.isStoryExiting()) {
+            return true;
+        }
         if (keycode == Input.Keys.TAB) {
             showHelp = true;
             sfx.playSelect();
@@ -7456,6 +7462,10 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction(stillShowing ? "advance_story" : "close_story", true);
             return true;
         }
+        // 会話モード終了のフェードアウト中はタップ入力を受け付けない（貫通防止）
+        if (overlayRenderer != null && overlayRenderer.isStoryExiting()) {
+            return true;
+        }
         // デバッグメニュー／スプライト確認画面の表示中は、背後（タイトル画面／
         // ゲームオーバー画面／マップ移動など）へタップ入力が貫通しないように消費する（Issue #75）。
         if (spriteDebug || debugMenu) {
@@ -8166,9 +8176,8 @@ public class MallScreen implements Screen, InputProcessor {
         if (showEncyclopedia) {
             overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, true, runTitle);
         }
-        if (storyManager.isShowing()) {
-            overlayRenderer.drawStory(storyManager, sprites);
-        }
+        // 非表示中も呼ぶ（閉じたときにフェード状態を初期化するため）
+        overlayRenderer.drawStory(storyManager, sprites, delta);
         if (gameOver) {
             drawGameOver();
         }

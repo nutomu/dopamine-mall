@@ -47,6 +47,36 @@ final class MallOverlayRenderer {
     static final int STORY_BAR_RGB = 0xFFFFFF;
     static final int STORY_NAME_RGB = 0x55565E;
     static final int STORY_BODY_RGB = 0x1C1C22;
+    /** 話者名のベースライン位置（白バー上端からの距離）。名前は本文と同じ24pxフォントで描く。 */
+    static final float STORY_NAME_BASELINE_FROM_BAR_TOP = 32f;
+    /** 本文のベースライン位置（話者名ベースラインからの距離）。 */
+    static final float STORY_BODY_BASELINE_FROM_NAME = 40f;
+    /** 会話モードに入るとき、全体（白バー＋暗転＋立ち絵＋名前・本文）がフェードインする時間（秒）。 */
+    static final float STORY_ENTER_FADE_SECONDS = 0.25f;
+    /** 話者・行が切り替わるとき、立ち絵と名前・本文がクロスフェードする時間（秒）。白バーはそのまま。 */
+    static final float STORY_CROSSFADE_SECONDS = 0.18f;
+    /** 会話モードが終わるとき、全体がフェードアウトする時間（秒）。この間は入力を受け付けない。 */
+    static final float STORY_EXIT_FADE_SECONDS = 0.25f;
+    /** 右下「▼」送りインジケータの半幅・高さ・中心Y（白バー下端からの距離）。形状描画でフォントグリフ非依存。 */
+    static final float STORY_NEXT_HALF_W = 7f;
+    static final float STORY_NEXT_H = 8.5f;
+    static final float STORY_NEXT_CENTER_Y_FROM_BAR_BOTTOM = 24f;
+    /** 「▼」点滅の速さ（下部メッセージ▼の 0.55 + 0.45*sin(elapsed*8) と同方式）。 */
+    static final float STORY_NEXT_BLINK_SPEED = 8f;
+
+    /** フェード進捗（0〜1、イーズアウト）。経過が負なら0、duration 以上で1。 */
+    static float storyFadeProgress(float elapsedSeconds, float durationSeconds) {
+        if (elapsedSeconds <= 0f || durationSeconds <= 0f) {
+            return elapsedSeconds > 0f ? 1f : 0f;
+        }
+        float t = Math.min(1f, elapsedSeconds / durationSeconds);
+        return 1f - (1f - t) * (1f - t);
+    }
+
+    /** 「▼」送りインジケータの点滅アルファ（下部メッセージ▼と同方式、0.10〜1.00）。 */
+    static float storyNextIndicatorAlpha(float elapsedSeconds) {
+        return 0.55f + 0.45f * (float) Math.sin(elapsedSeconds * STORY_NEXT_BLINK_SPEED);
+    }
 
     /** スプラッシュ上半身（上部58%クロップ）の表示サイズ。高さ基準・幅上限つき。 */
     static float[] storyBustSize(int texW, int texH) {
@@ -310,6 +340,27 @@ final class MallOverlayRenderer {
     private final String[] cachedStatusRaw = new String[NotificationBanner.MAX_BOTTOM_LINES];
     private final String[] cachedStatusFitted = new String[NotificationBanner.MAX_BOTTOM_LINES];
     private float cachedStatusMaxW = -1f;
+
+    /**
+     * ストーリー会話のフェード状態（描画側で入場・行切替・退場を検出する）。
+     * storyEvent が表示中（退場フェード中はそのスナップショット）、prevStoryEvent が
+     * クロスフェードで消えていく前行。null なら会話UIは完全に非表示。
+     */
+    private StoryManager.Event storyEvent = null;
+    private int storyLineIndex = -1;
+    private StoryManager.Event prevStoryEvent = null;
+    private int prevStoryLineIndex = -1;
+    private boolean storyEntering = false;
+    private boolean storyExiting = false;
+    private float storyEnterElapsed = 0f;
+    private float storyLineElapsed = 0f;
+    private float storyExitElapsed = 0f;
+    private float storyTotalElapsed = 0f;
+
+    /** 会話モード終了のフェードアウト中か（この間は入力を受け付けない）。 */
+    boolean isStoryExiting() {
+        return storyExiting;
+    }
 
     MallOverlayRenderer(OrthographicCamera camera, SpriteBatch batch,
                         ShapeRenderer shapes, GlyphLayout layout) {
@@ -2443,20 +2494,91 @@ final class MallOverlayRenderer {
      * - 透過済みスプラッシュが未配置（またはアルファなし）の相手は、暗い矩形を描かず
      *   既存の正面スプライトへフォールバックする。透過版を配置すれば自動で切り替わる。
      * - 89F 撃破後の風景プレースホルダは白バーの上側全面に描き、両立させる。
+     * - 話者名は本文と同じ24pxフォント（ビットマップフォントの縮小描画はがくがくするため
+     *   スケール変更はしない）。右下の送り表示は文字ヒントではなく点滅する「▼」三角。
+     * - フェードは3場面：入場時は全体（白バー＋暗転＋立ち絵＋名前・本文）がフェードイン、
+     *   話者・行の切替時は立ち絵と名前・本文がクロスフェード（白バーはそのまま）、
+     *   終了時は全体がフェードアウトしてから通常画面へ戻る。
+     *   入力は入場・クロスフェード中でも受け付け、次行でクロスフェードをやり直す。
+     *   終了フェード中のみ入力を受け付けない（isStoryExiting）。
+     * - 非表示中も毎フレーム呼ばれる前提で、退場フェードの描画と状態初期化を行う。
      */
-    void drawStory(StoryManager storyManager, Sprites sprites) {
-        if (storyManager == null || !storyManager.isShowing()) {
-            return;
+    void drawStory(StoryManager storyManager, Sprites sprites, float delta) {
+        float dt = Math.max(0f, delta);
+        boolean showing = storyManager != null && storyManager.isShowing()
+                && storyManager.activeEvent() != null && storyManager.currentLine() != null;
+        if (showing) {
+            StoryManager.Event event = storyManager.activeEvent();
+            int lineIndex = storyManager.currentLineIndex();
+            if (storyExiting) {
+                // 退場フェード中に次の会話が始まったら、入場からやり直す
+                storyExiting = false;
+                storyEvent = null;
+            }
+            if (storyEvent == null) {
+                // 入場：全体フェードイン
+                storyEvent = event;
+                storyLineIndex = lineIndex;
+                prevStoryEvent = null;
+                prevStoryLineIndex = -1;
+                storyEntering = true;
+                storyEnterElapsed = 0f;
+                storyLineElapsed = STORY_CROSSFADE_SECONDS;
+                storyTotalElapsed = 0f;
+            } else if (event != storyEvent || lineIndex != storyLineIndex) {
+                // 行・話者切替：前行を残してクロスフェード
+                prevStoryEvent = storyEvent;
+                prevStoryLineIndex = storyLineIndex;
+                storyEvent = event;
+                storyLineIndex = lineIndex;
+                storyLineElapsed = 0f;
+            }
+            storyEnterElapsed += dt;
+            if (storyEnterElapsed >= STORY_ENTER_FADE_SECONDS) {
+                storyEntering = false;
+            }
+            storyLineElapsed += dt;
+            storyTotalElapsed += dt;
+        } else {
+            if (storyEvent == null) {
+                return;
+            }
+            if (!storyExiting) {
+                // 終了：全体フェードアウト（表示中だった行のスナップショットを描き続ける）
+                storyExiting = true;
+                storyEntering = false;
+                storyExitElapsed = 0f;
+            }
+            storyExitElapsed += dt;
+            storyLineElapsed += dt;
+            storyTotalElapsed += dt;
+            if (storyExitElapsed >= STORY_EXIT_FADE_SECONDS) {
+                storyEvent = null;
+                storyLineIndex = -1;
+                prevStoryEvent = null;
+                prevStoryLineIndex = -1;
+                storyExiting = false;
+                return;
+            }
         }
-        StoryManager.Event event = storyManager.activeEvent();
-        StoryManager.Line line = storyManager.currentLine();
-        if (event == null || line == null) {
-            return;
+        StoryManager.Event event = storyEvent;
+        // 全体アルファ：入場フェードイン／退場フェードアウト（白バー・暗転にもかかる）
+        float wholeAlpha = storyExiting
+                ? 1f - storyFadeProgress(storyExitElapsed, STORY_EXIT_FADE_SECONDS)
+                : storyEntering
+                        ? storyFadeProgress(storyEnterElapsed, STORY_ENTER_FADE_SECONDS)
+                        : 1f;
+        // クロスフェード進捗：現在行がこの割合、前行が残りの割合で見える
+        float crossAlpha = prevStoryEvent == null
+                ? 1f
+                : storyFadeProgress(storyLineElapsed, STORY_CROSSFADE_SECONDS);
+        if (crossAlpha >= 1f) {
+            prevStoryEvent = null;
+            prevStoryLineIndex = -1;
         }
         float viewLeft = camera.position.x - MallScreen.VIEW_W / 2f;
         float viewBottom = camera.position.y - MallScreen.VIEW_H / 2f;
         float barY = viewBottom;
-        boolean bossActive = line.speaker == StoryManager.Speaker.BOSS;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -2464,7 +2586,7 @@ final class MallOverlayRenderer {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
 
         // 背景は薄く暗転する（プレビュー D1 の 0.38）
-        shapes.setColor(0.02f, 0.02f, 0.05f, STORY_DIM_ALPHA);
+        shapes.setColor(0.02f, 0.02f, 0.05f, STORY_DIM_ALPHA * wholeAlpha);
         shapes.rect(viewLeft, viewBottom, MallScreen.VIEW_W, MallScreen.VIEW_H);
 
         // 89F 撃破後：風景プレースホルダ（白バーの上側全面。アート差し替え前提のグラデーション）
@@ -2478,14 +2600,25 @@ final class MallOverlayRenderer {
                 float r = 0.96f * (1f - t) + 0.34f * t;
                 float g = 0.90f * (1f - t) + 0.64f * t;
                 float b = 0.72f * (1f - t) + 0.96f * t;
-                shapes.setColor(r, g, b, 0.90f);
+                shapes.setColor(r, g, b, 0.90f * wholeAlpha);
                 shapes.rect(viewLeft, skyY + i * bandH, MallScreen.VIEW_W, bandH + 0.5f);
             }
         }
 
         // D1白バー：画面下部いっぱいの純白 #ffffff（枠なし）
-        shapes.setColor(1f, 1f, 1f, 1f);
+        shapes.setColor(1f, 1f, 1f, wholeAlpha);
         shapes.rect(viewLeft, barY, MallScreen.VIEW_W, STORY_BAR_H);
+
+        // 右下：「▼」送りインジケータ（下部メッセージ▼と同方式の点滅＋形状描画。
+        // ▼グリフは font24/32 に未収録のためフォントには依存しない）
+        float nextCx = viewLeft + MallScreen.VIEW_W - STORY_TEXT_RIGHT_PAD - STORY_NEXT_HALF_W;
+        float nextCy = barY + STORY_NEXT_CENTER_Y_FROM_BAR_BOTTOM;
+        shapes.setColor(0x55 / 255f, 0x56 / 255f, 0x5E / 255f,
+                storyNextIndicatorAlpha(storyTotalElapsed) * wholeAlpha);
+        shapes.triangle(
+                nextCx - STORY_NEXT_HALF_W, nextCy + STORY_NEXT_H * 0.5f,
+                nextCx + STORY_NEXT_HALF_W, nextCy + STORY_NEXT_H * 0.5f,
+                nextCx, nextCy - STORY_NEXT_H * 0.5f);
 
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -2493,9 +2626,43 @@ final class MallOverlayRenderer {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
 
+        float textX = viewLeft + STORY_TEXT_X;
+        float textW = MallScreen.VIEW_W - STORY_TEXT_X - STORY_TEXT_RIGHT_PAD;
+        float speakerY = barY + STORY_BAR_H - STORY_NAME_BASELINE_FROM_BAR_TOP;
+        // クロスフェード中は前行（消えていく）→現在行（現れる）の順に重ねる
+        if (prevStoryEvent != null && crossAlpha < 1f) {
+            drawStoryContent(sprites, prevStoryEvent, prevStoryLineIndex,
+                    (1f - crossAlpha) * wholeAlpha, viewLeft, viewBottom, textX, textW, speakerY);
+        }
+        drawStoryContent(sprites, event, storyLineIndex,
+                crossAlpha * wholeAlpha, viewLeft, viewBottom, textX, textW, speakerY);
+
+        // 複数行のページインジケータ（例: 1 / 2）
+        if (event.lineCount() > 1) {
+            BitmapFont bodyFont = Fonts.hudFont;
+            String pageStr = (storyLineIndex + 1) + " / " + event.lineCount();
+            bodyFont.setColor(0.45f, 0.46f, 0.50f, wholeAlpha);
+            layout.setText(bodyFont, pageStr);
+            bodyFont.draw(batch, pageStr,
+                    viewLeft + MallScreen.VIEW_W - layout.width - STORY_TEXT_RIGHT_PAD, speakerY);
+            bodyFont.setColor(Color.WHITE);
+        }
+        batch.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    /** 1行分の立ち絵＋話者名＋本文を指定アルファで描く（クロスフェードの両側で共通）。 */
+    private void drawStoryContent(Sprites sprites, StoryManager.Event event, int lineIndex,
+                                  float alpha, float viewLeft, float viewBottom,
+                                  float textX, float textW, float speakerY) {
+        StoryManager.Line line = event.lineAt(lineIndex);
+        if (line == null || alpha <= 0.001f) {
+            return;
+        }
+        boolean bossActive = line.speaker == StoryManager.Speaker.BOSS;
         // 話者1人のみ：透過済みスプラッシュ上半身がバー左から上へはみ出す
         if (sprites != null) {
-            batch.setColor(Color.WHITE);
+            batch.setColor(1f, 1f, 1f, alpha);
             Texture splash = sprites.loadOptionalSplash(
                     bossActive ? event.splashPath : StoryManager.HERO_SPLASH_PATH);
             if (splash != null) {
@@ -2506,47 +2673,20 @@ final class MallOverlayRenderer {
                 drawCenteredRegion(portrait, viewLeft + STORY_BUST_X, viewBottom,
                         STORY_BUST_MAX_W, STORY_BUST_H * 0.8f);
             }
+            batch.setColor(Color.WHITE);
         }
-        batch.setColor(Color.WHITE);
-
-        // 名前・本文は立ち絵と重ならない右側
-        float textX = viewLeft + STORY_TEXT_X;
-        float textW = MallScreen.VIEW_W - STORY_TEXT_X - STORY_TEXT_RIGHT_PAD;
-        BitmapFont speakerFont = Fonts.font;
+        // 名前・本文は立ち絵と重ならない右側。名前は本文と同じ24pxフォントで描く
+        // （32pxは大きすぎたため。ビットマップフォントのスケール変更はがくがくするので使わない）
         BitmapFont bodyFont = Fonts.hudFont;
-
         // 名前：濃グレー #55565e（N3、話者で色を変えない）
-        speakerFont.setColor(0x55 / 255f, 0x56 / 255f, 0x5E / 255f, 1f);
-        float speakerY = barY + STORY_BAR_H - 30f;
-        speakerFont.draw(batch, line.speakerName(), textX, speakerY);
-
-        // 複数行のページインジケータ（例: 1 / 2）
-        if (event.lineCount() > 1) {
-            String pageStr = (storyManager.currentLineIndex() + 1) + " / " + event.lineCount();
-            bodyFont.setColor(0.45f, 0.46f, 0.50f, 1f);
-            layout.setText(bodyFont, pageStr);
-            bodyFont.draw(batch, pageStr,
-                    viewLeft + MallScreen.VIEW_W - layout.width - STORY_TEXT_RIGHT_PAD, speakerY - 4f);
-        }
-
+        bodyFont.setColor(0x55 / 255f, 0x56 / 255f, 0x5E / 255f, alpha);
+        bodyFont.draw(batch, line.speakerName(), textX, speakerY);
         // 本文：#1c1c22
-        bodyFont.setColor(0x1C / 255f, 0x1C / 255f, 0x22 / 255f, 1f);
+        bodyFont.setColor(0x1C / 255f, 0x1C / 255f, 0x22 / 255f, alpha);
         layout.setText(bodyFont, line.text(), bodyFont.getColor(), textW,
                 com.badlogic.gdx.utils.Align.left, true);
-        bodyFont.draw(batch, layout, textX, speakerY - 42f);
-
-        // 右下：次へ／進むヒント
-        String hint = storyManager.hasNextLine()
-                ? Localization.t("story.hint_next")
-                : Localization.t("story.hint");
-        bodyFont.setColor(0.45f, 0.46f, 0.50f, 1f);
-        layout.setText(bodyFont, hint);
-        bodyFont.draw(batch, hint,
-                viewLeft + MallScreen.VIEW_W - layout.width - STORY_TEXT_RIGHT_PAD, barY + 30f);
-
-        speakerFont.setColor(Color.WHITE);
+        bodyFont.draw(batch, layout, textX, speakerY - STORY_BODY_BASELINE_FROM_NAME);
         bodyFont.setColor(Color.WHITE);
-        batch.end();
     }
 
 
