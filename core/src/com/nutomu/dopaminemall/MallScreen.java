@@ -9742,7 +9742,7 @@ public class MallScreen implements Screen, InputProcessor {
                 px, py, height);
     }
 
-    /** NPCを専用スプラッシュ（正面のみ、歩行なし）で描画する。
+    /** NPCをNPCスプライト（デフォルメ由来、正面のみ、歩行なし）で描画する。
      * 画像が読めない場合は従来の店員スプライト＋識別カラーへフォールバックする。 */
     private void drawNpc(DepositNpc.FloorNpc npc) {
         if (npc == null) {
@@ -9751,15 +9751,14 @@ public class MallScreen implements Screen, InputProcessor {
         float px = tileX(npc.x);
         float py = tileY(npc.y);
         sprites.drawShadow(batch, px, py, TILE * 0.625f);
-        String splashPath = npc.kind == DepositNpc.NpcKind.BLACKSMITH
-                ? "splash/npc_custom_shop.png" : "splash/npc_reseller.png";
-        Texture splash = sprites.loadOptionalSplash(splashPath);
-        if (splash != null) {
-            float h = TILE;
-            float w = h * splash.getWidth() / (float) splash.getHeight();
+        String spriteName = npc.kind == DepositNpc.NpcKind.BLACKSMITH
+                ? "npc_custom_shop" : "npc_reseller";
+        try {
             batch.setColor(1f, 1f, 1f, 1f);
-            batch.draw(splash, px - w / 2f, py, w, h);
+            sprites.drawCharacter(batch, spriteName, px, py, TILE);
             return;
+        } catch (Exception ignored) {
+            // NPCスプライト未配置時は下のフォールバックで描く。
         }
         Enemy.Kind spriteKind = npc.kind == DepositNpc.NpcKind.BLACKSMITH
                 ? Enemy.Kind.CHARISMATIC_CLERK : Enemy.Kind.MEDDLESOME_CLERK;
