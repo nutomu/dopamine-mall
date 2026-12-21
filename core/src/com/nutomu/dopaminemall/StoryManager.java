@@ -441,8 +441,6 @@ public final class StoryManager {
     /** 全ストーリーのローカライズキー一覧を返す（テスト・フォント確認用）。 */
     public static List<String> allLocalizedKeys() {
         List<String> keys = new ArrayList<String>();
-        keys.add("story.hint");
-        keys.add("story.hint_next");
         for (Event e : Event.values()) {
             keys.add(e.titleKey());
             for (Line line : e.lines) {

@@ -359,8 +359,8 @@ public final class Localization {
                 "SPRITE VIEWER",
                 "スプライト確認");
         put("debug.hero",
-                "Hero",
-                "主人公");
+                "Nami Kido",
+                "城戸 波深");
         put("debug.idle",
                 "IDLE",
                 "停止");
@@ -776,13 +776,10 @@ public final class Localization {
                 "停電発生！%d階が真っ暗だ！ライトの明かりを頼りに進もう！");
 
         // ストーリー表示（Issue #238：確定稿＋戦闘前掛け合い＋撃破後）
-        put("story.hint", "Press any button / click to continue",
-                "ボタン・クリックで進む");
-        put("story.hint_next", "Press any button / click for next",
-                "ボタン・クリックで次へ");
+        // 送り表示は文字ヒントではなく右下の「▼」三角（形状描画）のためヒント文字列は持たない
 
         // 話者名
-        put("story.speaker.hero", "Hero", "主人公");
+        put("story.speaker.hero", "Nami Kido", "城戸 波深");
         put("story.speaker.part_timer", "Tanaka", "田中");
         put("story.speaker.shift_leader", "Shift Leader", "リーダー");
         put("story.speaker.employee", "Executive Candidate", "幹部候補");
