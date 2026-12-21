@@ -2,6 +2,7 @@ package com.nutomu.dopaminemall;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.glutils.FileTextureData;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
@@ -979,7 +980,8 @@ public class Sprites {
                     pixmap.dispose();
                 }
                 if (usable) {
-                    loaded = new Texture(Gdx.files.internal(path), mipMaps);
+                    loaded = new Texture(new FileTextureData(
+                                Gdx.files.internal(path), null, null, mipMaps));
                     loaded.setFilter(mipMaps
                                     ? Texture.TextureFilter.LinearMipmapLinear
                                     : Texture.TextureFilter.Linear,
