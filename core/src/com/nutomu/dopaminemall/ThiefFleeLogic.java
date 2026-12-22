@@ -55,7 +55,7 @@ final class ThiefFleeLogic {
             return true;
         }
         int manhattan = Math.abs(thief.x - playerX) + Math.abs(thief.y - playerY);
-        int minTurns = thief.kind == Enemy.Kind.DISTORTED_SHOPLIFTER
+        int minTurns = thief.hasSkill(EnemySkill.STEAL_AND_FLEE_ENHANCED)
                 ? FLEE_WARP_MIN_TURNS_ENHANCED : FLEE_WARP_MIN_TURNS;
         return thief.fleeTurns >= minTurns && manhattan >= FLEE_WARP_MIN_DIST;
     }
