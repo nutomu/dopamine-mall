@@ -5173,10 +5173,10 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return false;
         }
-        // ゲームセンター店員：主人公が8方向直線上・メダル射程内で射線が通るときだけ投げる（Issue #284）。
+        // ゲームセンター店員：主人公が8方向直線上・メダル射程内で壁や他敵に遮られないときだけ投げる（Issue #284 / #311）。
         if (allowAttack && e.kind == Enemy.Kind.ARCADE_CLERK
                 && ProjectileAndCartLogic.canThrowStraightTo(
-                        floor, e.x, e.y, playerX, playerY, 2, Item.Kind.MEDAL.throwRange)) {
+                        floor, e.x, e.y, playerX, playerY, 2, Item.Kind.MEDAL.throwRange, enemies, e)) {
             throwMedal(e);
             return false;
         }

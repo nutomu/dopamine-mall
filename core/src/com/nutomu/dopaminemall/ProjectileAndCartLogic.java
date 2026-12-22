@@ -449,6 +449,19 @@ final class ProjectileAndCartLogic {
     static boolean canThrowStraightTo(Floor floor, int startX, int startY,
                                       int targetX, int targetY,
                                       int minRange, int maxRange) {
+        return canThrowStraightTo(floor, startX, startY, targetX, targetY,
+                minRange, maxRange, null, null);
+    }
+
+    /**
+     * 始点から終点へ8方向直線で投擲可能か判定する（Issue #284 / #311）。
+     * 距離が [minRange, maxRange] の範囲内であり、8方向直線上で、途中に歩行不可タイルがなく、
+     * {@code enemies} が指定されている場合は途中のマスに {@code thrower} 以外の敵がいない場合のみ true。
+     */
+    static boolean canThrowStraightTo(Floor floor, int startX, int startY,
+                                      int targetX, int targetY,
+                                      int minRange, int maxRange,
+                                      List<Enemy> enemies, Enemy thrower) {
         int[] dir = alignedEightDirection(startX, startY, targetX, targetY);
         if (dir == null) {
             return false;
@@ -464,6 +477,12 @@ final class ProjectileAndCartLogic {
             y += dir[1];
             if (!floor.isWalkable(x, y)) {
                 return false;
+            }
+            if (step < dist && enemies != null) {
+                Enemy blocker = GimmickLogic.enemyAt(enemies, x, y);
+                if (blocker != null && blocker != thrower) {
+                    return false;
+                }
             }
         }
         return true;

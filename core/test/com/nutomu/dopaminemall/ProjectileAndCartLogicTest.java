@@ -331,6 +331,55 @@ public class ProjectileAndCartLogicTest {
     }
 
     @Test
+    public void canThrowStraightToBlocksWhenAnotherEnemyIsInBetween() {
+        Floor f = makeOpenFloor(15, 15);
+        int range = Item.Kind.MEDAL.throwRange;
+        Enemy clerk = new Enemy(Enemy.Kind.ARCADE_CLERK, 3, 5, 3);
+        Enemy blocker = new Enemy(Enemy.Kind.DOPAKID_MALE, 5, 5, 3);
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        enemies.add(clerk);
+        enemies.add(blocker);
+
+        // 水平射線上に他敵がいるときは投擲しない（メダル無限増殖の防止・Issue #311）
+        assertFalse("Another enemy on horizontal line must block throw decision",
+                ProjectileAndCartLogic.canThrowStraightTo(
+                        f, clerk.x, clerk.y, 6, 5, 2, range, enemies, clerk));
+
+        // 斜め射線上に他敵がいるときも投擲しない
+        blocker.x = 4;
+        blocker.y = 6;
+        assertFalse("Another enemy on diagonal line must block throw decision",
+                ProjectileAndCartLogic.canThrowStraightTo(
+                        f, clerk.x, clerk.y, 5, 7, 2, range, enemies, clerk));
+    }
+
+    @Test
+    public void arcadeClerkThrowsNormallyWhenLineIsClear() {
+        Floor f = makeOpenFloor(15, 15);
+        int range = Item.Kind.MEDAL.throwRange;
+        Enemy clerk = new Enemy(Enemy.Kind.ARCADE_CLERK, 3, 5, 3);
+        Enemy offLine = new Enemy(Enemy.Kind.DOPAKID_MALE, 5, 6, 3);
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        enemies.add(clerk);
+        enemies.add(offLine);
+
+        // 他敵が射線外であれば従来どおり投擲可能で、そのまま命中する
+        assertTrue("Clear horizontal line with off-line enemy must allow throw",
+                ProjectileAndCartLogic.canThrowStraightTo(
+                        f, clerk.x, clerk.y, 6, 5, 2, range, enemies, clerk));
+        ProjectileAndCartLogic.ThrowResult res = ProjectileAndCartLogic.simulateEnemyThrow(
+                f, Item.Kind.MEDAL, clerk, 6, 5, 1, 0, enemies, new Random(1L));
+        assertTrue("Unobstructed throw must hit player", res.hitAny);
+        assertEquals(6, res.stopX);
+        assertEquals(5, res.stopY);
+
+        // 斜め射線も空いていれば投擲可能
+        assertTrue("Clear diagonal line must allow throw",
+                ProjectileAndCartLogic.canThrowStraightTo(
+                        f, clerk.x, clerk.y, 5, 7, 2, range, enemies, clerk));
+    }
+
+    @Test
     public void medalIsCommonThrownItemWithExpectedStatsAndDrop() {
         assertEquals(Item.Type.ARROW, Item.Kind.MEDAL.type);
         assertEquals(Item.MEDAL_THROW_RANGE, Item.Kind.MEDAL.throwRange);
