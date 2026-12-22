@@ -211,10 +211,11 @@ public class WeaponEffectTest {
             assertTrue("Category must have at least 1 enemy: " + cat, counts.get(cat) > 0);
         }
 
-        // 1F（客系あり）ではフライパン（客系特効）が2倍重み、55F（客系なし）では等倍
+        // 1F（客系あり）ではフライパン（客系特効）が2倍重み、85F（客系なし）では等倍
+        // （Issue #243で中層51〜80Fにも歪み客系が追加されたため、客系なしの85Fで比較）
         double panFloor1 = Item.weaponDropWeight(Item.Kind.FRYING_PAN, 1);
-        double panFloor55 = Item.weaponDropWeight(Item.Kind.FRYING_PAN, 55);
-        assertEquals(panFloor55 * 2.0, panFloor1, 1e-6);
+        double panFloor85 = Item.weaponDropWeight(Item.Kind.FRYING_PAN, 85);
+        assertEquals(panFloor85 * 2.0, panFloor1, 1e-6);
 
         // 60F（動物・着ぐるみ系あり）ではゴルフクラブが2倍重み
         double golfFloor60 = Item.weaponDropWeight(Item.Kind.GOLF_CLUB, 60);

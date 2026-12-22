@@ -12,6 +12,8 @@ final class ThiefFleeLogic {
 
     /** 視界内でもワープできるようになる最小逃走ターン数。 */
     static final int FLEE_WARP_MIN_TURNS = 5;
+    /** 強化盗み敵（歪み万引き犯）が視界内でもワープできるようになる最小逃走ターン数。 */
+    static final int FLEE_WARP_MIN_TURNS_ENHANCED = 3;
     /** 視界内でもワープできるようになる最小マンハッタン距離。 */
     static final int FLEE_WARP_MIN_DIST = 6;
     /** ワープ先として優先するプレイヤーからの最小マンハッタン距離。 */
@@ -53,7 +55,9 @@ final class ThiefFleeLogic {
             return true;
         }
         int manhattan = Math.abs(thief.x - playerX) + Math.abs(thief.y - playerY);
-        return thief.fleeTurns >= FLEE_WARP_MIN_TURNS && manhattan >= FLEE_WARP_MIN_DIST;
+        int minTurns = thief.kind == Enemy.Kind.DISTORTED_SHOPLIFTER
+                ? FLEE_WARP_MIN_TURNS_ENHANCED : FLEE_WARP_MIN_TURNS;
+        return thief.fleeTurns >= minTurns && manhattan >= FLEE_WARP_MIN_DIST;
     }
 
     /**
