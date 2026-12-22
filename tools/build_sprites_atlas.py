@@ -95,6 +95,7 @@ WORLD_REGIONS = [
     # Items
     "drink",
     "onigiri",
+    "hamburger",
     "cake",
     "umbrella",
     "pan",
