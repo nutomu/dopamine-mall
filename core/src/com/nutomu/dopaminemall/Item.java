@@ -46,6 +46,25 @@ public class Item {
     /** 強化値1段階あたりの倍率変化（%）。基礎値 × (1 + 強化値 × 10%)。 */
     public static final int ENHANCE_PERCENT_PER_LEVEL = 10;
 
+    /** ハンバーガーの基礎回復HP（Issue #290）。 */
+    public static final int HAMBURGER_HEAL = 20;
+    /** ハンバーガーのドーパミン回復量（Issue #290）。 */
+    public static final int HAMBURGER_DOPAMINE = 15;
+    /** ハンバーガーのレアリティ（おにぎり R10 とスイーツ R20 の中間。Issue #290）。 */
+    public static final int HAMBURGER_RARITY = 15;
+
+    /** フロアドロップ抽選の回復35%枠における累積確率しきい値（R昇順に緩やかな傾斜）。 */
+    public static final double FLOOR_PICK_DRINK_MAX = 0.13;
+    public static final double FLOOR_PICK_ONIGIRI_MAX = 0.22;
+    public static final double FLOOR_PICK_HAMBURGER_MAX = 0.29;
+    public static final double FLOOR_PICK_SWEETS_MAX = 0.35;
+
+    /** 汎用消耗品ドロップ抽選の回復85%枠における累積確率しきい値。 */
+    public static final double CONSUMABLE_PICK_DRINK_MAX = 0.30;
+    public static final double CONSUMABLE_PICK_ONIGIRI_MAX = 0.53;
+    public static final double CONSUMABLE_PICK_HAMBURGER_MAX = 0.71;
+    public static final double CONSUMABLE_PICK_SWEETS_MAX = 0.85;
+
     /** アイテムの系統。 */
     public enum Type {
         CONSUMABLE, WEAPON, ARMOR, ARROW
@@ -57,6 +76,9 @@ public class Item {
         DRINK("ドリンク", "DRINK", '!', Type.CONSUMABLE, 10, 30, 0, 0, 1, 5, 0.3f, 0.9f, 0.4f),
         /** おにぎり：HP+15、白っぽい色、記号 '!'。 */
         ONIGIRI("おにぎり", "ONIGIRI", '!', Type.CONSUMABLE, 15, 0, 0, 0, 1, 10, 0.95f, 0.9f, 0.7f),
+        /** ハンバーガー：HP+20・ドーパミン+15、R15、記号 '!'（Issue #290）。 */
+        HAMBURGER("ハンバーガー", "HAMBURGER", '!', Type.CONSUMABLE,
+                HAMBURGER_HEAL, HAMBURGER_DOPAMINE, 0, 0, 1, HAMBURGER_RARITY, 0.90f, 0.55f, 0.25f),
         /** スイーツ：HP+25、ピンク色、記号 '!'。 */
         SWEETS("スイーツ", "SWEETS", '!', Type.CONSUMABLE, 25, 20, 0, 0, 1, 20, 1.0f, 0.6f, 0.8f),
         /** 研磨剤：Issue #200 でドロップ・自販機販売を廃止（既存セーブ・列挙互換のため定数のみ維持）。 */
@@ -275,6 +297,11 @@ public class Item {
             this.rolling = rolling;
             this.maxCarry = maxCarry;
             this.maxStack = Math.max(1, maxStack);
+        }
+
+        /** 使用時に主人公の「食べる」アクションスプライトを再生する対象か。 */
+        public boolean isEatAction() {
+            return this == ONIGIRI || this == HAMBURGER || this == SWEETS;
         }
 
         /** レアリティ区分ラベル（表示用のみ。2026-12-13決定）。 */
@@ -736,9 +763,10 @@ public class Item {
      * ドリンクにフォールバックする。 */
     public static Kind pickKind(Random random, int floor) {
         double r = random.nextDouble();
-        if (r < 0.16) return pickWithinCap(random, floor, Kind.DRINK);
-        if (r < 0.28) return pickWithinCap(random, floor, Kind.ONIGIRI);
-        if (r < 0.35) return pickWithinCap(random, floor, Kind.SWEETS);
+        if (r < FLOOR_PICK_DRINK_MAX) return pickWithinCap(random, floor, Kind.DRINK);
+        if (r < FLOOR_PICK_ONIGIRI_MAX) return pickWithinCap(random, floor, Kind.ONIGIRI);
+        if (r < FLOOR_PICK_HAMBURGER_MAX) return pickWithinCap(random, floor, Kind.HAMBURGER);
+        if (r < FLOOR_PICK_SWEETS_MAX) return pickWithinCap(random, floor, Kind.SWEETS);
         if (r < 0.45) return pickThrownKind(random, floor);
         if (r < 0.60) return pickStatusKind(random, floor);
         if (r < 0.65) return pickPercentKind(random, floor);
@@ -892,12 +920,13 @@ public class Item {
         return pickWeightedByRarity(random, candidates);
     }
 
-    /** ランダムな消耗品を1つ選ぶ（汎用。R 上限を適用する。Issue #200 で研磨剤を廃止し再配分）。 */
+    /** ランダムな消耗品を1つ選ぶ（汎用。R 上限を適用する。Issue #200/#290 で再配分）。 */
     public static Kind pickConsumableKind(Random random, int floor) {
         double r = random.nextDouble();
-        if (r < 0.35) return Kind.DRINK;
-        if (r < 0.65) return pickWithinCap(random, floor, Kind.ONIGIRI);
-        if (r < 0.85) return pickWithinCap(random, floor, Kind.SWEETS);
+        if (r < CONSUMABLE_PICK_DRINK_MAX) return Kind.DRINK;
+        if (r < CONSUMABLE_PICK_ONIGIRI_MAX) return pickWithinCap(random, floor, Kind.ONIGIRI);
+        if (r < CONSUMABLE_PICK_HAMBURGER_MAX) return pickWithinCap(random, floor, Kind.HAMBURGER);
+        if (r < CONSUMABLE_PICK_SWEETS_MAX) return pickWithinCap(random, floor, Kind.SWEETS);
         return pickStatusKind(random, floor);
     }
 
@@ -916,7 +945,7 @@ public class Item {
             case VOYEUR: return Kind.TEAR_SPRAY;
             case GROPER: return Kind.BUZZER;
             case PICKPOCKET: return Kind.SWEETS;
-            case COMPLAINER: return Kind.DRINK;
+            case COMPLAINER: return Kind.HAMBURGER;
             case NUISANCE_STREAMER: return Kind.CAFFEINE;
             case SHOPLIFTER: return Kind.DARTS;
             case CHARISMATIC_CLERK: return Kind.SWEETS;
@@ -927,13 +956,13 @@ public class Item {
             case CLEANER: return Kind.TAPE;
             case BEAR_MASCOT: return Kind.BEAR_SPRAY;
             case RABBIT_MASCOT: return Kind.ONIGIRI;
-            case ESCAPED_DOG: return Kind.DRINK;
+            case ESCAPED_DOG: return Kind.HAMBURGER;
             case ESCAPED_MONKEY: return Kind.SWEETS;
             case TSUCHINOKO: return Kind.AROMA;
             case YETI: return Kind.CRACKER;
             case ANGEL: return Kind.SPARKLER;
             case LION_GOD: return Kind.FIREWORK;
-            case PART_TIMER: return Kind.DRINK;
+            case PART_TIMER: return Kind.HAMBURGER;
             case EMPLOYEE: return Kind.CAFFEINE;
             case SHIFT_LEADER: return Kind.CAFFEINE;
             case ASSISTANT_MANAGER: return Kind.SWEETS;

@@ -114,12 +114,16 @@ public final class ShopMenu {
             Entry.item(Item.Kind.BATTERY, 3, 250)
     ));
 
+    /** フードコート注文機のハンバーガー価格（おにぎり R10=180G とスイーツ R20=300G の中間。Issue #290）。 */
+    public static final int FOOD_COURT_HAMBURGER_PRICE = 240;
+
     private static final List<Entry> FOOD_COURT_ENTRIES = Collections.unmodifiableList(Arrays.asList(
             Entry.meal(300, true, 0, 40f,
                     "shop.meal_full", "shop.meal_full_desc", "shop.ate_full"),
             Entry.meal(150, false, 30, 25f,
                     "shop.meal_light", "shop.meal_light_desc", "shop.ate_light"),
             Entry.item(Item.Kind.ONIGIRI, 1, 180),
+            Entry.item(Item.Kind.HAMBURGER, 1, FOOD_COURT_HAMBURGER_PRICE),
             Entry.item(Item.Kind.SWEETS, 1, 300),
             Entry.item(Item.Kind.DRINK, 1, 120)
     ));
