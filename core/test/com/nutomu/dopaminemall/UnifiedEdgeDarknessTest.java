@@ -40,11 +40,13 @@ public class UnifiedEdgeDarknessTest {
         float combinedCorner = MallHudRenderer.computeCombinedDarknessAlpha(sideAtLeftEdge, bottomAtFloor);
         assertEquals(MallHudRenderer.SIDE_DARK_MAX_ALPHA, combinedCorner, EPS);
 
-        // 途中位置でも max(side, bottom) であり、加算ブレンド(a+b-a*b)より濃くならない
+        // 途中位置では max(side, bottom) より滑らかに持ち上がりつつ、単純二重重ね(a+b-a*b)や上限より濃くならない
         float combinedMid = MallHudRenderer.computeCombinedDarknessAlpha(sideAtMidLeft, bottomAtFloor);
-        assertEquals(Math.max(sideAtMidLeft, bottomAtFloor), combinedMid, EPS);
+        assertTrue("滑らかな合成は max(side, bottom) より大きいこと",
+                combinedMid > Math.max(sideAtMidLeft, bottomAtFloor));
         float naiveBlend = sideAtMidLeft + bottomAtFloor - sideAtMidLeft * bottomAtFloor;
         assertTrue("統合関数は二重重ねより濃くならないこと", combinedMid < naiveBlend);
+        assertTrue("統合関数は上限を超えないこと", combinedMid <= MallHudRenderer.COMBINED_DARK_MAX_ALPHA + EPS);
     }
 
     @Test
@@ -103,5 +105,49 @@ public class UnifiedEdgeDarknessTest {
 
         // DP 通常時（danger = 0）は赤み 0
         assertEquals(0f, MallHudRenderer.computeCombinedDarknessRed(sideEdge, edgeCombined, 0f), EPS);
+    }
+
+    @Test
+    public void smoothCombinedDarknessPreservesBoundariesAndMonotonicity() {
+        assertEquals(0f, MallHudRenderer.computeCombinedDarknessAlpha(0f, 0f), EPS);
+        assertEquals(0.6f, MallHudRenderer.computeCombinedDarknessAlpha(0.6f, 0f), EPS);
+        assertEquals(0.6f, MallHudRenderer.computeCombinedDarknessAlpha(0f, 0.6f), EPS);
+        assertEquals(0.4f, MallHudRenderer.computeCombinedDarknessAlpha(-0.2f, 0.4f), EPS);
+
+        // 対称性
+        assertEquals(
+                MallHudRenderer.computeCombinedDarknessAlpha(0.3f, 0.7f),
+                MallHudRenderer.computeCombinedDarknessAlpha(0.7f, 0.3f),
+                EPS);
+
+        // 単調非減少性（片側固定で他方を増やしたとき減少しない）
+        float prev = 0f;
+        for (int i = 0; i <= 20; i++) {
+            float s = MallHudRenderer.SIDE_DARK_MAX_ALPHA * (i / 20f);
+            float cur = MallHudRenderer.computeCombinedDarknessAlpha(s, 0.5f);
+            assertTrue("単調非減少であること (i=" + i + ")", cur >= prev - EPS);
+            assertTrue("上限を超えないこと (i=" + i + ")", cur <= MallHudRenderer.COMBINED_DARK_MAX_ALPHA + EPS);
+            prev = cur;
+        }
+    }
+
+    @Test
+    public void smoothCombinedDarknessHasNoGradientCreaseAlongDiagonal() {
+        // sideAlpha == bottomAlpha の等高線を横断しても微分（傾き）が不連続に折れないことを検証（Issue #307）
+        // Math.max では leftSlope=0, rightSlope=1 で傾き差が 1.0 になるが、滑らかな合成では連続になる。
+        float b = 0.45f;
+        float h = 0.005f;
+        float fMinus = MallHudRenderer.computeCombinedDarknessAlpha(b - h, b);
+        float fMid = MallHudRenderer.computeCombinedDarknessAlpha(b, b);
+        float fPlus = MallHudRenderer.computeCombinedDarknessAlpha(b + h, b);
+
+        float leftSlope = (fMid - fMinus) / h;
+        float rightSlope = (fPlus - fMid) / h;
+        float slopeJump = Math.abs(rightSlope - leftSlope);
+
+        assertTrue("s==b 付近で傾きが正で滑らかに推移すること (left=" + leftSlope + ", right=" + rightSlope + ")",
+                leftSlope > 0.1f && rightSlope > 0.1f);
+        assertTrue("s==b 等高線上で折り目（傾きの急変）がないこと: jump=" + slopeJump,
+                slopeJump < 0.05f);
     }
 }
