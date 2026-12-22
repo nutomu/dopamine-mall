@@ -8262,25 +8262,17 @@ public class MallScreen implements Screen, InputProcessor {
         int x1 = Math.min(floor.w - 1, (int) ((camera.position.x + VIEW_W / 2f) / TILE) + 2);
         int y0 = Math.max(0, (int) ((-camera.position.y - VIEW_H / 2f) / TILE) - 2);
         int y1 = Math.min(floor.h - 1, (int) ((-camera.position.y + VIEW_H / 2f) / TILE) + 2);
-        // 床タイルはバリアント（0/1）ごとにまとめて描くことで、
-        // 隣接タイルごとのテクスチャ切替（SpriteBatch フラッシュ）を防ぐ（Issue #84）。
-        for (int variant = 0; variant < 2; variant++) {
-            for (int y = y0; y <= y1; y++) {
-                for (int x = x0; x <= x1; x++) {
-                    if (floorVariant(x, y) == variant) {
-                        drawFloorBase(x, y, variant);
-                    }
-                }
+        // 床タイル（floor_*_a/b）はすべて単一ページ tiles.atlas 内のリージョンのため、
+        // 不要なバリアント二重走査を行わず1回の走査で描く（Issue #312）。
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                drawFloorBase(x, y, floorVariant(x, y));
             }
         }
-        // 滑る床の光沢オーバーレイ（バリアントごとにまとめて描く）。
-        for (int variant = 0; variant < 2; variant++) {
-            for (int y = y0; y <= y1; y++) {
-                for (int x = x0; x <= x1; x++) {
-                    if (floorVariant(x, y) == variant) {
-                        drawFloorSlipperyOverlay(x, y, variant);
-                    }
-                }
+        // 滑る床の光沢オーバーレイ（床本体パスと分けて描画順を保つ）。
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                drawFloorSlipperyOverlay(x, y, floorVariant(x, y));
             }
         }
         // (a1.5) 床ギミックパス：床本体と分離し、テクスチャ往復をなくす（Issue #84）。
@@ -8294,12 +8286,9 @@ public class MallScreen implements Screen, InputProcessor {
                 drawFloorWallShadow(x, y);
             }
         }
-        batch.end();
-        // (a3) 出入口の目印と壁／床の境界ライン（Issue #148）。
-        // オブジェクトより下に描くことで、プレイヤーや敵の足元を遮らず視認性を高める。
+        // (a3) 出入口の目印と壁／床の境界ライン（Issue #148 / #312）。
+        // 同一の SpriteBatch パス内で描画し、ShapeRenderer へのシェーダー・ブレンド切替をなくす。
         drawFloorVisualGuides(x0, x1, y0, y1);
-        batch.setProjectionMatrix(camera.combined);
-        batch.begin();
         // (b) オブジェクトパス：カメラ表示範囲内のみ集めてソートして描く（Issue #85）。
         collectRenderables(x0, x1, y0, y1);
         java.util.Collections.sort(renderables, RENDERABLE_ORDER);
@@ -9361,12 +9350,12 @@ public class MallScreen implements Screen, InputProcessor {
      * 未入室の部屋（isInUnenteredRoom）は対象外とし、現行の暗闇表示と干渉しないようにする。
      */
     private void drawFloorVisualGuides(int x0, int x1, int y0, int y1) {
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shapes.setProjectionMatrix(camera.combined);
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        Texture white = sprites.whitePixel;
         float half = TILE / 2f;
         float edge = 2.5f;
+        float diamondRadius = 5f;
+        float diamondSize = diamondRadius * 1.41421356f;
+        float diamondHalf = diamondSize / 2f;
         for (int y = y0; y <= y1; y++) {
             for (int x = x0; x <= x1; x++) {
                 Floor.Tile t = floor.tiles[x][y];
@@ -9379,43 +9368,42 @@ public class MallScreen implements Screen, InputProcessor {
                 float bottom = py - half;
 
                 // 1. 壁に面する床タイルの辺へ細い暗色境界ラインを引き、壁／床の境目を明瞭にする。
-                shapes.setColor(0.05f, 0.06f, 0.14f, 0.52f);
+                batch.setColor(0.05f, 0.06f, 0.14f, 0.52f);
                 if (isWallOrOutside(x, y - 1)) {
-                    shapes.rect(left, py + half - edge, TILE, edge);
+                    batch.draw(white, left, py + half - edge, TILE, edge);
                 }
                 if (isWallOrOutside(x, y + 1)) {
-                    shapes.rect(left, bottom, TILE, edge);
+                    batch.draw(white, left, bottom, TILE, edge);
                 }
                 if (isWallOrOutside(x - 1, y)) {
-                    shapes.rect(left, bottom, edge, TILE);
+                    batch.draw(white, left, bottom, edge, TILE);
                 }
                 if (isWallOrOutside(x + 1, y)) {
-                    shapes.rect(px + half - edge, bottom, edge, TILE);
+                    batch.draw(white, px + half - edge, bottom, edge, TILE);
                 }
 
                 // 2. 出入口の目印：金色マット＋敷居バー＋中央ひし形アクセント。
                 if (floor.doors[x][y]) {
                     boolean verticalPassage = isWallOrOutside(x - 1, y) && isWallOrOutside(x + 1, y);
-                    shapes.setColor(1f, 0.86f, 0.36f, 0.28f);
-                    shapes.rect(left + 4f, bottom + 4f, TILE - 8f, TILE - 8f);
-                    shapes.setColor(1f, 0.92f, 0.52f, 0.85f);
+                    batch.setColor(1f, 0.86f, 0.36f, 0.28f);
+                    batch.draw(white, left + 4f, bottom + 4f, TILE - 8f, TILE - 8f);
+                    batch.setColor(1f, 0.92f, 0.52f, 0.85f);
                     if (verticalPassage) {
-                        shapes.rect(left + 6f, py + half - 5f, TILE - 12f, 3f);
-                        shapes.rect(left + 6f, bottom + 2f, TILE - 12f, 3f);
+                        batch.draw(white, left + 6f, py + half - 5f, TILE - 12f, 3f);
+                        batch.draw(white, left + 6f, bottom + 2f, TILE - 12f, 3f);
                     } else {
-                        shapes.rect(left + 2f, bottom + 6f, 3f, TILE - 12f);
-                        shapes.rect(px + half - 5f, bottom + 6f, 3f, TILE - 12f);
+                        batch.draw(white, left + 2f, bottom + 6f, 3f, TILE - 12f);
+                        batch.draw(white, px + half - 5f, bottom + 6f, 3f, TILE - 12f);
                     }
-                    // 中央アクセント（小さな金色マーカー）
-                    shapes.setColor(1f, 0.96f, 0.72f, 0.90f);
-                    float m = 5f;
-                    shapes.triangle(px, py + m, px + m, py, px, py - m);
-                    shapes.triangle(px, py + m, px, py - m, px - m, py);
+                    // 中央アクセント（小さな金色マーカー：半径5pxのひし形を45度回転正方形で描画）
+                    batch.setColor(1f, 0.96f, 0.72f, 0.90f);
+                    batch.draw(white, px - diamondHalf, py - diamondHalf,
+                            diamondHalf, diamondHalf, diamondSize, diamondSize,
+                            1f, 1f, 45f, 0, 0, 1, 1, false, false);
                 }
             }
         }
-        shapes.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
+        batch.setColor(1f, 1f, 1f, 1f);
     }
 
     private boolean isWallOrOutside(int x, int y) {
