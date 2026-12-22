@@ -49,6 +49,147 @@ public final class Encyclopedia {
         }
     }
 
+    /** 図鑑右ペインのスプラッシュ／立ち絵の表示モード（Issue #286）。 */
+    public enum ArtMode {
+        /** 未発見：スプラッシュアートを表示しない。 */
+        NONE,
+        /** 段階1（目撃）：透過済み画像の形だけを黒シルエット表示。 */
+        SILHOUETTE,
+        /** 段階2（撃破）以降：完全なカラー表示。 */
+        FULL
+    }
+
+    /** 段階に応じた立ち絵表示モードを返す（Issue #286）。 */
+    public static ArtMode artModeFor(Stage stage) {
+        if (stage == null || stage == Stage.UNSEEN) {
+            return ArtMode.NONE;
+        }
+        if (stage == Stage.SEEN) {
+            return ArtMode.SILHOUETTE;
+        }
+        return ArtMode.FULL;
+    }
+
+    /** 図鑑IDを3桁ゼロ埋め文字列（[]なし）に整形する（GWT互換、Issue #286）。 */
+    public static String formatEntryId(int oneBasedNumber) {
+        int n = Math.max(0, oneBasedNumber);
+        if (n < 10) {
+            return "00" + n;
+        }
+        if (n < 100) {
+            return "0" + n;
+        }
+        return String.valueOf(n);
+    }
+
+    /** 敵種別の図鑑ID（1始まり・3桁ゼロ埋め・[]なし）を返す（Issue #286）。 */
+    public static String formatEntryId(Enemy.Kind kind) {
+        if (kind == null) {
+            return "000";
+        }
+        return formatEntryId(kind.ordinal() + 1);
+    }
+
+    /**
+     * 左一覧の表示文字列を返す（Issue #286）。
+     * - IDは3桁ゼロ埋め・[]なし（例: "001 ドパガキ男性客" / 未発見: "003 ???"）
+     * - 討伐数・詳細度の数値は一覧に表示しない。
+     */
+    public static String formatListRowLabel(Enemy.Kind kind, Stage stage) {
+        String id = formatEntryId(kind);
+        if (kind == null || stage == null || stage == Stage.UNSEEN) {
+            return id + " ???";
+        }
+        return id + " " + kind.label();
+    }
+
+    /**
+     * 図鑑で参照する敵スプラッシュアートの候補パス一覧を優先順で返す（Issue #286）。
+     * ボス・ストーリー登場種は splash/boss_<kind>.png を優先し、一般敵は splash/enemy_<kind>.png 等を探す。
+     */
+    public static String[] splashPathCandidatesFor(Enemy.Kind kind) {
+        if (kind == null) {
+            return new String[0];
+        }
+        String lower = kind.name().toLowerCase();
+        boolean preferBossPath = kind.isBossOnly()
+                || kind == Enemy.Kind.PART_TIMER
+                || kind == Enemy.Kind.EMPLOYEE
+                || kind == Enemy.Kind.ANGEL;
+        if (preferBossPath) {
+            return new String[] {
+                    "splash/boss_" + lower + ".png",
+                    "splash/enemy_" + lower + ".png",
+                    "splash/" + lower + ".png"
+            };
+        }
+        return new String[] {
+                "splash/enemy_" + lower + ".png",
+                "splash/" + lower + ".png"
+        };
+    }
+
+    /** 図鑑表示用の基礎HPを返す（最小出現階・ボス専用種はその階のボス格基準、Issue #286）。 */
+    public static int baseHpFor(Enemy.Kind kind) {
+        if (kind == null) {
+            return 0;
+        }
+        Enemy.BossRank rank = kind.isBossOnly()
+                ? Enemy.bossRank(kind.minFloor) : Enemy.BossRank.NONE;
+        return kind.hpAt(kind.minFloor, rank, false);
+    }
+
+    /** 図鑑表示用の基礎攻撃力を返す（最小出現階・ボス専用種はその階のボス格基準、Issue #286）。 */
+    public static int baseAttackFor(Enemy.Kind kind) {
+        if (kind == null) {
+            return 0;
+        }
+        Enemy.BossRank rank = kind.isBossOnly()
+                ? Enemy.bossRank(kind.minFloor) : Enemy.BossRank.NONE;
+        return kind.attackAt(kind.minFloor, rank, false);
+    }
+
+    /** 段階3で表示するドロップアイテム候補を返す（ボス専用種はボス戦利品3種、通常敵は関連ドロップ、Issue #286）。 */
+    public static Item.Kind[] dropItemsFor(Enemy.Kind kind) {
+        if (kind == null) {
+            return new Item.Kind[0];
+        }
+        if (kind.isBossOnly()) {
+            return new Item.Kind[] {
+                    Item.Kind.FRYING_PAN, Item.Kind.JACKET, Item.Kind.SWEETS
+            };
+        }
+        return new Item.Kind[] { Item.relatedDropKind(kind) };
+    }
+
+    /** 段階3で表示するドロップアイテム一覧の整形文字列を返す（Issue #286）。 */
+    public static String formatDropItems(Enemy.Kind kind) {
+        Item.Kind[] drops = dropItemsFor(kind);
+        if (drops.length == 0) {
+            return "";
+        }
+        String sep = Localization.isJapanese() ? "・" : ", ";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < drops.length; i++) {
+            if (i > 0) {
+                sb.append(sep);
+            }
+            sb.append(drops[i].label());
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 敵の背景・サイドストーリー文章を返す（未整備なら null、Issue #286）。
+     * Localization に "enc.lore.<kind_lower>" が登録されている場合のみ表示される。
+     */
+    public static String loreFor(Enemy.Kind kind) {
+        if (kind == null) {
+            return null;
+        }
+        return Localization.tOrNull("enc.lore." + kind.name().toLowerCase());
+    }
+
     /** 称号の解放条件種別（目撃率／撃破率／詳細率）。 */
     public enum Metric {
         NONE,
