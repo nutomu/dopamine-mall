@@ -18,7 +18,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Issue #147（中央オーバーレイ表示・下部状態変化ボックス・HUD状態アイコン・
+ * Issue #147 / #176 / #251 / #279（中央オーバーレイ表示・下部枠なしグラデーション＋
+ * 最大4行スクロールメッセージ・重要文保護・フェードアウト中復帰・HUD状態アイコン・
  * 施設1行説明および日本語グリフ収録）の単体テスト。
  */
 public class NotificationBannerTest {
@@ -75,13 +76,13 @@ public class NotificationBannerTest {
         banner.update(0.25f);
         assertEquals(1f, banner.statusAlpha(), 0.0001f);
 
-        // 回復通知で上書きされ、タイマーがリセットされる
+        // 回復通知が追加され、ホールドタイマーがリセットされる
         banner.showStatusRecovered("毒が切れた。");
         assertTrue(banner.isStatusActive());
         assertEquals("毒が切れた。", banner.statusMessage());
         assertEquals(NotificationBanner.RECOVERY_G, banner.statusAccentG(), 0.0001f);
 
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 15; i++) {
             banner.update(0.25f);
         }
         assertFalse(banner.isStatusActive());
@@ -89,41 +90,153 @@ public class NotificationBannerTest {
     }
 
     @Test
-    public void bottomMessageBoxKeepsLatestTwoLinesWithColorsAndResetsTimer() {
+    public void bottomMessagesExpandUpToFourLinesAndResetAfterFullFadeOut() {
         NotificationBanner banner = new NotificationBanner();
+        assertEquals(4, NotificationBanner.MAX_BOTTOM_LINES);
+        assertEquals(0f, banner.gradientHeightLines(), 0.0001f);
+
+        // 1行目：最初から4行分確保せず1行分へせり上がる
         banner.showNormal("1行目");
         assertEquals(1, banner.bottomLineCount());
         assertEquals("1行目", banner.bottomLine(0));
         assertEquals(NotificationBanner.NORMAL_R, banner.bottomLineR(0), 0.0001f);
+        banner.update(NotificationBanner.SCROLL_DURATION);
+        assertEquals(1f, banner.gradientHeightLines(), 0.01f);
 
-        banner.update(1.5f);
+        // 2行目：1行目が上へスクロールし、グラデーションも2行分へ
         banner.showImportant("タイムセール開催中！");
         assertEquals(2, banner.bottomLineCount());
         assertEquals("1行目", banner.bottomLine(0));
         assertEquals("タイムセール開催中！", banner.bottomLine(1));
         assertEquals(NotificationBanner.IMPORTANT_G, banner.bottomLineG(1), 0.0001f);
+        banner.update(NotificationBanner.SCROLL_DURATION);
+        assertEquals(2f, banner.gradientHeightLines(), 0.01f);
 
-        // 先頭が通常文なら最新優先で即座に押し出される（Issue #279 第1段階）
-        assertFalse(banner.hasPendingMessages());
+        // 3〜4行目：最大4行まで上方向へ伸びる
         assertTrue(banner.showStatusRecovered("HPが20回復した！"));
-        assertFalse(banner.hasPendingMessages());
-        assertEquals(2, banner.bottomLineCount());
-        assertEquals("タイムセール開催中！", banner.bottomLine(0));
-        assertEquals("HPが20回復した！", banner.bottomLine(1));
-        assertEquals(NotificationBanner.RECOVERY_G, banner.bottomLineG(1), 0.0001f);
+        assertEquals(3, banner.bottomLineCount());
+        banner.update(NotificationBanner.SCROLL_DURATION);
+        assertEquals(3f, banner.gradientHeightLines(), 0.01f);
 
-        // フェードアウト後に新着が来たら古い行を引き継がず1行目から開始する
-        for (int i = 0; i < 12; i++) {
+        assertTrue(banner.showNormal("店員に10ダメージ！"));
+        assertEquals(4, banner.bottomLineCount());
+        assertFalse(banner.hasPendingMessages());
+        banner.update(NotificationBanner.SCROLL_DURATION);
+        assertEquals(4f, banner.gradientHeightLines(), 0.01f);
+
+        // 完全フェードアウト後はリセットされ、次は1行目から始まる
+        for (int i = 0; i < 15; i++) {
             banner.update(0.25f);
         }
         assertFalse(banner.isStatusActive());
         assertEquals(0, banner.bottomLineCount());
+        assertEquals(0f, banner.gradientHeightLines(), 0.0001f);
 
         banner.showNormal("新しいメッセージ");
         assertEquals(1, banner.bottomLineCount());
         assertEquals("新しいメッセージ", banner.bottomLine(0));
+        banner.update(NotificationBanner.SCROLL_DURATION);
+        assertEquals(1f, banner.gradientHeightLines(), 0.01f);
     }
 
+    @Test
+    public void scrollAndFadeAnimationTransitionsForStatesOneThroughEight() {
+        NotificationBanner banner = new NotificationBanner();
+
+        // 1. 無表示：グラデーションなし、文字なし
+        assertFalse(banner.isStatusActive());
+        assertEquals(0f, banner.gradientHeightLines(), 0.0001f);
+        assertEquals(0f, banner.statusAlpha(), 0.0001f);
+
+        // 2. 最初の1行：定位置より少し下からフェードインしながら定位置へ収まる
+        banner.showNormal("行1");
+        assertTrue(banner.lineSlotPosition(0) < 0f);
+        assertEquals(0f, banner.lineAlpha(0), 0.0001f);
+        banner.update(NotificationBanner.SCROLL_DURATION * 0.5f);
+        assertTrue(banner.gradientHeightLines() > 0f && banner.gradientHeightLines() < 1f);
+        assertTrue(banner.lineAlpha(0) > 0f && banner.lineAlpha(0) < 1f);
+        assertTrue(banner.lineSlotPosition(0) < 0f);
+        banner.update(NotificationBanner.SCROLL_DURATION * 0.5f);
+        assertEquals(0f, banner.lineSlotPosition(0), 0.001f);
+        assertEquals(1f, banner.lineAlpha(0), 0.001f);
+        assertEquals(1f, banner.gradientHeightLines(), 0.001f);
+
+        // 3〜4. 2〜4行目：既存行が上にスクロールし、新行が下からフェードイン
+        banner.showNormal("行2");
+        banner.update(NotificationBanner.SCROLL_DURATION * 0.5f);
+        float midSlot0 = banner.lineSlotPosition(0);
+        assertTrue("existing line should scroll from 0 to 1, got " + midSlot0,
+                midSlot0 > 0f && midSlot0 < 1f);
+        assertTrue(banner.lineAlpha(1) > 0f && banner.lineAlpha(1) < 1f);
+        banner.update(NotificationBanner.SCROLL_DURATION * 0.5f);
+        assertEquals(1f, banner.lineSlotPosition(0), 0.001f);
+        assertEquals(0f, banner.lineSlotPosition(1), 0.001f);
+
+        banner.showNormal("行3");
+        banner.update(NotificationBanner.SCROLL_DURATION);
+        banner.showNormal("行4");
+        banner.update(NotificationBanner.SCROLL_DURATION);
+        assertEquals(4, banner.bottomLineCount());
+        assertFalse(banner.hasExitingLine());
+
+        // 5. 5行目以降：表示窓は4行のまま、最古行が上部フェードゾーンで薄くなりながら消える
+        banner.showNormal("行5");
+        assertEquals(4, banner.bottomLineCount());
+        assertEquals("行2", banner.bottomLine(0));
+        assertEquals("行5", banner.bottomLine(3));
+        assertTrue(banner.hasExitingLine());
+        assertEquals("行1", banner.exitingLine());
+        assertEquals(3f, banner.exitingLineSlotPosition(), 0.001f);
+        assertEquals(1f, banner.exitingLineAlpha(), 0.001f);
+
+        banner.update(NotificationBanner.SCROLL_DURATION * 0.5f);
+        assertTrue(banner.hasExitingLine());
+        float exitSlot = banner.exitingLineSlotPosition();
+        float exitAlpha = banner.exitingLineAlpha();
+        assertTrue("exiting line should rise into top fade zone: " + exitSlot,
+                exitSlot > 3f && exitSlot < 4f);
+        assertTrue("exiting line should fade out: " + exitAlpha,
+                exitAlpha > 0f && exitAlpha < 1f);
+
+        banner.update(NotificationBanner.SCROLL_DURATION * 0.5f);
+        assertFalse(banner.hasExitingLine());
+        assertEquals(4f, banner.gradientHeightLines(), 0.001f);
+
+        // 6. 落ち着いたら：最後のメッセージから保持時間後に全体フェードアウト開始
+        for (int i = 0; i < 9; i++) {
+            banner.update(0.25f);
+        }
+        assertTrue("should enter fade-out after hold duration", banner.isFadingOut());
+        banner.update(NotificationBanner.STATUS_FADE_OUT * 0.5f);
+        float midFadeAlpha = banner.statusAlpha();
+        assertTrue("mid fade alpha should be in (0, 1): " + midFadeAlpha,
+                midFadeAlpha > 0f && midFadeAlpha < 1f);
+
+        // 7. フェードアウト中に新行：消さずに消えかけからフェードイン復帰し、新行が下から入ってスクロール継続
+        assertTrue(banner.showNormal("行6"));
+        assertFalse("should cancel fade-out on new line", banner.isFadingOut());
+        assertEquals(4, banner.bottomLineCount());
+        assertEquals("行3", banner.bottomLine(0));
+        assertEquals("行6", banner.bottomLine(3));
+        assertTrue(banner.hasExitingLine());
+        assertEquals("行2", banner.exitingLine());
+        assertEquals(midFadeAlpha, banner.statusAlpha(), 0.001f);
+
+        banner.update(0.10f);
+        assertTrue("containerAlpha should rise back toward 1", banner.statusAlpha() > midFadeAlpha);
+        banner.update(0.20f);
+        assertEquals(1f, banner.statusAlpha(), 0.001f);
+
+        // 8. 完全に消えた後は初期状態から再開
+        for (int i = 0; i < 15; i++) {
+            banner.update(0.25f);
+        }
+        assertFalse(banner.isStatusActive());
+        assertEquals(0, banner.bottomLineCount());
+        assertTrue(banner.showNormal("再スタート"));
+        assertEquals(1, banner.bottomLineCount());
+        assertEquals("再スタート", banner.bottomLine(0));
+    }
 
     @Test
     public void consecutiveDuplicateMessagesAreSuppressedWhileActive() {
@@ -138,14 +251,15 @@ public class NotificationBannerTest {
         assertFalse(banner.showNormal("スライムに10ダメージ！"));
         assertEquals(2, banner.bottomLineCount());
 
-        // 先頭が通常文なら3件目は即座に表示され、同じ連続メッセージも抑制される
+        // 3件目も連続重複を抑制する
         assertTrue(banner.showNormal("スライムを倒した！"));
         assertFalse(banner.showNormal("スライムを倒した！"));
         assertFalse(banner.hasPendingMessages());
-        assertEquals("スライムを倒した！", banner.bottomLine(1));
+        assertEquals(3, banner.bottomLineCount());
+        assertEquals("スライムを倒した！", banner.bottomLine(2));
 
         // 完全にフェードアウトした後なら同じメッセージを再表示できる
-        for (int i = 0; i < 14; i++) {
+        for (int i = 0; i < 15; i++) {
             banner.update(0.25f);
         }
         assertFalse(banner.isStatusActive());
@@ -154,21 +268,17 @@ public class NotificationBannerTest {
     }
 
     @Test
-    public void threeOrMoreMessagesQueueWithPendingIndicatorAndAutoScroll() {
+    public void fiveOrMoreMessagesWithProtectedImportantLineQueueAndAutoScroll() {
         NotificationBanner banner = new NotificationBanner();
+        assertTrue(banner.showNormal("店員を倒した！"));
+        assertTrue(banner.showImportant("120Gを手に入れた！"));
         assertTrue(banner.showNormal("店員に12ダメージ！"));
+        assertTrue(banner.showNormal("8ダメージを受けた！"));
         assertFalse(banner.hasPendingMessages());
         assertEquals(0f, banner.pendingIndicatorAlpha(), 0.0001f);
+        assertEquals(4, banner.bottomLineCount());
 
-        assertTrue(banner.showNormal("店員を倒した！"));
-        assertFalse(banner.hasPendingMessages());
-
-        // 3件目は先頭が通常文なので即表示され、4件目は先頭が重要文（倒した）の保証時間中のため待機キューに入る
-        assertTrue(banner.showImportant("120Gを手に入れた！"));
-        assertFalse(banner.hasPendingMessages());
-        assertEquals("店員を倒した！", banner.bottomLine(0));
-        assertEquals("120Gを手に入れた！", banner.bottomLine(1));
-
+        // 5件目：先頭行が重要文（倒した）の保証時間中のため待機キューに入る
         assertTrue(banner.showStatusRecovered("レベルが2に上がった！"));
         assertTrue(banner.hasPendingMessages());
         assertEquals(1, banner.pendingMessageCount());
@@ -180,10 +290,10 @@ public class NotificationBannerTest {
         }
         assertFalse(banner.hasPendingMessages());
         assertEquals("120Gを手に入れた！", banner.bottomLine(0));
-        assertEquals("レベルが2に上がった！", banner.bottomLine(1));
+        assertEquals("レベルが2に上がった！", banner.bottomLine(3));
 
         // キュー消化後は通常通りフェードアウトする
-        for (int i = 0; i < 14; i++) {
+        for (int i = 0; i < 15; i++) {
             banner.update(0.25f);
         }
         assertFalse(banner.isStatusActive());
@@ -196,11 +306,14 @@ public class NotificationBannerTest {
         assertTrue(banner.showNormal("10ダメージを受けた！"));
         assertTrue(banner.showNormal("店員に12ダメージ！"));
         assertTrue(banner.showNormal("12ダメージを受けた！"));
+        assertTrue(banner.showNormal("店員に14ダメージ！"));
+        assertTrue(banner.showNormal("14ダメージを受けた！"));
 
         assertFalse(banner.hasPendingMessages());
         assertEquals(0, banner.pendingMessageCount());
+        assertEquals(4, banner.bottomLineCount());
         assertEquals("店員に12ダメージ！", banner.bottomLine(0));
-        assertEquals("12ダメージを受けた！", banner.bottomLine(1));
+        assertEquals("14ダメージを受けた！", banner.bottomLine(3));
     }
 
     @Test
@@ -210,11 +323,12 @@ public class NotificationBannerTest {
         assertTrue(banner.showNormal("店員に8ダメージ！"));
         assertTrue(banner.showNormal("8ダメージを受けた！"));
         assertTrue(banner.showNormal("店員に9ダメージ！"));
+        // 5件目以降：先頭の重要文が最低表示時間内なので待機キューへ入り、古い通常待機文は間引かれる
         assertTrue(banner.showNormal("9ダメージを受けた！"));
+        assertTrue(banner.showNormal("店員に11ダメージ！"));
+        assertTrue(banner.showNormal("11ダメージを受けた！"));
 
-        // 重要文が最低表示時間内なので先頭に残る
         assertEquals("タイムセール開催中！", banner.bottomLine(0));
-        // 未表示の古い通常文は間引かれ、最新の通常文だけが待機キューに残る
         assertEquals(1, banner.pendingMessageCount());
 
         // まだ0.85秒未満なので切り替わらない
@@ -227,7 +341,7 @@ public class NotificationBannerTest {
         banner.update(0.25f);
         banner.update(0.25f);
         assertFalse(banner.hasPendingMessages());
-        assertEquals("9ダメージを受けた！", banner.bottomLine(1));
+        assertEquals("11ダメージを受けた！", banner.bottomLine(3));
     }
 
     @Test
@@ -236,7 +350,13 @@ public class NotificationBannerTest {
                 NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B));
         assertTrue(NotificationBanner.isImportantMessage("店員を倒した！",
                 NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B));
+        assertTrue(NotificationBanner.isImportantMessage("店員がおにぎりを落とした！",
+                NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B));
+        assertTrue(NotificationBanner.isImportantMessage("図鑑の情報が解明された！",
+                NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B));
         assertTrue(NotificationBanner.isImportantMessage("Critical hit!",
+                NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B));
+        assertTrue(NotificationBanner.isImportantMessage("Slime dropped Onigiri!",
                 NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B));
         assertTrue(NotificationBanner.isImportantMessage("任意の放送",
                 NotificationBanner.IMPORTANT_R, NotificationBanner.IMPORTANT_G, NotificationBanner.IMPORTANT_B));
