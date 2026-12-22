@@ -182,6 +182,10 @@ public class EncyclopediaTest {
                 "enc.floor_range",
                 "enc.seen_hint",
                 "enc.stats",
+                "enc.defeats_line",
+                "enc.base_hp_line",
+                "enc.base_atk_line",
+                "enc.drop_line",
                 "enc.defeat_hint",
                 "enc.mastered_detail",
                 "enc.detail_unlocked",
@@ -296,5 +300,118 @@ public class EncyclopediaTest {
         assertEquals(0, Encyclopedia.clampCursorForTab(1, -1));
         assertEquals(Encyclopedia.Title.values().length - 1, Encyclopedia.clampCursorForTab(1, 999));
         assertEquals(second.ordinal(), Encyclopedia.clampCursorForTab(0, second.ordinal()));
+    }
+
+    @Test
+    public void listRowFormattingUsesThreeDigitZeroPaddedIdWithoutBracketsOrCounts() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            assertEquals("001", Encyclopedia.formatEntryId(1));
+            assertEquals("009", Encyclopedia.formatEntryId(9));
+            assertEquals("010", Encyclopedia.formatEntryId(10));
+            assertEquals("100", Encyclopedia.formatEntryId(100));
+
+            Enemy.Kind first = Enemy.Kind.values()[0];
+            Enemy.Kind third = Enemy.Kind.values()[2];
+            assertEquals("001 " + first.label(),
+                    Encyclopedia.formatListRowLabel(first, Encyclopedia.Stage.SEEN));
+            assertEquals("001 " + first.label(),
+                    Encyclopedia.formatListRowLabel(first, Encyclopedia.Stage.DEFEATED));
+            assertEquals("001 " + first.label(),
+                    Encyclopedia.formatListRowLabel(first, Encyclopedia.Stage.MASTERED));
+            assertEquals("003 ???",
+                    Encyclopedia.formatListRowLabel(third, Encyclopedia.Stage.UNSEEN));
+            assertFalse(Encyclopedia.formatListRowLabel(first, Encyclopedia.Stage.MASTERED).contains("["));
+            assertFalse(Encyclopedia.formatListRowLabel(first, Encyclopedia.Stage.MASTERED).contains("("));
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
+
+    @Test
+    public void detailStagesAndArtModeRevealProgressivelyAndOmitEmptyLore() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            Encyclopedia enc = new Encyclopedia();
+            Enemy.Kind kind = Enemy.Kind.DOPAKID_MALE;
+
+            // 段階0（未発見）: 立ち絵なし、情報は「未発見」のみ
+            assertEquals(Encyclopedia.ArtMode.NONE, Encyclopedia.artModeFor(enc.stageOf(kind)));
+            java.util.List<String> unseen = MallOverlayRenderer.buildEncyclopediaDetailLines(enc, kind);
+            assertEquals(1, unseen.size());
+            assertEquals(Localization.t("enc.unseen"), unseen.get(0));
+
+            // 段階1（目撃）: シルエット＋系統・出現フロアのみ
+            enc.recordSeen(kind);
+            assertEquals(Encyclopedia.ArtMode.SILHOUETTE, Encyclopedia.artModeFor(enc.stageOf(kind)));
+            java.util.List<String> seen = MallOverlayRenderer.buildEncyclopediaDetailLines(enc, kind);
+            assertEquals(2, seen.size());
+            assertTrue(seen.get(0).contains(kind.category().label()));
+            assertTrue(seen.get(1).contains(kind.minFloor + "F"));
+
+            // 段階2（撃破）: フルカラー＋討伐数・基礎HP・攻撃力（ドロップはまだ出ない）
+            enc.recordDefeat(kind, new FixedRandom(0.99));
+            assertEquals(Encyclopedia.ArtMode.FULL, Encyclopedia.artModeFor(enc.stageOf(kind)));
+            java.util.List<String> defeated = MallOverlayRenderer.buildEncyclopediaDetailLines(enc, kind);
+            assertEquals(5, defeated.size());
+            assertTrue(defeated.get(2).contains("1"));
+            assertTrue(defeated.get(3).contains(String.valueOf(Encyclopedia.baseHpFor(kind))));
+            assertTrue(defeated.get(4).contains(String.valueOf(Encyclopedia.baseAttackFor(kind))));
+
+            // 段階3（詳細解明）: 段階2＋ドロップ（背景未整備の敵は背景欄を出さない）
+            enc.recordDefeat(kind, new FixedRandom(0.0));
+            assertEquals(Encyclopedia.Stage.MASTERED, enc.stageOf(kind));
+            assertEquals(Encyclopedia.ArtMode.FULL, Encyclopedia.artModeFor(enc.stageOf(kind)));
+            java.util.List<String> mastered = MallOverlayRenderer.buildEncyclopediaDetailLines(enc, kind);
+            assertEquals(Encyclopedia.loreFor(kind) == null ? 6 : 7, mastered.size());
+            assertTrue(mastered.get(5).contains(Item.relatedDropKind(kind).label()));
+
+            // ボス専用種はボス戦利品3種が表示される
+            assertEquals(3, Encyclopedia.dropItemsFor(Enemy.Kind.MANAGER).length);
+            String bossDrop = Encyclopedia.formatDropItems(Enemy.Kind.MANAGER);
+            assertTrue(bossDrop.contains(Item.Kind.FRYING_PAN.label()));
+            assertTrue(bossDrop.contains(Item.Kind.JACKET.label()));
+            assertTrue(bossDrop.contains(Item.Kind.SWEETS.label()));
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
+
+    @Test
+    public void splashPathCandidatesAndSplitLayoutGeometryFitViewportWithoutOverlap() {
+        String[] bossPaths = Encyclopedia.splashPathCandidatesFor(Enemy.Kind.MANAGER);
+        assertTrue(bossPaths.length >= 2);
+        assertEquals("splash/boss_manager.png", bossPaths[0]);
+
+        String[] mobPaths = Encyclopedia.splashPathCandidatesFor(Enemy.Kind.DOPAKID_MALE);
+        assertTrue(mobPaths.length >= 2);
+        assertEquals("splash/enemy_dopakid_male.png", mobPaths[0]);
+
+        float[] panel = MallOverlayRenderer.computeEncyclopediaGeometry(
+                MallScreen.VIEW_W / 2f, MallScreen.VIEW_H / 2f, new float[5]);
+        float x0 = panel[0];
+        float y0 = panel[1];
+        float panelW = panel[2];
+        float panelH = panel[3];
+        assertTrue("Panel left inside viewport", x0 >= 0f);
+        assertTrue("Panel right inside viewport", x0 + panelW <= MallScreen.VIEW_W);
+        assertTrue("Panel top below start tab bar", y0 <= MallScreen.VIEW_H - MallOverlayRenderer.ENCYCLOPEDIA_HEADER_H + 0.001f);
+        assertTrue("Panel bottom inside viewport", y0 - panelH >= 0f);
+
+        float[] art = MallOverlayRenderer.computeEncyclopediaArtRect(x0, y0, panelH, new float[4]);
+        float[] info = MallOverlayRenderer.computeEncyclopediaInfoRect(x0, y0, panelW, panelH, new float[4]);
+        // 左一覧・中央立ち絵・右詳細が互いに重ならずパネル内に収まる
+        assertTrue("Art starts right of list column", art[0] > x0 + MallOverlayRenderer.ENCYCLOPEDIA_LIST_W);
+        assertTrue("Info starts right of art box", info[0] > art[0] + art[2]);
+        assertTrue("Info fits inside panel right edge", info[0] + info[2] <= x0 + panelW);
+        assertTrue("Art fits vertically inside body",
+                art[1] >= y0 - panelH && art[1] + art[3] <= y0 - MallOverlayRenderer.ENCYCLOPEDIA_HEADER_H);
+
+        // 図鑑タブは左列のみ一覧タップ対象、称号タブは全幅対象
+        assertTrue(MallOverlayRenderer.isInEncyclopediaListColumn(x0, panelW, 0, x0 + 100f));
+        assertFalse(MallOverlayRenderer.isInEncyclopediaListColumn(x0, panelW, 0, art[0] + 10f));
+        assertTrue(MallOverlayRenderer.isInEncyclopediaListColumn(x0, panelW, 1, art[0] + 10f));
     }
 }
