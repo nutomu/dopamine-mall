@@ -242,6 +242,10 @@ public class MallScreen implements Screen, InputProcessor {
     private int attackDir = 0;
     /** 攻撃アニメーションの長さ（秒）。 */
     private static final float ATTACK_LUNGE_TIME = 0.18f;
+    /** 待機時の小さな足踏みモーション（0 なら待機モーション中でない、Issue #332）。 */
+    private float waitHopTimer = 0f;
+    /** 待機モーションの長さ（秒）。 */
+    private static final float WAIT_HOP_TIME = 0.14f;
     /** 斬撃エフェクトの表示時間。 */
     private float slashTimer = 0f;
     private int slashX, slashY;
@@ -929,6 +933,7 @@ public class MallScreen implements Screen, InputProcessor {
         showSettings = false;
         defeatMoveGuardTimer = 0f;
         attackLungeTimer = 0f;
+        waitHopTimer = 0f;
         slashTimer = 0f;
         flashTimer = 0f;
         attackFlashTimer = 0f;
@@ -1790,25 +1795,27 @@ public class MallScreen implements Screen, InputProcessor {
         depositNpcs.spawnForFloor(floor, floorNumber, isBossFloor, enemies, items, propCoords, playRng);
     }
 
-    /** Aボタン（決定／攻撃／話す）の解決結果（Issue #314, #327）。 */
+    /** Aボタン（決定／攻撃／話す／待機）の解決結果（Issue #314, #327, #332）。 */
     enum ConfirmAction {
         MESSAGE_ADVANCE,
         STAIRS,
         ATTACK,
         NPC,
-        SHOP
+        SHOP,
+        WAIT
     }
 
     /**
-     * Aボタン（決定／攻撃／話す）の優先順位を解決する（Issue #314, #327）。
-     * 優先順位：メッセージ送り → 階段確認 → 正面の敵への攻撃 → 正面NPCと話す → ショップ → 正面攻撃（カート／空振り）。
+     * Aボタン（決定／攻撃／話す／待機）の優先順位を解決する（Issue #314, #327, #332）。
+     * 優先順位：メッセージ送り → 階段確認 → 正面の敵への攻撃 → 正面NPCと話す → ショップ → 正面カートへの攻撃 → 1ターン待機。
      */
     static ConfirmAction resolveConfirmAction(
             boolean hasPendingMessages,
             boolean onStairs,
             boolean enemyInFront,
             boolean npcInFront,
-            boolean shopAvailable) {
+            boolean shopAvailable,
+            boolean cartInFront) {
         if (hasPendingMessages) {
             return ConfirmAction.MESSAGE_ADVANCE;
         }
@@ -1824,7 +1831,10 @@ public class MallScreen implements Screen, InputProcessor {
         if (shopAvailable) {
             return ConfirmAction.SHOP;
         }
-        return ConfirmAction.ATTACK;
+        if (cartInFront) {
+            return ConfirmAction.ATTACK;
+        }
+        return ConfirmAction.WAIT;
     }
 
     /** 向き先の隣接1マスに敵がいるか（Issue #327）。 */
@@ -1838,6 +1848,19 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         return enemyAt(fx, fy) != null;
+    }
+
+    /** 向き先の隣接1マスにショッピングカートがあるか（Issue #332）。 */
+    private boolean cartInFrontOfPlayer() {
+        if (floor == null) {
+            return false;
+        }
+        int fx = playerX + DIR_DXY[playerFacing][0];
+        int fy = playerY + DIR_DXY[playerFacing][1];
+        if (!floor.inBounds(fx, fy)) {
+            return false;
+        }
+        return floor.cartAt(fx, fy) != null;
     }
 
     /** 向き先に預かりNPCがいれば返す（Issue #151）。 */
@@ -3686,6 +3709,24 @@ public class MallScreen implements Screen, InputProcessor {
         if (!beginPlayerAction()) {
             return true;
         }
+        turn++;
+        pendingTurnAction = TURN_ACTION_WAIT;
+        enemyTurn();
+        return true;
+    }
+
+    /** A単押しによる1ターン待機（Issue #332）。
+     * 誤爆に気づけるよう、メッセージ「待機した」・小さな足踏みモーション・控えめなSEを添える。 */
+    private boolean waitTurnWithFeedback() {
+        if (gameOver) {
+            return false;
+        }
+        if (!beginPlayerAction()) {
+            return true;
+        }
+        waitHopTimer = WAIT_HOP_TIME;
+        sfx.playWait();
+        setMessage(Localization.t("msg.waited"));
         turn++;
         pendingTurnAction = TURN_ACTION_WAIT;
         enemyTurn();
@@ -7059,8 +7100,8 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("wait", waitTurn());
             return true;
         }
-        // Aボタン（キーボードはM／Enter、Fire TVは中央ボタン）：決定／攻撃／話すに一本化（Issue #314, #327）。
-        // 優先順位：メッセージ送り → 階段確認 → 正面の敵への攻撃 → 正面NPCと話す → ショップ → 正面攻撃（カート／空振り）。
+        // Aボタン（キーボードはM／Enter、Fire TVは中央ボタン）：決定／攻撃／話す／待機に一本化（Issue #314, #327, #332）。
+        // 優先順位：メッセージ送り → 階段確認 → 正面の敵への攻撃 → 正面NPCと話す → ショップ → 正面カートへの攻撃 → 1ターン待機。
         if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                 || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
                 || keycode == Input.Keys.DPAD_CENTER) {
@@ -7069,7 +7110,8 @@ public class MallScreen implements Screen, InputProcessor {
                     onStairsTile(),
                     enemyInFrontOfPlayer(),
                     npcInFrontOfPlayer() != null,
-                    activeShopKindAtPlayer() != null);
+                    activeShopKindAtPlayer() != null,
+                    cartInFrontOfPlayer());
             switch (action) {
                 case MESSAGE_ADVANCE:
                     // 3行以上たまって▼送り待ちがあるときはA/決定で1行送る（ターン非消費、Issue #251）。
@@ -7087,8 +7129,11 @@ public class MallScreen implements Screen, InputProcessor {
                     recordLastAction("shop_open", openShopMenu());
                     break;
                 case ATTACK:
-                default:
                     recordLastAction("attack", attackFacing());
+                    break;
+                case WAIT:
+                default:
+                    recordLastAction("wait", waitTurnWithFeedback());
                     break;
             }
             return true;
@@ -10392,6 +10437,11 @@ public class MallScreen implements Screen, InputProcessor {
             px += d[0] * mag * TILE;
             py += -d[1] * mag * TILE;
         }
+        // 待機時の小さな足踏みモーション（Issue #332）：その場で軽く弾んで戻る
+        if (waitHopTimer > 0) {
+            float progress = 1f - waitHopTimer / WAIT_HOP_TIME;
+            py += (float) Math.sin(progress * Math.PI) * 0.12f * TILE;
+        }
         String name;
         if (heroAction != null && heroActionTimer > 0) {
             // 正面アクション（飲む／食べる／罠リアクション）：向きに
@@ -10487,6 +10537,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (attackLungeTimer > 0) {
             attackLungeTimer -= delta;
+        }
+        if (waitHopTimer > 0) {
+            waitHopTimer -= delta;
         }
         if (slashTimer > 0) {
             slashTimer -= delta;
