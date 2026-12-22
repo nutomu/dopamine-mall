@@ -84,6 +84,15 @@ public class SoundEffects {
         play(Se.SELECT);
     }
 
+    /** 待機時の控えめな効果音（Issue #332）。誤爆に気づけるよう選択音を控えめ音量で鳴らす。 */
+    public void playWait() {
+        Sound sound = sounds[Se.SELECT.ordinal()];
+        if (sound == null || muted) {
+            return;
+        }
+        sound.play(Math.min(1f, VOLUME * Se.SELECT.volumeFactor * 0.45f));
+    }
+
     /** キャンセル音（メニューを閉じる・戻る）。 */
     public void playCancel() {
         play(Se.CANCEL);

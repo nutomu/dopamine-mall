@@ -3,10 +3,11 @@ package com.nutomu.dopaminemall;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 /**
- * Aボタン（決定／攻撃／話す）の優先順位判定の単体テスト（Issue #314, #327）。
- * 優先順位：メッセージ送り → 階段 → 正面の敵への攻撃 → 正面NPC → ショップ → 正面攻撃（カート／空振り）。
+ * Aボタン（決定／攻撃／話す／待機）の優先順位判定の単体テスト（Issue #314, #327, #332）。
+ * 優先順位：メッセージ送り → 階段 → 正面の敵への攻撃 → 正面NPC → ショップ → 正面カートへの攻撃 → 1ターン待機。
  */
 public class ConfirmActionPriorityTest {
 
@@ -14,36 +15,52 @@ public class ConfirmActionPriorityTest {
     public void enemyOverlappingShopPrioritizesAttack() {
         assertEquals(
                 MallScreen.ConfirmAction.ATTACK,
-                MallScreen.resolveConfirmAction(false, false, true, false, true));
+                MallScreen.resolveConfirmAction(false, false, true, false, true, false));
     }
 
     @Test
     public void enemyOverlappingNpcAndShopPrioritizesAttack() {
         assertEquals(
                 MallScreen.ConfirmAction.ATTACK,
-                MallScreen.resolveConfirmAction(false, false, true, true, true));
+                MallScreen.resolveConfirmAction(false, false, true, true, true, true));
     }
 
     @Test
     public void messageAdvanceAndStairsTakePrecedenceOverAttack() {
         assertEquals(
                 MallScreen.ConfirmAction.MESSAGE_ADVANCE,
-                MallScreen.resolveConfirmAction(true, true, true, true, true));
+                MallScreen.resolveConfirmAction(true, true, true, true, true, true));
         assertEquals(
                 MallScreen.ConfirmAction.STAIRS,
-                MallScreen.resolveConfirmAction(false, true, true, true, true));
+                MallScreen.resolveConfirmAction(false, true, true, true, true, true));
     }
 
     @Test
-    public void withoutEnemyInFrontNpcThenShopThenFallbackAttack() {
+    public void withoutEnemyInFrontNpcThenShopThenCartThenWait() {
         assertEquals(
                 MallScreen.ConfirmAction.NPC,
-                MallScreen.resolveConfirmAction(false, false, false, true, true));
+                MallScreen.resolveConfirmAction(false, false, false, true, true, true));
         assertEquals(
                 MallScreen.ConfirmAction.SHOP,
-                MallScreen.resolveConfirmAction(false, false, false, false, true));
+                MallScreen.resolveConfirmAction(false, false, false, false, true, true));
         assertEquals(
                 MallScreen.ConfirmAction.ATTACK,
-                MallScreen.resolveConfirmAction(false, false, false, false, false));
+                MallScreen.resolveConfirmAction(false, false, false, false, false, true));
+        assertEquals(
+                MallScreen.ConfirmAction.WAIT,
+                MallScreen.resolveConfirmAction(false, false, false, false, false, false));
+    }
+
+    @Test
+    public void waitMessageAndHelpTextAreLocalized() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            assertEquals("待機した", Localization.t("msg.waited"));
+            String gpWait = Localization.t("help.gp.wait", "A(右)", "B(下)");
+            assertTrue(gpWait.contains("敵がいないときにAで1ターン待機"));
+        } finally {
+            Localization.setLanguage(prev);
+        }
     }
 }
