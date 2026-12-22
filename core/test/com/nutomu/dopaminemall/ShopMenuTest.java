@@ -47,6 +47,19 @@ public class ShopMenuTest {
         assertEquals(120, vending.get(0).effectivePrice(FloorEvent.SALE));
         assertEquals(300, foodCourt.get(0).basePrice);
         assertEquals(240, foodCourt.get(0).effectivePrice(FloorEvent.SALE));
+
+        // Issue #290: フードコート注文機にハンバーガーが含まれ、おにぎり(180G)とスイーツ(300G)の中間価格(240G)
+        ShopMenu.Entry burgerEntry = null;
+        for (ShopMenu.Entry e : foodCourt) {
+            if (!e.isMealService() && e.itemKind == Item.Kind.HAMBURGER) {
+                burgerEntry = e;
+                break;
+            }
+        }
+        assertTrue("Food court menu must include HAMBURGER", burgerEntry != null);
+        assertEquals(ShopMenu.FOOD_COURT_HAMBURGER_PRICE, burgerEntry.basePrice);
+        assertEquals(240, burgerEntry.basePrice);
+        assertEquals(192, burgerEntry.effectivePrice(FloorEvent.SALE));
     }
 
     @Test
