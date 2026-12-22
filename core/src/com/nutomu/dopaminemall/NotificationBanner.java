@@ -1,13 +1,15 @@
 package com.nutomu.dopaminemall;
 
 /**
- * 画面中央のフロア／施設バナーと、画面下の2行メッセージボックス（通常メッセージ・
- * 状態変化・回復・重要放送を一本化）の表示状態・タイマー・フェードアルファを管理する
- * 純粋ロジッククラス（Issue #147 / Issue #176 / Issue #251）。
+ * 画面中央のフロア／施設バナーと、画面下の枠なしグラデーション＋スクロールメッセージ
+ * （通常メッセージ・状態変化・回復・重要放送を一本化）の表示状態・タイマー・スクロール・
+ * フェードアルファを管理する純粋ロジッククラス（Issue #147 / #176 / #251 / #279）。
  * <ul>
  *   <li>同一メッセージの連続表示を抑制する（Issue #251）。</li>
- *   <li>直近2行を自動表示し、3行以上たまるときのみ待機キューへ積んで「▼」送り
- *       （ボタン送り＋自動スクロール併用）を行う（Issue #251）。</li>
+ *   <li>通常は必要な行数だけせり上がり、メッセージが溜まると最大4行まで上方向へ拡張する（Issue #279）。</li>
+ *   <li>5行目以降は表示窓を4行のまま維持し、最古行を上部フェードゾーンへスクロールしながら消す。</li>
+ *   <li>重要文（撃破・ドロップ・入手・図鑑解明・会心・放送等）は最低表示時間（{@link #IMPORTANT_MIN_DISPLAY}）を保証する。</li>
+ *   <li>フェードアウト中に新行が到着した場合は消えかけの状態からフェードインへ復帰し、スクロールを継続する。</li>
  *   <li>入力を必須ブロックしない非同期オーバーレイとして動作し、OpenGL 非依存で単体テスト可能。</li>
  * </ul>
  */
@@ -20,24 +22,32 @@ public final class NotificationBanner {
     /** 中央オーバーレイのフェードアウト時間（秒）。 */
     public static final float CENTER_FADE_OUT = 0.40f;
 
-    /** 下部2行メッセージボックスの表示時間（秒）。2.5〜3.0秒の仕様に合わせる（Issue #176）。 */
-    public static final float STATUS_DURATION = 2.8f;
-    /** 下部メッセージボックスのフェードイン時間（秒）。 */
-    public static final float STATUS_FADE_IN = 0.08f;
-    /** 下部メッセージボックスのフェードアウト時間（秒）。0.4〜0.5秒の仕様に合わせる（Issue #176）。 */
-    public static final float STATUS_FADE_OUT = 0.45f;
+    /** 下部メッセージの最大表示行数（通常は行数分だけせり上がり、最大4行まで拡張。Issue #279）。 */
+    public static final int MAX_BOTTOM_LINES = 4;
 
-    /** 下部メッセージボックスの最大表示行数（Issue #176）。 */
-    public static final int MAX_BOTTOM_LINES = 2;
+    /** スクロール＋新行フェードインの所要時間（秒、ease-out。Issue #279）。 */
+    public static final float SCROLL_DURATION = 0.25f;
 
-    /** 3行以上たまったときの待機キュー上限（Issue #251）。 */
+    /** 最後のメッセージから全体フェードアウトを開始するまでの保持時間（秒。2〜3秒目安、Issue #279）。 */
+    public static final float STATUS_HOLD_DURATION = 2.4f;
+    /** 全体フェードイン（およびフェードアウト中からの復帰）時間（秒）。 */
+    public static final float STATUS_FADE_IN = 0.25f;
+    /** 全体フェードアウト時間（秒。約0.5秒目安、Issue #279）。 */
+    public static final float STATUS_FADE_OUT = 0.50f;
+    /** 下部メッセージの標準総表示時間（保持＋フェードアウト、互換定数）。 */
+    public static final float STATUS_DURATION = STATUS_HOLD_DURATION + STATUS_FADE_OUT;
+
+    /** 重要文保護中に待機キューへ積める上限件数（Issue #251）。 */
     public static final int MAX_PENDING_MESSAGES = 16;
 
-    /** 待機メッセージがあるときの自動スクロール間隔（秒。テンポを落とさず送りボタンと併用、Issue #251）。 */
+    /** 待機メッセージがあるときの自動スクロール間隔（秒。送りボタンと併用、Issue #251）。 */
     public static final float AUTO_SCROLL_INTERVAL = 1.1f;
 
-    /** 重要文（会心・撃破・入手・放送等）を最低限表示する保証時間（秒。Issue #279 第1段階）。 */
+    /** 重要文（会心・撃破・ドロップ・入手・図鑑解明・放送等）を最低限表示する保証時間（秒。Issue #279）。 */
     public static final float IMPORTANT_MIN_DISPLAY = 0.85f;
+
+    /** 新しい1行が定位置より少し下から入ってくる初期オフセット（行数単位）。 */
+    public static final float NEW_LINE_ENTER_OFFSET_LINES = 0.65f;
 
     /** 「壁だ。」を表示する連続衝突回数のしきい値（Issue #251）。 */
     public static final int WALL_BUMP_SHOW_THRESHOLD = 3;
@@ -91,6 +101,12 @@ public final class NotificationBanner {
     private final float[] bottomAge = new float[MAX_BOTTOM_LINES];
     private int bottomCount = 0;
 
+    // 5行目以降で押し出され、上部フェードゾーンへスクロールしながら消える最古行
+    private String exitingLine = null;
+    private float exitingR = NORMAL_R;
+    private float exitingG = NORMAL_G;
+    private float exitingB = NORMAL_B;
+
     private final String[] pendingLines = new String[MAX_PENDING_MESSAGES];
     private final float[] pendingR = new float[MAX_PENDING_MESSAGES];
     private final float[] pendingG = new float[MAX_PENDING_MESSAGES];
@@ -99,7 +115,15 @@ public final class NotificationBanner {
     private int pendingHead = 0;
     private int pendingCount = 0;
 
-    private float statusElapsed = STATUS_DURATION;
+    private float containerAlpha = 0f;
+    private boolean fadingOut = false;
+    private float holdElapsed = 0f;
+    private float pulseClock = 0f;
+
+    private float scrollProgress = 1f;
+    private boolean firstLineEntering = false;
+    private float gradientHeightStart = 0f;
+    private float gradientHeightCurrent = 0f;
 
     /** 状態異常の HUD バッジ背景色（{r, g, b}）を返す。 */
     public static float[] statusBgColor(StatusEffect.Kind kind) {
@@ -121,6 +145,18 @@ public final class NotificationBanner {
         return consecutiveWallBumps >= WALL_BUMP_SHOW_THRESHOLD;
     }
 
+    /** 0〜1 の進捗に対する 2 次 ease-out 補間を返す（Issue #279）。 */
+    public static float easeOut(float t) {
+        if (t <= 0f) {
+            return 0f;
+        }
+        if (t >= 1f) {
+            return 1f;
+        }
+        float inv = 1f - t;
+        return 1f - inv * inv;
+    }
+
     /** 中央オーバーレイを表示する（表示中なら上書きしてタイマーをリセット）。 */
     public void showCenter(String title, String subtitle) {
         if (title == null || title.isEmpty()) {
@@ -131,7 +167,7 @@ public final class NotificationBanner {
         this.centerElapsed = 0f;
     }
 
-    /** 重要文かどうかを色とキーワードから判定する（Issue #279 第1段階）。 */
+    /** 重要文かどうかを色とキーワードから判定する（Issue #279）。 */
     public static boolean isImportantMessage(String message, float r, float g, float b) {
         if (colorMatches(r, g, b, IMPORTANT_R, IMPORTANT_G, IMPORTANT_B)) {
             return true;
@@ -143,12 +179,21 @@ public final class NotificationBanner {
                 || message.contains("倒した")
                 || message.contains("手に入れた")
                 || message.contains("拾った")
+                || message.contains("落とした")
+                || message.contains("取り戻した")
+                || message.contains("図鑑")
+                || message.contains("解明")
                 || message.contains("レベルが")
                 || message.contains("Critical")
                 || message.contains("critical")
+                || message.contains("Defeated")
                 || message.contains("defeated")
+                || message.contains("dropped")
+                || message.contains("Recovered")
                 || message.contains("obtained")
                 || message.contains("picked up")
+                || message.contains("Encyclopedia")
+                || message.contains("encyclopedia")
                 || message.contains("leveled up");
     }
 
@@ -159,41 +204,41 @@ public final class NotificationBanner {
                 && Math.abs(b1 - b2) < 0.01f;
     }
 
-    /** 下部2行メッセージボックスに通常メッセージ（白）を追加表示する（Issue #176 / #251 / #279）。 */
+    /** 下部メッセージに通常メッセージ（白）を追加表示する（Issue #176 / #251 / #279）。 */
     public boolean showNormal(String message) {
         return showStatus(message, NORMAL_R, NORMAL_G, NORMAL_B,
                 isImportantMessage(message, NORMAL_R, NORMAL_G, NORMAL_B));
     }
 
-    /** 下部2行メッセージボックスに重要放送・称号解放（金／黄）を追加表示する（Issue #176 / #251 / #279）。 */
+    /** 下部メッセージに重要放送・称号解放（金／黄）を追加表示する（Issue #176 / #251 / #279）。 */
     public boolean showImportant(String message) {
         return showStatus(message, IMPORTANT_R, IMPORTANT_G, IMPORTANT_B, true);
     }
 
-    /** 下部メッセージボックスに状態異常の付与を表示する（重要文として最低表示時間を保証）。 */
+    /** 下部メッセージに状態異常の付与を表示する（重要文として最低表示時間を保証）。 */
     public boolean showStatusApplied(StatusEffect.Kind kind, String message) {
         float[] accent = statusBorderColor(kind);
         return showStatus(message, accent[0], accent[1], accent[2], true);
     }
 
-    /** 下部メッセージボックスに状態異常の回復・解除・HP/DP回復を表示する（重要文として最低表示時間を保証）。 */
+    /** 下部メッセージに状態異常の回復・解除・HP/DP回復を表示する（重要文として最低表示時間を保証）。 */
     public boolean showStatusRecovered(String message) {
         return showStatus(message, RECOVERY_R, RECOVERY_G, RECOVERY_B, true);
     }
 
-    /** 色とメッセージ内容から重要度を自動判定して下部ボックスへ追加する（互換用）。 */
+    /** 色とメッセージ内容から重要度を自動判定して下部メッセージへ追加する（互換用）。 */
     public boolean showStatus(String message, float r, float g, float b) {
         return showStatus(message, r, g, b, isImportantMessage(message, r, g, b));
     }
 
     /**
-     * 下部2行メッセージボックスへ指定色・重要度でメッセージを追加表示する（Issue #176 / #251 / #279 第1段階）。
+     * 下部メッセージへ指定色・重要度でメッセージを追加表示する（Issue #176 / #251 / #279）。
      * <ul>
      *   <li>表示中または待機中の最新メッセージと同一テキストなら連続表示を抑制し {@code false} を返す。</li>
-     *   <li>最新優先：先頭行が重要文の最低表示保証時間（{@link #IMPORTANT_MIN_DISPLAY}）内でなければ、
-     *       即座に先頭行を押し出して最新行を表示する（未表示の古い通常文はログタブ行き）。</li>
-     *   <li>先頭行が重要文で保証時間内の場合は待機キューへ積み、未表示の古い通常文は最新文へ置き換えて
-     *       重要文と最新文が失われないようにする。</li>
+     *   <li>無表示から1行目が来たら初期状態からグラデーションと1行目がせり上がる。</li>
+     *   <li>フェードアウト中に新行が来たら既存の行を消さずにフェードインへ復帰し、スクロールを継続する。</li>
+     *   <li>最大4行（{@link #MAX_BOTTOM_LINES}）に達するまでは表示窓を上へ拡張し、5行目以降は
+     *       最古行を上部フェードゾーンへ押し出しながらスクロールする（最古行が重要文の最低表示保証中なら待機キューへ積む）。</li>
      * </ul>
      *
      * @return 新規メッセージとして受理した場合 {@code true}、空文字または連続重複で抑制した場合 {@code false}
@@ -203,19 +248,24 @@ public final class NotificationBanner {
             return false;
         }
         if (!isStatusActive()) {
-            bottomCount = 0;
-            clearPendingQueue();
+            resetBottomState();
         } else {
             String latest = latestQueuedOrVisibleMessage();
             if (message.equals(latest)) {
-                // 連続重複は新規追加せず、表示中ならフェードアウトしないよう維持する
-                if (statusElapsed > STATUS_FADE_IN) {
-                    statusElapsed = STATUS_FADE_IN;
-                }
+                // 連続重複は新規追加せず、フェードアウト中なら復帰して表示を維持する
+                fadingOut = false;
+                holdElapsed = 0f;
                 return false;
             }
         }
+        // フェードアウト中だった場合は消えかけの状態からそのままフェードインへ戻す
+        fadingOut = false;
+        holdElapsed = 0f;
+
         if (bottomCount < MAX_BOTTOM_LINES) {
+            boolean wasEmpty = (bottomCount == 0);
+            gradientHeightStart = gradientHeightCurrent;
+            exitingLine = null;
             bottomLines[bottomCount] = message;
             bottomR[bottomCount] = r;
             bottomG[bottomCount] = g;
@@ -223,21 +273,27 @@ public final class NotificationBanner {
             bottomImportant[bottomCount] = important;
             bottomAge[bottomCount] = 0f;
             bottomCount++;
-            this.statusElapsed = 0f;
+            firstLineEntering = wasEmpty;
+            scrollProgress = 0f;
+            if (wasEmpty && containerAlpha <= 0f) {
+                // 初回フレームでもアクティブ扱いになるよう極小の初期アルファを付与しない場合でも
+                // isStatusActive() は bottomCount > 0 で判定し、update で 0 -> 1 へ滑らかに上げる
+                containerAlpha = 0f;
+            }
             return true;
         }
-        // 最新優先：先頭行が重要文の最低表示保証中でなければ、待機させず即表示して遅れゼロにする
+
+        // 4行満杯時：先頭行（最古行）が重要文の最低表示保証中でなければ、待機させず即座にスクロール押し出し
         if (pendingCount == 0 && !isLineProtected(0)) {
             shiftBottomAndAppend(message, r, g, b, important);
-            this.statusElapsed = STATUS_FADE_IN;
             return true;
         }
+
         // 重要文が最低表示保証中の場合は待機キューへ積む。古い未表示の通常文が溜まらないよう整理する
         pruneStaleNormalPending();
         if (pendingCount >= MAX_PENDING_MESSAGES) {
             shiftAndPopPending();
         }
-        boolean wasEmpty = (pendingCount == 0);
         int tail = (pendingHead + pendingCount) % MAX_PENDING_MESSAGES;
         pendingLines[tail] = message;
         pendingR[tail] = r;
@@ -245,14 +301,11 @@ public final class NotificationBanner {
         pendingB[tail] = b;
         pendingImportant[tail] = important;
         pendingCount++;
-        if (wasEmpty && statusElapsed > STATUS_FADE_IN) {
-            statusElapsed = STATUS_FADE_IN;
-        }
         return true;
     }
 
     /**
-     * 待機中のメッセージを1行分だけ下部2行ボックスへスクロール反映する（▼送りボタン／自動スクロール共通）。
+     * 待機中のメッセージを1行分だけ下部メッセージへスクロール反映する（▼送りボタン／自動スクロール共通）。
      *
      * @return 1行送った場合 {@code true}、待機メッセージがない場合 {@code false}
      */
@@ -260,8 +313,9 @@ public final class NotificationBanner {
         if (!hasPendingMessages()) {
             return false;
         }
+        fadingOut = false;
+        holdElapsed = 0f;
         shiftAndPopPending();
-        this.statusElapsed = STATUS_FADE_IN;
         return true;
     }
 
@@ -274,18 +328,58 @@ public final class NotificationBanner {
         if (centerElapsed < CENTER_DURATION) {
             centerElapsed = Math.min(CENTER_DURATION, centerElapsed + step);
         }
-        if (bottomCount > 0 && statusElapsed < STATUS_DURATION) {
-            statusElapsed += step;
-            for (int i = 0; i < bottomCount; i++) {
-                bottomAge[i] += step;
+        if (bottomCount <= 0) {
+            return;
+        }
+
+        pulseClock += step;
+        for (int i = 0; i < bottomCount; i++) {
+            bottomAge[i] += step;
+        }
+
+        // 行スクロール・グラデーションせり上がり補間（ease-out）
+        if (scrollProgress < 1f) {
+            if (SCROLL_DURATION > 0f) {
+                scrollProgress = Math.min(1f, scrollProgress + step / SCROLL_DURATION);
+            } else {
+                scrollProgress = 1f;
             }
-            if (pendingCount > 0) {
-                // 先頭行の重要文が最低表示時間を過ぎたら、自動スクロールを待たずに次の文を表示して遅れを防ぐ
-                if (!isLineProtected(0) || statusElapsed >= AUTO_SCROLL_INTERVAL) {
-                    advanceStatus();
-                }
-            } else if (statusElapsed > STATUS_DURATION) {
-                statusElapsed = STATUS_DURATION;
+            float eased = easeOut(scrollProgress);
+            gradientHeightCurrent = gradientHeightStart + (bottomCount - gradientHeightStart) * eased;
+            if (scrollProgress >= 1f) {
+                exitingLine = null;
+                firstLineEntering = false;
+                gradientHeightCurrent = bottomCount;
+            }
+        } else {
+            gradientHeightCurrent = bottomCount;
+        }
+
+        // 待機キューの消化（重要文の最低表示保証が切れたら即反映）
+        if (pendingCount > 0) {
+            fadingOut = false;
+            holdElapsed += step;
+            if (containerAlpha < 1f) {
+                containerAlpha = Math.min(1f, containerAlpha + step / STATUS_FADE_IN);
+            }
+            if (!isLineProtected(0) || holdElapsed >= AUTO_SCROLL_INTERVAL) {
+                advanceStatus();
+            }
+            return;
+        }
+
+        if (fadingOut) {
+            containerAlpha -= step / STATUS_FADE_OUT;
+            if (containerAlpha <= 0f) {
+                resetBottomState();
+            }
+        } else {
+            if (containerAlpha < 1f) {
+                containerAlpha = Math.min(1f, containerAlpha + step / STATUS_FADE_IN);
+            }
+            holdElapsed += step;
+            if (holdElapsed >= STATUS_HOLD_DURATION && !hasAnyProtectedImportantLine()) {
+                fadingOut = true;
             }
         }
     }
@@ -297,16 +391,9 @@ public final class NotificationBanner {
         centerSubtitle = "";
     }
 
-    /** 下部メッセージボックスと待機キューを即座に消す。 */
+    /** 下部メッセージと待機キューを即座に消す。 */
     public void clearStatus() {
-        statusElapsed = STATUS_DURATION;
-        bottomCount = 0;
-        for (int i = 0; i < MAX_BOTTOM_LINES; i++) {
-            bottomLines[i] = null;
-            bottomImportant[i] = false;
-            bottomAge[i] = 0f;
-        }
-        clearPendingQueue();
+        resetBottomState();
     }
 
     /** 両方の表示を即座に消す。 */
@@ -335,17 +422,95 @@ public final class NotificationBanner {
     }
 
     public boolean isStatusActive() {
-        return statusElapsed < STATUS_DURATION && bottomCount > 0;
+        return bottomCount > 0 && (!fadingOut || containerAlpha > 0f);
     }
 
+    /** 全体（グラデーション＋全行）の不透明度（0〜1）。 */
     public float statusAlpha() {
         if (!isStatusActive()) {
             return 0f;
         }
-        return computeAlpha(statusElapsed, STATUS_DURATION, STATUS_FADE_IN, STATUS_FADE_OUT);
+        return containerAlpha;
     }
 
-    /** 3行以上たまって▼送り待ちのメッセージがあるか（Issue #251）。 */
+    /** 現在全体フェードアウト中かどうか（Issue #279）。 */
+    public boolean isFadingOut() {
+        return isStatusActive() && fadingOut;
+    }
+
+    /** 現在のスクロールアニメーション進捗（0〜1、Issue #279）。 */
+    public float scrollProgress() {
+        return scrollProgress;
+    }
+
+    /**
+     * 下部グラデーションの現在高さを行数単位（0〜{@link #MAX_BOTTOM_LINES}）で返す。
+     * 行数が増えるたびにせり上がり、最初から4行分は確保しない（Issue #279）。
+     */
+    public float gradientHeightLines() {
+        if (!isStatusActive()) {
+            return 0f;
+        }
+        return gradientHeightCurrent;
+    }
+
+    /**
+     * 指定行（0=最古／上段、{@code bottomCount - 1}=最新／最下段）の描画スロット位置（行数単位）を返す。
+     * 0 が最下段の定位置、1 がその1行上。新行は定位置より少し下から入り、既存行は1行分上へスクロールする。
+     */
+    public float lineSlotPosition(int index) {
+        int slotFromBottom = (bottomCount - 1) - index;
+        float eased = easeOut(scrollProgress);
+        float remaining = 1f - eased;
+        if (index == bottomCount - 1) {
+            return -NEW_LINE_ENTER_OFFSET_LINES * remaining;
+        }
+        return slotFromBottom - remaining;
+    }
+
+    /** 指定行の個別アルファ（0〜1）。新着行はフェードインし、既存行は 1.0。 */
+    public float lineAlpha(int index) {
+        if (index == bottomCount - 1) {
+            return firstLineEntering ? easeOut(scrollProgress) : easeOut(scrollProgress);
+        }
+        return 1f;
+    }
+
+    /** 5行目以降で上部フェードゾーンへ押し出され中の退場行が存在するか（Issue #279）。 */
+    public boolean hasExitingLine() {
+        return isStatusActive() && exitingLine != null && scrollProgress < 1f;
+    }
+
+    public String exitingLine() {
+        return exitingLine;
+    }
+
+    public float exitingLineR() {
+        return exitingR;
+    }
+
+    public float exitingLineG() {
+        return exitingG;
+    }
+
+    public float exitingLineB() {
+        return exitingB;
+    }
+
+    /** 退場行のスロット位置（最上段 {@code MAX_BOTTOM_LINES - 1} から上部フェードゾーン {@code MAX_BOTTOM_LINES} へ移動）。 */
+    public float exitingLineSlotPosition() {
+        return (MAX_BOTTOM_LINES - 1) + easeOut(scrollProgress);
+    }
+
+    /** 退場行の個別アルファ（上部フェードゾーンで 1 -> 0 へ薄くなりながら消える）。 */
+    public float exitingLineAlpha() {
+        if (!hasExitingLine()) {
+            return 0f;
+        }
+        return 1f - easeOut(scrollProgress);
+    }
+
+    /** 重要文保護などで▼送り待ちのメッセージがあるか（Issue #251）。 */
     public boolean hasPendingMessages() {
         return isStatusActive() && pendingCount > 0;
     }
@@ -360,10 +525,10 @@ public final class NotificationBanner {
         if (!hasPendingMessages()) {
             return 0f;
         }
-        return 0.55f + 0.45f * (float) Math.sin(statusElapsed * 8.0f);
+        return 0.55f + 0.45f * (float) Math.sin(pulseClock * 8.0f);
     }
 
-    /** 現在保持している下部メッセージ行数（0〜2）。 */
+    /** 現在保持している下部メッセージ行数（0〜{@link #MAX_BOTTOM_LINES}）。 */
     public int bottomLineCount() {
         return isStatusActive() ? bottomCount : 0;
     }
@@ -402,6 +567,25 @@ public final class NotificationBanner {
         return bottomCount > 0 ? bottomB[bottomCount - 1] : NORMAL_B;
     }
 
+    private void resetBottomState() {
+        containerAlpha = 0f;
+        fadingOut = false;
+        holdElapsed = 0f;
+        pulseClock = 0f;
+        scrollProgress = 1f;
+        firstLineEntering = false;
+        gradientHeightStart = 0f;
+        gradientHeightCurrent = 0f;
+        exitingLine = null;
+        bottomCount = 0;
+        for (int i = 0; i < MAX_BOTTOM_LINES; i++) {
+            bottomLines[i] = null;
+            bottomImportant[i] = false;
+            bottomAge[i] = 0f;
+        }
+        clearPendingQueue();
+    }
+
     private String latestQueuedOrVisibleMessage() {
         if (pendingCount > 0) {
             int lastIdx = (pendingHead + pendingCount - 1) % MAX_PENDING_MESSAGES;
@@ -418,7 +602,22 @@ public final class NotificationBanner {
                 && bottomImportant[index] && bottomAge[index] < IMPORTANT_MIN_DISPLAY;
     }
 
+    private boolean hasAnyProtectedImportantLine() {
+        for (int i = 0; i < bottomCount; i++) {
+            if (isLineProtected(i)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void shiftBottomAndAppend(String message, float r, float g, float b, boolean important) {
+        // 最古行を上部フェードゾーンの退場行として退避する
+        exitingLine = bottomLines[0];
+        exitingR = bottomR[0];
+        exitingG = bottomG[0];
+        exitingB = bottomB[0];
+
         for (int i = 0; i < MAX_BOTTOM_LINES - 1; i++) {
             bottomLines[i] = bottomLines[i + 1];
             bottomR[i] = bottomR[i + 1];
@@ -434,6 +633,10 @@ public final class NotificationBanner {
         bottomB[last] = b;
         bottomImportant[last] = important;
         bottomAge[last] = 0f;
+
+        gradientHeightStart = gradientHeightCurrent;
+        firstLineEntering = false;
+        scrollProgress = 0f;
     }
 
     /** 待機キューから未表示の古い通常文を間引き、重要文だけを保持して最新優先にする。 */
