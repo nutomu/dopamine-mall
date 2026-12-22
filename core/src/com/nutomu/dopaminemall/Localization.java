@@ -767,6 +767,16 @@ public final class Localization {
         put("over.title", "GAME OVER", "ゲームオーバー");
         put("over.reached", "You reached %dF  /  TURN %d", "%d階まで到達  /  ターン %d");
         put("over.retry", "PRESS ENTER TO RETRY", "エンターキーでもう一度");
+        put("over.stat_floor", "FLOOR", "到達フロア");
+        put("over.stat_turn", "TURNS", "ターン");
+        put("over.stat_defeats", "DEFEATED", "討伐数");
+        put("over.stat_gold", "MONEY", "所持金");
+        put("over.gained_header", "GAINED THIS CHALLENGE", "今回の挑戦で得たもの");
+        put("over.gained_titles", "New Titles", "新たに得た称号");
+        put("over.gained_items", "First-Time Items", "初めて入手した装備・アイテム");
+        put("over.gained_bosses", "First Boss Defeats", "初めて討伐したボス");
+        put("over.gained_more", "+%d more", "ほか%d件");
+        put("over.to_title", "Press any button to return to Title", "ボタンでタイトルへ");
 
         put("announce.event_sale",
                 "Time Sale on %dF! Extra items and excited crowds!",
