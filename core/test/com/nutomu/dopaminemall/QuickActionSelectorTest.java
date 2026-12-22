@@ -204,5 +204,72 @@ public class QuickActionSelectorTest {
         assertTrue("使用不可が含まれること: " + panMeta, panMeta.contains("使用不可"));
         assertTrue("攻撃力が重複しないこと: " + panMeta, !panMeta.contains("攻撃+") && !panMeta.contains("攻撃 +"));
         assertTrue("攻撃力が効果行に表示されること: " + panEffect, panEffect.contains("攻撃"));
+        assertTrue("R値が含まれること: " + dartsMeta, dartsMeta.contains("R" + darts.kind.rarity));
+        assertTrue("R値が含まれること: " + drinkMeta, drinkMeta.contains("R" + drink.kind.rarity));
+        assertTrue("R値が含まれること: " + panMeta, panMeta.contains("R" + pan.kind.rarity));
+    }
+
+    @Test
+    public void quickActionGlassLayoutFitsInsidePanelWithoutOverlap() {
+        float panelX = 250f;
+        float panelY = 200f;
+        float[] xs = new float[QuickActionSelector.SLOT_COUNT];
+        float[] ys = new float[QuickActionSelector.SLOT_COUNT];
+        MallOverlayRenderer.computeQuickActionSlotRects(panelX, panelY, xs, ys);
+
+        float dividerX = panelX + MallOverlayRenderer.QUICK_DIVIDER_OFFSET_X;
+        for (int i = 0; i < QuickActionSelector.SLOT_COUNT; i++) {
+            float x0 = xs[i];
+            float y0 = ys[i];
+            float x1 = x0 + MallOverlayRenderer.QUICK_SLOT_W;
+            float y1 = y0 + MallOverlayRenderer.QUICK_SLOT_H;
+            assertTrue("左端がパネル内: slot " + i, x0 >= panelX + 16f);
+            assertTrue("右端が区切り線より左: slot " + i, x1 <= dividerX - 16f);
+            assertTrue("下端がパネル内: slot " + i, y0 >= panelY + 16f);
+            assertTrue("上端がヘッダより下: slot " + i, y1 <= panelY + MallOverlayRenderer.QUICK_PANEL_H - 56f);
+            for (int j = i + 1; j < QuickActionSelector.SLOT_COUNT; j++) {
+                boolean separated = (x1 <= xs[j]) || (xs[j] + MallOverlayRenderer.QUICK_SLOT_W <= x0)
+                        || (y1 <= ys[j]) || (ys[j] + MallOverlayRenderer.QUICK_SLOT_H <= y0);
+                assertTrue("スロット同士が重ならないこと: " + i + " vs " + j, separated);
+            }
+        }
+    }
+
+    @Test
+    public void quickActionSlotSubLabelShowsRepresentativeItemAndDpCost() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        Item pan = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        pan.enhanceLevel = 2;
+        Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
+        Item darts = new Item(Item.Kind.DARTS, 0, 0);
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(pan);
+        inv.add(umbrella);
+        inv.add(darts);
+
+        QuickActionSelector sel = new QuickActionSelector();
+        assertTrue(sel.openItem(inv, null));
+        // 選択中の武器スロットは現在選択中アイテム（強化値含む）、非選択の遠距離スロットは先頭アイテム、空スロットは空文字
+        assertEquals(pan.kind.label() + "+2",
+                MallOverlayRenderer.formatQuickActionSlotSubLabel(sel, QuickActionSelector.DIR_UP, inv, null));
+        assertEquals(darts.kind.label(),
+                MallOverlayRenderer.formatQuickActionSlotSubLabel(sel, QuickActionSelector.DIR_RIGHT, inv, null));
+        assertEquals("",
+                MallOverlayRenderer.formatQuickActionSlotSubLabel(sel, QuickActionSelector.DIR_DOWN, inv, null));
+
+        // 武器スロット内で巡回すると選択中スロットの代表表示も追従する
+        assertTrue(sel.onDirection(0, -1, inv, null));
+        assertEquals(umbrella.kind.label(),
+                MallOverlayRenderer.formatQuickActionSlotSubLabel(sel, QuickActionSelector.DIR_UP, inv, null));
+
+        // DPスキルモードではDP消費を表示し、空きスロットは空文字
+        sel.cancel();
+        assertTrue(sel.openDp());
+        assertEquals("DP 10%",
+                MallOverlayRenderer.formatQuickActionSlotSubLabel(sel, QuickActionSelector.DP_SLOT_HIT_AND_AWAY, inv, null));
+        assertEquals("DP 12%",
+                MallOverlayRenderer.formatQuickActionSlotSubLabel(sel, QuickActionSelector.DP_SLOT_TACKLE, inv, null));
+        assertEquals("",
+                MallOverlayRenderer.formatQuickActionSlotSubLabel(sel, QuickActionSelector.DIR_DOWN, inv, null));
     }
 }

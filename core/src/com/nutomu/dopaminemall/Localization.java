@@ -670,9 +670,9 @@ public final class Localization {
         put("msg.inv_max_carry", "You cannot carry more %s.",
                 "%sはこれ以上持てない。");
         put("msg.no_consumable", "No consumable item.", "使うアイテムがない。");
-        // クイックアクションUI（R1＝アイテム、L1＝DPスキル。Issue #261 / #314）
-        put("quick.r1.title", "R1 QUICK ACTION (ITEM)", "R1 クイックアクション（アイテム）");
-        put("quick.l1.title", "L1 QUICK ACTION (DP SKILL)", "L1 クイックアクション（DPスキル）");
+        // クイックアクションUI（R1＝アイテム、L1＝DPスキル。Issue #261 / #314 / #319）
+        put("quick.r1.title", "ITEM", "アイテム");
+        put("quick.l1.title", "DP SKILL", "DPスキル");
         put("quick.cat.weapon", "Weapon", "武器");
         put("quick.cat.ranged", "Ranged", "遠距離");
         put("quick.cat.gadget", "Gadget", "ガジェット");
@@ -688,12 +688,12 @@ public final class Localization {
         put("quick.dp.tackle_desc", "Attack + knock enemy back 2 tiles", "隣接の敵を攻撃して吹き飛ばす");
         put("quick.dp.empty_desc", "Future DP action slot", "将来の拡張スロット");
         put("quick.item.weapon_meta", "ATK +%d / Range 1 (1-shot, keep equip)", "攻撃+%d ／ 射程1（装備せず1回攻撃）");
-        put("quick.item.weapon_range_note", "Range 1 (1-shot, keep equip)", "射程1（装備せず1回攻撃）");
+        put("quick.item.weapon_range_note", "Range 1", "射程1");
         put("quick.item.ranged_meta", "Qty %d / Range %d", "残数 %d ／ 射程 %dマス");
         put("quick.item.ranged_qty", "Qty %d", "残数 %d");
-        put("quick.item.other_meta", "Qty %d / Self", "残数 %d ／ 自分に使用");
-        put("quick.hint", "D-pad: Select/Cycle  A: Use  Release / B: Cancel",
-                "方向: 選択・切替  A: 発動  離す・B: キャンセル");
+        put("quick.item.other_meta", "Qty %d", "残数 %d");
+        put("quick.hint", "A Use  /  Release Cancel",
+                "A 使う ・ 離す キャンセル");
         put("msg.no_recent", "No recently used items.", "最近使ったアイテムがない。");
         put("msg.no_recent_item", "That item is no longer carried.",
                 "そのアイテムはもう持っていない。");
