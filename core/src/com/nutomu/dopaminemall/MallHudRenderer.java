@@ -53,6 +53,14 @@ final class MallHudRenderer {
     static final float SIDE_DARK_MAX_ALPHA = 0.92f;
     static final float SIDE_DARK_DANGER_RED = 0.55f;
     static final float BOTTOM_DARK_MAX_ALPHA = 0.84f;
+    /** 左右の闇と下部メッセージ暗転を滑らかに合成する際の最大アルファ上限（Issue #307）。 */
+    static final float COMBINED_DARK_MAX_ALPHA = SIDE_DARK_MAX_ALPHA;
+    /**
+     * 滑らかな合成（一般化ソフトユニオン）の指数パラメータ（Issue #307）。
+     * 1.0 で標準の正規化ソフトユニオン、値が大きいほど max に近づき角の濃さを抑える。
+     * 1.5 は max の斜め折り目（マッハバンド）を消しつつ二重暗転も抑えるバランス値。
+     */
+    static final float COMBINED_DARK_BLEND_POWER = 1.5f;
     /** 上端へ向かって柔らかく溶かすカーブ指数（1より大きいほど下側の可読性を保ちつつ上端が滑らかに消える）。 */
     static final float BOTTOM_DARK_CURVE_GAMMA = 1.6f;
     /** 現役行の上に確保する柔らかいフェード帯（行数単位＋追加px）。 */
@@ -595,11 +603,32 @@ final class MallHudRenderer {
     }
 
     /**
-     * 左右の闇と下部メッセージ暗転を1枚の関数で統合したアルファを返す（Issue #294）。
-     * 別々に重ねず max で統合するため、左右下隅の重なり部分が不自然に濃くならない。
+     * 左右の闇と下部メッセージ暗転を1枚の関数で滑らかに統合したアルファを返す（Issue #294, #307）。
+     * 単純な {@code Math.max} だと {@code sideAlpha == bottomAlpha} の等高線に微分不連続な折り目
+     * （斜めの切込み・マッハバンド）が知覚されるため、上限 {@link #COMBINED_DARK_MAX_ALPHA} で正規化した
+     * 一般化ソフトユニオン {@code M * (u^p + v^p - u^p * v^p)^(1/p)} により、
+     * 境界一致（片側 0 で他方をそのまま返す）・上限維持・滑らかな合成を両立する。
      */
     static float computeCombinedDarknessAlpha(float sideAlpha, float bottomAlpha) {
-        return Math.max(Math.max(0f, sideAlpha), Math.max(0f, bottomAlpha));
+        float s = Math.max(0f, sideAlpha);
+        float b = Math.max(0f, bottomAlpha);
+        if (s <= 0f) {
+            return b;
+        }
+        if (b <= 0f) {
+            return s;
+        }
+        float maxAlpha = COMBINED_DARK_MAX_ALPHA;
+        if (s >= maxAlpha || b >= maxAlpha) {
+            return Math.max(s, b);
+        }
+        double u = s / maxAlpha;
+        double v = b / maxAlpha;
+        double p = COMBINED_DARK_BLEND_POWER;
+        double up = Math.pow(u, p);
+        double vp = Math.pow(v, p);
+        double union = up + vp - up * vp;
+        return (float) (maxAlpha * Math.pow(Math.max(0.0, Math.min(1.0, union)), 1.0 / p));
     }
 
     /**
