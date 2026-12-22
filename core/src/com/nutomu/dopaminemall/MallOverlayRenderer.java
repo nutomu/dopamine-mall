@@ -1483,7 +1483,6 @@ final class MallOverlayRenderer {
                 String btnY = Localization.t(prefix + "y");
                 return new String[] {
                     Localization.t("help.gp.move"),
-                    Localization.t("help.gp.attack", btnX),
                     Localization.t("help.gp.confirm", btnA),
                     Localization.t("help.gp.dash", btnB, btnB),
                     Localization.t("help.gp.face", btnY),
@@ -1491,7 +1490,7 @@ final class MallOverlayRenderer {
                     Localization.t("help.gp.switch1", btnA),
                     Localization.t("help.gp.switch2", btnB),
                     Localization.t("help.gp.dp", btnA),
-                    Localization.t("help.gp.menu"),
+                    Localization.t("help.gp.menu", btnX),
                 };
             }
         }
@@ -3505,7 +3504,7 @@ final class MallOverlayRenderer {
         if (selector == null || !selector.isOpen()) {
             return;
         }
-        boolean isL1 = (selector.mode() == QuickActionSelector.Mode.L1_ITEM);
+        boolean isItemMode = (selector.mode() == QuickActionSelector.Mode.R1_ITEM);
         float panelW = 680f;
         float panelH = 264f;
         float cx = camera.position.x;
@@ -3535,7 +3534,7 @@ final class MallOverlayRenderer {
 
         boolean[] slotUsable = new boolean[QuickActionSelector.SLOT_COUNT];
         String[] slotLabel = new String[QuickActionSelector.SLOT_COUNT];
-        if (isL1) {
+        if (isItemMode) {
             slotLabel[0] = Localization.t("quick.cat.weapon");
             slotLabel[1] = Localization.t("quick.cat.ranged");
             slotLabel[2] = Localization.t("quick.cat.gadget");
@@ -3561,9 +3560,9 @@ final class MallOverlayRenderer {
 
         int selSlot = selector.selectedSlot();
         boolean selUsable = slotUsable[selSlot];
-        float accentR = isL1 ? 0.38f : 1.00f;
-        float accentG = isL1 ? 0.82f : 0.72f;
-        float accentB = isL1 ? 1.00f : 0.28f;
+        float accentR = isItemMode ? 0.38f : 1.00f;
+        float accentG = isItemMode ? 0.82f : 0.72f;
+        float accentB = isItemMode ? 1.00f : 0.28f;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -3616,7 +3615,7 @@ final class MallOverlayRenderer {
 
         // タイトル
         headFont.setColor(accentR, accentG, accentB, 1f);
-        headFont.draw(batch, Localization.t(isL1 ? "quick.l1.title" : "quick.r1.title"),
+        headFont.draw(batch, Localization.t(isItemMode ? "quick.r1.title" : "quick.l1.title"),
                 panelX + 18f, panelY + panelH - 12f);
 
         // 十字スロットラベル
@@ -3641,7 +3640,7 @@ final class MallOverlayRenderer {
         String detailTitle;
         String detailMeta;
         String detailDesc;
-        if (isL1) {
+        if (isItemMode) {
             List<Item> list = QuickActionSelector.itemsForSlot(selSlot, inventory, equippedWeapon);
             Item sel = selector.selectedItem(inventory, equippedWeapon);
             if (sel == null) {
