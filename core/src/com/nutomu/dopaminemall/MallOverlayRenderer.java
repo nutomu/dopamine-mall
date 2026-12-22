@@ -11,6 +11,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -99,6 +100,154 @@ final class MallOverlayRenderer {
             total += spacing * (n - 1);
         }
         return total;
+    }
+
+    /** ゲームオーバー画面の表示時間・サイズ・色定数（Issue #289）。 */
+    static final float GAME_OVER_FADE_IN_DURATION = 0.45f;
+    static final float GAME_OVER_PROMPT_DELAY = 0.55f;
+    static final float GAME_OVER_PROMPT_FADE_DURATION = 0.35f;
+    static final float GAME_OVER_PROMPT_BLINK_PERIOD = 1.80f;
+    static final float GAME_OVER_TITLE_SCALE = 1.65f;
+    static final float GAME_OVER_TITLE_LETTER_SPACING = 10f;
+    static final float GAME_OVER_TITLE_OFFSET_Y = 205f;
+    static final float GAME_OVER_TITLE_R = 0.92f;
+    static final float GAME_OVER_TITLE_G = 0.22f;
+    static final float GAME_OVER_TITLE_B = 0.24f;
+    static final float GAME_OVER_LINE_WIDTH = 440f;
+    static final float GAME_OVER_LINE_HEIGHT = 2.0f;
+    static final int GAME_OVER_LINE_SEGMENTS = 20;
+    static final float GAME_OVER_LINE_GAP_BELOW_TITLE = 20f;
+    static final float GAME_OVER_LINE_R = 0.88f;
+    static final float GAME_OVER_LINE_G = 0.18f;
+    static final float GAME_OVER_LINE_B = 0.20f;
+    static final float GAME_OVER_LINE_MAX_ALPHA = 0.90f;
+    static final float GAME_OVER_STATS_WIDTH = 780f;
+    static final float GAME_OVER_STATS_OFFSET_Y = 82f;
+    static final float GAME_OVER_STAT_LABEL_SCALE = 0.78f;
+    static final float GAME_OVER_STAT_VALUE_SCALE = 1.10f;
+    static final float GAME_OVER_STAT_LABEL_VALUE_GAP = 32f;
+    static final float GAME_OVER_STAT_LABEL_R = 0.62f;
+    static final float GAME_OVER_STAT_LABEL_G = 0.64f;
+    static final float GAME_OVER_STAT_LABEL_B = 0.68f;
+    static final float GAME_OVER_STAT_VALUE_R = 0.96f;
+    static final float GAME_OVER_STAT_VALUE_G = 0.96f;
+    static final float GAME_OVER_STAT_VALUE_B = 0.98f;
+    static final float GAME_OVER_GAINED_OFFSET_Y = -28f;
+    static final float GAME_OVER_GAINED_MAX_WIDTH = 860f;
+    static final float GAME_OVER_GAINED_HEADER_SCALE = 0.92f;
+    static final float GAME_OVER_GAINED_ROW_SCALE = 0.85f;
+    static final float GAME_OVER_GAINED_HEADER_GAP = 36f;
+    static final float GAME_OVER_GAINED_ROW_PITCH = 34f;
+    static final int GAME_OVER_GAINED_MAX_NAMES_PER_ROW = 4;
+    static final float GAME_OVER_GAINED_HEADER_R = 0.86f;
+    static final float GAME_OVER_GAINED_HEADER_G = 0.74f;
+    static final float GAME_OVER_GAINED_HEADER_B = 0.48f;
+    static final float GAME_OVER_GAINED_LABEL_R = 0.68f;
+    static final float GAME_OVER_GAINED_LABEL_G = 0.70f;
+    static final float GAME_OVER_GAINED_LABEL_B = 0.74f;
+    static final float GAME_OVER_GAINED_VALUE_R = 0.95f;
+    static final float GAME_OVER_GAINED_VALUE_G = 0.95f;
+    static final float GAME_OVER_GAINED_VALUE_B = 0.96f;
+    static final float GAME_OVER_PROMPT_OFFSET_Y = -295f;
+    static final float GAME_OVER_PROMPT_SCALE = 0.92f;
+    static final float GAME_OVER_PROMPT_R = 0.78f;
+    static final float GAME_OVER_PROMPT_G = 0.80f;
+    static final float GAME_OVER_PROMPT_B = 0.84f;
+
+    /** ゲームオーバー本文のフェードインアルファ（0..1）。 */
+    static float gameOverContentAlpha(float elapsed) {
+        if (elapsed <= 0f) {
+            return 0f;
+        }
+        if (GAME_OVER_FADE_IN_DURATION <= 0f || elapsed >= GAME_OVER_FADE_IN_DURATION) {
+            return 1f;
+        }
+        float t = elapsed / GAME_OVER_FADE_IN_DURATION;
+        return t * t * (3f - 2f * t);
+    }
+
+    /** ゲームオーバー下部プロンプトのフェードイン＋緩やかな明滅アルファ（0..1）。 */
+    static float gameOverPromptAlpha(float elapsed) {
+        float afterDelay = elapsed - GAME_OVER_PROMPT_DELAY;
+        if (afterDelay <= 0f) {
+            return 0f;
+        }
+        float fade = GAME_OVER_PROMPT_FADE_DURATION <= 0f
+                ? 1f
+                : Math.min(1f, afterDelay / GAME_OVER_PROMPT_FADE_DURATION);
+        float pulse = 1f;
+        if (GAME_OVER_PROMPT_BLINK_PERIOD > 0f) {
+            double phase = (afterDelay / GAME_OVER_PROMPT_BLINK_PERIOD) * Math.PI * 2.0;
+            pulse = 0.78f + 0.22f * (float) Math.cos(phase);
+        }
+        return fade * pulse;
+    }
+
+    /** 「今回の挑戦で得たもの」各行の名前一覧を連結する（上限超過時は「ほかN件」を付与）。 */
+    static String formatGainedNames(List<String> names, int maxDisplay) {
+        if (names == null || names.isEmpty()) {
+            return "";
+        }
+        int limit = maxDisplay > 0 ? Math.min(maxDisplay, names.size()) : names.size();
+        String sep = Localization.isJapanese() ? "、" : ", ";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < limit; i++) {
+            if (i > 0) {
+                sb.append(sep);
+            }
+            sb.append(names.get(i));
+        }
+        int remaining = names.size() - limit;
+        if (remaining > 0) {
+            sb.append(Localization.isJapanese() ? " " : " ");
+            sb.append(Localization.t("over.gained_more", remaining));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * ゲームオーバー画面の「今回の挑戦で得たもの」に表示する行一覧を構築する（Issue #289）。
+     * 各要素は {@code {項目ラベル, 値}}。該当がないカテゴリは行を出さない（空表示にしない）。
+     */
+    static List<String[]> buildGameOverGainedRows(RunRecord runRecord) {
+        List<String[]> rows = new ArrayList<String[]>();
+        if (runRecord == null) {
+            return rows;
+        }
+        List<Encyclopedia.Title> titles = runRecord.newlyUnlockedTitlesForDisplay();
+        if (!titles.isEmpty()) {
+            List<String> names = new ArrayList<String>(titles.size());
+            for (int i = 0; i < titles.size(); i++) {
+                names.add(titles.get(i).label());
+            }
+            rows.add(new String[] {
+                    Localization.t("over.gained_titles"),
+                    formatGainedNames(names, GAME_OVER_GAINED_MAX_NAMES_PER_ROW)
+            });
+        }
+        List<Item.Kind> items = runRecord.firstAcquiredItems();
+        if (!items.isEmpty()) {
+            List<String> names = new ArrayList<String>(items.size());
+            for (int i = 0; i < items.size(); i++) {
+                names.add(items.get(i).label());
+            }
+            rows.add(new String[] {
+                    Localization.t("over.gained_items"),
+                    formatGainedNames(names, GAME_OVER_GAINED_MAX_NAMES_PER_ROW)
+            });
+        }
+        List<Enemy.Kind> bosses = runRecord.firstDefeatedBosses();
+        if (!bosses.isEmpty()) {
+            List<String> names = new ArrayList<String>(bosses.size());
+            for (int i = 0; i < bosses.size(); i++) {
+                names.add(bosses.get(i).label());
+            }
+            rows.add(new String[] {
+                    Localization.t("over.gained_bosses"),
+                    formatGainedNames(names, GAME_OVER_GAINED_MAX_NAMES_PER_ROW)
+            });
+        }
+        return rows;
     }
 
     /** ストーリー会話 D1白バー（Issue #280）。画面下部いっぱいの純白バー＋話者1人の上半身。 */
@@ -2130,30 +2279,178 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
-    /** ゲームオーバー画面。Enterキーやタップで最初からリスタート。 */
-    void drawGameOver(int floorNumber, int turn) {
+    /**
+     * ゲームオーバー画面（Issue #289）。
+     * 完全ブラックアウト上に、赤系・字間広めの「ゲームオーバー」＋赤いグラデーションライン、
+     * 戦績4項目（到達フロア／ターン／討伐数／所持金）の横並び表示、
+     * 該当がある場合のみ「今回の挑戦で得たもの」、下部に「ボタンでタイトルへ」を描く。
+     */
+    void drawGameOver(int floorNumber, int turn, int defeats, int playerGold,
+                      RunRecord runRecord, float elapsed) {
         float cx = camera.position.x;
         float cy = camera.position.y;
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        float contentAlpha = gameOverContentAlpha(elapsed);
+        float promptAlpha = gameOverPromptAlpha(elapsed);
+
+        // 完全ブラックアウト（念のため画面全体を純黒で塗りつぶす）
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.7f);
+        shapes.setColor(0f, 0f, 0f, 1f);
         shapes.rect(cx - MallScreen.VIEW_W / 2f, cy - MallScreen.VIEW_H / 2f,
                 MallScreen.VIEW_W, MallScreen.VIEW_H);
         shapes.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        BitmapFont font = Fonts.font;
+        // タイトル直下の赤いグラデーションライン（中央最大・左右端で0へ減衰）
+        float titleCenterY = cy + GAME_OVER_TITLE_OFFSET_Y;
+        float lineY = titleCenterY - GAME_OVER_LINE_GAP_BELOW_TITLE;
+        if (contentAlpha > 0.001f) {
+            float lineHalfW = GAME_OVER_LINE_WIDTH * 0.5f;
+            float lineLeftX = cx - lineHalfW;
+            float segW = GAME_OVER_LINE_WIDTH / GAME_OVER_LINE_SEGMENTS;
+            Gdx.gl.glEnable(GL20.GL_BLEND);
+            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+            shapes.setProjectionMatrix(camera.combined);
+            shapes.begin(ShapeRenderer.ShapeType.Filled);
+            for (int i = 0; i < GAME_OVER_LINE_SEGMENTS; i++) {
+                float u0 = ((float) i / GAME_OVER_LINE_SEGMENTS) * 2f - 1f;
+                float u1 = ((float) (i + 1) / GAME_OVER_LINE_SEGMENTS) * 2f - 1f;
+                float a0 = centerLineGradientAlpha(u0) * GAME_OVER_LINE_MAX_ALPHA * contentAlpha;
+                float a1 = centerLineGradientAlpha(u1) * GAME_OVER_LINE_MAX_ALPHA * contentAlpha;
+                centerLineLeft.set(GAME_OVER_LINE_R, GAME_OVER_LINE_G, GAME_OVER_LINE_B, a0);
+                centerLineRight.set(GAME_OVER_LINE_R, GAME_OVER_LINE_G, GAME_OVER_LINE_B, a1);
+                shapes.rect(lineLeftX + i * segW, lineY - GAME_OVER_LINE_HEIGHT * 0.5f,
+                        segW, GAME_OVER_LINE_HEIGHT,
+                        centerLineLeft, centerLineRight, centerLineRight, centerLineLeft);
+            }
+            shapes.end();
+            Gdx.gl.glDisable(GL20.GL_BLEND);
+        }
+
+        BitmapFont titleFont = Fonts.font;
         BitmapFont hudFont = Fonts.hudFont;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        font.setColor(Color.RED);
-        drawCentered(font, Localization.t("over.title"), cx, cy + 40);
-        font.setColor(Color.WHITE);
-        hudFont.setColor(Color.WHITE);
-        drawCentered(hudFont, Localization.t("over.reached", floorNumber, turn), cx, cy - 10);
-        drawCentered(hudFont, Localization.t("over.retry"), cx, cy - 50);
+        if (contentAlpha > 0.001f) {
+            // 1. 「ゲームオーバー」大・字間広め・赤系
+            float origTitleScaleX = titleFont.getData().scaleX;
+            float origTitleScaleY = titleFont.getData().scaleY;
+            try {
+                titleFont.getData().setScale(
+                        origTitleScaleX * GAME_OVER_TITLE_SCALE,
+                        origTitleScaleY * GAME_OVER_TITLE_SCALE);
+                String title = Localization.t("over.title");
+                layout.setText(titleFont, title);
+                float trackedW = measureTrackedTextWidth(titleFont, title, GAME_OVER_TITLE_LETTER_SPACING);
+                float titleX = cx - trackedW * 0.5f;
+                float titleY = titleCenterY + layout.height;
+                titleFont.setColor(GAME_OVER_TITLE_R, GAME_OVER_TITLE_G, GAME_OVER_TITLE_B, contentAlpha);
+                drawTrackedText(titleFont, title, titleX, titleY, GAME_OVER_TITLE_LETTER_SPACING);
+            } finally {
+                titleFont.getData().setScale(origTitleScaleX, origTitleScaleY);
+                titleFont.setColor(Color.WHITE);
+            }
+
+            // 2. 戦績4項目を横並び表示（到達フロア / ターン / 討伐数 / 所持金）
+            float origHudScaleX = hudFont.getData().scaleX;
+            float origHudScaleY = hudFont.getData().scaleY;
+            try {
+                String[] statLabels = {
+                        Localization.t("over.stat_floor"),
+                        Localization.t("over.stat_turn"),
+                        Localization.t("over.stat_defeats"),
+                        Localization.t("over.stat_gold")
+                };
+                String[] statValues = {
+                        floorNumber + "F",
+                        Localization.formatNumber(turn),
+                        Localization.formatNumber(defeats),
+                        Localization.formatCurrency(playerGold)
+                };
+                float statsLeftX = cx - GAME_OVER_STATS_WIDTH * 0.5f;
+                float colW = GAME_OVER_STATS_WIDTH / statLabels.length;
+                float labelY = cy + GAME_OVER_STATS_OFFSET_Y;
+                float valueY = labelY - GAME_OVER_STAT_LABEL_VALUE_GAP;
+                for (int i = 0; i < statLabels.length; i++) {
+                    float colCx = statsLeftX + colW * (i + 0.5f);
+                    hudFont.getData().setScale(
+                            origHudScaleX * GAME_OVER_STAT_LABEL_SCALE,
+                            origHudScaleY * GAME_OVER_STAT_LABEL_SCALE);
+                    hudFont.setColor(GAME_OVER_STAT_LABEL_R, GAME_OVER_STAT_LABEL_G,
+                            GAME_OVER_STAT_LABEL_B, contentAlpha);
+                    drawCentered(hudFont, statLabels[i], colCx, labelY);
+
+                    hudFont.getData().setScale(
+                            origHudScaleX * GAME_OVER_STAT_VALUE_SCALE,
+                            origHudScaleY * GAME_OVER_STAT_VALUE_SCALE);
+                    hudFont.setColor(GAME_OVER_STAT_VALUE_R, GAME_OVER_STAT_VALUE_G,
+                            GAME_OVER_STAT_VALUE_B, contentAlpha);
+                    drawCentered(hudFont, statValues[i], colCx, valueY);
+                }
+
+                // 3. 「今回の挑戦で得たもの」（該当行が1つ以上あるときのみ表示）
+                List<String[]> gainedRows = buildGameOverGainedRows(runRecord);
+                if (!gainedRows.isEmpty()) {
+                    float headerY = cy + GAME_OVER_GAINED_OFFSET_Y;
+                    hudFont.getData().setScale(
+                            origHudScaleX * GAME_OVER_GAINED_HEADER_SCALE,
+                            origHudScaleY * GAME_OVER_GAINED_HEADER_SCALE);
+                    hudFont.setColor(GAME_OVER_GAINED_HEADER_R, GAME_OVER_GAINED_HEADER_G,
+                            GAME_OVER_GAINED_HEADER_B, contentAlpha);
+                    drawCentered(hudFont, Localization.t("over.gained_header"), cx, headerY);
+
+                    hudFont.getData().setScale(
+                            origHudScaleX * GAME_OVER_GAINED_ROW_SCALE,
+                            origHudScaleY * GAME_OVER_GAINED_ROW_SCALE);
+                    final BitmapFont rowFont = hudFont;
+                    TextWidthMeasurer rowMeasurer = new TextWidthMeasurer() {
+                        @Override
+                        public float measure(String s) {
+                            layout.setText(rowFont, s);
+                            return layout.width;
+                        }
+                    };
+                    float rowY = headerY - GAME_OVER_GAINED_HEADER_GAP;
+                    String colon = Localization.isJapanese() ? "：" : ": ";
+                    for (int i = 0; i < gainedRows.size(); i++) {
+                        String[] row = gainedRows.get(i);
+                        String prefix = row[0] + colon;
+                        float prefixW = rowMeasurer.measure(prefix);
+                        float valueMaxW = Math.max(120f, GAME_OVER_GAINED_MAX_WIDTH - prefixW);
+                        String val = truncateToWidth(row[1], valueMaxW, rowMeasurer);
+                        float valW = rowMeasurer.measure(val);
+                        float totalW = prefixW + valW;
+                        float startX = cx - totalW * 0.5f;
+                        hudFont.setColor(GAME_OVER_GAINED_LABEL_R, GAME_OVER_GAINED_LABEL_G,
+                                GAME_OVER_GAINED_LABEL_B, contentAlpha);
+                        hudFont.draw(batch, prefix, startX, rowY);
+                        hudFont.setColor(GAME_OVER_GAINED_VALUE_R, GAME_OVER_GAINED_VALUE_G,
+                                GAME_OVER_GAINED_VALUE_B, contentAlpha);
+                        hudFont.draw(batch, val, startX + prefixW, rowY);
+                        rowY -= GAME_OVER_GAINED_ROW_PITCH;
+                    }
+                }
+            } finally {
+                hudFont.getData().setScale(origHudScaleX, origHudScaleY);
+                hudFont.setColor(Color.WHITE);
+            }
+        }
+
+        // 4. 下部「ボタンでタイトルへ」
+        if (promptAlpha > 0.001f) {
+            float origHudScaleX = hudFont.getData().scaleX;
+            float origHudScaleY = hudFont.getData().scaleY;
+            try {
+                hudFont.getData().setScale(
+                        origHudScaleX * GAME_OVER_PROMPT_SCALE,
+                        origHudScaleY * GAME_OVER_PROMPT_SCALE);
+                hudFont.setColor(GAME_OVER_PROMPT_R, GAME_OVER_PROMPT_G,
+                        GAME_OVER_PROMPT_B, promptAlpha);
+                drawCentered(hudFont, Localization.t("over.to_title"), cx, cy + GAME_OVER_PROMPT_OFFSET_Y);
+            } finally {
+                hudFont.getData().setScale(origHudScaleX, origHudScaleY);
+                hudFont.setColor(Color.WHITE);
+            }
+        }
         batch.end();
     }
 

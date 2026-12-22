@@ -86,6 +86,7 @@ public class DebugActions {
             screen.recordLastAction("debug:give_item", false);
             return false;
         }
+        screen.recordItemAcquired(kind);
         screen.message = Localization.t("msg.picked_up", kind.label());
         screen.recordLastAction("debug:give_item", true);
         return true;
@@ -98,10 +99,10 @@ public class DebugActions {
         int clamped = Math.max(0, Math.min(screen.playerMaxHp(), hp));
         screen.playerHp = clamped;
         if (clamped == 0) {
-            screen.gameOver = true;
-            screen.message = Localization.t("msg.game_over");
+            screen.triggerGameOver();
         } else if (screen.gameOver) {
             screen.gameOver = false;
+            screen.gameOverElapsed = 0f;
             screen.message = "";
         }
         screen.recordLastAction("debug:set_hp", true);
