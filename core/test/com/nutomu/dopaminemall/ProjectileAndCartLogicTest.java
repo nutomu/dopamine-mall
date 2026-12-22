@@ -301,4 +301,146 @@ public class ProjectileAndCartLogicTest {
         assertTrue(res.moved);
         assertTrue("Vertical push should preserve previous horizontal facing", cart.facingLeft);
     }
+
+    @Test
+    public void alignedEightDirectionAndCanThrowStraightToEnforceStraightLineAndRange() {
+        Floor f = makeOpenFloor(15, 15);
+        int range = Item.Kind.MEDAL.throwRange;
+
+        assertArrayEquals(new int[]{1, 0},
+                ProjectileAndCartLogic.alignedEightDirection(3, 5, 6, 5));
+        assertArrayEquals(new int[]{-1, 1},
+                ProjectileAndCartLogic.alignedEightDirection(6, 3, 4, 5));
+        assertNull("Off-axis target must return null",
+                ProjectileAndCartLogic.alignedEightDirection(3, 5, 6, 6));
+        assertNull("Same tile must return null",
+                ProjectileAndCartLogic.alignedEightDirection(3, 5, 3, 5));
+
+        assertTrue(ProjectileAndCartLogic.canThrowStraightTo(f, 3, 5, 3 + range, 5, 2, range));
+        assertTrue(ProjectileAndCartLogic.canThrowStraightTo(f, 3, 5, 5, 7, 2, range));
+        assertFalse("Off-axis by 1 tile must not throw",
+                ProjectileAndCartLogic.canThrowStraightTo(f, 3, 5, 6, 6, 2, range));
+        assertFalse("Adjacent (dist 1) is below minRange 2",
+                ProjectileAndCartLogic.canThrowStraightTo(f, 3, 5, 4, 5, 2, range));
+        assertFalse("Beyond MEDAL.throwRange must not throw",
+                ProjectileAndCartLogic.canThrowStraightTo(f, 3, 5, 3 + range + 1, 5, 2, range));
+
+        f.tiles[5][5] = Floor.Tile.WALL;
+        assertFalse("Wall on line blocks throw",
+                ProjectileAndCartLogic.canThrowStraightTo(f, 3, 5, 6, 5, 2, range));
+    }
+
+    @Test
+    public void medalIsCommonThrownItemWithExpectedStatsAndDrop() {
+        assertEquals(Item.Type.ARROW, Item.Kind.MEDAL.type);
+        assertEquals(Item.MEDAL_THROW_RANGE, Item.Kind.MEDAL.throwRange);
+        assertEquals(Item.MEDAL_MAX_STACK, Item.Kind.MEDAL.maxStack);
+        assertEquals(Item.Kind.MEDAL, Item.relatedDropKind(Enemy.Kind.ARCADE_CLERK));
+    }
+
+    @Test
+    public void simulateThrowRecordsDropTileBeforeWallAndAtRangeEnd() {
+        Floor f = makeOpenFloor(15, 10);
+        f.tiles[6][5] = Floor.Tile.WALL;
+
+        ProjectileAndCartLogic.ThrowResult wallRes = ProjectileAndCartLogic.simulateThrow(
+                f, Item.Kind.MEDAL, 2, 5, 1, 0,
+                Collections.<Enemy>emptyList(), new Random(1L), null, null);
+        assertEquals(ProjectileAndCartLogic.ThrowStopReason.WALL, wallRes.stopReason);
+        assertFalse(wallRes.hitAny);
+        assertEquals(6, wallRes.stopX);
+        assertEquals(5, wallRes.stopY);
+        assertEquals(5, wallRes.dropX);
+        assertEquals(5, wallRes.dropY);
+        assertEquals(4, wallRes.pathX.length); // 2, 3, 4, 5
+
+        ProjectileAndCartLogic.ThrowResult rangeRes = ProjectileAndCartLogic.simulateThrow(
+                f, Item.Kind.MEDAL, 2, 3, 1, 0,
+                Collections.<Enemy>emptyList(), new Random(1L), null, null);
+        assertEquals(ProjectileAndCartLogic.ThrowStopReason.RANGE_END, rangeRes.stopReason);
+        assertFalse(rangeRes.hitAny);
+        assertEquals(2 + Item.Kind.MEDAL.throwRange, rangeRes.dropX);
+        assertEquals(3, rangeRes.dropY);
+    }
+
+    @Test
+    public void simulateEnemyThrowHitsAlignedPlayerAndDropsMedalWhenBlockedOrWall() {
+        Floor f = makeOpenFloor(15, 15);
+        Enemy clerk = new Enemy(Enemy.Kind.ARCADE_CLERK, 3, 5, 3);
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        enemies.add(clerk);
+
+        ProjectileAndCartLogic.ThrowResult hitRes = ProjectileAndCartLogic.simulateEnemyThrow(
+                f, Item.Kind.MEDAL, clerk, 6, 5, 1, 0, enemies, new Random(1L));
+        assertEquals(ProjectileAndCartLogic.ThrowStopReason.HIT_STOP, hitRes.stopReason);
+        assertTrue(hitRes.hitAny);
+        assertEquals(6, hitRes.stopX);
+        assertEquals(5, hitRes.stopY);
+        assertEquals(1, hitRes.hitXs.length);
+
+        // 途中に別の敵がいると主人公には当たらず手前に落ちる
+        Enemy blocker = new Enemy(Enemy.Kind.DOPAKID_MALE, 5, 5, 3);
+        enemies.add(blocker);
+        ProjectileAndCartLogic.ThrowResult blockedRes = ProjectileAndCartLogic.simulateEnemyThrow(
+                f, Item.Kind.MEDAL, clerk, 6, 5, 1, 0, enemies, new Random(1L));
+        assertFalse(blockedRes.hitAny);
+        assertEquals(4, blockedRes.dropX);
+        assertEquals(5, blockedRes.dropY);
+
+        // 途中に壁があると壁の1マス手前に落ちる
+        enemies.remove(blocker);
+        f.tiles[5][5] = Floor.Tile.WALL;
+        ProjectileAndCartLogic.ThrowResult wallRes = ProjectileAndCartLogic.simulateEnemyThrow(
+                f, Item.Kind.MEDAL, clerk, 6, 5, 1, 0, enemies, new Random(1L));
+        assertEquals(ProjectileAndCartLogic.ThrowStopReason.WALL, wallRes.stopReason);
+        assertFalse(wallRes.hitAny);
+        assertEquals(4, wallRes.dropX);
+        assertEquals(5, wallRes.dropY);
+    }
+
+    @Test
+    public void throwAnimInterpolatesFlightAndTriggersHitAndWallImpacts() {
+        Floor f = makeOpenFloor(15, 10);
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        enemies.add(new Enemy(Enemy.Kind.DOPAKID_MALE, 6, 5, 1));
+
+        ProjectileAndCartLogic.ThrowResult hitRes = ProjectileAndCartLogic.simulateThrow(
+                f, Item.Kind.DARTS, 2, 5, 1, 0, enemies, new Random(1L), null, null);
+        ProjectileAndCartLogic.ThrowAnim hitAnim =
+                new ProjectileAndCartLogic.ThrowAnim(Item.Kind.DARTS, hitRes, false);
+        assertFalse(hitAnim.isFinished());
+        assertEquals(2f, hitAnim.renderX(), 0.001f);
+        hitAnim.update(ProjectileAndCartLogic.ThrowAnim.SECONDS_PER_TILE * 1.5f);
+        assertTrue(hitAnim.renderX() > 2.5f && hitAnim.renderX() < 6f);
+
+        int[] hx = new int[4];
+        int[] hy = new int[4];
+        int hits = 0;
+        for (int i = 0; i < 30 && !hitAnim.isFinished(); i++) {
+            hitAnim.update(0.02f);
+            hits += hitAnim.consumeNewlyReachedHits(hx, hy);
+        }
+        assertTrue(hitAnim.isFinished());
+        assertEquals(1, hits);
+        assertEquals(6, hx[0]);
+        assertEquals(5, hy[0]);
+
+        f.tiles[6][3] = Floor.Tile.WALL;
+        ProjectileAndCartLogic.ThrowResult wallRes = ProjectileAndCartLogic.simulateThrow(
+                f, Item.Kind.MEDAL, 2, 3, 1, 0,
+                Collections.<Enemy>emptyList(), new Random(1L), null, null);
+        ProjectileAndCartLogic.ThrowAnim wallAnim =
+                new ProjectileAndCartLogic.ThrowAnim(Item.Kind.MEDAL, wallRes, true);
+        int wallImpacts = 0;
+        for (int i = 0; i < 40 && !wallAnim.isFinished(); i++) {
+            wallAnim.update(0.02f);
+            if (wallAnim.consumeWallImpactTriggered()) {
+                wallImpacts++;
+            }
+        }
+        assertTrue(wallAnim.isFinished());
+        assertEquals(1, wallImpacts);
+        assertEquals(5f, wallAnim.renderX(), 0.01f);
+        assertEquals(3f, wallAnim.renderY(), 0.01f);
+    }
 }

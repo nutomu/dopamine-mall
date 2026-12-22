@@ -6,8 +6,8 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * 遠隔投擲（ダーツ・ボーリング玉等）およびショッピングカート転がし処理の純粋シミュレーションロジック（Issue #99 第2弾）。
- * {@link MallScreen} から OpenGL 非依存の軌道・衝突・回転床・停止位置計算を切り出し、
+ * 遠隔投擲（ダーツ・メダル・ボーリング玉等）およびショッピングカート転がし処理の純粋シミュレーションロジック（Issue #99 第2弾・Issue #284）。
+ * {@link MallScreen} から OpenGL 非依存の軌道・衝突・回転床・停止位置・アニメーション計算を切り出し、
  * 単体テストと GWT Java 8 互換性を保つ。
  */
 final class ProjectileAndCartLogic {
@@ -30,21 +30,211 @@ final class ProjectileAndCartLogic {
         void onHit(Enemy target, int x, int y);
     }
 
-    /** 投擲シミュレーションの結果。 */
+    /** 投擲シミュレーションの結果（軌道・命中地点・外れ時の落下マスを含む、Issue #284）。 */
     static final class ThrowResult {
         final ThrowStopReason stopReason;
         final boolean hitAny;
         final int stopX;
         final int stopY;
         final int spinCount;
+        /** 外れた場合に床へドロップする歩行可能マス座標。 */
+        final int dropX;
+        final int dropY;
+        /** 出発点から最後に通過した歩行可能マスまでのタイル経路。 */
+        final int[] pathX;
+        final int[] pathY;
+        /** 命中したタイル座標一覧。 */
+        final int[] hitXs;
+        final int[] hitYs;
 
         ThrowResult(ThrowStopReason stopReason, boolean hitAny,
                     int stopX, int stopY, int spinCount) {
+            this(stopReason, hitAny, stopX, stopY, spinCount,
+                    stopX, stopY,
+                    new int[]{stopX}, new int[]{stopY},
+                    new int[0], new int[0]);
+        }
+
+        ThrowResult(ThrowStopReason stopReason, boolean hitAny,
+                    int stopX, int stopY, int spinCount,
+                    int dropX, int dropY,
+                    int[] pathX, int[] pathY,
+                    int[] hitXs, int[] hitYs) {
             this.stopReason = stopReason;
             this.hitAny = hitAny;
             this.stopX = stopX;
             this.stopY = stopY;
             this.spinCount = spinCount;
+            this.dropX = dropX;
+            this.dropY = dropY;
+            this.pathX = pathX;
+            this.pathY = pathY;
+            this.hitXs = hitXs;
+            this.hitYs = hitYs;
+        }
+    }
+
+    /**
+     * 投擲アイテム（主人公・敵共通）の飛行／転がりアニメーションと
+     * 命中・壁衝突タイミングを管理する純粋ロジック（Issue #284）。
+     * OpenGL 非依存で単体テスト可能。
+     */
+    static final class ThrowAnim {
+        /** 1タイルあたりの飛行所要時間（秒）。テンポを損なわず軌道が追える速度（調整用定数）。 */
+        static final float SECONDS_PER_TILE = 0.032f;
+        /** 壁・カート衝突時に手前マスから衝突点まで進む追加時間倍率。 */
+        static final float WALL_APPROACH_TILES = 0.45f;
+        /** 壁・カート衝突後の跳ね返り余韻時間（秒）。 */
+        static final float WALL_IMPACT_DURATION = 0.14f;
+        /** 回転系・円盤系アイテムの回転速度（度/秒）。 */
+        static final float SPIN_DEGREES_PER_SECOND = 720f;
+
+        final Item.Kind kind;
+        final int[] pathX;
+        final int[] pathY;
+        final int[] hitXs;
+        final int[] hitYs;
+        final ThrowStopReason stopReason;
+        final int impactX;
+        final int impactY;
+        final boolean fromEnemy;
+
+        private float elapsed = 0f;
+        private int nextHitIdx = 0;
+        private boolean wallImpactConsumed = false;
+        private final float travelDuration;
+        private final float totalDuration;
+
+        ThrowAnim(Item.Kind kind, ThrowResult res, boolean fromEnemy) {
+            this.kind = kind;
+            this.pathX = res.pathX;
+            this.pathY = res.pathY;
+            this.hitXs = res.hitXs;
+            this.hitYs = res.hitYs;
+            this.stopReason = res.stopReason;
+            this.impactX = res.stopX;
+            this.impactY = res.stopY;
+            this.fromEnemy = fromEnemy;
+            int segments = Math.max(0, pathX.length - 1);
+            boolean wallOrCart = isWallOrCartImpact();
+            float baseTravel = segments * SECONDS_PER_TILE;
+            if (wallOrCart) {
+                baseTravel += WALL_APPROACH_TILES * SECONDS_PER_TILE;
+            }
+            this.travelDuration = baseTravel;
+            this.totalDuration = baseTravel + (wallOrCart ? WALL_IMPACT_DURATION : 0f);
+        }
+
+        boolean isWallOrCartImpact() {
+            return stopReason == ThrowStopReason.WALL || stopReason == ThrowStopReason.CART;
+        }
+
+        void update(float delta) {
+            if (delta <= 0f) {
+                return;
+            }
+            elapsed = Math.min(totalDuration, elapsed + Math.min(delta, 0.1f));
+        }
+
+        boolean isFinished() {
+            return elapsed >= totalDuration;
+        }
+
+        float renderX() {
+            return interpolateCoord(pathX, impactX);
+        }
+
+        float renderY() {
+            return interpolateCoord(pathY, impactY);
+        }
+
+        private float interpolateCoord(int[] path, int imp) {
+            if (path.length == 0) {
+                return imp;
+            }
+            int segments = path.length - 1;
+            float baseSegDuration = segments * SECONDS_PER_TILE;
+            if (segments > 0 && elapsed < baseSegDuration) {
+                float pos = elapsed / SECONDS_PER_TILE;
+                int seg = Math.min(segments - 1, (int) pos);
+                float t = pos - seg;
+                return path[seg] + (path[seg + 1] - path[seg]) * t;
+            }
+            float end = path[segments];
+            if (isWallOrCartImpact()) {
+                float approachDuration = WALL_APPROACH_TILES * SECONDS_PER_TILE;
+                if (elapsed < travelDuration && approachDuration > 0f) {
+                    float t = Math.min(1f, (elapsed - baseSegDuration) / approachDuration);
+                    return end + (imp - end) * (0.45f * t);
+                }
+                if (WALL_IMPACT_DURATION > 0f) {
+                    float p = Math.min(1f, (elapsed - travelDuration) / WALL_IMPACT_DURATION);
+                    // 壁・カートから少し跳ね返って手前マスへ戻る
+                    return end + (imp - end) * (0.45f * (1f - p));
+                }
+            }
+            return end;
+        }
+
+        /** 描画時の回転角度（度）。転がる系・メダル・球体は回転し、ダーツ等は進行方向を向く。 */
+        float rotationDegrees() {
+            if (kind.rolling || kind == Item.Kind.MEDAL
+                    || kind == Item.Kind.MARBLE || kind == Item.Kind.GOLF_BALL) {
+                return (elapsed * SPIN_DEGREES_PER_SECOND) % 360f;
+            }
+            int dx = 0;
+            int dy = 0;
+            int segments = pathX.length - 1;
+            if (segments > 0) {
+                int seg = Math.min(segments - 1, (int) (elapsed / SECONDS_PER_TILE));
+                dx = pathX[seg + 1] - pathX[seg];
+                dy = pathY[seg + 1] - pathY[seg];
+            } else if (pathX.length > 0) {
+                dx = impactX - pathX[0];
+                dy = impactY - pathY[0];
+            }
+            if (dx == 0 && dy == 0) {
+                return 0f;
+            }
+            // ゲーム論理座標はY下向き、LibGDX描画座標はY上向きのため -dy
+            return (float) (Math.atan2(-dy, dx) * 180.0 / Math.PI);
+        }
+
+        /** 現フレームまでに通過した命中地点を取り出す。戻り値は新規発生件数。 */
+        int consumeNewlyReachedHits(int[] outX, int[] outY) {
+            int count = 0;
+            int reachedStep = (pathX.length <= 1) ? 0
+                    : Math.min(pathX.length - 1, (int) (elapsed / SECONDS_PER_TILE) + 1);
+            while (nextHitIdx < hitXs.length && count < outX.length) {
+                int hx = hitXs[nextHitIdx];
+                int hy = hitYs[nextHitIdx];
+                boolean reached = (elapsed >= travelDuration);
+                if (!reached) {
+                    for (int i = 1; i <= reachedStep && i < pathX.length; i++) {
+                        if (pathX[i] == hx && pathY[i] == hy) {
+                            reached = true;
+                            break;
+                        }
+                    }
+                }
+                if (!reached) {
+                    break;
+                }
+                outX[count] = hx;
+                outY[count] = hy;
+                count++;
+                nextHitIdx++;
+            }
+            return count;
+        }
+
+        /** 壁・カート衝突への到達時に1回だけ true を返す。 */
+        boolean consumeWallImpactTriggered() {
+            if (!isWallOrCartImpact() || wallImpactConsumed || elapsed < travelDuration) {
+                return false;
+            }
+            wallImpactConsumed = true;
+            return true;
         }
     }
 
@@ -237,6 +427,49 @@ final class ProjectileAndCartLogic {
     }
 
     /**
+     * 始点から終点が8方向（上下左右＋斜め45度）の直線上にある場合、単位方向ベクトル {dx, dy} を返す。
+     * 同一点または直線上でない場合は null を返す（Issue #284）。
+     */
+    static int[] alignedEightDirection(int fromX, int fromY, int toX, int toY) {
+        int dx = toX - fromX;
+        int dy = toY - fromY;
+        if (dx == 0 && dy == 0) {
+            return null;
+        }
+        if (dx != 0 && dy != 0 && Math.abs(dx) != Math.abs(dy)) {
+            return null;
+        }
+        return new int[]{Integer.signum(dx), Integer.signum(dy)};
+    }
+
+    /**
+     * 始点から終点へ8方向直線で投擲可能か判定する（Issue #284）。
+     * 距離が [minRange, maxRange] の範囲内であり、8方向直線上で、途中に歩行不可タイルがない場合のみ true。
+     */
+    static boolean canThrowStraightTo(Floor floor, int startX, int startY,
+                                      int targetX, int targetY,
+                                      int minRange, int maxRange) {
+        int[] dir = alignedEightDirection(startX, startY, targetX, targetY);
+        if (dir == null) {
+            return false;
+        }
+        int dist = Math.max(Math.abs(targetX - startX), Math.abs(targetY - startY));
+        if (dist < minRange || dist > maxRange) {
+            return false;
+        }
+        int x = startX;
+        int y = startY;
+        for (int step = 1; step <= dist; step++) {
+            x += dir[0];
+            y += dir[1];
+            if (!floor.isWalkable(x, y)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * 遠隔投擲の発射方向 (dx, dy) を決定する。
      * 混乱中は 8 方向からランダムに選ぶ（Issue #133）。
      */
@@ -256,10 +489,18 @@ final class ProjectileAndCartLogic {
         return kind.percentDamageItem || kind.fixedDamageItem || kind.statusKind != null;
     }
 
+    private static int[] trimArray(int[] src, int len) {
+        int[] out = new int[len];
+        for (int i = 0; i < len; i++) {
+            out[i] = src[i];
+        }
+        return out;
+    }
+
     /**
-     * 遠隔投擲・転がる系アイテムの軌道と衝突をシミュレートする（2026-12-15決定・Issue #112）。
+     * 遠隔投擲・転がる系アイテムの軌道と衝突をシミュレートする（2026-12-15決定・Issue #112・Issue #284）。
      * <ul>
-     *   <li>壁・歩行不可タイルで停止（{@link ThrowStopReason#WALL}）。</li>
+     *   <li>壁・歩行不可タイルで停止（{@link ThrowStopReason#WALL}）。{@code dropX/dropY} は手前の歩行可能マス。</li>
      *   <li>転がる系（{@code kind.rolling}）はショッピングカートに当たって停止（{@link ThrowStopReason#CART}）。
      *       投擲系はカート越しに通過する。</li>
      *   <li>貫通系（{@code kind.piercing}）は同じ敵に1回だけ当たり、そのまま飛び続ける。</li>
@@ -272,37 +513,76 @@ final class ProjectileAndCartLogic {
                                      ThrowHitHandler onHit, Runnable onSpin) {
         int x = startX;
         int y = startY;
+        int maxSteps = Math.max(0, kind.throwRange);
+        int[] rawPathX = new int[maxSteps + 1];
+        int[] rawPathY = new int[maxSteps + 1];
+        int pathLen = 0;
+        rawPathX[pathLen] = startX;
+        rawPathY[pathLen] = startY;
+        pathLen++;
+        int[] rawHitX = new int[Math.max(1, maxSteps)];
+        int[] rawHitY = new int[Math.max(1, maxSteps)];
+        int hitLen = 0;
+
         Set<Enemy> pierced = new HashSet<Enemy>();
         boolean hitAny = false;
         int spinCount = 0;
         boolean specialSingle = isSingleTargetSpecialThrow(kind);
 
-        for (int step = 1; step <= kind.throwRange; step++) {
+        for (int step = 1; step <= maxSteps; step++) {
+            int prevX = x;
+            int prevY = y;
             x += dx;
             y += dy;
             if (!floor.isWalkable(x, y)) {
-                return new ThrowResult(ThrowStopReason.WALL, hitAny, x, y, spinCount);
+                return new ThrowResult(ThrowStopReason.WALL, hitAny, x, y, spinCount,
+                        prevX, prevY,
+                        trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
+                        trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
             }
             if (kind.rolling && floor.cartAt(x, y) != null) {
-                return new ThrowResult(ThrowStopReason.CART, hitAny, x, y, spinCount);
+                return new ThrowResult(ThrowStopReason.CART, hitAny, x, y, spinCount,
+                        prevX, prevY,
+                        trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
+                        trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
             }
+            rawPathX[pathLen] = x;
+            rawPathY[pathLen] = y;
+            pathLen++;
+
             Enemy target = GimmickLogic.enemyAt(enemies, x, y);
             if (target != null) {
                 if (specialSingle) {
+                    if (hitLen < rawHitX.length) {
+                        rawHitX[hitLen] = x;
+                        rawHitY[hitLen] = y;
+                        hitLen++;
+                    }
                     if (onHit != null) {
                         onHit.onHit(target, x, y);
                     }
-                    return new ThrowResult(ThrowStopReason.HIT_STOP, true, x, y, spinCount);
+                    return new ThrowResult(ThrowStopReason.HIT_STOP, true, x, y, spinCount,
+                            x, y,
+                            trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
+                            trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
                 }
                 if (!pierced.contains(target)) {
                     pierced.add(target);
                     hitAny = true;
+                    if (hitLen < rawHitX.length) {
+                        rawHitX[hitLen] = x;
+                        rawHitY[hitLen] = y;
+                        hitLen++;
+                    }
                     if (onHit != null) {
                         onHit.onHit(target, x, y);
                     }
                 }
                 if (!kind.piercing) {
-                    return new ThrowResult(ThrowStopReason.HIT_STOP, hitAny, x, y, spinCount);
+                    return new ThrowResult(ThrowStopReason.HIT_STOP, hitAny, x, y, spinCount,
+                            x, y,
+                            trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
+                            trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
                 }
             }
             if (kind.rolling) {
@@ -318,7 +598,93 @@ final class ProjectileAndCartLogic {
                 }
             }
         }
-        return new ThrowResult(ThrowStopReason.RANGE_END, hitAny, x, y, spinCount);
+        return new ThrowResult(ThrowStopReason.RANGE_END, hitAny, x, y, spinCount,
+                x, y,
+                trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
+                trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
+    }
+
+    /**
+     * 敵による遠隔投擲（ゲームセンター店員のメダル投げ等）を主人公と同じ直線判定でシミュレートする（Issue #284）。
+     * <ul>
+     *   <li>8方向の単位ベクトル (dx, dy) へ最大 {@code kind.throwRange} マス進める。</li>
+     *   <li>壁・カートに当たった場合は手前マスを {@code dropX/dropY} として停止（外れ）。</li>
+     *   <li>主人公マス {@code (targetX, targetY)} に到達すれば {@code hitAny = true} で停止。</li>
+     *   <li>途中に他の敵がいる場合はそこで遮られて停止（{@code hitAny = false}、手前マスに落下）。</li>
+     * </ul>
+     */
+    static ThrowResult simulateEnemyThrow(Floor floor, Item.Kind kind,
+                                          Enemy thrower,
+                                          int targetX, int targetY,
+                                          int dx, int dy,
+                                          List<Enemy> enemies, Random rng) {
+        int startX = thrower.x;
+        int startY = thrower.y;
+        int x = startX;
+        int y = startY;
+        int maxSteps = Math.max(0, kind.throwRange);
+        int[] rawPathX = new int[maxSteps + 1];
+        int[] rawPathY = new int[maxSteps + 1];
+        int pathLen = 0;
+        rawPathX[pathLen] = startX;
+        rawPathY[pathLen] = startY;
+        pathLen++;
+        int[] rawHitX = new int[1];
+        int[] rawHitY = new int[1];
+        int hitLen = 0;
+        int spinCount = 0;
+
+        for (int step = 1; step <= maxSteps; step++) {
+            int prevX = x;
+            int prevY = y;
+            x += dx;
+            y += dy;
+            if (!floor.isWalkable(x, y)) {
+                return new ThrowResult(ThrowStopReason.WALL, false, x, y, spinCount,
+                        prevX, prevY,
+                        trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
+                        trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
+            }
+            if (kind.rolling && floor.cartAt(x, y) != null) {
+                return new ThrowResult(ThrowStopReason.CART, false, x, y, spinCount,
+                        prevX, prevY,
+                        trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
+                        trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
+            }
+            rawPathX[pathLen] = x;
+            rawPathY[pathLen] = y;
+            pathLen++;
+
+            if (x == targetX && y == targetY) {
+                rawHitX[0] = x;
+                rawHitY[0] = y;
+                hitLen = 1;
+                return new ThrowResult(ThrowStopReason.HIT_STOP, true, x, y, spinCount,
+                        x, y,
+                        trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
+                        trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
+            }
+            Enemy blocker = GimmickLogic.enemyAt(enemies, x, y);
+            if (blocker != null && blocker != thrower) {
+                return new ThrowResult(ThrowStopReason.HIT_STOP, false, x, y, spinCount,
+                        prevX, prevY,
+                        trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
+                        trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
+            }
+            if (kind.rolling) {
+                Floor.Gimmick g = floor.gimmickAt(x, y);
+                if (g != null && g.kind == Floor.GimmickKind.SPIN) {
+                    int[] nd = GameRules.spinTwistDirection(dx, dy, rng);
+                    dx = nd[0];
+                    dy = nd[1];
+                    spinCount++;
+                }
+            }
+        }
+        return new ThrowResult(ThrowStopReason.RANGE_END, false, x, y, spinCount,
+                x, y,
+                trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
+                trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
     }
 
     /**
@@ -423,18 +789,10 @@ final class ProjectileAndCartLogic {
             impactX = lastFreeX;
             impactY = lastFreeY;
         }
-        int[] pathX = new int[pathLen];
-        int[] pathY = new int[pathLen];
-        for (int i = 0; i < pathLen; i++) {
-            pathX[i] = rawPathX[i];
-            pathY[i] = rawPathY[i];
-        }
-        int[] hitXs = new int[hitLen];
-        int[] hitYs = new int[hitLen];
-        for (int i = 0; i < hitLen; i++) {
-            hitXs[i] = rawHitX[i];
-            hitYs[i] = rawHitY[i];
-        }
+        int[] pathX = trimArray(rawPathX, pathLen);
+        int[] pathY = trimArray(rawPathY, pathLen);
+        int[] hitXs = trimArray(rawHitX, hitLen);
+        int[] hitYs = trimArray(rawHitY, hitLen);
         return new CartPushResult(moved, hit.size(), spun,
                 pathX, pathY, hitXs, hitYs, hitWall, impactX, impactY);
     }

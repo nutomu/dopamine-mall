@@ -43,6 +43,14 @@ public class Item {
     public static final int MIN_ENHANCE = -5;
     /** 装備の強化値の上限（Issue #222: -5〜+5）。 */
     public static final int MAX_ENHANCE = 5;
+    /** メダル投擲の射程（マス）。主人公・ゲームセンター店員で共通参照する（Issue #284）。 */
+    public static final int MEDAL_THROW_RANGE = 4;
+    /** メダル投擲のダメージ倍率（プレイヤー攻撃力に掛ける、Issue #284）。 */
+    public static final double MEDAL_THROW_POWER = 0.6;
+    /** メダルのレアリティ値 R（Issue #284）。 */
+    public static final int MEDAL_RARITY = 5;
+    /** メダルの1枠最大スタック数（Issue #284）。 */
+    public static final int MEDAL_MAX_STACK = 20;
     /** 強化値1段階あたりの倍率変化（%）。基礎値 × (1 + 強化値 × 10%)。 */
     public static final int ENHANCE_PERCENT_PER_LEVEL = 10;
 
@@ -116,6 +124,9 @@ public class Item {
         // 投擲系・転がる系の遠隔武器（2026-12-15決定、2026-12-16束上限追加 Issue #76）。
         // ダメージはプレイヤー攻撃力×throwPower（防御で軽減される打撲系）。
         // 数値はゆるめの出発点で、テストプレイで調整する前提。
+        /** メダル：ゲームセンター店員・主人公共通の投擲アイテム（Issue #284）。射程は定数で調整可能。 */
+        MEDAL("メダル", "MEDAL", '-', Type.ARROW, 0, 0, 0, 0, 1, MEDAL_RARITY, 1.0f, 0.82f, 0.25f,
+                MEDAL_THROW_POWER, MEDAL_THROW_RANGE, false, false, 0, MEDAL_MAX_STACK),
         /** ビー玉：投擲打撲系。弱いがよく落ちる。射程8。1枠最大20個まで束ねられる。 */
         MARBLE("ビー玉", "MARBLE", '-', Type.ARROW, 0, 0, 0, 0, 1, 5, 0.3f, 0.6f, 1.0f,
                 0.5, 8, false, false, 0, 20),
@@ -950,7 +961,7 @@ public class Item {
             case SHOPLIFTER: return Kind.DARTS;
             case CHARISMATIC_CLERK: return Kind.SWEETS;
             case DISCOUNT_CLERK: return Kind.DRINK;
-            case ARCADE_CLERK: return Kind.DARTS;
+            case ARCADE_CLERK: return Kind.MEDAL;
             case SLACKING_CLERK: return Kind.AROMA;
             case MEDDLESOME_CLERK: return Kind.TAPE;
             case CLEANER: return Kind.TAPE;
