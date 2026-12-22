@@ -8088,7 +8088,7 @@ public class MallScreen implements Screen, InputProcessor {
         drawCartImpactBatchEffects();
         batch.end();
 
-        // 階層別の雰囲気オーバーレイ＋光＋パーティクル
+        // 階層別の雰囲気オーバーレイ＋パーティクル（主人公中心の同心円状の光は廃止、Issue #288）
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
@@ -8101,16 +8101,8 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // 暗いフロア用の左右画面端フェード（将来用・デフォルト無効）
         drawDarkFloorEdgeFade();
-        // プレイヤーを中心とした柔らかい光（上層ほど強く。視界ルールは変えない）
-        float ls = lightStrength();
         float pcx = tileX(playerRx);
         float pcy = tileY(playerRy) + bob;
-        shapes.setColor(1f, 0.85f, 0.45f, 0.10f * ls);
-        shapes.circle(pcx, pcy, TILE * 1.3f);
-        shapes.setColor(1f, 0.85f, 0.45f, 0.05f * ls);
-        shapes.circle(pcx, pcy, TILE * 2.6f);
-        shapes.setColor(1f, 0.85f, 0.45f, 0.025f * ls);
-        shapes.circle(pcx, pcy, TILE * 4.0f);
         drawGiantPartMarkers();
         // 地雷爆発の3x3範囲フラッシュ（Issue #160）
         drawMineExplosions();
@@ -10050,20 +10042,6 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // 最上層：サンプルD「霧とランタンの神秘」
         return THEME_OVERLAY_TOP;
-    }
-
-    /** プレイヤーを中心とした光の強さ（上層ほど強く）。 */
-    private float lightStrength() {
-        if (floorNumber <= 50) {
-            return 1f;
-        }
-        if (floorNumber <= 80) {
-            return 1.2f;
-        }
-        if (floorNumber <= 89) {
-            return 1.6f;
-        }
-        return 2f;
     }
 
     /** 移動アニメーション：描画位置を目標タイルへ滑らかに寄せる。
