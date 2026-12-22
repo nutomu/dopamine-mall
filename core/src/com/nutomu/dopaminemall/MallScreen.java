@@ -614,6 +614,10 @@ public class MallScreen implements Screen, InputProcessor {
     private int lastStickerSlot = -1;
     /** 図鑑基盤＋称号（3段階登録・達成率称号・小さなバフ、Issue #150）。 */
     final Encyclopedia encyclopedia = new Encyclopedia();
+    /** 1挑戦の戦績・初達成記録とアイテム永続初入手記録（Issue #289）。 */
+    final RunRecord runRecord = new RunRecord();
+    /** ゲームオーバー画面の経過秒数（フェードイン・プロンプト演出用、Issue #289）。 */
+    float gameOverElapsed = 0f;
     /** 最小限のストーリー表示・既読管理（Issue #169）。 */
     final StoryManager storyManager = new StoryManager();
     /** このラン開始時に確定した称号（ラン途中の切り替えで最大HPが増減しないようにする）。 */
@@ -827,6 +831,7 @@ public class MallScreen implements Screen, InputProcessor {
         sfx.load();
         loadUserPreferences();
         encyclopedia.loadFromPreferences();
+        runRecord.loadFromPreferences();
         storyManager.loadFromPreferences();
         runTitle = encyclopedia.selectedTitle();
         playerHp = playerMaxHp();
@@ -1706,6 +1711,7 @@ public class MallScreen implements Screen, InputProcessor {
         } else {
             Item bought = new Item(entry.itemKind, playerX, playerY, entry.count);
             Item.addToInventory(inventory, bought, MAX_INVENTORY);
+            recordItemAcquired(entry.itemKind);
             recordRecentActivity(entry.itemKind, "picked");
             setMessage(Localization.t("shop.bought", entry.label(), Localization.formatCurrency(price)));
             sfx.play(SoundEffects.Se.ITEM_GET);
@@ -2097,6 +2103,7 @@ public class MallScreen implements Screen, InputProcessor {
             sfx.playCancel();
             return false;
         }
+        recordItemAcquired(res.receivedItem.kind);
         recordRecentActivity(res.receivedItem.kind, "picked");
         if (npcKind == DepositNpc.NpcKind.BLACKSMITH) {
             setMessage(Localization.t("npc.claimed_blacksmith",
@@ -2539,10 +2546,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             recordEvent("damaged");
             if (playerHp <= 0) {
-                playerHp = 0;
-                gameOver = true;
-                setMessage(Localization.t("msg.game_over"));
-                recordEvent("game_over");
+                triggerGameOver();
             }
             playPlayerDamageSe();
         }
@@ -3097,8 +3101,29 @@ public class MallScreen implements Screen, InputProcessor {
     private void notifyNewlyUnlockedTitles(boolean[] titlesBefore) {
         List<Encyclopedia.Title> unlocked = encyclopedia.newlyUnlockedSince(titlesBefore);
         for (int i = 0; i < unlocked.size(); i++) {
-            setImportantMessage(Localization.t("enc.title_unlocked_msg", unlocked.get(i).label()));
+            Encyclopedia.Title title = unlocked.get(i);
+            runRecord.recordTitleUnlocked(title);
+            setImportantMessage(Localization.t("enc.title_unlocked_msg", title.label()));
         }
+    }
+
+    /** 装備・アイテムの入手を記録し、初入手なら永続保存する（Issue #289）。 */
+    void recordItemAcquired(Item.Kind kind) {
+        if (runRecord.recordItemAcquired(kind)) {
+            runRecord.saveToPreferences();
+        }
+    }
+
+    /** ゲームオーバー状態へ遷移する共通処理（完全ブラックアウトの経過時間も初期化、Issue #289）。 */
+    void triggerGameOver() {
+        playerHp = 0;
+        if (!gameOver) {
+            gameOverElapsed = 0f;
+        }
+        gameOver = true;
+        flashTimer = 0f;
+        setMessage(Localization.t("msg.game_over"));
+        recordEvent("game_over");
     }
 
     /**
@@ -3112,7 +3137,9 @@ public class MallScreen implements Screen, InputProcessor {
         spawnDeathParticles(target);
         enemies.remove(target);
         boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+        boolean wasFirstDefeat = encyclopedia.defeatsOf(target.kind) == 0;
         boolean detailUnlocked = encyclopedia.recordDefeat(target.kind, playRng);
+        runRecord.recordEnemyDefeat(target.kind, target.isBoss, wasFirstDefeat);
         encyclopedia.saveToPreferences();
         notifyNewlyUnlockedTitles(titlesBefore);
         if (target.isBoss) {
@@ -3413,6 +3440,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         addPickupEffect(it.kind, it.x, it.y);
         sfx.play(SoundEffects.Se.ITEM_GET);
+        recordItemAcquired(it.kind);
         recordRecentActivity(it.kind, "picked");
         setMessage(Localization.t("msg.picked_up", it.kind.label()));
         recordEvent("picked_up");
@@ -5040,10 +5068,7 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(armorPreComboMsg[0]);
             }
             if (playerHp <= 0) {
-                playerHp = 0;
-                gameOver = true;
-                setMessage(Localization.t("msg.game_over"));
-                recordEvent("game_over");
+                triggerGameOver();
             }
             playPlayerDamageSe();
             applyArmorComboPostDamage(e, damage, true);
@@ -5128,10 +5153,7 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(armorPreComboMsg[0]);
             }
             if (playerHp <= 0) {
-                playerHp = 0;
-                gameOver = true;
-                setMessage(Localization.t("msg.game_over"));
-                recordEvent("game_over");
+                triggerGameOver();
             }
             playPlayerDamageSe();
             applyArmorComboPostDamage(e, damage, true);
@@ -5273,10 +5295,7 @@ public class MallScreen implements Screen, InputProcessor {
             playerHp -= damage;
             setMessage(Localization.t("msg.status_poison_player", damage));
             if (playerHp <= 0) {
-                playerHp = 0;
-                gameOver = true;
-                setMessage(Localization.t("msg.game_over"));
-                recordEvent("game_over");
+                triggerGameOver();
                 playGameOverSeIfNeeded();
                 return;
             }
@@ -5320,10 +5339,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (action == TURN_ACTION_WALK) {
                 playerHp -= DOPAMINE_ZERO_WALK_HP_LOSS;
                 if (playerHp <= 0) {
-                    playerHp = 0;
-                    gameOver = true;
-                    setMessage(Localization.t("msg.game_over"));
-                    recordEvent("game_over");
+                    triggerGameOver();
                     playGameOverSeIfNeeded();
                 }
             }
@@ -5419,10 +5435,7 @@ public class MallScreen implements Screen, InputProcessor {
             setMessage(armorPreComboMsg[0]);
         }
         if (playerHp <= 0) {
-            playerHp = 0;
-            gameOver = true;
-            setMessage(Localization.t("msg.game_over"));
-            recordEvent("game_over");
+            triggerGameOver();
         }
         playPlayerDamageSe();
         applyArmorComboPostDamage(clerk, damage, false);
@@ -6110,18 +6123,23 @@ public class MallScreen implements Screen, InputProcessor {
         batch.setColor(1f, 1f, 1f, 1f);
     }
 
-    /** ゲームオーバーからのリスタート。最初からやり直す（新しい世界線）。 */
-    private void restart() {
-        restartWithMasterSeed(new Random().nextLong());
+    /** ゲームオーバーからのタイトル復帰（次回開始に向けて1F・新しいシードへ初期化、Issue #289）。 */
+    private void returnToTitle() {
+        restartWithMasterSeed(new Random().nextLong(), true);
+        updateMusic();
     }
 
     /** マスターシードを指定して最初から開始する（デバッグの再現用。
      * DebugActions から使うためパッケージ可視）。 */
     void restartWithMasterSeed(long seed) {
+        restartWithMasterSeed(seed, false);
+    }
+
+    private void restartWithMasterSeed(long seed, boolean goToTitle) {
         floorNumber = 1;
         masterSeed = seed;
         playRng = new Random(masterSeed ^ PLAY_RNG_SALT);
-        titleScreen = false;
+        titleScreen = goToTitle;
         turn = 0;
         lastArmorComboTurn = -1;
         lastStickerSlot = -1;
@@ -6138,6 +6156,8 @@ public class MallScreen implements Screen, InputProcessor {
         dopamineLowWarnedStage = 0;
         pendingTurnAction = TURN_ACTION_OTHER;
         gameOver = false;
+        gameOverElapsed = 0f;
+        runRecord.resetRun();
         clearMessage();
         inventory = new ArrayList<Item>();
         equippedWeapon = null;
@@ -6485,12 +6505,13 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (gameOver) {
-            if (keycode == Input.Keys.ENTER || keycode == Input.Keys.M
-                    || keycode == Input.Keys.BUTTON_A
+            if (keycode == Input.Keys.ENTER || keycode == Input.Keys.SPACE
+                    || keycode == Input.Keys.M
+                    || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.BUTTON_B
                     || keycode == Input.Keys.DPAD_CENTER || keycode == Input.Keys.CENTER) {
-                restart();
+                returnToTitle();
                 sfx.playSelect();
-                recordLastAction("restart", true);
+                recordLastAction("return_to_title", true);
                 return true;
             }
             return true;
@@ -7233,6 +7254,9 @@ public class MallScreen implements Screen, InputProcessor {
     /** タイトル画面からゲームを開始する（ダンジョンの BGM に切り替わる）。 */
     private void startGame() {
         titleScreen = false;
+        gameOver = false;
+        gameOverElapsed = 0f;
+        runRecord.resetRun();
         showEncyclopedia = false;
         showLog = false;
         showSettings = false;
@@ -7565,11 +7589,11 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // ゲームオーバー画面：タップで最初からリスタートする（Issue #30）。
+        // ゲームオーバー画面：タップでタイトル画面へ戻る（Issue #289）。
         if (gameOver) {
-            restart();
+            returnToTitle();
             sfx.playSelect();
-            recordLastAction("restart", true);
+            recordLastAction("return_to_title", true);
             return true;
         }
         if (showNpcMenu) {
@@ -7978,6 +8002,24 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
 
+        // ゲームオーバー画面：完全ブラックアウトとし、ダンジョン・主人公・HUDは一切描画しない（Issue #289）。
+        if (gameOver) {
+            gameOverElapsed += delta;
+            Gdx.gl.glClearColor(0f, 0f, 0f, 1f);
+            Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+            drawGameOver();
+            if (showStateOverlay) {
+                drawStateOverlay();
+            }
+            if (debugMenu) {
+                drawDebugMenu();
+            }
+            if (showHelp) {
+                drawHelp();
+            }
+            return;
+        }
+
         // 演出のタイマーを進める。
         if (flashTimer > 0) {
             flashTimer -= delta;
@@ -8173,9 +8215,6 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // 非表示中も呼ぶ（閉じたときにフェード状態を初期化するため）
         overlayRenderer.drawStory(storyManager, sprites, delta);
-        if (gameOver) {
-            drawGameOver();
-        }
         // 攻撃・被弾時の画面フラッシュ（全体にかかる薄い色）
         if (flashTimer > 0) {
             Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -10275,7 +10314,8 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     private void drawGameOver() {
-        overlayRenderer.drawGameOver(floorNumber, turn);
+        overlayRenderer.drawGameOver(floorNumber, turn, runRecord.runDefeats(),
+                playerGold, runRecord, gameOverElapsed);
     }
 
     private final MallOverlayRenderer.EnemyVisibility minimapEnemyVisibility =
