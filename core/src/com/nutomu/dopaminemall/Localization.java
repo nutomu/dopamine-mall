@@ -222,8 +222,8 @@ public final class Localization {
                 "Move: D-pad (Diagonals: 2 dirs together. Web also supports Left Stick)",
                 "移動：十字キー（ななめは2方向同時押し。Web版は左スティックも可）");
         put("help.gp.confirm",
-                "Confirm / Attack / Talk: %s  (Moving into an enemy also attacks)",
-                "決定・攻撃・話す：%s（敵のいるマスへ移動しても攻撃）");
+                "Confirm / Attack / Talk: %s  (Wait 1 turn when no enemy; moving into an enemy attacks)",
+                "決定・攻撃・話す：%s（敵がいないときに1ターン待機／敵のいるマスへ移動でも攻撃）");
         put("help.gp.dash",
                 "Cancel / Dash: %s  (Hold %s + direction to dash)",
                 "キャンセル／ダッシュ：%s（%s＋方向でダッシュ）");
@@ -231,8 +231,8 @@ public final class Localization {
                 "Face Only: %s + direction  (Turn without moving)",
                 "向きだけ変更：%s＋方向（移動せずに向きを変える）");
         put("help.gp.wait",
-                "Wait: %s + %s together  (Hold to keep waiting in place)",
-                "待機：%s＋%s同時押し（押しっぱなしで連続待機・足踏み）");
+                "Wait: %s + %s together (Hold to keep waiting) / Press A when no enemy for 1 turn",
+                "待機：%s＋%s同時押し（連続待機・足踏み）／ 敵がいないときにAで1ターン待機");
         put("help.gp.switch1",
                 "Quick Action (Item): Hold R1 + D-pad (Up:Weapon/Right:Ranged/Down:Gadget/Left:Other) -> %s",
                 "クイックアクション（アイテム）：R1長押し＋方向（上:武器 右:遠距離 下:ガジェット 左:その他）→%s発動");
@@ -251,8 +251,8 @@ public final class Localization {
                 "Move: D-pad (4 directions). Moving into an enemy attacks.",
                 "移動：十字キー（4方向）。敵のいるマスへ移動で攻撃");
         put("help.tv.confirm",
-                "Confirm / Attack / Talk / Stairs: Center button",
-                "決定・攻撃・話す・階段：中央ボタン");
+                "Confirm / Attack / Talk / Stairs: Center button (Wait 1 turn when no enemy)",
+                "決定・攻撃・話す・階段：中央ボタン（敵がいないときに1ターン待機）");
         put("help.tv.back",
                 "Back / Close: Back button",
                 "戻る／閉じる：Back");
@@ -271,8 +271,8 @@ public final class Localization {
                 "Move: Arrows / W,A,X,D  |  Diagonals: Q / E / Z / C (1 key = 1 tile)",
                 "移動：矢印キー ／ W・A・X・D、ななめ Q／E／Z／C（1キー1マス）");
         put("help.kb.attack",
-                "Confirm / Attack / Talk / Stairs: M / Enter",
-                "決定・攻撃・話す・階段：M／Enter");
+                "Confirm / Attack / Talk / Stairs: M / Enter (Wait 1 turn when no enemy)",
+                "決定・攻撃・話す・階段：M／Enter（敵がいないときに1ターン待機）");
         put("help.kb.dash",
                 "Dash: N + direction  (V to dash forward)",
                 "ダッシュ：N＋方向（Vで向いている方向へ）");
@@ -280,8 +280,8 @@ public final class Localization {
                 "Face Only: H + direction  (or press F then direction)",
                 "向きだけ変更：H＋方向（Fで予約してから方向キー）");
         put("help.kb.diagwait",
-                "Wait: S / .  (Hold to wait continuously)",
-                "待機：S／.（押しっぱなしで連続待機）");
+                "Wait: S / . (Hold to wait continuously) / M or Enter when no enemy for 1 turn",
+                "待機：S／.（押しっぱなしで連続待機）／ 敵がいないときにM・Enterで1ターン待機");
         put("help.kb.switch",
                 "Quick Action (Item): Hold U + Arrows (Up:Weapon/Right:Ranged/Down:Gadget/Left:Other) -> M",
                 "クイックアクション（アイテム）：U長押し＋方向（上:武器 右:遠距離 下:ガジェット 左:その他）→M発動");
@@ -504,6 +504,7 @@ public final class Localization {
         put("msg.dp_not_enough", "Not enough dopamine!", "ドーパミンが足りない！");
         put("msg.knocked_back", "%s was knocked back %d tiles!", "%sは %d マス飛んだ！");
         put("msg.no_enemy_ahead", "No enemy ahead!", "目の前に敵はいない。");
+        put("msg.waited", "Waited.", "待機した");
         // 巨大ボスの部位（2026-12-13決定）：弱点部位はダメージ倍率、
         // 無敵部位はダメージ0。
         put("msg.part_weak", "Weak point! %s took %d dmg!",
