@@ -419,6 +419,15 @@ public class MallScreen implements Screen, InputProcessor {
     private static final double CART_POWER = 1.2;
     /** 割引シールを貼る店員が隣接時に攻撃の代わりにシールを貼る確率。 */
     private static final double STICKER_CHANCE = 0.5;
+    /** 逃げ出した蛇が攻撃時に毒を付与する確率（Issue #243）。 */
+    private static final double SNAKE_POISON_CHANCE = 0.35;
+    /** 本物の怪人が攻撃時に状態異常（毒／麻痺）を付与する確率（Issue #243）。 */
+    private static final double REAL_VILLAIN_STATUS_CHANCE = 0.30;
+    /** 歪みクレーマーの叫び射程・発動率・DP減少量・混乱確率（Issue #243）。 */
+    private static final int COMPLAINER_SHOUT_RANGE = 3;
+    private static final double COMPLAINER_SHOUT_CHANCE = 0.35;
+    private static final float COMPLAINER_SHOUT_DP_LOSS = 8f;
+    private static final double COMPLAINER_SHOUT_CONFUSE_CHANCE = 0.40;
 
     private List<Enemy> enemies = new ArrayList<Enemy>();
     boolean gameOver = false;
@@ -5159,6 +5168,23 @@ public class MallScreen implements Screen, InputProcessor {
             throwMedal(e);
             return false;
         }
+        // 歪みクレーマー：近距離の視界内で叫び、DP減少と確率で混乱を付与する（Issue #243）。
+        if (allowAttack && e.kind == Enemy.Kind.DISTORTED_COMPLAINER
+                && dist <= COMPLAINER_SHOUT_RANGE && enemyVisible(e)
+                && playRng.nextDouble() < COMPLAINER_SHOUT_CHANCE) {
+            e.facing = directionOf(playerX - e.x, playerY - e.y);
+            addDopamine(-COMPLAINER_SHOUT_DP_LOSS);
+            int loss = Math.round(COMPLAINER_SHOUT_DP_LOSS);
+            if (playRng.nextDouble() < COMPLAINER_SHOUT_CONFUSE_CHANCE) {
+                playerStatus.apply(StatusEffect.Kind.CONFUSION,
+                        StatusEffect.Kind.CONFUSION.defaultDuration, false);
+                setMessage(Localization.t("msg.complainer_shout_confuse", e.label(), loss));
+            } else {
+                setMessage(Localization.t("msg.complainer_shout", e.label(), loss));
+            }
+            recordEvent("complainer_shout");
+            return false;
+        }
         // 巨大ボス（2026-12-13決定）は武器部位が主人公に隣接しているとき
         // だけ攻撃できる。通常敵は隣接＝武器部位隣接と同じ。
         if (e.weaponAdjacentTo(playerX, playerY)) {
@@ -5205,11 +5231,60 @@ public class MallScreen implements Screen, InputProcessor {
             playPlayerDamageSe();
             applyArmorComboPostDamage(e, damage, true);
             if (!gameOver && e.isAlive() && e.isThief()) {
-                // 盗む敵（万引き犯・スリ）：攻撃時に確率で持ち物を1つ盗む。
+                // 盗む敵（万引き犯・スリ・歪み万引き犯）：攻撃時に確率で持ち物を1つ盗む。
                 // 盗んだものはその敵が持ち歩き、倒すと必ず落として返す。
                 trySteal(e);
             }
+            if (!gameOver && e.isAlive()) {
+                // 逃げ出した蛇：確率で毒付与（Issue #243）。
+                if (e.kind == Enemy.Kind.ESCAPED_SNAKE
+                        && playRng.nextDouble() < SNAKE_POISON_CHANCE) {
+                    playerStatus.apply(StatusEffect.Kind.POISON,
+                            StatusEffect.Kind.POISON.defaultDuration, false);
+                    setMessage(Localization.t("msg.enemy_status_inflict",
+                            e.label(), StatusEffect.Kind.POISON.label()));
+                } else if (e.kind == Enemy.Kind.REAL_VILLAIN
+                        && playRng.nextDouble() < REAL_VILLAIN_STATUS_CHANCE) {
+                    // 本物の怪人：確率で毒または麻痺付与（Issue #243）。
+                    StatusEffect.Kind inflicted = playRng.nextBoolean()
+                            ? StatusEffect.Kind.POISON : StatusEffect.Kind.PARALYSIS;
+                    playerStatus.apply(inflicted, inflicted.defaultDuration, false);
+                    setMessage(Localization.t("msg.enemy_status_inflict",
+                            e.label(), inflicted.label()));
+                } else if (e.kind == Enemy.Kind.ESCAPED_BIRD && e.stuckStage == 0) {
+                    // 逃げ出した鳥：攻撃後に1歩離脱する逃走寄り行動（Issue #243）。
+                    if (stepFleeingThief(e) && enemyVisible(e)) {
+                        setMessage(Localization.t("msg.bird_retreat", e.label()));
+                    }
+                }
+            }
             return false;
+        }
+        // 歪んだ戦隊ヒーロー：主人公に隣接していないとき、隣接する他の通常敵を「悪」として裁く（Issue #243）。
+        if (allowAttack && e.kind == Enemy.Kind.DISTORTED_HERO) {
+            Enemy otherTarget = findAdjacentNonBossEnemy(e);
+            if (otherTarget != null) {
+                e.facing = directionOf(otherTarget.x - e.x, otherTarget.y - e.y);
+                e.lungeTimer = ATTACK_LUNGE_TIME;
+                e.lungeDir = e.facing;
+                int dealt = otherTarget.takeDamage(e.attack, 1.0, playRng);
+                if (enemyVisible(e) || enemyVisible(otherTarget)) {
+                    setMessage(Localization.t("msg.distorted_hero_judge",
+                            e.label(), otherTarget.label(), dealt));
+                }
+                if (!otherTarget.isAlive()) {
+                    if (!otherTarget.stolenItems.isEmpty()) {
+                        for (Item stolen : otherTarget.stolenItems) {
+                            stolen.x = otherTarget.x;
+                            stolen.y = otherTarget.y;
+                            items.add(stolen);
+                        }
+                        otherTarget.stolenItems.clear();
+                    }
+                    enemies.remove(otherTarget);
+                }
+                return false;
+            }
         }
         if (e.isGiant() && dist == 1) {
             // 武器部位が隣接していない巨大ボス：武器部位が隣接する
@@ -5244,15 +5319,17 @@ public class MallScreen implements Screen, InputProcessor {
         }
         int dx = 0;
         int dy = 0;
-        // おせっかい店員は通常より遠くから追う。サボる店員は追わずにうろつく
-        // （2026-12-08実装）。
-        int chaseRange = e.kind == Enemy.Kind.MEDDLESOME_CLERK
-                ? MEDDLESOME_CHASE_RANGE : CHASE_RANGE;
+        // おせっかい店員（8）・歪み警備員（10）は通常（5）より遠くから追う。
+        // サボる店員は追わずにうろつく（2026-12-08 / Issue #243）。
+        int chaseRange = e.kind.chaseRange();
         if (dist <= chaseRange && e.kind != Enemy.Kind.SLACKING_CLERK) {
-            // おせっかい店員：通常の追跡範囲の外から追うときは分かるようにする。
+            // 広範囲索敵モブ：通常の追跡範囲の外から追うときは分かるようにする。
             if (e.kind == Enemy.Kind.MEDDLESOME_CLERK && dist > CHASE_RANGE
                     && enemyVisible(e)) {
                 setMessage(Localization.t("msg.meddlesome_chase", e.label()));
+            } else if (e.kind == Enemy.Kind.DISTORTED_GUARD && dist > CHASE_RANGE
+                    && enemyVisible(e)) {
+                setMessage(Localization.t("msg.distorted_guard_chase", e.label()));
             }
             // プレイヤーに近づく：8方向のうちチェビシェフ距離が最も縮む方向を選ぶ
             int bestDist = dist;
@@ -5282,12 +5359,24 @@ public class MallScreen implements Screen, InputProcessor {
             }
         }
         if ((dx != 0 || dy != 0) && canEnemyMoveTo(e, e.x + dx, e.y + dy)) {
-            // 清掃員：移動元のタイルを滑る床にする（2026-12-08実装）。
+            // 清掃員／歪み清掃員：移動元のタイルを滑る床にする（2026-12-08 / Issue #243）。
+            // 歪み清掃員はモップ一体化により上下左右の隣接床にも滑る床を広げる。
             // 床タイルだけが対象（階段・エスカレーターは滑る床にしない）。
-            // 清掃員自身は滑らない（滑るのは主人公だけ）。
-            if (e.kind == Enemy.Kind.CLEANER
-                    && floor.tiles[e.x][e.y] == Floor.Tile.FLOOR) {
-                floor.markEnemySlippery(e.x, e.y);
+            if (e.kind.isSlipperyImmune()) {
+                if (floor.tiles[e.x][e.y] == Floor.Tile.FLOOR) {
+                    floor.markEnemySlippery(e.x, e.y);
+                }
+                if (e.kind == Enemy.Kind.DISTORTED_CLEANER) {
+                    int[][] spread = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+                    for (int i = 0; i < spread.length; i++) {
+                        int sx = e.x + spread[i][0];
+                        int sy = e.y + spread[i][1];
+                        if (floor.inBounds(sx, sy)
+                                && floor.tiles[sx][sy] == Floor.Tile.FLOOR) {
+                            floor.markEnemySlippery(sx, sy);
+                        }
+                    }
+                }
             }
             e.x += dx;
             e.y += dy;
@@ -5560,7 +5649,7 @@ public class MallScreen implements Screen, InputProcessor {
     private void fleeingThiefTurn(Enemy e) {
         boolean confused = e.status.has(StatusEffect.Kind.CONFUSION);
         boolean haste = e.status.has(StatusEffect.Kind.HASTE);
-        int steps = e.status.has(StatusEffect.Kind.SLOW) ? 1 : 2;
+        int steps = e.status.has(StatusEffect.Kind.SLOW) ? 1 : e.kind.fleeSteps();
         if (haste) {
             steps += 1;
         }
@@ -5885,11 +5974,25 @@ public class MallScreen implements Screen, InputProcessor {
         return false;
     }
 
+    /** 歪んだ戦隊ヒーロー用：隣接する他の非ボス通常敵を1体返す（いなければ null）。 */
+    private Enemy findAdjacentNonBossEnemy(Enemy self) {
+        for (Enemy other : enemies) {
+            if (other == self || other.isBoss || !other.isAlive()) {
+                continue;
+            }
+            if (self.distanceTo(other.x, other.y) == 1) {
+                return other;
+            }
+        }
+        return null;
+    }
+
     private void trySteal(Enemy thief) {
         if (inventory.isEmpty() || thief.hasStolenItems()) {
             return;
         }
-        if (playRng.nextDouble() >= STEAL_CHANCE) {
+        double chance = thief.kind.stealChance();
+        if (chance <= 0.0 || playRng.nextDouble() >= chance) {
             return;
         }
         if (tryArmorAntiTheft(thief)) {

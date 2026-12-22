@@ -68,7 +68,7 @@ final class GimmickLogic {
 
     /** 敵の体のどれかのマスが滑る床か（清掃員は滑らない）。 */
     static boolean enemyOnSlippery(Floor floor, Enemy e) {
-        if (floor == null || e == null || e.kind == Enemy.Kind.CLEANER) {
+        if (floor == null || e == null || e.kind.isSlipperyImmune()) {
             return false;
         }
         for (int dy = 0; dy < e.tileHeight(); dy++) {

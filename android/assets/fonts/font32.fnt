@@ -2,7 +2,7 @@ info face="NotoSansJP" size=32 bold=0 italic=0 charset="" unicode=1 stretchH=100
 common lineHeight=46 base=38 scaleW=1024 scaleH=1024 pages=2 packed=0 alphaChnl=0 redChnl=0 greenChnl=0 blueChnl=0
 page id=0 file="font32_0.png"
 page id=1 file="font32_1.png"
-chars count=1213
+chars count=1221
 char id=32    x=0    y=0    width=0    height=0    xoffset=0    yoffset=38   xadvance=7    page=1    chnl=0
 char id=33    x=27   y=92   width=4    height=25   xoffset=3    yoffset=13   xadvance=10   page=1    chnl=0
 char id=34    x=66   y=668  width=9    height=9    xoffset=3    yoffset=13   xadvance=15   page=1    chnl=0
@@ -1216,4 +1216,12 @@ char id=65310 x=33   y=149  width=26   height=26   xoffset=3    yoffset=13   xad
 char id=65311 x=33   y=177  width=16   height=26   xoffset=8    yoffset=13   xadvance=32   page=1    chnl=0
 char id=65339 x=17   y=238  width=9    height=30   xoffset=22   yoffset=11   xadvance=32   page=0    chnl=0
 char id=65341 x=17   y=270  width=9    height=30   xoffset=1    yoffset=11   xadvance=32   page=0    chnl=0
+char id=21483 x=520 y=800 width=32 height=31 xoffset=0 yoffset=11 xadvance=32 page=1 chnl=0
+char id=22768 x=556 y=800 width=32 height=32 xoffset=0 yoffset=10 xadvance=32 page=1 chnl=0
+char id=24618 x=592 y=800 width=32 height=31 xoffset=0 yoffset=11 xadvance=32 page=1 chnl=0
+char id=25417 x=628 y=800 width=32 height=32 xoffset=0 yoffset=10 xadvance=32 page=1 chnl=0
+char id=27498 x=664 y=800 width=32 height=29 xoffset=0 yoffset=12 xadvance=32 page=1 chnl=0
+char id=34503 x=700 y=800 width=32 height=31 xoffset=0 yoffset=10 xadvance=32 page=1 chnl=0
+char id=38538 x=736 y=800 width=32 height=32 xoffset=0 yoffset=10 xadvance=32 page=1 chnl=0
+char id=40165 x=772 y=800 width=32 height=32 xoffset=0 yoffset=10 xadvance=32 page=1 chnl=0
 kernings count=0
