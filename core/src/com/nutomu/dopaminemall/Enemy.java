@@ -1,6 +1,7 @@
 package com.nutomu.dopaminemall;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
@@ -66,7 +67,7 @@ public class Enemy {
     /** 防御配分比率の上限（8%）。指数減衰による終盤の過度な硬化を防ぐ歯止め。 */
     public static final double MAX_DEFENSE_RATIO = 0.08;
     /** 倍速2歩敵のスキルコスト割合（25%先引き、Issue #9 の一般化）。 */
-    public static final double SPEED_COST_FRACTION = 0.25;
+    public static final double SPEED_COST_FRACTION = EnemySkill.DOUBLE_SPEED.costRatio;
     /** 兼用種（モブ兼中ボス）が中ボスとして出現する際のHP寄り配分比率。 */
     private static final double DUAL_ROLE_MID_BOSS_HP_RATIO = 0.63;
     private static final double DUAL_ROLE_MID_BOSS_ATK_RATIO = 0.35;
@@ -161,103 +162,103 @@ public class Enemy {
     /** 敵の種類。 */
     public enum Kind {
         /** ドパガキ男性客：標準バランス客、青色、記号 'M'。 */
-        DOPAKID_MALE("ドパガキ男性客", "Dopakid Male Customer", 'M', 0.48, 0.52, 0.00, 0.00, 1, 50, 12.5, 0.3f, 0.6f, 1.0f, 55),
+        DOPAKID_MALE("ドパガキ男性客", "Dopakid Male Customer", 'M', 0.48, 0.52, 0.00, 1, 50, 12.5, 0.3f, 0.6f, 1.0f, 55),
         /** ドパガキ女性客：標準バランス客、ピンク色、記号 'F'。 */
-        DOPAKID_FEMALE("ドパガキ女性客", "Dopakid Female Customer", 'F', 0.48, 0.52, 0.00, 0.00, 1, 50, 12.5, 1.0f, 0.55f, 0.75f, 50),
+        DOPAKID_FEMALE("ドパガキ女性客", "Dopakid Female Customer", 'F', 0.48, 0.52, 0.00, 1, 50, 12.5, 1.0f, 0.55f, 0.75f, 50),
         /** 若警備員：攻撃寄り警備員、赤色、記号 'G'。 */
-        GUARD_YOUNG("若警備員", "Young Guard", 'G', 0.46, 0.52, 0.02, 0.00, 2, 50, 0.0, 0.9f, 0.15f, 0.15f, 80),
+        GUARD_YOUNG("若警備員", "Young Guard", 'G', 0.46, 0.52, 0.02, 2, 50, 0.0, 0.9f, 0.15f, 0.15f, 80),
         /** 老警備員：防御寄り・硬めの警備員、赤色、記号 'g'。 */
-        GUARD_OLD("老警備員", "Old Guard", 'g', 0.48, 0.46, 0.06, 0.00, 2, 50, 0.0, 0.75f, 0.2f, 0.2f, 65),
+        GUARD_OLD("老警備員", "Old Guard", 'g', 0.48, 0.46, 0.06, 2, 50, 0.0, 0.75f, 0.2f, 0.2f, 65),
         /** 盗撮犯：暗い紫色、記号 'v'。プチパニックに乗じて盗撮する客。 */
-        VOYEUR("盗撮犯", "Voyeur", 'v', 0.49, 0.51, 0.00, 0.00, 3, 50, 5.0, 0.5f, 0.3f, 0.7f, 60),
+        VOYEUR("盗撮犯", "Voyeur", 'v', 0.49, 0.51, 0.00, 3, 50, 5.0, 0.5f, 0.3f, 0.7f, 60),
         /** 痴漢：茶色、記号 'g'。プチパニックの混雑に乗じて痴漢する客。 */
-        GROPER("痴漢", "Groper", 'g', 0.50, 0.50, 0.00, 0.00, 3, 50, 5.0, 0.6f, 0.4f, 0.2f, 75),
+        GROPER("痴漢", "Groper", 'g', 0.50, 0.50, 0.00, 3, 50, 5.0, 0.6f, 0.4f, 0.2f, 75),
         /** スリ：暗い灰色、記号 'p'。盗み＋逃走（スキルコスト15%）。 */
-        PICKPOCKET("スリ", "Pickpocket", 'p', 0.48, 0.52, 0.00, 0.15, 3, 50, 5.0, 0.4f, 0.4f, 0.45f, 55),
+        PICKPOCKET("スリ", "Pickpocket", 'p', 0.48, 0.52, 0.00, 3, 50, 5.0, 0.4f, 0.4f, 0.45f, 55, EnemySkill.STEAL_AND_FLEE),
         /** クレーマー：赤橙色、記号 'C'。主人公を店員と間違えて文句を言う客。 */
-        COMPLAINER("クレーマー", "Complainer", 'C', 0.50, 0.49, 0.01, 0.00, 3, 50, 7.0, 1.0f, 0.3f, 0.2f, 85),
+        COMPLAINER("クレーマー", "Complainer", 'C', 0.50, 0.49, 0.01, 3, 50, 7.0, 1.0f, 0.3f, 0.2f, 85),
         /** 迷惑系配信者：明るい水色、記号 'n'。配信しながら騒ぐ客。 */
-        NUISANCE_STREAMER("迷惑系配信者", "Nuisance Streamer", 'n', 0.50, 0.50, 0.00, 0.00, 3, 50, 5.0, 0.2f, 0.8f, 0.9f, 60),
+        NUISANCE_STREAMER("迷惑系配信者", "Nuisance Streamer", 'n', 0.50, 0.50, 0.00, 3, 50, 5.0, 0.2f, 0.8f, 0.9f, 60),
         /** 万引き犯：くすんだ緑色、記号 'S'。盗み＋逃走（スキルコスト15%）。 */
-        SHOPLIFTER("万引き犯", "Shoplifter", 'S', 0.49, 0.51, 0.00, 0.15, 3, 50, 2.0, 0.4f, 0.6f, 0.3f, 65),
+        SHOPLIFTER("万引き犯", "Shoplifter", 'S', 0.49, 0.51, 0.00, 3, 50, 2.0, 0.4f, 0.6f, 0.3f, 65, EnemySkill.STEAL_AND_FLEE),
         /** カリスマ店員：金色、記号 'K'。店員の中でやや防御寄り。 */
-        CHARISMATIC_CLERK("カリスマ店員", "Charismatic Clerk", 'K', 0.47, 0.49, 0.04, 0.00, 3, 50, 4.0, 1.0f, 0.8f, 0.2f, 60),
+        CHARISMATIC_CLERK("カリスマ店員", "Charismatic Clerk", 'K', 0.47, 0.49, 0.04, 3, 50, 4.0, 1.0f, 0.8f, 0.2f, 60),
         /** 割引シールを貼る店員：緑色、記号 'D'。割引シール付与（スキルコスト10%）。 */
-        DISCOUNT_CLERK("割引シールを貼る店員", "Discount Clerk", 'D', 0.49, 0.51, 0.00, 0.10, 3, 50, 4.0, 0.3f, 0.8f, 0.3f, 55),
+        DISCOUNT_CLERK("割引シールを貼る店員", "Discount Clerk", 'D', 0.49, 0.51, 0.00, 3, 50, 4.0, 0.3f, 0.8f, 0.3f, 55, EnemySkill.DISCOUNT_STICKER),
         /** ゲームセンター店員：紫色、記号 'a'。遠距離メダル投げ（スキルコスト10%）。 */
-        ARCADE_CLERK("ゲームセンター店員", "Arcade Clerk", 'a', 0.48, 0.52, 0.00, 0.10, 3, 50, 5.0, 0.6f, 0.4f, 0.9f, 60),
+        ARCADE_CLERK("ゲームセンター店員", "Arcade Clerk", 'a', 0.48, 0.52, 0.00, 3, 50, 5.0, 0.6f, 0.4f, 0.9f, 60, EnemySkill.MEDAL_THROW),
         /** サボる店員：灰色、記号 'z'。サボり行動は弱点のためスキルコストなし。 */
-        SLACKING_CLERK("サボる店員", "Slacking Clerk", 'z', 0.52, 0.48, 0.00, 0.00, 3, 50, 4.0, 0.6f, 0.6f, 0.6f, 70),
+        SLACKING_CLERK("サボる店員", "Slacking Clerk", 'z', 0.52, 0.48, 0.00, 3, 50, 4.0, 0.6f, 0.6f, 0.6f, 70, EnemySkill.SLACK_OFF),
         /** おせっかい店員：ピンク色、記号 'o'。広範囲追跡（スキルコスト5%）。 */
-        MEDDLESOME_CLERK("おせっかい店員", "Meddlesome Clerk", 'o', 0.48, 0.52, 0.00, 0.05, 3, 50, 4.0, 1.0f, 0.6f, 0.7f, 55),
+        MEDDLESOME_CLERK("おせっかい店員", "Meddlesome Clerk", 'o', 0.48, 0.52, 0.00, 3, 50, 4.0, 1.0f, 0.6f, 0.7f, 55, EnemySkill.WIDE_CHASE),
         /** 清掃員：明るい水色、記号 'J'。滑る床生成（スキルコスト10%）。 */
-        CLEANER("清掃員", "Cleaner", 'J', 0.50, 0.50, 0.00, 0.10, 3, 50, 5.0, 0.55f, 0.85f, 0.95f, 60),
+        CLEANER("清掃員", "Cleaner", 'J', 0.50, 0.50, 0.00, 3, 50, 5.0, 0.55f, 0.85f, 0.95f, 60, EnemySkill.SLIPPERY_TRAIL),
         /** 逃げ出した犬：黄土色、記号 'd'（21〜50階、Issue #243）。倍速2歩（スキルコスト25%・紙装甲）。 */
-        ESCAPED_DOG("逃げ出した犬", "Escaped Dog", 'd', 0.42, 0.58, 0.00, 0.25, 21, 50, 5.0, 0.8f, 0.65f, 0.35f, 25),
+        ESCAPED_DOG("逃げ出した犬", "Escaped Dog", 'd', 0.42, 0.58, 0.00, 21, 50, 5.0, 0.8f, 0.65f, 0.35f, 25, EnemySkill.DOUBLE_SPEED),
         /** 逃げ出した鳥：空色、記号 'f'（21〜50階、Issue #243）。攻撃後に離脱する逃走寄り（スキルコスト10%）。 */
-        ESCAPED_BIRD("逃げ出した鳥", "Escaped Bird", 'f', 0.45, 0.55, 0.00, 0.10, 21, 50, 5.0, 0.55f, 0.8f, 1.0f, 15),
+        ESCAPED_BIRD("逃げ出した鳥", "Escaped Bird", 'f', 0.45, 0.55, 0.00, 21, 50, 5.0, 0.55f, 0.8f, 1.0f, 15, EnemySkill.HIT_AND_RUN),
         /** 逃げ出した蛇：深緑色、記号 's'（21〜50階、Issue #243）。毒付与（スキルコスト10%）。 */
-        ESCAPED_SNAKE("逃げ出した蛇", "Escaped Snake", 's', 0.46, 0.52, 0.02, 0.10, 21, 50, 5.0, 0.35f, 0.75f, 0.35f, 20),
+        ESCAPED_SNAKE("逃げ出した蛇", "Escaped Snake", 's', 0.46, 0.52, 0.02, 21, 50, 5.0, 0.35f, 0.75f, 0.35f, 20, EnemySkill.POISON_BITE),
         /** クマの着ぐるみ：茶色、記号 'b'（31〜50階、Issue #243）。やや耐久寄り。 */
-        BEAR_MASCOT("クマの着ぐるみ", "Bear Mascot", 'b', 0.49, 0.47, 0.04, 0.00, 31, 50, 4.0, 0.6f, 0.4f, 0.2f, 120),
+        BEAR_MASCOT("クマの着ぐるみ", "Bear Mascot", 'b', 0.49, 0.47, 0.04, 31, 50, 4.0, 0.6f, 0.4f, 0.2f, 120),
         /** ウサギの着ぐるみ：白っぽいピンク、記号 'r'（31〜50階、Issue #243）。 */
-        RABBIT_MASCOT("ウサギの着ぐるみ", "Rabbit Mascot", 'r', 0.48, 0.50, 0.02, 0.00, 31, 50, 4.0, 0.95f, 0.85f, 0.9f, 40),
+        RABBIT_MASCOT("ウサギの着ぐるみ", "Rabbit Mascot", 'r', 0.48, 0.50, 0.02, 31, 50, 4.0, 0.95f, 0.85f, 0.9f, 40),
         /** パチモンネズミ着ぐるみ：黒灰色、記号 'm'（31〜50階、Issue #243）。 */
-        MOUSE_MASCOT("パチモンネズミ着ぐるみ", "Knockoff Mouse Mascot", 'm', 0.47, 0.51, 0.02, 0.00, 31, 50, 4.5, 0.35f, 0.35f, 0.45f, 55),
+        MOUSE_MASCOT("パチモンネズミ着ぐるみ", "Knockoff Mouse Mascot", 'm', 0.47, 0.51, 0.02, 31, 50, 4.5, 0.35f, 0.35f, 0.45f, 55),
         /** 戦隊ヒーロー：赤色、記号 'H'（31〜50階、Issue #243）。 */
-        SENTAI_HERO("戦隊ヒーロー", "Sentai Hero", 'H', 0.46, 0.51, 0.03, 0.00, 31, 50, 4.5, 0.95f, 0.25f, 0.25f, 75),
+        SENTAI_HERO("戦隊ヒーロー", "Sentai Hero", 'H', 0.46, 0.51, 0.03, 31, 50, 4.5, 0.95f, 0.25f, 0.25f, 75),
         /** 戦隊怪人：暗紫色、記号 'V'（31〜50階、Issue #243）。やや耐久寄り。 */
-        SENTAI_VILLAIN("戦隊怪人", "Sentai Villain", 'V', 0.50, 0.45, 0.05, 0.00, 31, 50, 4.5, 0.45f, 0.25f, 0.55f, 95),
+        SENTAI_VILLAIN("戦隊怪人", "Sentai Villain", 'V', 0.50, 0.45, 0.05, 31, 50, 4.5, 0.45f, 0.25f, 0.55f, 95),
         /** 異形ネズミUMA：暗赤灰色、記号 'u'（51〜80階、Issue #243）。倍速2歩の高速襲撃（スキルコスト25%）。 */
-        MOUSE_UMA("異形ネズミUMA", "Aberrant Mouse UMA", 'u', 0.43, 0.57, 0.00, 0.25, 51, 80, 12.0, 0.45f, 0.2f, 0.3f, 60),
+        MOUSE_UMA("異形ネズミUMA", "Aberrant Mouse UMA", 'u', 0.43, 0.57, 0.00, 51, 80, 12.0, 0.45f, 0.2f, 0.3f, 60, EnemySkill.DOUBLE_SPEED),
         /** 本物の怪人：深紫色、記号 'X'（51〜80階、Issue #243）。高耐久＋状態異常（スキルコスト10%）。 */
-        REAL_VILLAIN("本物の怪人", "True Villain", 'X', 0.52, 0.41, 0.07, 0.10, 51, 80, 11.0, 0.35f, 0.15f, 0.45f, 130),
+        REAL_VILLAIN("本物の怪人", "True Villain", 'X', 0.52, 0.41, 0.07, 51, 80, 11.0, 0.35f, 0.15f, 0.45f, 130, EnemySkill.POISON_OR_PARALYSIS),
         /** 歪んだ戦隊ヒーロー：鮮赤色、記号 'Z'（51〜80階、Issue #243）。他の通常敵も「悪」として裁く（スキルコスト5%）。 */
-        DISTORTED_HERO("歪んだ戦隊ヒーロー", "Distorted Sentai Hero", 'Z', 0.45, 0.53, 0.02, 0.05, 51, 80, 11.0, 0.85f, 0.1f, 0.2f, 85),
+        DISTORTED_HERO("歪んだ戦隊ヒーロー", "Distorted Sentai Hero", 'Z', 0.45, 0.53, 0.02, 51, 80, 11.0, 0.85f, 0.1f, 0.2f, 85, EnemySkill.INDISCRIMINATE_JUSTICE),
         /** 歪み客：濁青色、記号 'c'（51〜80階、Issue #243）。擬態廃止、最初から歪んだ姿の通常敵。 */
-        DISTORTED_CUSTOMER("歪み客", "Distorted Customer", 'c', 0.49, 0.49, 0.02, 0.00, 51, 80, 14.0, 0.45f, 0.5f, 0.7f, 65),
+        DISTORTED_CUSTOMER("歪み客", "Distorted Customer", 'c', 0.49, 0.49, 0.02, 51, 80, 14.0, 0.45f, 0.5f, 0.7f, 65),
         /** 歪み万引き犯：暗緑色、記号 'h'（51〜80階、Issue #243）。手が増殖（盗み＋逃走強化、スキルコスト20%）。 */
-        DISTORTED_SHOPLIFTER("歪み万引き犯", "Distorted Shoplifter", 'h', 0.47, 0.53, 0.00, 0.20, 51, 80, 9.0, 0.25f, 0.45f, 0.25f, 65),
+        DISTORTED_SHOPLIFTER("歪み万引き犯", "Distorted Shoplifter", 'h', 0.47, 0.53, 0.00, 51, 80, 9.0, 0.25f, 0.45f, 0.25f, 65, EnemySkill.STEAL_AND_FLEE_ENHANCED),
         /** 歪み警備員：暗赤色、記号 'E'（51〜80階、Issue #243）。目が増殖（索敵範囲拡大、スキルコスト10%）。 */
-        DISTORTED_GUARD("歪み警備員", "Distorted Guard", 'E', 0.47, 0.48, 0.05, 0.10, 51, 80, 11.0, 0.75f, 0.1f, 0.15f, 85),
+        DISTORTED_GUARD("歪み警備員", "Distorted Guard", 'E', 0.47, 0.48, 0.05, 51, 80, 11.0, 0.75f, 0.1f, 0.15f, 85, EnemySkill.SUPER_WIDE_CHASE),
         /** 歪み清掃員：青緑色、記号 'W'（51〜80階、Issue #243）。モップ一体化（滑る床を広げて突進、スキルコスト15%）。 */
-        DISTORTED_CLEANER("歪み清掃員", "Distorted Cleaner", 'W', 0.48, 0.50, 0.02, 0.15, 51, 80, 10.0, 0.35f, 0.75f, 0.85f, 75),
+        DISTORTED_CLEANER("歪み清掃員", "Distorted Cleaner", 'W', 0.48, 0.50, 0.02, 51, 80, 10.0, 0.35f, 0.75f, 0.85f, 75, EnemySkill.SLIPPERY_SPREAD),
         /** 歪みクレーマー：朱色、記号 'Q'（51〜80階、Issue #243）。口が巨大化（DP減少／混乱の叫び、スキルコスト15%）。 */
-        DISTORTED_COMPLAINER("歪みクレーマー", "Distorted Complainer", 'Q', 0.49, 0.50, 0.01, 0.15, 51, 80, 10.0, 0.95f, 0.25f, 0.15f, 85),
+        DISTORTED_COMPLAINER("歪みクレーマー", "Distorted Complainer", 'Q', 0.49, 0.50, 0.01, 51, 80, 10.0, 0.95f, 0.25f, 0.15f, 85, EnemySkill.DP_DRAIN_SHOUT),
         /** 歪みドパガキ：紫桃色、記号 'k'（51〜80階、Issue #243）。髪逆立ち（紙装甲・高火力・倍速、スキルコスト25%）。 */
-        DISTORTED_DOPAKID("歪みドパガキ", "Distorted Dopakid", 'k', 0.38, 0.62, 0.00, 0.25, 51, 80, 12.0, 0.9f, 0.3f, 0.8f, 50),
+        DISTORTED_DOPAKID("歪みドパガキ", "Distorted Dopakid", 'k', 0.38, 0.62, 0.00, 51, 80, 12.0, 0.9f, 0.3f, 0.8f, 50, EnemySkill.DOUBLE_SPEED),
         /** ツチノコ：緑色、記号 't'（81〜89階）。 */
-        TSUCHINOKO("ツチノコ", "Tsuchinoko", 't', 0.47, 0.51, 0.02, 0.00, 81, 89, 55.0, 0.3f, 0.8f, 0.3f, 40),
+        TSUCHINOKO("ツチノコ", "Tsuchinoko", 't', 0.47, 0.51, 0.02, 81, 89, 55.0, 0.3f, 0.8f, 0.3f, 40),
         /** 雪男：白っぽい水色、記号 'Y'（81〜89階）。やや防御寄り。 */
-        YETI("雪男", "Yeti", 'Y', 0.48, 0.48, 0.04, 0.00, 81, 89, 45.0, 0.85f, 0.9f, 0.95f, 150),
+        YETI("雪男", "Yeti", 'Y', 0.48, 0.48, 0.04, 81, 89, 45.0, 0.85f, 0.9f, 0.95f, 150),
         /** 天使：金色、記号 'A'（90階以上モブ／84F中ボス）。 */
-        ANGEL("天使", "Angel", 'A', 0.46, 0.51, 0.03, 0.00, 90, 9999, 55.0, 1.0f, 0.9f, 0.5f, 70),
+        ANGEL("天使", "Angel", 'A', 0.46, 0.51, 0.03, 90, 9999, 55.0, 1.0f, 0.9f, 0.5f, 70),
         /** 獅子の神：濃い金色、記号 'L'（90階以上）。 */
-        LION_GOD("獅子の神", "Lion God", 'L', 0.46, 0.50, 0.04, 0.00, 90, 9999, 45.0, 0.9f, 0.7f, 0.2f, 200),
+        LION_GOD("獅子の神", "Lion God", 'L', 0.46, 0.50, 0.04, 90, 9999, 45.0, 0.9f, 0.7f, 0.2f, 200),
         /** 店長：49Fの大ボス（HP寄り配分）、記号 'B'、紫色。 */
-        MANAGER("店長", "Manager", 'B', 0.66, 0.32, 0.02, 0.00, 49, 49, 0.0, 0.7f, 0.3f, 0.8f, 85),
+        MANAGER("店長", "Manager", 'B', 0.66, 0.32, 0.02, 49, 49, 0.0, 0.7f, 0.3f, 0.8f, 85),
         /** 巨大着ぐるみ：試作巨大ボス（HP寄り配分）、記号 'B'、橙色。 */
-        GIANT_MASCOT("巨大着ぐるみ", "Giant Mascot", 'B', 0.64, 0.33, 0.03, 0.00, 51, 80, 0.0, 0.9f, 0.5f, 0.1f, 150),
+        GIANT_MASCOT("巨大着ぐるみ", "Giant Mascot", 'B', 0.64, 0.33, 0.03, 51, 80, 0.0, 0.9f, 0.5f, 0.1f, 150),
         /** 大天使：89Fの大ボス（HP寄り配分・2×2巨大ボス）、記号 'B'、明るい金色。 */
-        ARCHANGEL("大天使", "Archangel", 'B', 0.66, 0.32, 0.02, 0.00, 89, 89, 0.0, 1.0f, 0.95f, 0.3f, 90),
+        ARCHANGEL("大天使", "Archangel", 'B', 0.66, 0.32, 0.02, 89, 89, 0.0, 1.0f, 0.95f, 0.3f, 90),
         /** アルバイト 田中：下層モブ兼9F中ボス、記号 'B'、水色。 */
-        PART_TIMER("アルバイト 田中", "Part-Timer Tanaka", 'B', 0.47, 0.53, 0.00, 0.00, 1, 50, 12.0, 0.6f, 0.8f, 1.0f, 60),
+        PART_TIMER("アルバイト 田中", "Part-Timer Tanaka", 'B', 0.47, 0.53, 0.00, 1, 50, 12.0, 0.6f, 0.8f, 1.0f, 60),
         /** バイトリーダー：19Fの中ボス（HP寄り配分）、記号 'B'、青緑色。 */
-        SHIFT_LEADER("バイトリーダー", "Shift Leader", 'B', 0.64, 0.35, 0.01, 0.00, 19, 19, 0.0, 0.3f, 0.8f, 0.8f, 70),
+        SHIFT_LEADER("バイトリーダー", "Shift Leader", 'B', 0.64, 0.35, 0.01, 19, 19, 0.0, 0.3f, 0.8f, 0.8f, 70),
         /** 幹部候補社員：下層モブ兼29F中ボス、記号 'B'、灰青色。 */
-        EMPLOYEE("幹部候補社員", "Executive Candidate", 'B', 0.48, 0.50, 0.02, 0.00, 3, 50, 8.0, 0.6f, 0.6f, 0.8f, 75),
+        EMPLOYEE("幹部候補社員", "Executive Candidate", 'B', 0.48, 0.50, 0.02, 3, 50, 8.0, 0.6f, 0.6f, 0.8f, 75),
         /** 副店長：44Fの中ボス（HP寄り配分）、記号 'B'、濃い紫色。 */
-        ASSISTANT_MANAGER("副店長", "Assistant Manager", 'B', 0.63, 0.35, 0.02, 0.00, 44, 44, 0.0, 0.5f, 0.3f, 0.7f, 85),
+        ASSISTANT_MANAGER("副店長", "Assistant Manager", 'B', 0.63, 0.35, 0.02, 44, 44, 0.0, 0.5f, 0.3f, 0.7f, 85),
         /** 狂ったアルバイト 田中：59Fの中ボス（HP寄り配分）、記号 'B'、病的な緑色。 */
-        MAD_PART_TIMER("狂ったアルバイト 田中", "Mad Part-Timer Tanaka", 'B', 0.63, 0.35, 0.02, 0.00, 59, 59, 0.0, 0.5f, 0.9f, 0.3f, 60),
+        MAD_PART_TIMER("狂ったアルバイト 田中", "Mad Part-Timer Tanaka", 'B', 0.63, 0.35, 0.02, 59, 59, 0.0, 0.5f, 0.9f, 0.3f, 60),
         /** 狂ったバイトリーダー：64Fの中ボス（HP寄り配分）、記号 'B'、暗い赤色。 */
-        MAD_SHIFT_LEADER("狂ったバイトリーダー", "Mad Shift Leader", 'B', 0.62, 0.36, 0.02, 0.00, 64, 64, 0.0, 0.8f, 0.2f, 0.2f, 70),
+        MAD_SHIFT_LEADER("狂ったバイトリーダー", "Mad Shift Leader", 'B', 0.62, 0.36, 0.02, 64, 64, 0.0, 0.8f, 0.2f, 0.2f, 70),
         /** 狂った幹部候補社員：69Fの中ボス（HP寄り配分）、記号 'B'、濁った金色。 */
-        MAD_EMPLOYEE("狂った幹部候補社員", "Mad Executive Candidate", 'B', 0.63, 0.35, 0.02, 0.00, 69, 69, 0.0, 0.8f, 0.7f, 0.2f, 75),
+        MAD_EMPLOYEE("狂った幹部候補社員", "Mad Executive Candidate", 'B', 0.63, 0.35, 0.02, 69, 69, 0.0, 0.8f, 0.7f, 0.2f, 75),
         /** 狂った副店長：74Fの中ボス（HP寄り配分）、記号 'B'、暗いマゼンタ。 */
-        MAD_ASSISTANT_MANAGER("狂った副店長", "Mad Assistant Manager", 'B', 0.62, 0.36, 0.02, 0.00, 74, 74, 0.0, 0.7f, 0.2f, 0.6f, 85),
+        MAD_ASSISTANT_MANAGER("狂った副店長", "Mad Assistant Manager", 'B', 0.62, 0.36, 0.02, 74, 74, 0.0, 0.7f, 0.2f, 0.6f, 85),
         /** 狂った店長：79Fの大ボス（HP寄り配分）、記号 'B'、黒ずんだ金色。 */
-        MAD_MANAGER("狂った店長", "Mad Manager", 'B', 0.66, 0.32, 0.02, 0.00, 79, 79, 0.0, 0.6f, 0.5f, 0.1f, 85);
+        MAD_MANAGER("狂った店長", "Mad Manager", 'B', 0.66, 0.32, 0.02, 79, 79, 0.0, 0.6f, 0.5f, 0.1f, 85);
 
         /** 日本語名（仕様上の名称）。 */
         public final String japaneseName;
@@ -271,7 +272,9 @@ public class Enemy {
         public final double attackRatio;
         /** 配分ポイント比率：防御力（スキルコスト先引き後の残予算に対する割合、上限 MAX_DEFENSE_RATIO）。 */
         public final double defenseRatio;
-        /** スキルコスト割合（総予算から先引きする割合。0.0〜1.0未満）。 */
+        /** 所持スキル一覧（Issue #321：一元定義された EnemySkill への参照）。 */
+        private final List<EnemySkill> skills;
+        /** スキルコスト割合（所持スキルの costRatio 合計。総予算から先引きする割合）。 */
         public final double skillCostRatio;
         /** 出現する最小階（通常モブとして）。 */
         public final int minFloor;
@@ -287,16 +290,27 @@ public class Enemy {
         public final int weightKg;
 
         Kind(String japaneseName, String englishName, char symbol,
-             double hpRatio, double attackRatio, double defenseRatio, double skillCostRatio,
+             double hpRatio, double attackRatio, double defenseRatio,
              int minFloor, int maxFloor, double spawnWeight,
-             float r, float g, float b, int weightKg) {
+             float r, float g, float b, int weightKg, EnemySkill... skills) {
             this.japaneseName = japaneseName;
             this.englishName = englishName;
             this.symbol = symbol;
             this.hpRatio = hpRatio;
             this.attackRatio = attackRatio;
             this.defenseRatio = defenseRatio;
-            this.skillCostRatio = skillCostRatio;
+            if (skills == null || skills.length == 0) {
+                this.skills = Collections.emptyList();
+            } else {
+                List<EnemySkill> copy = new ArrayList<EnemySkill>(skills.length);
+                for (int i = 0; i < skills.length; i++) {
+                    if (skills[i] != null) {
+                        copy.add(skills[i]);
+                    }
+                }
+                this.skills = Collections.unmodifiableList(copy);
+            }
+            this.skillCostRatio = EnemySkill.totalCostRatio(skills);
             this.minFloor = minFloor;
             this.maxFloor = maxFloor;
             this.spawnWeight = spawnWeight;
@@ -304,6 +318,24 @@ public class Enemy {
             this.g = g;
             this.b = b;
             this.weightKg = weightKg;
+        }
+
+        /** この敵種が持つスキル一覧（変更不可）。 */
+        public List<EnemySkill> skills() {
+            return skills;
+        }
+
+        /** この敵種が指定スキルを持つか。 */
+        public boolean hasSkill(EnemySkill skill) {
+            if (skill == null) {
+                return false;
+            }
+            for (int i = 0; i < skills.size(); i++) {
+                if (skills.get(i) == skill) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** この敵種の特効カテゴリ（Issue #199）。見た目・名称から判別できる4区分。 */
@@ -372,48 +404,46 @@ public class Enemy {
             return spawnWeight <= 0.0 && this != GUARD_YOUNG && this != GUARD_OLD;
         }
 
-        /** 速い敵か（Issue #9 / #243）。逃げ出した犬・異形ネズミUMA・歪みドパガキ。
-         * 着ぐるみは中身が人なので速くない。ボスには付けない
+        /** 速い敵か（Issue #9 / #243 / #321）。ボスには付けない
          * （個体側の Enemy.isFast がボスを除外する）。 */
         public boolean isFast() {
-            return this == ESCAPED_DOG
-                    || this == MOUSE_UMA
-                    || this == DISTORTED_DOPAKID;
+            return hasSkill(EnemySkill.DOUBLE_SPEED);
         }
 
-        /** 滑る床で滑らない敵か（清掃員・歪み清掃員）。 */
+        /** 滑る床で滑らない敵か（滑る床生成・滑る床拡散スキル持ち）。 */
         public boolean isSlipperyImmune() {
-            return this == CLEANER || this == DISTORTED_CLEANER;
+            return hasSkill(EnemySkill.SLIPPERY_TRAIL)
+                    || hasSkill(EnemySkill.SLIPPERY_SPREAD);
         }
 
-        /** 索敵範囲（チェビシェフ距離）。歪み警備員10、おせっかい店員8、通常5。 */
+        /** 索敵範囲（チェビシェフ距離）。超広範囲索敵10、広範囲索敵8、通常5。 */
         public int chaseRange() {
-            if (this == DISTORTED_GUARD) {
+            if (hasSkill(EnemySkill.SUPER_WIDE_CHASE)) {
                 return 10;
             }
-            if (this == MEDDLESOME_CLERK) {
+            if (hasSkill(EnemySkill.WIDE_CHASE)) {
                 return 8;
             }
             return 5;
         }
 
-        /** 攻撃時にアイテムを盗む確率（歪み万引き犯は強化版70%、通常盗み敵50%）。 */
+        /** 攻撃時にアイテムを盗む確率（強化盗み70%、通常盗み50%）。 */
         public double stealChance() {
-            if (this == DISTORTED_SHOPLIFTER) {
+            if (hasSkill(EnemySkill.STEAL_AND_FLEE_ENHANCED)) {
                 return 0.70;
             }
-            if (this == SHOPLIFTER || this == PICKPOCKET) {
+            if (hasSkill(EnemySkill.STEAL_AND_FLEE)) {
                 return 0.50;
             }
             return 0.0;
         }
 
-        /** 盗み成功後の逃走歩数／ターン（歪み万引き犯は3歩、通常盗み敵は2歩）。 */
+        /** 盗み成功後の逃走歩数／ターン（強化盗み3歩、通常盗み2歩）。 */
         public int fleeSteps() {
-            if (this == DISTORTED_SHOPLIFTER) {
+            if (hasSkill(EnemySkill.STEAL_AND_FLEE_ENHANCED)) {
                 return 3;
             }
-            if (this == SHOPLIFTER || this == PICKPOCKET) {
+            if (hasSkill(EnemySkill.STEAL_AND_FLEE)) {
                 return 2;
             }
             return 1;
@@ -888,11 +918,15 @@ public class Enemy {
         return damage;
     }
 
-    /** アイテムを盗む敵かどうか（万引き犯・スリ・歪み万引き犯）。 */
+    /** この敵が指定スキルを持つか（Issue #321）。 */
+    public boolean hasSkill(EnemySkill skill) {
+        return kind.hasSkill(skill);
+    }
+
+    /** アイテムを盗む敵かどうか（盗み＋逃走スキル持ち）。 */
     public boolean isThief() {
-        return kind == Kind.SHOPLIFTER
-                || kind == Kind.PICKPOCKET
-                || kind == Kind.DISTORTED_SHOPLIFTER;
+        return hasSkill(EnemySkill.STEAL_AND_FLEE)
+                || hasSkill(EnemySkill.STEAL_AND_FLEE_ENHANCED);
     }
 
     /** 盗品を所持しているか（Issue #180）。 */
