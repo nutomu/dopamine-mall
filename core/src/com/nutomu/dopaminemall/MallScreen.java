@@ -8132,11 +8132,14 @@ public class MallScreen implements Screen, InputProcessor {
         drawWorldOverlaySpritesAndLabels();
         // 停電フロア用の暗転マスク（HUD・ミニマップより下に描画し、点滅は入れない。Issue #266）。
         drawBlackoutOverlay(pcx, pcy);
-        drawHud();
+        boolean showPlayOverlays = !showInventory && !showLog && !showStairsConfirm
+                && !showShopMenu && !showNpcMenu && !showEncyclopedia
+                && !storyManager.isShowing() && !gameOver && !showHelp && !showSettings;
+        drawHud(showPlayOverlays);
         if (minimapMode != 0) {
             drawMinimap();
         }
-        if (!showInventory && !showLog && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia && !storyManager.isShowing() && !gameOver && !showHelp && !showSettings) {
+        if (showPlayOverlays) {
             overlayRenderer.drawCenterBanner(notificationBanner);
             overlayRenderer.drawStatusMessageBox(notificationBanner);
             if (quickActionSelector.isOpen()) {
@@ -10241,8 +10244,8 @@ public class MallScreen implements Screen, InputProcessor {
         return MallHudRenderer.minimapCell(floor.w, floor.h);
     }
 
-    /** 左右の闇にUIを描く（MallHudRenderer へ委譲）。 */
-    private void drawHud() {
+    /** 左右の闇（＋下部メッセージ統合暗転）とUIを描く（MallHudRenderer へ委譲）。 */
+    private void drawHud(boolean showPlayOverlays) {
         MallHudRenderer.HudState s = hudState;
         s.floor = floor;
         s.floorNumber = floorNumber;
@@ -10263,6 +10266,13 @@ public class MallScreen implements Screen, InputProcessor {
         s.inventorySize = inventory.size();
         s.recentActivityKinds = recentActivityKinds;
         s.recentActivityActions = recentActivityActions;
+        if (showPlayOverlays && notificationBanner.isStatusActive()) {
+            s.bottomMessageAlpha = notificationBanner.statusAlpha();
+            s.bottomMessageGradLines = notificationBanner.gradientHeightLines();
+        } else {
+            s.bottomMessageAlpha = 0f;
+            s.bottomMessageGradLines = 0f;
+        }
         hudRenderer.drawHud(s);
     }
 
