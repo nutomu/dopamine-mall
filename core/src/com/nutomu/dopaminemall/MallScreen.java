@@ -599,6 +599,8 @@ public class MallScreen implements Screen, InputProcessor {
     final DepositNpc depositNpcs = new DepositNpc();
     private boolean showNpcMenu = false;
     private DepositNpc.FloorNpc activeNpc = null;
+    private final NpcDialog npcDialog = new NpcDialog();
+    private boolean customRepairJustDone = false;
     private int selectedNpcItem = 0;
     private static final int CUSTOM_STEP_BASE = 0;
     private static final int CUSTOM_STEP_MATERIAL = 1;
@@ -886,6 +888,8 @@ public class MallScreen implements Screen, InputProcessor {
         showShopMenu = false;
         showNpcMenu = false;
         activeNpc = null;
+        customRepairJustDone = false;
+        npcDialog.clearDone();
         showEncyclopedia = false;
         showLog = false;
         showSettings = false;
@@ -1770,6 +1774,8 @@ public class MallScreen implements Screen, InputProcessor {
         customBaseIndex = -1;
         customMaterialIndex = -1;
         customEffectChoice = 0;
+        customRepairJustDone = false;
+        npcDialog.clearDone();
         showNpcMenu = true;
         sfx.playSelect();
         bufferedMoves.clear();
@@ -1813,6 +1819,7 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         selectedNpcItem = (selectedNpcItem + delta + items.size()) % items.size();
+        customRepairJustDone = false;
         return true;
     }
 
@@ -1842,6 +1849,7 @@ public class MallScreen implements Screen, InputProcessor {
         customBaseIndex = -1;
         customMaterialIndex = -1;
         customEffectChoice = 0;
+        customRepairJustDone = false;
         sfx.playCancel();
     }
 
@@ -1943,6 +1951,7 @@ public class MallScreen implements Screen, InputProcessor {
         depositNpcs.consumeFloorNpc(DepositNpc.NpcKind.BLACKSMITH);
         String fxSummary = CustomShop.formatEffectList(res.keptEffects);
         String afterEnhStr = Item.formatEnhanceSigned(res.afterEnhance);
+        npcDialog.triggerDone(DepositNpc.NpcKind.BLACKSMITH, NpcDialog.Stage.CUSTOM_DONE);
         if (res.addedComboBonusPercent > 0) {
             setMessage(Localization.t("custom.done_overflow",
                     res.customizedBase.kind.label(), res.consumedMaterialName,
@@ -1996,6 +2005,7 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         playerGold -= res.feePaid;
+        customRepairJustDone = true;
         setImportantMessage(Localization.t("custom.repair_done",
                 target.kind.label(),
                 Item.formatEnhanceSigned(res.beforeEnhance),
@@ -2057,6 +2067,9 @@ public class MallScreen implements Screen, InputProcessor {
         if (target != null && !DepositNpc.containsIdentity(items, target)) {
             DepositNpc.removeByIdentity(inventory, target);
         }
+        if (npcKind == DepositNpc.NpcKind.TRADER) {
+            npcDialog.triggerDone(npcKind, NpcDialog.Stage.TRADER_DEPOSIT_DONE);
+        }
         String msgKey = npcKind == DepositNpc.NpcKind.BLACKSMITH
                 ? "npc.deposited_blacksmith" : "npc.deposited_trader";
         setMessage(Localization.t(msgKey, DepositNpc.formatItemName(res.order.depositedItem), Localization.formatCurrency(res.feePaid)));
@@ -2105,6 +2118,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         recordItemAcquired(res.receivedItem.kind);
         recordRecentActivity(res.receivedItem.kind, "picked");
+        if (npcKind == DepositNpc.NpcKind.TRADER) {
+            npcDialog.triggerDone(npcKind, NpcDialog.Stage.TRADER_CLAIM_DONE);
+        }
         if (npcKind == DepositNpc.NpcKind.BLACKSMITH) {
             setMessage(Localization.t("npc.claimed_blacksmith",
                     DepositNpc.formatItemName(res.receivedItem)));
@@ -6170,6 +6186,8 @@ public class MallScreen implements Screen, InputProcessor {
         depositNpcs.reset();
         showNpcMenu = false;
         activeNpc = null;
+        customRepairJustDone = false;
+        npcDialog.clearDone();
         selectedNpcItem = 0;
         showEncyclopedia = false;
         lastAction = "";
@@ -7261,6 +7279,8 @@ public class MallScreen implements Screen, InputProcessor {
         showSettings = false;
         showNpcMenu = false;
         activeNpc = null;
+        customRepairJustDone = false;
+        npcDialog.clearDone();
         runTitle = encyclopedia.selectedTitle();
         playerGold = runTitle.bonusStartGold;
         playerHp = playerMaxHp();
@@ -7682,6 +7702,7 @@ public class MallScreen implements Screen, InputProcessor {
                         }
                     } else {
                         selectedNpcItem = i;
+                        customRepairJustDone = false;
                         sfx.playSelect();
                         recordLastAction("npc_select", true);
                     }
@@ -7951,6 +7972,7 @@ public class MallScreen implements Screen, InputProcessor {
             int next = clampScrollIndex(selectedNpcItem, dir, npcMenuItems().size());
             if (next != selectedNpcItem) {
                 selectedNpcItem = next;
+                customRepairJustDone = false;
                 sfx.playSelect();
                 recordLastAction(dir < 0 ? "npc_up" : "npc_down", true);
             }
@@ -8195,7 +8217,14 @@ public class MallScreen implements Screen, InputProcessor {
                     selectedShopItem, floor != null ? floor.event : FloorEvent.NONE,
                     playerGold, inventory.size());
         }
+        npcDialog.update(delta);
+        if (storyManager.isShowing() || gameOver || titleScreen) {
+            npcDialog.clearDone();
+        }
         if (showNpcMenu && activeNpc != null) {
+            NpcDialog.Stage dialogStage = NpcDialog.resolveMenuStage(
+                    activeNpc.kind, activeNpc.returning, customStep, customRepairJustDone);
+            overlayRenderer.drawNpcDialogBar(activeNpc.kind, dialogStage, sprites, true, 1f);
             FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
             if (activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH) {
                 overlayRenderer.drawCustomShopMenu(inventory, equippedWeapon, equippedArmor,
@@ -8208,6 +8237,11 @@ public class MallScreen implements Screen, InputProcessor {
                         equippedWeapon, equippedArmor, selectedNpcItem,
                         ev, playerGold);
             }
+        } else if (npcDialog.isDoneShowing()
+                && !showShopMenu && !showEncyclopedia && !showSettings
+                && !showInventory && !showHelp && !showLog && !showStairsConfirm) {
+            overlayRenderer.drawNpcDialogBar(
+                    npcDialog.doneKind(), npcDialog.doneStage(), sprites, false, npcDialog.doneAlpha());
         }
         if (showEncyclopedia) {
             overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, true, runTitle);
