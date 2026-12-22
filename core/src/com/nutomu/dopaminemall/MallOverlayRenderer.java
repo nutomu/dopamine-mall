@@ -4,6 +4,7 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.Texture;
@@ -343,6 +344,12 @@ final class MallOverlayRenderer {
     private static final Color TITLE_SELECTED_COLOR = new Color(1f, 0.92f, 0.47f, 1f);
     /** メニュー区切り線の色（情報階層と選択肢を分ける。Issue #182）。 */
     private static final Color MENU_DIVIDER_COLOR = new Color(0.45f, 0.55f, 0.72f, 0.45f);
+    /** クイックアクション詳細欄の文字色定数（毎フレームの Color 生成を回避。Issue #305）。 */
+    private static final Color QUICK_TITLE_DISABLED_COLOR = new Color(0.56f, 0.58f, 0.64f, 1f);
+    private static final Color QUICK_META_USABLE_COLOR = new Color(0.84f, 0.92f, 1f, 1f);
+    private static final Color QUICK_META_DISABLED_COLOR = new Color(0.55f, 0.57f, 0.63f, 1f);
+    private static final Color QUICK_DESC_USABLE_COLOR = new Color(0.92f, 0.94f, 0.96f, 1f);
+    private static final Color QUICK_DESC_DISABLED_COLOR = new Color(0.52f, 0.54f, 0.60f, 1f);
     /** メニュー共通の左右余白と▶カーソル領域幅（固定X座標で行頭ずれを防止。Issue #182）。 */
     static final float MENU_PAD_X = 20f;
     static final float MENU_CURSOR_SIZE = 11f;
@@ -580,12 +587,38 @@ final class MallOverlayRenderer {
         return storyExiting;
     }
 
+    /** ミニマップ静的レイヤーのテクスチャキャッシュ（Issue #305）。 */
+    private Pixmap minimapPixmap;
+    private Texture minimapTexture;
+    private int minimapCacheW = -1;
+    private int minimapCacheH = -1;
+    private int[] minimapTileRgbaCache;
+
     MallOverlayRenderer(OrthographicCamera camera, SpriteBatch batch,
                         ShapeRenderer shapes, GlyphLayout layout) {
         this.camera = camera;
         this.batch = batch;
         this.shapes = shapes;
         this.layout = layout;
+    }
+
+    /** キャッシュ用に確保した GPU / Pixmap リソースを解放する（Issue #305）。 */
+    void dispose() {
+        disposeMinimapCache();
+    }
+
+    private void disposeMinimapCache() {
+        if (minimapTexture != null) {
+            minimapTexture.dispose();
+            minimapTexture = null;
+        }
+        if (minimapPixmap != null) {
+            minimapPixmap.dispose();
+            minimapPixmap = null;
+        }
+        minimapCacheW = -1;
+        minimapCacheH = -1;
+        minimapTileRgbaCache = null;
     }
 
     /** タイトルメニューの矩形（描画とタップ判定で共通。Issue #30）。
@@ -2775,11 +2808,7 @@ final class MallOverlayRenderer {
 
         float bgAlpha = fullOverlay ? 0.25f : 0.38f;
         float borderAlpha = fullOverlay ? 0.35f : 0.45f;
-        float floorAlpha = fullOverlay ? 0.42f : 0.50f;
-        float wallAlpha = fullOverlay ? 0.55f : 0.60f;
-        float objAlpha = fullOverlay ? 0.50f : 0.55f;
         float markerAlpha = fullOverlay ? 0.90f : 0.92f;
-        float gap = fullOverlay ? 1.0f : 0.5f;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -2792,38 +2821,20 @@ final class MallOverlayRenderer {
         shapes.rect(ox - 6, oy - 6, mapW + 12, 2);
         shapes.rect(ox - 6, oy - 6, 2, mapH + 12);
         shapes.rect(ox + mapW + 4, oy - 6, 2, mapH + 12);
+        shapes.end();
 
-        for (int x = 0; x < floor.w; x++) {
-            for (int y = 0; y < floor.h; y++) {
-                if (!floor.visited[x][y]) {
-                    continue;
-                }
-                Floor.Tile t = floor.tiles[x][y];
-                if (t == Floor.Tile.ESCALATOR) {
-                    shapes.setColor(0.2f, 0.9f, 0.35f, markerAlpha);
-                } else if (t == Floor.Tile.STAIRS) {
-                    shapes.setColor(0.2f, 0.45f, 1f, markerAlpha);
-                } else if (t == Floor.Tile.WALL) {
-                    shapes.setColor(0.45f, 0.42f, 0.58f, wallAlpha);
-                } else if (floor.doors[x][y]) {
-                    // ドアのタイルは金色で目立たせる
-                    shapes.setColor(1f, 0.8f, 0.2f, 0.85f);
-                } else if (floor.gimmickAt(x, y) != null) {
-                    // 床ギミックは種類の色で表示する。
-                    float[] gc = MallScreen.gimmickColor(floor.gimmickAt(x, y));
-                    shapes.setColor(gc[0], gc[1], gc[2], markerAlpha);
-                } else if (floor.slippery[x][y]) {
-                    // 滑る床は水色で判別しやすくする
-                    shapes.setColor(0.45f, 0.85f, 1f, 0.55f);
-                } else if (t.isWalkable()) {
-                    shapes.setColor(0.78f, 0.86f, 0.96f, floorAlpha);
-                } else {
-                    shapes.setColor(0.6f, 0.55f, 0.45f, objAlpha);
-                }
-                // ゲーム画面に合わせて y を反転させて北を上にする
-                shapes.rect(ox + x * cell, oy + (floor.h - 1 - y) * cell, cell - gap, cell - gap);
-            }
-        }
+        // 静的レイヤー（探索済み地形・壁・ドア・ギミック・滑る床）はキャッシュテクスチャを1ドローコールで描く（Issue #305）。
+        Texture staticTex = ensureMinimapStaticTexture(floor, fullOverlay);
+        batch.setProjectionMatrix(camera.combined);
+        batch.setColor(Color.WHITE);
+        batch.begin();
+        batch.draw(staticTex, ox, oy, mapW, mapH);
+        batch.end();
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
         // 探索済み範囲の階段・エスカレーター・施設を分かりやすいマーカーで表示する
         if (floor.visited[floor.stairX][floor.stairY]) {
             float mx = ox + floor.stairX * cell;
@@ -2912,6 +2923,94 @@ final class MallOverlayRenderer {
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    /**
+     * ミニマップ静的レイヤーの1タイル分の描画色（RGBA8888）を返す（未探索は 0）。
+     * {@link Floor#gimmickAt(int, int)} の二重呼び出しを避け、単体テストからも直接検証可能にする（Issue #305）。
+     */
+    static int minimapTileRgba(Floor floor, int x, int y, boolean fullOverlay) {
+        if (!floor.visited[x][y]) {
+            return 0;
+        }
+        float floorAlpha = fullOverlay ? 0.42f : 0.50f;
+        float wallAlpha = fullOverlay ? 0.55f : 0.60f;
+        float objAlpha = fullOverlay ? 0.50f : 0.55f;
+        float markerAlpha = fullOverlay ? 0.90f : 0.92f;
+        Floor.Tile t = floor.tiles[x][y];
+        if (t == Floor.Tile.ESCALATOR) {
+            return Color.rgba8888(0.2f, 0.9f, 0.35f, markerAlpha);
+        }
+        if (t == Floor.Tile.STAIRS) {
+            return Color.rgba8888(0.2f, 0.45f, 1f, markerAlpha);
+        }
+        if (t == Floor.Tile.WALL) {
+            return Color.rgba8888(0.45f, 0.42f, 0.58f, wallAlpha);
+        }
+        if (floor.doors[x][y]) {
+            return Color.rgba8888(1f, 0.8f, 0.2f, 0.85f);
+        }
+        Floor.Gimmick gimmick = floor.gimmickAt(x, y);
+        if (gimmick != null) {
+            float[] gc = MallScreen.gimmickColor(gimmick);
+            return Color.rgba8888(gc[0], gc[1], gc[2], markerAlpha);
+        }
+        if (floor.slippery[x][y]) {
+            return Color.rgba8888(0.45f, 0.85f, 1f, 0.55f);
+        }
+        if (t.isWalkable()) {
+            return Color.rgba8888(0.78f, 0.86f, 0.96f, floorAlpha);
+        }
+        return Color.rgba8888(0.6f, 0.55f, 0.45f, objAlpha);
+    }
+
+    /**
+     * ミニマップ静的タイル色のキャッシュ配列を最新状態と同期し、1タイルでも変化があれば {@code true} を返す。
+     * {@code pixmap} が非 null の場合は変化のあったピクセルのみ上書きする（Issue #305）。
+     */
+    static boolean syncMinimapRgbaBuffer(Floor floor, boolean fullOverlay,
+                                         int[] cache, Pixmap pixmap, boolean forceFull) {
+        boolean dirty = false;
+        int w = floor.w;
+        int h = floor.h;
+        for (int y = 0; y < h; y++) {
+            int rowOffset = y * w;
+            for (int x = 0; x < w; x++) {
+                int rgba = minimapTileRgba(floor, x, y, fullOverlay);
+                int idx = rowOffset + x;
+                if (forceFull || cache[idx] != rgba) {
+                    cache[idx] = rgba;
+                    if (pixmap != null) {
+                        pixmap.drawPixel(x, y, rgba);
+                    }
+                    dirty = true;
+                }
+            }
+        }
+        return dirty;
+    }
+
+    /** ミニマップ静的レイヤーのキャッシュテクスチャを返し、差分があるときのみ GPU へ再転送する（Issue #305）。 */
+    private Texture ensureMinimapStaticTexture(Floor floor, boolean fullOverlay) {
+        boolean recreate = (minimapTexture == null || minimapPixmap == null
+                || minimapTileRgbaCache == null
+                || minimapCacheW != floor.w || minimapCacheH != floor.h);
+        if (recreate) {
+            disposeMinimapCache();
+            minimapCacheW = floor.w;
+            minimapCacheH = floor.h;
+            minimapTileRgbaCache = new int[floor.w * floor.h];
+            minimapPixmap = new Pixmap(floor.w, floor.h, Pixmap.Format.RGBA8888);
+            minimapPixmap.setBlending(Pixmap.Blending.None);
+            syncMinimapRgbaBuffer(floor, fullOverlay, minimapTileRgbaCache, minimapPixmap, true);
+            minimapTexture = new Texture(minimapPixmap);
+            minimapTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+            return minimapTexture;
+        }
+        if (syncMinimapRgbaBuffer(floor, fullOverlay, minimapTileRgbaCache, minimapPixmap, false)) {
+            minimapTexture.draw(minimapPixmap, 0, 0);
+        }
+        return minimapTexture;
     }
 
     /**
@@ -3575,14 +3674,14 @@ final class MallOverlayRenderer {
             }
         }
 
-        headFont.setColor(selUsable ? Color.WHITE : new Color(0.56f, 0.58f, 0.64f, 1f));
+        headFont.setColor(selUsable ? Color.WHITE : QUICK_TITLE_DISABLED_COLOR);
         headFont.draw(batch, truncateToWidth(detailTitle, detailW, fontWidthMeasurer(headFont)),
                 detailX, topY);
-        bodyFont.setColor(selUsable ? new Color(0.84f, 0.92f, 1f, 1f) : new Color(0.55f, 0.57f, 0.63f, 1f));
+        bodyFont.setColor(selUsable ? QUICK_META_USABLE_COLOR : QUICK_META_DISABLED_COLOR);
         bodyFont.draw(batch, truncateToWidth(detailMeta, detailW, fontWidthMeasurer(bodyFont)),
                 detailX, topY - 38f);
         if (!detailDesc.isEmpty()) {
-            bodyFont.setColor(selUsable ? new Color(0.92f, 0.94f, 0.96f, 1f) : new Color(0.52f, 0.54f, 0.60f, 1f));
+            bodyFont.setColor(selUsable ? QUICK_DESC_USABLE_COLOR : QUICK_DESC_DISABLED_COLOR);
             bodyFont.draw(batch, truncateToWidth(detailDesc, detailW, fontWidthMeasurer(bodyFont)),
                     detailX, topY - 68f);
         }
