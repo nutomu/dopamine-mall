@@ -30,10 +30,17 @@ final class MallOverlayRenderer {
         float measure(String text);
     }
 
-    /** 下部2行メッセージボックスの最大幅・左右余白・省略記号（Issue #176 / #188）。 */
+    /** 下部メッセージの最大幅・左右余白・省略記号・グラデーション／スクロール描画定数（Issue #176 / #188 / #279）。 */
     static final float STATUS_BOX_MAX_W = 768f;
     static final float STATUS_BOX_H_PADDING = 20f;
     static final String ELLIPSIS = "…";
+    static final float STATUS_FONT_SIZE = 24f;
+    static final float STATUS_LINE_HEIGHT_RATIO = 1.4f;
+    static final float STATUS_TOP_FADE_LINES = 1.0f;
+    static final float STATUS_BOTTOM_PADDING = 14f;
+    static final float STATUS_GRADIENT_EXTRA_TOP = 20f;
+    static final float STATUS_GRADIENT_MAX_ALPHA = 0.78f;
+    static final float STATUS_GRADIENT_MID_ALPHA = 0.50f;
 
     /** ストーリー会話 D1白バー（Issue #280）。画面下部いっぱいの純白バー＋話者1人の上半身。 */
     static final float STORY_BAR_H = 152f;
@@ -336,10 +343,13 @@ final class MallOverlayRenderer {
     private final float[] helpPanelGeom = new float[4];
     private final float[] helpSectionBarGeom = new float[4];
 
-    /** 下部2行メッセージボックスの省略結果キャッシュ（毎フレームの計測・文字列生成を避ける。Issue #188）。 */
-    private final String[] cachedStatusRaw = new String[NotificationBanner.MAX_BOTTOM_LINES];
-    private final String[] cachedStatusFitted = new String[NotificationBanner.MAX_BOTTOM_LINES];
+    /** 下部メッセージの省略結果キャッシュ（退場行スロット含む。毎フレームの計測・文字列生成を避ける。Issue #188 / #279）。 */
+    private final String[] cachedStatusRaw = new String[NotificationBanner.MAX_BOTTOM_LINES + 1];
+    private final String[] cachedStatusFitted = new String[NotificationBanner.MAX_BOTTOM_LINES + 1];
     private float cachedStatusMaxW = -1f;
+    private final Color statusGradBottomColor = new Color();
+    private final Color statusGradMidColor = new Color();
+    private final Color statusGradTopColor = new Color();
 
     /**
      * ストーリー会話のフェード状態（描画側で入場・行切替・退場を検出する）。
@@ -2341,9 +2351,9 @@ final class MallOverlayRenderer {
     }
 
     /**
-     * 画面下部の2行メッセージボックス（通常メッセージ・状態変化・回復・重要放送を一本化、Issue #176）。
-     * ダンジョン幅 816px 内に収まる 768×68px・最下部寄り（bottom+8px）・半透明背景で
-     * 南側タイルが透けて見える視認性を保ち、操作を止めずに自動フェードアウトする。
+     * 画面下部の枠なしグラデーション＋スクロールメッセージ（Issue #279）。
+     * 太枠ボックスを廃止し、行数に合わせてせり上がる下部グラデーションの上に最大4行まで
+     * 下からフェードイン＆上へスクロール表示する。5行目以降の最古行は上部フェードゾーンで消える。
      */
     void drawStatusMessageBox(NotificationBanner banner) {
         if (banner == null || !banner.isStatusActive()) {
@@ -2351,39 +2361,45 @@ final class MallOverlayRenderer {
         }
         float alpha = banner.statusAlpha();
         int lineCount = banner.bottomLineCount();
-        if (alpha <= 0.001f || lineCount <= 0) {
+        boolean hasExiting = banner.hasExitingLine();
+        if (alpha <= 0.001f || (lineCount <= 0 && !hasExiting)) {
             return;
         }
         BitmapFont boxFont = Fonts.hudFont;
         float dungeonW = MallScreen.VIEW_W - MallScreen.SIDE_W * 2f;
         float boxW = Math.min(STATUS_BOX_MAX_W, dungeonW - 24f);
-        float boxH = 68f;
         float cx = camera.position.x;
-        float boxX = cx - boxW / 2f;
-        float boxY = camera.position.y - MallScreen.VIEW_H / 2f + 8f;
-        float ar = banner.statusAccentR();
-        float ag = banner.statusAccentG();
-        float ab = banner.statusAccentB();
+        float viewBottom = camera.position.y - MallScreen.VIEW_H / 2f;
+        float gradX = cx - dungeonW / 2f;
+        float linePitch = STATUS_FONT_SIZE * STATUS_LINE_HEIGHT_RATIO;
+        float gradLines = banner.gradientHeightLines();
+        float bodyH = STATUS_BOTTOM_PADDING + gradLines * linePitch;
+        float fadeZoneH = STATUS_TOP_FADE_LINES * linePitch + STATUS_GRADIENT_EXTRA_TOP;
         boolean hasPending = banner.hasPendingMessages();
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        // 南側タイルの敵・アイテムが透けて見える半透明背景（alpha 0.68）
-        shapes.setColor(0.04f, 0.05f, 0.09f, 0.68f * alpha);
-        shapes.rect(boxX, boxY, boxW, boxH);
-        shapes.setColor(ar, ag, ab, 0.55f * alpha);
-        shapes.rect(boxX, boxY + boxH - 1.5f, boxW, 1.5f);
-        shapes.rect(boxX, boxY, boxW, 1.5f);
-        shapes.rect(boxX + boxW - 1.5f, boxY, 1.5f, boxH);
-        shapes.setColor(ar, ag, ab, 0.92f * alpha);
-        shapes.rect(boxX, boxY, 5f, boxH);
-        // 3行以上たまって送り待ちがあるときのみ右下に▼三角を描画（フォントグリフ非依存、Issue #251）
+        // 枠なしの下部グラデーション（行数に合わせてせり上がり、上部フェードゾーンで透明へ溶ける）
+        statusGradBottomColor.set(0.03f, 0.04f, 0.07f, STATUS_GRADIENT_MAX_ALPHA * alpha);
+        statusGradMidColor.set(0.03f, 0.04f, 0.07f, STATUS_GRADIENT_MID_ALPHA * alpha);
+        statusGradTopColor.set(0.03f, 0.04f, 0.07f, 0f);
+        if (bodyH > 0.5f) {
+            shapes.rect(gradX, viewBottom, dungeonW, bodyH,
+                    statusGradBottomColor, statusGradBottomColor,
+                    statusGradMidColor, statusGradMidColor);
+        }
+        if (gradLines > 0.01f && fadeZoneH > 0.5f) {
+            shapes.rect(gradX, viewBottom + bodyH, dungeonW, fadeZoneH,
+                    statusGradMidColor, statusGradMidColor,
+                    statusGradTopColor, statusGradTopColor);
+        }
+        // 重要文保護中などで送り待ちがあるときのみ右下に▼三角を描画（フォントグリフ非依存、Issue #251）
         if (hasPending) {
             float pulse = banner.pendingIndicatorAlpha() * alpha;
-            float triCx = boxX + boxW - 14f;
-            float triCy = boxY + 14f;
+            float triCx = cx + boxW / 2f - 14f;
+            float triCy = viewBottom + STATUS_BOTTOM_PADDING + 8f;
             float triHalfW = 5.5f;
             float triH = 6.5f;
             shapes.setColor(1.0f, 0.92f, 0.45f, pulse);
@@ -2397,25 +2413,30 @@ final class MallOverlayRenderer {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        float textX = boxX + STATUS_BOX_H_PADDING;
+        float textX = (cx - boxW / 2f) + STATUS_BOX_H_PADDING;
         float maxTextW = boxW - STATUS_BOX_H_PADDING * 2f;
         float bottomMaxTextW = hasPending ? Math.max(80f, maxTextW - 18f) : maxTextW;
-        float lineHeight = boxFont.getCapHeight();
-        if (lineCount == 1) {
-            String msg = fitStatusLine(0, boxFont, banner.bottomLine(0), maxTextW);
-            float textY = boxY + boxH / 2f + lineHeight / 2f;
-            drawShadowedMessageLine(boxFont, msg, textX, textY,
-                    banner.bottomLineR(0), banner.bottomLineG(0), banner.bottomLineB(0), alpha);
-        } else {
-            // 上段に1つ前のメッセージ、下段に最新メッセージ（行間・上下余白を確保）
-            float topLineY = boxY + boxH - 12f;
-            float bottomLineY = boxY + 12f + lineHeight;
-            String topMsg = fitStatusLine(0, boxFont, banner.bottomLine(0), maxTextW);
-            String bottomMsg = fitStatusLine(1, boxFont, banner.bottomLine(1), bottomMaxTextW);
-            drawShadowedMessageLine(boxFont, topMsg, textX, topLineY,
-                    banner.bottomLineR(0), banner.bottomLineG(0), banner.bottomLineB(0), 0.88f * alpha);
-            drawShadowedMessageLine(boxFont, bottomMsg, textX, bottomLineY,
-                    banner.bottomLineR(1), banner.bottomLineG(1), banner.bottomLineB(1), alpha);
+        float baseLineY = viewBottom + STATUS_BOTTOM_PADDING + boxFont.getCapHeight();
+        for (int i = 0; i < lineCount; i++) {
+            float lineAlpha = banner.lineAlpha(i) * alpha;
+            if (lineAlpha <= 0.001f) {
+                continue;
+            }
+            float y = baseLineY + banner.lineSlotPosition(i) * linePitch;
+            float widthLimit = (i == lineCount - 1) ? bottomMaxTextW : maxTextW;
+            String msg = fitStatusLine(i, boxFont, banner.bottomLine(i), widthLimit);
+            drawShadowedMessageLine(boxFont, msg, textX, y,
+                    banner.bottomLineR(i), banner.bottomLineG(i), banner.bottomLineB(i), lineAlpha);
+        }
+        if (hasExiting) {
+            float exitAlpha = banner.exitingLineAlpha() * alpha;
+            if (exitAlpha > 0.001f) {
+                float y = baseLineY + banner.exitingLineSlotPosition() * linePitch;
+                String exitMsg = fitStatusLine(NotificationBanner.MAX_BOTTOM_LINES, boxFont,
+                        banner.exitingLine(), maxTextW);
+                drawShadowedMessageLine(boxFont, exitMsg, textX, y,
+                        banner.exitingLineR(), banner.exitingLineG(), banner.exitingLineB(), exitAlpha);
+            }
         }
         boxFont.setColor(Color.WHITE);
         batch.end();

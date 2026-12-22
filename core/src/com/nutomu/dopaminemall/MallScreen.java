@@ -778,8 +778,6 @@ public class MallScreen implements Screen, InputProcessor {
 
     private List<Prop> props = new ArrayList<Prop>();
     private List<Particle> particles = new ArrayList<Particle>();
-    /** ダメージ・回復数値の頭上ポップ（Issue #279 第2段階）。 */
-    private final FloatingNumber floatingNumbers = new FloatingNumber();
     /** アイテム拾得時の演出（Issue #104）。主人公の描画到着まで床に留まり、
      * 到達した瞬間に頭上へ浮き上がりながらフェードアウトする。 */
     private static class PickupEffect {
@@ -878,7 +876,6 @@ public class MallScreen implements Screen, InputProcessor {
         pickupEffects.clear();
         mineExplosions.clear();
         particles.clear();
-        floatingNumbers.clear();
         bufferedMoveCooldown = 0f;
         showStairsConfirm = false;
         showShopMenu = false;
@@ -2776,19 +2773,12 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(Localization.t("msg.part_invincible", target.label()));
                 recordEvent("part_invincible");
             } else if (part == Enemy.Part.WEAK) {
-                floatingNumbers.spawnDamage(target.x, target.y, damage, outcome.anyCritical, false);
                 setMessage(buildAttackPrefix(outcome)
                         + Localization.t("msg.part_weak", target.label(), damage));
                 recordEvent("part_weak");
             } else {
-                floatingNumbers.spawnDamage(target.x, target.y, damage, outcome.anyCritical, false);
-                String atkMsg = buildAttackPrefix(outcome)
-                        + Localization.t("msg.attacked", target.label(), damage);
-                if (outcome.anyCritical || outcome.anySlayer) {
-                    setMessage(atkMsg);
-                } else {
-                    logOnlyMessage(atkMsg);
-                }
+                setMessage(buildAttackPrefix(outcome)
+                        + Localization.t("msg.attacked", target.label(), damage));
             }
             // 睡眠は攻撃を受けると解ける（2026-12-13決定）。
             if (damage > 0 && target.status.has(StatusEffect.Kind.SLEEP)) {
@@ -2856,11 +2846,9 @@ public class MallScreen implements Screen, InputProcessor {
             if (part == Enemy.Part.INVINCIBLE) {
                 setMessage(Localization.t("msg.part_invincible", target.label()));
             } else if (part == Enemy.Part.WEAK) {
-                floatingNumbers.spawnDamage(target.x, target.y, damage, false, false);
                 setMessage(Localization.t("msg.part_weak", target.label(), damage));
             } else {
-                floatingNumbers.spawnDamage(target.x, target.y, damage, false, false);
-                logOnlyMessage(Localization.t("msg.attacked", target.label(), damage));
+                setMessage(Localization.t("msg.attacked", target.label(), damage));
             }
             if (damage > 0 && target.status.has(StatusEffect.Kind.SLEEP)) {
                 target.status.clear(StatusEffect.Kind.SLEEP);
@@ -3140,7 +3128,6 @@ public class MallScreen implements Screen, InputProcessor {
         } else {
             // Q28(a)：倒したときもダメージを表示する（msg.defeated_with_damage）。
             // ボスを倒したときはドロップ情報が大事なので msg.defeated_boss のまま。
-            floatingNumbers.spawnDamage(target.x, target.y, damage, false, false);
             setMessage(Localization.t("msg.defeated_with_damage",
                     target.label(), damage, target.label()));
             recordEvent("defeated");
@@ -4391,16 +4378,6 @@ public class MallScreen implements Screen, InputProcessor {
         setMessage(Localization.t(bumpKey));
     }
 
-    /** 通常ダメージなど数値ポップで伝えた文を下部ボックスに出さずログ履歴のみへ記録する（Issue #279 第2段階）。 */
-    private void logOnlyMessage(String text) {
-        if (text == null || text.isEmpty()) {
-            return;
-        }
-        message = text;
-        messageLog.add(floorNumber, text,
-                NotificationBanner.NORMAL_R, NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B);
-    }
-
     /** 色指定でメッセージ履歴と下部2行メッセージボックスを同時更新する（Issue #176 / #177 / #251）。 */
     private void setMessage(String text, float r, float g, float b) {
         if (notificationBanner.showStatus(text, r, g, b)) {
@@ -5058,8 +5035,7 @@ public class MallScreen implements Screen, InputProcessor {
             slashTimer = SLASH_TIME;
             slashX = playerX;
             slashY = playerY;
-            floatingNumbers.spawnDamage(playerX, playerY, damage, false, true);
-            logOnlyMessage(Localization.t("msg.hit_by", e.label(), damage));
+            setMessage(Localization.t("msg.hit_by", e.label(), damage));
             if (armorPreComboMsg[0] != null) {
                 setMessage(armorPreComboMsg[0]);
             }
@@ -5147,8 +5123,7 @@ public class MallScreen implements Screen, InputProcessor {
             slashTimer = SLASH_TIME;
             slashX = playerX;
             slashY = playerY;
-            floatingNumbers.spawnDamage(playerX, playerY, damage, false, true);
-            logOnlyMessage(Localization.t("msg.hit_by", e.label(), damage));
+            setMessage(Localization.t("msg.hit_by", e.label(), damage));
             if (armorPreComboMsg[0] != null) {
                 setMessage(armorPreComboMsg[0]);
             }
@@ -5278,7 +5253,6 @@ public class MallScreen implements Screen, InputProcessor {
                 int damage = StatusEffect.poisonDamage(e.maxHp);
                 e.hp -= damage;
                 if (visible) {
-                    floatingNumbers.spawnDamage(e.x, e.y, damage, false, false);
                     setMessage(Localization.t("msg.status_poison", e.label(), damage));
                 }
                 if (!e.isAlive()) {
@@ -5297,7 +5271,6 @@ public class MallScreen implements Screen, InputProcessor {
         if (playerStatus.has(StatusEffect.Kind.POISON)) {
             int damage = StatusEffect.poisonDamage(playerMaxHp());
             playerHp -= damage;
-            floatingNumbers.spawnDamage(playerX, playerY, damage, false, true);
             setMessage(Localization.t("msg.status_poison_player", damage));
             if (playerHp <= 0) {
                 playerHp = 0;
@@ -5441,7 +5414,6 @@ public class MallScreen implements Screen, InputProcessor {
         slashTimer = SLASH_TIME;
         slashX = playerX;
         slashY = playerY;
-        floatingNumbers.spawnDamage(playerX, playerY, damage, false, true);
         setMessage(Localization.t("msg.arcade_throw", clerk.label(), damage));
         if (armorPreComboMsg[0] != null) {
             setMessage(armorPreComboMsg[0]);
@@ -5786,7 +5758,6 @@ public class MallScreen implements Screen, InputProcessor {
                 int dmg = ComboEffect.calcCounterDamage(
                         playerAttackEffective(), attacker.defense, playRng);
                 attacker.hp = Math.max(0, attacker.hp - dmg);
-                floatingNumbers.spawnDamage(attacker.x, attacker.y, dmg, false, false);
                 setMessage(Localization.t("msg.combo_counter", attacker.label(), dmg));
                 recordEvent("combo_counter");
                 if (!attacker.isAlive()) {
@@ -5807,7 +5778,6 @@ public class MallScreen implements Screen, InputProcessor {
             case ARMOR_THORNS: {
                 int dmg = ComboEffect.calcThornsDamage(incomingDamage);
                 attacker.hp = Math.max(0, attacker.hp - dmg);
-                floatingNumbers.spawnDamage(attacker.x, attacker.y, dmg, false, false);
                 setMessage(Localization.t("msg.combo_thorns", attacker.label(), dmg));
                 recordEvent("combo_thorns");
                 if (!attacker.isAlive()) {
@@ -8020,7 +7990,6 @@ public class MallScreen implements Screen, InputProcessor {
         }
         notificationBanner.update(delta);
         updateParticles(delta);
-        floatingNumbers.update(delta);
         mineExplosions.update(delta);
         updatePickupEffects(delta);
         updateCartPushAnims(delta);
@@ -8142,9 +8111,7 @@ public class MallScreen implements Screen, InputProcessor {
         shapes.circle(pcx, pcy, TILE * 2.6f);
         shapes.setColor(1f, 0.85f, 0.45f, 0.025f * ls);
         shapes.circle(pcx, pcy, TILE * 4.0f);
-        // Q28(a)：敵のHPバー（ダメージを受けた敵のみ、スプライトのすぐ上に描く）
         drawGiantPartMarkers();
-        drawEnemyHpBars();
         // 地雷爆発の3x3範囲フラッシュ（Issue #160）
         drawMineExplosions();
         // カートの敵衝突・壁衝突リング演出（Issue #249）
@@ -8163,7 +8130,6 @@ public class MallScreen implements Screen, InputProcessor {
 
         // 霧テクスチャパーティクル・敵状態異常ラベル・NPCラベルを同一ワールド座標バッチへ統合（Issue #216）。
         drawWorldOverlaySpritesAndLabels();
-        drawFloatingNumbers();
         // 停電フロア用の暗転マスク（HUD・ミニマップより下に描画し、点滅は入れない。Issue #266）。
         drawBlackoutOverlay(pcx, pcy);
         drawHud();
@@ -9859,35 +9825,6 @@ public class MallScreen implements Screen, InputProcessor {
         batch.end();
     }
 
-    /** 敵・主人公の頭上にダメージ／回復数値ポップを描画する（Issue #279 第2段階）。 */
-    private void drawFloatingNumbers() {
-        if (floatingNumbers.isEmpty()) {
-            return;
-        }
-        batch.setProjectionMatrix(camera.combined);
-        batch.begin();
-        for (int i = 0; i < floatingNumbers.size(); i++) {
-            FloatingNumber.Entry e = floatingNumbers.get(i);
-            float alpha = FloatingNumber.alpha(e);
-            if (alpha <= 0f) {
-                continue;
-            }
-            BitmapFont font = (e.kind == FloatingNumber.Kind.CRITICAL_DAMAGE)
-                    ? Fonts.hudFont : Fonts.hudSmallFont;
-            float cx = tileX(e.tileX);
-            float cy = tileY(e.tileY) + FloatingNumber.offsetY(e);
-            layout.setText(font, e.text);
-            float tx = cx - layout.width / 2f;
-            float ty = cy + layout.height / 2f;
-            font.setColor(0f, 0f, 0f, alpha * 0.85f);
-            font.draw(batch, e.text, tx + 1.5f, ty - 1.5f);
-            font.setColor(e.kind.r, e.kind.g, e.kind.b, alpha);
-            font.draw(batch, e.text, tx, ty);
-            font.setColor(Color.WHITE);
-        }
-        batch.end();
-    }
-
     private void drawWorldOverlaySpritesAndLabels() {
         boolean batchStarted = false;
         // 1. 霧のテクスチャパーティクル（オーバーレイの上に薄く漂わせる）
@@ -10028,37 +9965,6 @@ public class MallScreen implements Screen, InputProcessor {
                             TILE - 6, TILE - 6);
                 }
             }
-        }
-    }
-
-    /** 敵のHPバー（Q28(a)）：ダメージを受けた敵（hp < maxHp）のスプライトの
-     * すぐ上に小さなバーを描く。視線の移動が少なくなるよう HUD ではなく
-     * 敵のそばに表示する（にゅーいちの要望、2026-12-03）。未踏タイルの敵は
-     * 描かない（collectRenderables と同じく floor.visited で判定）。
-     * ボスは背が高い（1.4タイル、通常1タイル）のでスプライトの高さに合わせる。
-     * shapes.begin() の中で呼ぶこと（batch 使用中は呼べない）。 */
-    private void drawEnemyHpBars() {
-        for (Enemy e : enemies) {
-            if (e.hp >= e.maxHp || !enemyVisible(e)) {
-                continue;
-            }
-            float px = tileX(e.rx + (e.tileWidth() - 1) / 2f);
-            float py = tileY(e.ry + e.tileHeight() - 1);
-            // 画面外の敵は描かない。
-            if (Math.abs(px - camera.position.x) > VIEW_W / 2f + 40
-                    || Math.abs(py - camera.position.y) > VIEW_H / 2f + 100) {
-                continue;
-            }
-            float height = e.isGiant() ? TILE * 2.2f
-                    : e.isBoss ? TILE * 1.4f : TILE;
-            float barW = e.isGiant() ? TILE * 1.5f : TILE * 0.625f;
-            float barH = 5 * TILE / 64f;
-            float bx = px - barW / 2f;
-            float by = py + height + 4 * TILE / 64f;
-            shapes.setColor(0f, 0f, 0f, 0.7f);
-            shapes.rect(bx, by, barW, barH);
-            shapes.setColor(0.2f, 0.9f, 0.35f, 1f);
-            shapes.rect(bx, by, barW * e.hp / (float) e.maxHp, barH);
         }
     }
 
