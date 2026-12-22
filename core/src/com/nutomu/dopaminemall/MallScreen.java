@@ -7554,6 +7554,9 @@ public class MallScreen implements Screen, InputProcessor {
                         clamped - MallOverlayRenderer.ENCYCLOPEDIA_VISIBLE_ROWS / 2,
                         listSize - MallOverlayRenderer.ENCYCLOPEDIA_VISIBLE_ROWS));
             }
+            if (!MallOverlayRenderer.isInEncyclopediaListColumn(x0, panelW, encyclopediaTab, v.x)) {
+                return true;
+            }
             int visibleCount = encyclopediaTab == 0
                     ? Math.min(MallOverlayRenderer.ENCYCLOPEDIA_VISIBLE_ROWS, listSize - windowStart)
                     : listSize;
@@ -8015,7 +8018,7 @@ public class MallScreen implements Screen, InputProcessor {
                 drawDebugMenu();
             }
             if (showEncyclopedia) {
-                overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, false, runTitle);
+                overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, false, runTitle, sprites);
             }
             if (showHelp) {
                 drawHelp();
@@ -8244,7 +8247,7 @@ public class MallScreen implements Screen, InputProcessor {
                     npcDialog.doneKind(), npcDialog.doneStage(), sprites, false, npcDialog.doneAlpha());
         }
         if (showEncyclopedia) {
-            overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, true, runTitle);
+            overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, true, runTitle, sprites);
         }
         // 非表示中も呼ぶ（閉じたときにフェード状態を初期化するため）
         overlayRenderer.drawStory(storyManager, sprites, delta);

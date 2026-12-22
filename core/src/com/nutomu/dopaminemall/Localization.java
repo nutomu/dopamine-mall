@@ -105,6 +105,10 @@ public final class Localization {
         put("enc.seen_hint", "Defeat once to reveal stats.", "倒すとステータス目安が判明");
         put("enc.stats", "Defeats: %d  Base HP: %d  ATK: %d",
                 "撃破数: %d  基準HP: %d  攻撃: %d");
+        put("enc.defeats_line", "Defeats: %d", "討伐数: %d");
+        put("enc.base_hp_line", "Base HP: %d", "基礎HP: %d");
+        put("enc.base_atk_line", "Attack: %d", "攻撃力: %d");
+        put("enc.drop_line", "Drop: %s", "ドロップ: %s");
         put("enc.defeat_hint", "Defeat more to unlock full details.", "さらに撃破すると詳細が判明");
         put("enc.mastered_detail", "Full details unlocked!", "詳細解明済み（全データ公開）");
         put("enc.detail_unlocked", "%s: full details unlocked!", "%sの図鑑の詳細が解明された！");
@@ -1077,6 +1081,19 @@ public final class Localization {
      */
     public static void forceEnglishInMemory() {
         current = Language.ENGLISH;
+    }
+
+    /** キーが登録されていれば現在の言語の文字列を返し、未登録・空文字なら null を返す（Issue #286）。 */
+    public static String tOrNull(String key) {
+        if (key == null) {
+            return null;
+        }
+        String[] pair = STRINGS.get(key);
+        if (pair == null) {
+            return null;
+        }
+        String text = isJapanese() ? pair[1] : pair[0];
+        return (text == null || text.isEmpty()) ? null : text;
     }
 
     /** 現在の言語の文字列を返す（%s・%d などの書式指定子付き）。 */

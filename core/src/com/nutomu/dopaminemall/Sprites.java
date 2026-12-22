@@ -996,6 +996,24 @@ public class Sprites {
         return loaded;
     }
 
+    /**
+     * 図鑑・演出用の敵スプラッシュ画像を遅延読み込みする（Issue #286）。
+     * 未配置、またはアルファなし画像は null を返し、呼び出し側で正面スプライトへフォールバックする。
+     */
+    public Texture loadEnemySplash(Enemy.Kind kind) {
+        if (kind == null) {
+            return null;
+        }
+        String[] paths = Encyclopedia.splashPathCandidatesFor(kind);
+        for (int i = 0; i < paths.length; i++) {
+            Texture loaded = loadOptionalSplash(paths[i]);
+            if (loaded != null) {
+                return loaded;
+            }
+        }
+        return null;
+    }
+
     /** ストーリー表示フォールバック用の正面敵スプライトを返す（未存在時は null）。 */
     public TextureRegion enemyPortrait(Enemy.Kind kind, boolean isBoss) {
         if (kind == null) {
