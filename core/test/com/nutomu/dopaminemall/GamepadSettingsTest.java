@@ -112,15 +112,17 @@ public class GamepadSettingsTest {
     }
 
     @Test
-    public void settingsCloseAcceptsBAndCommonCloseKeysNotA() {
+    public void settingsCloseAcceptsBAndMenuCloseKeysNotAOrStart() {
         assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.BUTTON_B));
         assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.N));
         assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.ESCAPE));
         assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.BACK));
-        assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.BUTTON_START));
+        assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.BUTTON_X));
+        assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.J));
         assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.MENU));
         assertTrue(MallScreen.isSettingsCloseKey(Input.Keys.I));
 
+        assertFalse(MallScreen.isSettingsCloseKey(Input.Keys.BUTTON_START));
         assertFalse(MallScreen.isSettingsCloseKey(Input.Keys.BUTTON_A));
         assertFalse(MallScreen.isSettingsCloseKey(Input.Keys.M));
         assertFalse(MallScreen.isSettingsCloseKey(Input.Keys.LEFT));
@@ -151,27 +153,18 @@ public class GamepadSettingsTest {
     }
 
     @Test
-    public void twoDirectionPressComposesDiagonalWithoutR1() {
-        // Issue #245: 上＋右の2方向同時押しは斜め（移動・向き変更共通）。
+    public void twoDirectionPressComposesDiagonalAndCardinalWithoutR1Lock() {
+        // Issue #245 / #314: 上＋右の2方向同時押しは斜め、1方向はその方向（R1斜め固定は廃止）。
         org.junit.Assert.assertArrayEquals(new int[]{1, -1},
-                MallScreen.composeHeldDirection(1, -1, false));
+                MallScreen.composeHeldDirection(1, -1));
         org.junit.Assert.assertArrayEquals(new int[]{-1, 1},
-                MallScreen.composeHeldDirection(-1, 1, false));
-        // 1方向だけならその方向。
+                MallScreen.composeHeldDirection(-1, 1));
         org.junit.Assert.assertArrayEquals(new int[]{0, -1},
-                MallScreen.composeHeldDirection(0, -1, false));
+                MallScreen.composeHeldDirection(0, -1));
+        org.junit.Assert.assertArrayEquals(new int[]{1, 0},
+                MallScreen.composeHeldDirection(1, 0));
         // 相殺・無入力は null。
-        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(0, 0, false));
-    }
-
-    @Test
-    public void r1AssistAllowsDiagonalOnly() {
-        // R1併用時は斜めのみ。1方向だけでは動かない（Q8）。
-        org.junit.Assert.assertArrayEquals(new int[]{1, -1},
-                MallScreen.composeHeldDirection(1, -1, true));
-        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(0, -1, true));
-        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(1, 0, true));
-        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(0, 0, true));
+        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(0, 0));
     }
 
     @Test

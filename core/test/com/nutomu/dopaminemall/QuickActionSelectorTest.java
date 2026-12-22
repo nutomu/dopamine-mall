@@ -50,7 +50,7 @@ public class QuickActionSelectorTest {
     }
 
     @Test
-    public void l1DirectionSwitchesCategoryCyclesSameDirIgnoresDiagonalAndSupportsBack() {
+    public void r1ItemDirectionSwitchesCategoryCyclesSameDirIgnoresDiagonalAndCancelsCleanly() {
         Item pan = new Item(Item.Kind.FRYING_PAN, 0, 0);
         Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
         Item darts = new Item(Item.Kind.DARTS, 0, 0);
@@ -60,7 +60,8 @@ public class QuickActionSelectorTest {
         inv.add(darts);
 
         QuickActionSelector sel = new QuickActionSelector();
-        assertTrue(sel.openL1(inv, null));
+        assertTrue(sel.openItem(inv, null));
+        assertEquals(QuickActionSelector.Mode.R1_ITEM, sel.mode());
         assertEquals(QuickActionSelector.DIR_UP, sel.selectedSlot());
         assertSame(pan, sel.selectedItem(inv, null));
 
@@ -77,17 +78,10 @@ public class QuickActionSelectorTest {
         assertEquals(QuickActionSelector.DIR_RIGHT, sel.selectedSlot());
         assertSame(darts, sel.selectedItem(inv, null));
 
-        // Bで1つ前（武器2件目）へ戻る
-        assertTrue(sel.onBack(inv, null));
-        assertEquals(QuickActionSelector.DIR_UP, sel.selectedSlot());
-        assertSame(umbrella, sel.selectedItem(inv, null));
-
-        // さらにBで武器1件目へ戻る
-        assertTrue(sel.onBack(inv, null));
-        assertSame(pan, sel.selectedItem(inv, null));
-
-        // 履歴が空ならfalse
-        assertFalse(sel.onBack(inv, null));
+        // B押下または離しで即キャンセル（履歴戻りは廃止、Issue #314）
+        sel.cancel();
+        assertFalse(sel.isOpen());
+        assertEquals(QuickActionSelector.Mode.NONE, sel.mode());
     }
 
     @Test
@@ -101,33 +95,34 @@ public class QuickActionSelectorTest {
         inv.add(drink);
 
         QuickActionSelector sel = new QuickActionSelector();
-        assertTrue(sel.openL1(inv, null));
+        assertTrue(sel.openItem(inv, null));
         sel.onDirection(1, 0, inv, null); // 右：ダーツ
-        sel.markActivatedL1(QuickActionSelector.DIR_RIGHT, Item.Kind.DARTS);
+        sel.markActivatedItem(QuickActionSelector.DIR_RIGHT, Item.Kind.DARTS);
 
         // 発動直後は閉じて再入ロック中
         assertFalse(sel.isOpen());
         assertTrue(sel.isLockedUntilRelease());
-        assertFalse(sel.openL1(inv, null));
-        assertFalse(sel.openR1());
+        assertFalse(sel.openItem(inv, null));
+        assertFalse(sel.openDp());
 
-        // L1だけ離してもAが押されていればロック継続
+        // R1だけ離してもAが押されていればロック継続
         sel.updateReleaseLock(false, false, true);
         assertTrue(sel.isLockedUntilRelease());
-        assertFalse(sel.openL1(inv, null));
+        assertFalse(sel.openItem(inv, null));
 
         // 両方離すとロック解除され、前回使ったダーツが初期選択される
         sel.updateReleaseLock(false, false, false);
         assertFalse(sel.isLockedUntilRelease());
-        assertTrue(sel.openL1(inv, null));
+        assertTrue(sel.openItem(inv, null));
         assertEquals(QuickActionSelector.DIR_RIGHT, sel.selectedSlot());
         assertSame(darts, sel.selectedItem(inv, null));
     }
 
     @Test
-    public void r1DpSelectorAndUsabilityRulesWorkAsAgreed() {
+    public void l1DpSelectorAndUsabilityRulesWorkAsAgreed() {
         QuickActionSelector sel = new QuickActionSelector();
-        assertTrue(sel.openR1());
+        assertTrue(sel.openDp());
+        assertEquals(QuickActionSelector.Mode.L1_DP, sel.mode());
         assertEquals(QuickActionSelector.DP_SLOT_HIT_AND_AWAY, sel.selectedSlot());
 
         // DP・対象条件チェック
