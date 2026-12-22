@@ -464,6 +464,9 @@ public final class Localization {
                 "%sは距離を取った！");
         put("msg.distorted_hero_judge", "%s judged %s as evil and struck for %d dmg!",
                 "%sは%sを「悪」と断じて攻撃した！（%dダメージ）");
+        put("msg.distorted_hero_judge_defeat",
+                "%s judged %s as evil for %d dmg and defeated %s!",
+                "%sは%sを「悪」と断じて攻撃！（%dダメージ）%sを倒した！");
         put("msg.distorted_guard_chase", "%s's eyes locked onto you!",
                 "%sの無数の目がこちらを捉えた！");
         put("msg.monster_house", "Monster house! Enemies everywhere!",

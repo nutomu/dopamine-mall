@@ -2,7 +2,9 @@ package com.nutomu.dopaminemall;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Random;
 import java.util.Set;
 
@@ -164,5 +166,80 @@ public class EnemyTest {
         assertTrue(Enemy.Kind.CLEANER.isSlipperyImmune());
         assertTrue(Enemy.Kind.DISTORTED_CLEANER.isSlipperyImmune());
         assertFalse(Enemy.Kind.DISTORTED_CUSTOMER.isSlipperyImmune());
+    }
+
+    @Test
+    public void distortedHeroFriendlyFireDropAvoidsOverlapAndCart() {
+        Floor floor = new Floor(FloorType.TENANT, 9, 9);
+        for (int y = 1; y <= 7; y++) {
+            for (int x = 1; x <= 7; x++) {
+                floor.tiles[x][y] = Floor.Tile.FLOOR;
+            }
+        }
+        floor.carts.add(new Floor.Cart(4, 4));
+        List<Enemy> enemies = new ArrayList<>();
+        Enemy hero = new Enemy(Enemy.Kind.DISTORTED_HERO, 3, 4, 60);
+        enemies.add(hero);
+        List<Item> items = new ArrayList<>();
+        items.add(new Item(Item.Kind.DRINK, 4, 3));
+
+        Item stolen1 = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        stolen1.enhanceLevel = 2;
+        Item stolen2 = new Item(Item.Kind.SWEETS, 0, 0);
+
+        MallScreen.placeItemAtOrNear(stolen1, 4, 4, floor, enemies, items, null);
+        MallScreen.placeItemAtOrNear(stolen2, 4, 4, floor, enemies, items, null);
+
+        assertEquals(3, items.size());
+        assertFalse("Must not drop on cart tile", stolen1.x == 4 && stolen1.y == 4);
+        assertFalse("Must not drop on cart tile", stolen2.x == 4 && stolen2.y == 4);
+        assertFalse("Must not overlap existing item", stolen1.x == 4 && stolen1.y == 3);
+        assertFalse("Must not overlap existing item", stolen2.x == 4 && stolen2.y == 3);
+        assertFalse("Must not overlap hero", stolen1.x == 3 && stolen1.y == 4);
+        assertFalse("Must not overlap hero", stolen2.x == 3 && stolen2.y == 4);
+        assertFalse("Two returned stolen items must not overlap each other",
+                stolen1.x == stolen2.x && stolen1.y == stolen2.y);
+        assertEquals("Enhance value must be preserved", 2, stolen1.enhanceLevel);
+    }
+
+    @Test
+    public void monsterHouseHasEnemiesBecomesFalseWhenLastEnemyRemoved() {
+        Floor floor = new Floor(FloorType.TENANT, 12, 12);
+        floor.hasMonsterHouse = true;
+        floor.mhX0 = 3;
+        floor.mhY0 = 3;
+        floor.mhX1 = 7;
+        floor.mhY1 = 7;
+
+        List<Enemy> enemies = new ArrayList<>();
+        Enemy heroOutside = new Enemy(Enemy.Kind.DISTORTED_HERO, 2, 5, 60);
+        Enemy targetInside = new Enemy(Enemy.Kind.DISTORTED_SHOPLIFTER, 3, 5, 60);
+        enemies.add(heroOutside);
+        enemies.add(targetInside);
+
+        assertTrue("MH still has targetInside", MallScreen.monsterHouseHasEnemies(floor, enemies));
+        enemies.remove(targetInside);
+        assertFalse("MH must be empty once targetInside is removed",
+                MallScreen.monsterHouseHasEnemies(floor, enemies));
+    }
+
+    @Test
+    public void distortedHeroJudgeDefeatMessageFormatsInJaAndEn() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            String ja = Localization.t("msg.distorted_hero_judge_defeat",
+                    "歪んだ戦隊ヒーロー", "歪んだ万引き犯", 18, "歪んだ万引き犯");
+            assertTrue(ja.contains("18"));
+            assertTrue(ja.contains("倒した"));
+
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            String en = Localization.t("msg.distorted_hero_judge_defeat",
+                    "Distorted Hero", "Distorted Shoplifter", 18, "Distorted Shoplifter");
+            assertTrue(en.contains("18"));
+            assertTrue(en.contains("defeated"));
+        } finally {
+            Localization.setLanguage(prev);
+        }
     }
 }
