@@ -5535,7 +5535,7 @@ public class MallScreen implements Screen, InputProcessor {
         // ターンごとに回復する（ドーパミン減少より先に回復分を入れる）。
         tickFloorGimmicks();
         float before = dopamine;
-        addDopamine(-DOPAMINE_DECAY_PER_TURN);
+        addDopamine(-GameRules.dopamineDecayPerTurn(dopamine));
         if (dopamine <= 0f) {
             if (before > 0f) {
                 setMessage(Localization.t("msg.dopamine_zero"));
