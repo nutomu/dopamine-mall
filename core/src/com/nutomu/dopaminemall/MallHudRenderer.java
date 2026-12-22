@@ -43,7 +43,23 @@ final class MallHudRenderer {
         int inventorySize;
         List<Item.Kind> recentActivityKinds;
         List<String> recentActivityActions;
+        /** 下部メッセージ暗転の全体アルファ（0〜1、非表示時は0。Issue #294）。 */
+        float bottomMessageAlpha;
+        /** 下部メッセージ暗転の現在行数（0〜MAX_BOTTOM_LINES、せり上がり補間済み。Issue #294）。 */
+        float bottomMessageGradLines;
     }
+
+    /** 左右の闇と下部メッセージ暗転を1枚の関数で統合描画するための調整定数（Issue #294）。 */
+    static final float SIDE_DARK_MAX_ALPHA = 0.92f;
+    static final float SIDE_DARK_DANGER_RED = 0.55f;
+    static final float BOTTOM_DARK_MAX_ALPHA = 0.84f;
+    /** 上端へ向かって柔らかく溶かすカーブ指数（1より大きいほど下側の可読性を保ちつつ上端が滑らかに消える）。 */
+    static final float BOTTOM_DARK_CURVE_GAMMA = 1.6f;
+    /** 現役行の上に確保する柔らかいフェード帯（行数単位＋追加px）。 */
+    static final float BOTTOM_DARK_TOP_FADE_LINES = 1.6f;
+    static final float BOTTOM_DARK_EXTRA_TOP = 32f;
+    static final int DARKNESS_SIDE_COLS = 8;
+    static final int DARKNESS_BOTTOM_ROWS = 12;
 
     /** 左右の闇グラデーションの透明側。 */
     private static final Color DARK_FADE = new Color(0f, 0f, 0f, 0f);
@@ -53,8 +69,13 @@ final class MallHudRenderer {
     private final ShapeRenderer shapes;
     private final GlyphLayout layout;
 
-    /** 毎フレームの割り当てを避けるための再利用 Color と区切り線バッファ。 */
-    private final Color hudDarkEdge = new Color(0f, 0f, 0f, 0.92f);
+    /** 毎フレームの割り当てを避けるための再利用 Color と区切り線・統合暗転メッシュバッファ。 */
+    private final Color hudDarkEdge = new Color(0f, 0f, 0f, SIDE_DARK_MAX_ALPHA);
+    private final Color darkBL = new Color();
+    private final Color darkBR = new Color();
+    private final Color darkTR = new Color();
+    private final Color darkTL = new Color();
+    private final float[] darkGridX = new float[DARKNESS_SIDE_COLS * 2 + 2];
     private final float[] hudDividers = new float[8 * 3];
     private int hudDividerCount = 0;
 
@@ -312,13 +333,9 @@ final class MallHudRenderer {
         float dopamineDanger = Math.max(0f, Math.min(1f,
                 (MallScreen.DOPAMINE_LOW_THRESHOLD - s.dopamine)
                         / MallScreen.DOPAMINE_LOW_THRESHOLD));
-        Color darkEdge = hudDarkEdge.set(0.55f * dopamineDanger, 0f, 0f, 0.92f);
-        // 左の闇：左端はほぼ不透明な黒（低下時は赤み）、ダンジョン端は透明。
-        shapes.rect(leftX, bottomY, MallScreen.SIDE_W, MallScreen.VIEW_H,
-                darkEdge, DARK_FADE, DARK_FADE, darkEdge);
-        // 右の闇：ダンジョン端は透明、右端はほぼ不透明な黒（低下時は赤み）。
-        shapes.rect(dungeonRight, bottomY, MallScreen.SIDE_W, MallScreen.VIEW_H,
-                DARK_FADE, darkEdge, darkEdge, DARK_FADE);
+        // 左右の闇と下部メッセージ暗転を1枚の関数で統合描画（重なりによる濃さムラ・矩形感を排除。Issue #294）。
+        drawUnifiedEdgeDarkness(leftX, rightX, bottomY, topY, dopamineDanger,
+                s.bottomMessageAlpha, s.bottomMessageGradLines);
         // HPバー：背景＋現在HP分。
         shapes.setColor(0f, 0f, 0f, 0.7f);
         shapes.rect(barX, hpRowY - 12, barW, barH);
@@ -520,5 +537,144 @@ final class MallHudRenderer {
             return (tenths / 10) + "." + (tenths % 10) + "×2";
         }
         return String.valueOf((int) Math.round(playerAttackEffective));
+    }
+
+    /**
+     * 下部メッセージ暗転の総高さ（上端位置、画面下端からの px）を返す（Issue #294）。
+     * 行数（gradLines）のアニメーションに連動して上端が滑らかにせり上がる。
+     */
+    static float computeBottomDarknessHeight(float gradLines) {
+        if (gradLines <= 0.001f) {
+            return 0f;
+        }
+        float linePitch = MallOverlayRenderer.STATUS_FONT_SIZE
+                * MallOverlayRenderer.STATUS_LINE_HEIGHT_RATIO;
+        return MallOverlayRenderer.STATUS_BOTTOM_PADDING
+                + gradLines * linePitch
+                + BOTTOM_DARK_TOP_FADE_LINES * linePitch
+                + BOTTOM_DARK_EXTRA_TOP;
+    }
+
+    /**
+     * 画面上の水平座標 {@code x} に対する左右の闇アルファ（0〜{@link #SIDE_DARK_MAX_ALPHA}）を返す。
+     */
+    static float computeSideDarknessAlpha(float x, float leftX, float rightX, float sideWidth) {
+        if (sideWidth <= 0f) {
+            return 0f;
+        }
+        float leftEdgeInner = leftX + sideWidth;
+        if (x < leftEdgeInner) {
+            float t = (leftEdgeInner - x) / sideWidth;
+            return SIDE_DARK_MAX_ALPHA * Math.max(0f, Math.min(1f, t));
+        }
+        float rightEdgeInner = rightX - sideWidth;
+        if (x > rightEdgeInner) {
+            float t = (x - rightEdgeInner) / sideWidth;
+            return SIDE_DARK_MAX_ALPHA * Math.max(0f, Math.min(1f, t));
+        }
+        return 0f;
+    }
+
+    /**
+     * 画面下端からの距離 {@code dyFromBottom} に対する下部メッセージ暗転アルファを返す（Issue #294）。
+     * 単一の C1 連続カーブ（1 - smoothstep(u^gamma)）で下端から上端へ滑らかに溶けるため、
+     * 途中の折れ目や上端の硬い境界が生じない。
+     */
+    static float computeBottomDarknessAlpha(float dyFromBottom, float totalHeight, float messageAlpha) {
+        float clampedMsg = Math.max(0f, Math.min(1f, messageAlpha));
+        if (clampedMsg <= 0f || totalHeight <= 0.5f || dyFromBottom >= totalHeight) {
+            return 0f;
+        }
+        if (dyFromBottom <= 0f) {
+            return BOTTOM_DARK_MAX_ALPHA * clampedMsg;
+        }
+        float u = dyFromBottom / totalHeight;
+        float w = (float) Math.pow(u, BOTTOM_DARK_CURVE_GAMMA);
+        float falloff = 1f - w * w * (3f - 2f * w);
+        return BOTTOM_DARK_MAX_ALPHA * clampedMsg * Math.max(0f, falloff);
+    }
+
+    /**
+     * 左右の闇と下部メッセージ暗転を1枚の関数で統合したアルファを返す（Issue #294）。
+     * 別々に重ねず max で統合するため、左右下隅の重なり部分が不自然に濃くならない。
+     */
+    static float computeCombinedDarknessAlpha(float sideAlpha, float bottomAlpha) {
+        return Math.max(Math.max(0f, sideAlpha), Math.max(0f, bottomAlpha));
+    }
+
+    /**
+     * 統合暗転の赤み成分（ドーパミン低下警告用）を返す。
+     * 赤みは左右の闇成分のみに適用し、上下（中央下部）には入れない。
+     */
+    static float computeCombinedDarknessRed(float sideAlpha, float combinedAlpha, float dopamineDanger) {
+        if (dopamineDanger <= 0f || sideAlpha <= 0f || combinedAlpha <= 0f) {
+            return 0f;
+        }
+        float clampedDanger = Math.max(0f, Math.min(1f, dopamineDanger));
+        float sideShare = Math.min(1f, sideAlpha / combinedAlpha);
+        return SIDE_DARK_DANGER_RED * clampedDanger * sideShare;
+    }
+
+    private void drawUnifiedEdgeDarkness(float leftX, float rightX, float bottomY, float topY,
+                                         float dopamineDanger, float bottomMessageAlpha,
+                                         float bottomMessageGradLines) {
+        float dungeonRight = rightX - MallScreen.SIDE_W;
+        Color darkEdge = hudDarkEdge.set(SIDE_DARK_DANGER_RED * dopamineDanger, 0f, 0f, SIDE_DARK_MAX_ALPHA);
+        float totalH = Math.min(MallScreen.VIEW_H, computeBottomDarknessHeight(bottomMessageGradLines));
+        if (bottomMessageAlpha <= 0.001f || totalH <= 0.5f) {
+            // 下部メッセージ非表示時は従来の左右2枚のみで高速描画する。
+            shapes.rect(leftX, bottomY, MallScreen.SIDE_W, MallScreen.VIEW_H,
+                    darkEdge, DARK_FADE, DARK_FADE, darkEdge);
+            shapes.rect(dungeonRight, bottomY, MallScreen.SIDE_W, MallScreen.VIEW_H,
+                    DARK_FADE, darkEdge, darkEdge, DARK_FADE);
+            return;
+        }
+
+        // 上側（下部暗転より上）は左右の闇のみ。
+        float splitY = bottomY + totalH;
+        float upperH = topY - splitY;
+        if (upperH > 0.5f) {
+            shapes.rect(leftX, splitY, MallScreen.SIDE_W, upperH,
+                    darkEdge, DARK_FADE, DARK_FADE, darkEdge);
+            shapes.rect(dungeonRight, splitY, MallScreen.SIDE_W, upperH,
+                    DARK_FADE, darkEdge, darkEdge, DARK_FADE);
+        }
+
+        // 下側（bottomY 〜 splitY）は左右の闇＋下部暗転を1枚の関数でメッシュ描画する。
+        int colsSide = DARKNESS_SIDE_COLS;
+        for (int i = 0; i <= colsSide; i++) {
+            darkGridX[i] = leftX + MallScreen.SIDE_W * ((float) i / colsSide);
+        }
+        for (int i = 0; i <= colsSide; i++) {
+            darkGridX[colsSide + 1 + i] = dungeonRight + MallScreen.SIDE_W * ((float) i / colsSide);
+        }
+        int totalCols = darkGridX.length - 1;
+        int rows = DARKNESS_BOTTOM_ROWS;
+        for (int r = 0; r < rows; r++) {
+            float dy0 = totalH * ((float) r / rows);
+            float dy1 = totalH * ((float) (r + 1) / rows);
+            float y0 = bottomY + dy0;
+            float y1 = bottomY + dy1;
+            float bA0 = computeBottomDarknessAlpha(dy0, totalH, bottomMessageAlpha);
+            float bA1 = computeBottomDarknessAlpha(dy1, totalH, bottomMessageAlpha);
+            for (int c = 0; c < totalCols; c++) {
+                float x0 = darkGridX[c];
+                float x1 = darkGridX[c + 1];
+                float sA0 = computeSideDarknessAlpha(x0, leftX, rightX, MallScreen.SIDE_W);
+                float sA1 = computeSideDarknessAlpha(x1, leftX, rightX, MallScreen.SIDE_W);
+                float aBL = computeCombinedDarknessAlpha(sA0, bA0);
+                float aBR = computeCombinedDarknessAlpha(sA1, bA0);
+                float aTR = computeCombinedDarknessAlpha(sA1, bA1);
+                float aTL = computeCombinedDarknessAlpha(sA0, bA1);
+                if (aBL <= 0.0005f && aBR <= 0.0005f && aTR <= 0.0005f && aTL <= 0.0005f) {
+                    continue;
+                }
+                darkBL.set(computeCombinedDarknessRed(sA0, aBL, dopamineDanger), 0f, 0f, aBL);
+                darkBR.set(computeCombinedDarknessRed(sA1, aBR, dopamineDanger), 0f, 0f, aBR);
+                darkTR.set(computeCombinedDarknessRed(sA1, aTR, dopamineDanger), 0f, 0f, aTR);
+                darkTL.set(computeCombinedDarknessRed(sA0, aTL, dopamineDanger), 0f, 0f, aTL);
+                shapes.rect(x0, y0, x1 - x0, y1 - y0, darkBL, darkBR, darkTR, darkTL);
+            }
+        }
     }
 }

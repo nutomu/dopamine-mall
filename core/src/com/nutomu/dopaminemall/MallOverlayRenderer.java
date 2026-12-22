@@ -30,17 +30,16 @@ final class MallOverlayRenderer {
         float measure(String text);
     }
 
-    /** 下部メッセージの最大幅・左右余白・省略記号・グラデーション／スクロール描画定数（Issue #176 / #188 / #279）。 */
+    /** 下部メッセージの最大幅・左右余白・省略記号・スクロール／影描画定数（Issue #176 / #188 / #279 / #294）。 */
     static final float STATUS_BOX_MAX_W = 768f;
     static final float STATUS_BOX_H_PADDING = 20f;
     static final String ELLIPSIS = "…";
     static final float STATUS_FONT_SIZE = 24f;
     static final float STATUS_LINE_HEIGHT_RATIO = 1.4f;
-    static final float STATUS_TOP_FADE_LINES = 1.0f;
     static final float STATUS_BOTTOM_PADDING = 14f;
-    static final float STATUS_GRADIENT_EXTRA_TOP = 20f;
-    static final float STATUS_GRADIENT_MAX_ALPHA = 0.78f;
-    static final float STATUS_GRADIENT_MID_ALPHA = 0.50f;
+    static final float STATUS_SHADOW_OFFSET_X = 2.0f;
+    static final float STATUS_SHADOW_OFFSET_Y = 2.0f;
+    static final float STATUS_SHADOW_ALPHA = 0.90f;
 
     /** ストーリー会話 D1白バー（Issue #280）。画面下部いっぱいの純白バー＋話者1人の上半身。 */
     static final float STORY_BAR_H = 152f;
@@ -347,9 +346,6 @@ final class MallOverlayRenderer {
     private final String[] cachedStatusRaw = new String[NotificationBanner.MAX_BOTTOM_LINES + 1];
     private final String[] cachedStatusFitted = new String[NotificationBanner.MAX_BOTTOM_LINES + 1];
     private float cachedStatusMaxW = -1f;
-    private final Color statusGradBottomColor = new Color();
-    private final Color statusGradMidColor = new Color();
-    private final Color statusGradTopColor = new Color();
 
     /**
      * ストーリー会話のフェード状態（描画側で入場・行切替・退場を検出する）。
@@ -2351,9 +2347,9 @@ final class MallOverlayRenderer {
     }
 
     /**
-     * 画面下部の枠なしグラデーション＋スクロールメッセージ（Issue #279）。
-     * 太枠ボックスを廃止し、行数に合わせてせり上がる下部グラデーションの上に最大4行まで
-     * 下からフェードイン＆上へスクロール表示する。5行目以降の最古行は上部フェードゾーンで消える。
+     * 画面下部のスクロールメッセージ本文と▼インジケータを描く（Issue #279 / #294）。
+     * 背景の下部暗転は左右の闇と一体化した1枚の関数として {@link MallHudRenderer} 側で描画するため、
+     * ここでは背景矩形を重ねず、影付きテキストと送り待ち▼のみを描く。
      */
     void drawStatusMessageBox(NotificationBanner banner) {
         if (banner == null || !banner.isStatusActive()) {
@@ -2370,33 +2366,15 @@ final class MallOverlayRenderer {
         float boxW = Math.min(STATUS_BOX_MAX_W, dungeonW - 24f);
         float cx = camera.position.x;
         float viewBottom = camera.position.y - MallScreen.VIEW_H / 2f;
-        float gradX = cx - dungeonW / 2f;
         float linePitch = STATUS_FONT_SIZE * STATUS_LINE_HEIGHT_RATIO;
-        float gradLines = banner.gradientHeightLines();
-        float bodyH = STATUS_BOTTOM_PADDING + gradLines * linePitch;
-        float fadeZoneH = STATUS_TOP_FADE_LINES * linePitch + STATUS_GRADIENT_EXTRA_TOP;
         boolean hasPending = banner.hasPendingMessages();
 
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shapes.setProjectionMatrix(camera.combined);
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
-        // 枠なしの下部グラデーション（行数に合わせてせり上がり、上部フェードゾーンで透明へ溶ける）
-        statusGradBottomColor.set(0.03f, 0.04f, 0.07f, STATUS_GRADIENT_MAX_ALPHA * alpha);
-        statusGradMidColor.set(0.03f, 0.04f, 0.07f, STATUS_GRADIENT_MID_ALPHA * alpha);
-        statusGradTopColor.set(0.03f, 0.04f, 0.07f, 0f);
-        if (bodyH > 0.5f) {
-            shapes.rect(gradX, viewBottom, dungeonW, bodyH,
-                    statusGradBottomColor, statusGradBottomColor,
-                    statusGradMidColor, statusGradMidColor);
-        }
-        if (gradLines > 0.01f && fadeZoneH > 0.5f) {
-            shapes.rect(gradX, viewBottom + bodyH, dungeonW, fadeZoneH,
-                    statusGradMidColor, statusGradMidColor,
-                    statusGradTopColor, statusGradTopColor);
-        }
         // 重要文保護中などで送り待ちがあるときのみ右下に▼三角を描画（フォントグリフ非依存、Issue #251）
         if (hasPending) {
+            Gdx.gl.glEnable(GL20.GL_BLEND);
+            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+            shapes.setProjectionMatrix(camera.combined);
+            shapes.begin(ShapeRenderer.ShapeType.Filled);
             float pulse = banner.pendingIndicatorAlpha() * alpha;
             float triCx = cx + boxW / 2f - 14f;
             float triCy = viewBottom + STATUS_BOTTOM_PADDING + 8f;
@@ -2407,9 +2385,9 @@ final class MallOverlayRenderer {
                     triCx - triHalfW, triCy + triH * 0.5f,
                     triCx + triHalfW, triCy + triH * 0.5f,
                     triCx, triCy - triH * 0.5f);
+            shapes.end();
+            Gdx.gl.glDisable(GL20.GL_BLEND);
         }
-        shapes.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
@@ -2500,8 +2478,8 @@ final class MallOverlayRenderer {
 
     private void drawShadowedMessageLine(BitmapFont font, String text, float x, float y,
                                          float r, float g, float b, float alpha) {
-        font.setColor(0f, 0f, 0f, 0.82f * alpha);
-        font.draw(batch, text, x + 1.5f, y - 1.5f);
+        font.setColor(0f, 0f, 0f, STATUS_SHADOW_ALPHA * alpha);
+        font.draw(batch, text, x + STATUS_SHADOW_OFFSET_X, y - STATUS_SHADOW_OFFSET_Y);
         font.setColor(r, g, b, alpha);
         font.draw(batch, text, x, y);
     }
