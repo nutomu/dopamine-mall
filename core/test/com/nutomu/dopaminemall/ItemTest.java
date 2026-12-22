@@ -123,4 +123,56 @@ public class ItemTest {
         assertEquals(10, inv.get(0).count);
         assertEquals(2, inv.get(1).count);
     }
+
+    @Test
+    public void hamburgerHasExpectedStatsEatActionAndDropAvailability() {
+        Item burger = new Item(Item.Kind.HAMBURGER, 0, 0);
+        assertEquals("ハンバーガー", Item.Kind.HAMBURGER.japaneseName);
+        assertEquals("HAMBURGER", Item.Kind.HAMBURGER.displayName);
+        assertEquals(Item.Type.CONSUMABLE, Item.Kind.HAMBURGER.type);
+        assertEquals(Item.HAMBURGER_HEAL, burger.effectiveHeal());
+        assertEquals(20, burger.effectiveHeal());
+        assertEquals(Item.HAMBURGER_DOPAMINE, burger.effectiveDopamine());
+        assertEquals(15, burger.effectiveDopamine());
+        assertEquals(Item.HAMBURGER_RARITY, Item.Kind.HAMBURGER.rarity);
+        assertTrue(Item.Kind.ONIGIRI.rarity < Item.Kind.HAMBURGER.rarity
+                && Item.Kind.HAMBURGER.rarity < Item.Kind.SWEETS.rarity);
+        assertTrue(Item.canAppearOnFloor(Item.Kind.HAMBURGER, 1));
+
+        // 食べるアクション対象（ドリンクは飲むなので false）
+        assertTrue(Item.Kind.HAMBURGER.isEatAction());
+        assertTrue(Item.Kind.ONIGIRI.isEatAction());
+        assertTrue(Item.Kind.SWEETS.isEatAction());
+        assertEquals(false, Item.Kind.DRINK.isEatAction());
+
+        // カスタム素材分類は DP 回復を持つため DP 枠
+        assertEquals(ComboEffect.MaterialCategory.DP,
+                ComboEffect.classifyMaterial(Item.Kind.HAMBURGER));
+
+        // フロアドロップと汎用消耗品ドロップの両方で出現する
+        Random rng = new Random(290L);
+        int floorHits = 0;
+        int consumableHits = 0;
+        for (int i = 0; i < 2000; i++) {
+            if (Item.pickKind(rng, 1) == Item.Kind.HAMBURGER) {
+                floorHits++;
+            }
+            if (Item.pickConsumableKind(rng, 1) == Item.Kind.HAMBURGER) {
+                consumableHits++;
+            }
+        }
+        assertTrue("HAMBURGER should appear in floor drops", floorHits > 0);
+        assertTrue("HAMBURGER should appear in consumable drops", consumableHits > 0);
+
+        // 敵ドロップ対象に含まれる
+        boolean foundEnemyDrop = false;
+        for (Enemy.Kind ek : Enemy.Kind.values()) {
+            if (Item.relatedDropKind(ek) == Item.Kind.HAMBURGER) {
+                foundEnemyDrop = true;
+                break;
+            }
+        }
+        assertTrue("HAMBURGER should be assigned to at least one enemy relatedDropKind",
+                foundEnemyDrop);
+    }
 }
