@@ -3689,7 +3689,7 @@ public class MallScreen implements Screen, InputProcessor {
         return heldKeys.contains(Integer.valueOf(keycode));
     }
 
-    /** Lボタン（切り替えの修飾ボタン。キーボードは Y キー）が押されているか。 */
+    /** L1ボタン（クイックアクション：DPスキル。キーボードは Y キー）が押されているか。 */
     private boolean isLHeld() {
         return isHeld(Input.Keys.BUTTON_L1) || isHeld(Input.Keys.Y);
     }
@@ -3699,24 +3699,31 @@ public class MallScreen implements Screen, InputProcessor {
         return isHeld(Input.Keys.BUTTON_Y) || isHeld(Input.Keys.H);
     }
 
-    /** R1（斜め移動のアシスト）が押されているか。
-     * キーボードの U キーも R1 として読む（Q8）。L・Y・B と同じく
-     * ゲームパッドとキーボードの両対応。
-     * （2026-11-30、にゅーいちの指摘：Web検証で R1＋斜めが
-     * キーボードで動かない配線漏れ）
-     * （2026-12-08 キーボード配置変更：R キー → U キー） */
+    /** R1ボタン（クイックアクション：アイテム。キーボードは U キー）が押されているか（Issue #314）。 */
     private boolean isR1Held() {
         return isHeld(Input.Keys.BUTTON_R1) || isHeld(Input.Keys.U);
     }
 
-    /** Aボタン（決定ボタン。キーボード・Webパッド合成は M キー）が押されているか（Issue #250）。 */
+    /** Aボタン（決定／攻撃／話す。キーボード・Webパッド合成は M キー）が押されているか（Issue #250 / #314）。 */
     private boolean isAHeld() {
         return isHeld(Input.Keys.BUTTON_A) || isHeld(Input.Keys.M);
     }
 
-    /** Bボタン（ダッシュの修飾ボタン。キーボード・Webパッド合成は N キー）が押されているか。 */
+    /** Bボタン（キャンセル／ダッシュ。キーボード・Webパッド合成は N キー）が押されているか。 */
     private boolean isBHeld() {
         return isHeld(Input.Keys.BUTTON_B) || isHeld(Input.Keys.N);
+    }
+
+    /** 同フレーム同時押しでも A+B 足踏みを優先できるよう、heldKeys に加え実入力の押下状態も参照する（Issue #314）。 */
+    private boolean isAHeldForWaitCombo() {
+        return isAHeld() || (Gdx.input != null
+                && (Gdx.input.isKeyPressed(Input.Keys.BUTTON_A) || Gdx.input.isKeyPressed(Input.Keys.M)));
+    }
+
+    /** 同フレーム同時押しでも A+B 足踏みを優先できるよう、heldKeys に加え実入力の押下状態も参照する（Issue #314）。 */
+    private boolean isBHeldForWaitCombo() {
+        return isBHeld() || (Gdx.input != null
+                && (Gdx.input.isKeyPressed(Input.Keys.BUTTON_B) || Gdx.input.isKeyPressed(Input.Keys.N)));
     }
 
     /**
@@ -3789,12 +3796,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 押下中の上下左右成分から方向を合成する（Issue #245）。
-     * 2方向同時押し（例: 上＋右）は斜めになる。以前は R1 なしの2方向を
-     * 「最後に押した1方向」に丸めていたため、ゲームパッドで斜め移動も
-     * 斜め向きも入力できず、斜めの隙間を通れなかった。
-     * r1Held のときは斜めのみ（1方向だけでは動かない、Q8 のアシスト）。 */
-    static int[] composeHeldDirection(int dx, int dy, boolean r1Held) {
+    /** 押下中の上下左右成分から方向を合成する（Issue #245 / #314）。
+     * 2方向同時押し（例: 上＋右）は斜めになる。R1斜め固定（旧Q8）は Issue #314 で廃止。 */
+    static int[] composeHeldDirection(int dx, int dy) {
         if (dx > 1) dx = 1;
         if (dx < -1) dx = -1;
         if (dy > 1) dy = 1;
@@ -3802,15 +3806,11 @@ public class MallScreen implements Screen, InputProcessor {
         if (dx == 0 && dy == 0) {
             return null;
         }
-        if (r1Held && (dx == 0 || dy == 0)) {
-            return null;
-        }
         return new int[]{dx, dy};
     }
 
     /** 今押されている方向キーから移動方向を決める。移動しない場合は null。
-     * Q/E/Z/C は単独で斜め。十字キー・W/X/A/D の2方向同時押しも斜め。
-     * R1 併用時は斜めのみ（1方向だけでは動かない）。 */
+     * Q/E/Z/C は単独で斜め。十字キー・W/X/A/D の2方向同時押しも斜め。 */
     private int[] heldDirection() {
         for (int k : new int[]{Input.Keys.Q, Input.Keys.E, Input.Keys.Z, Input.Keys.C}) {
             if (isHeld(k)) {
@@ -3828,11 +3828,10 @@ public class MallScreen implements Screen, InputProcessor {
                 dy += d[1];
             }
         }
-        return composeHeldDirection(dx, dy, isR1Held());
+        return composeHeldDirection(dx, dy);
     }
 
-    /** 向き変更用に、今押されている方向キーをそのまま合成する。
-     * R1 の有無で斜めを制限しない（Issue #245）。 */
+    /** 向き変更用に、今押されている方向キーをそのまま合成する（Issue #245）。 */
     private int[] heldFacingDirection() {
         int dx = 0;
         int dy = 0;
@@ -3846,19 +3845,15 @@ public class MallScreen implements Screen, InputProcessor {
                 dy += d[1];
             }
         }
-        return composeHeldDirection(dx, dy, false);
+        return composeHeldDirection(dx, dy);
     }
 
     /** 方向キーの keyDown での移動。押下中の方向を合成して決めるため、
-     * 2方向同時押し（2つ目の keyDown）で斜めに進む（Issue #245）。
-     * R1 併用時は斜めのみで、1方向だけでは動かない（Q8）。 */
-    private boolean moveWithR1(int dx, int dy) {
+     * 2方向同時押し（2つ目の keyDown）で斜めに進む（Issue #245 / #314）。 */
+    private boolean moveInDirection(int dx, int dy) {
         int[] dir = heldDirection();
         if (dir != null) {
             return requestMove(dir[0], dir[1]);
-        }
-        if (isR1Held()) {
-            return false;
         }
         return requestMove(dx, dy);
     }
@@ -4609,7 +4604,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver || !quickActionSelector.isOpen()) {
             return false;
         }
-        if (quickActionSelector.mode() == QuickActionSelector.Mode.R1_DP) {
+        if (quickActionSelector.mode() == QuickActionSelector.Mode.L1_DP) {
             int slot = quickActionSelector.selectedSlot();
             if (!QuickActionSelector.isDpSlotUsable(
                     slot, dopamine, hasHitAndAwayTarget(), hasTackleTarget())) {
@@ -4622,11 +4617,11 @@ public class MallScreen implements Screen, InputProcessor {
                 ok = tackle();
             }
             if (ok) {
-                quickActionSelector.markActivatedR1(slot);
+                quickActionSelector.markActivatedDp(slot);
             }
             return ok;
         }
-        // L1_ITEM
+        // R1_ITEM
         int slot = quickActionSelector.selectedSlot();
         Item sel = quickActionSelector.selectedItem(inventory, equippedWeapon);
         if (!QuickActionSelector.isItemUsable(sel, equippedWeapon, hasAdjacentAttackTarget())) {
@@ -4637,7 +4632,7 @@ public class MallScreen implements Screen, InputProcessor {
             // 装備変更せずその場で1回攻撃（Issue #261）
             boolean ok = attackFacingWithTemporaryWeapon(sel);
             if (ok) {
-                quickActionSelector.markActivatedL1(slot, usedKind);
+                quickActionSelector.markActivatedItem(slot, usedKind);
             }
             return ok;
         }
@@ -4647,20 +4642,20 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (sel.kind.type == Item.Type.ARROW) {
             if (!beginPlayerAction()) {
-                quickActionSelector.markActivatedL1(slot, usedKind);
+                quickActionSelector.markActivatedItem(slot, usedKind);
                 return true;
             }
             if (throwDartAt(invIdx, true)) {
                 turn++;
                 enemyTurn();
-                quickActionSelector.markActivatedL1(slot, usedKind);
+                quickActionSelector.markActivatedItem(slot, usedKind);
                 return true;
             }
             return false;
         }
         boolean ok = useItem(invIdx);
         if (ok) {
-            quickActionSelector.markActivatedL1(slot, usedKind);
+            quickActionSelector.markActivatedItem(slot, usedKind);
         }
         return ok;
     }
@@ -6491,7 +6486,8 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (showHelp) {
-            if (keycode == Input.Keys.TAB || isStartMenuCommonCloseKey(keycode)) {
+            if (keycode == Input.Keys.TAB || keycode == Input.Keys.BUTTON_START
+                    || isStartMenuCommonCloseKey(keycode)) {
                 showHelp = false;
                 sfx.playCancel();
                 recordLastAction("close_help", true);
@@ -6621,8 +6617,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A
-                    || keycode == Input.Keys.RIGHT || keycode == Input.Keys.D
-                    || keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.J) {
+                    || keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
                 encyclopediaTab = 1 - encyclopediaTab;
                 encyclopediaCursor = 0;
                 sfx.playSelect();
@@ -6943,23 +6938,23 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // ---- L1（アイテム）／R1（DPアクション）統一選択モード（Issue #261） ----
-        if (keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y) {
-            if (!quickActionSelector.isOpen() && quickActionSelector.openL1(inventory, equippedWeapon)) {
+        // ---- クイックアクション：R1（アイテム）／L1（DPスキル）（Issue #261 / #314） ----
+        if (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U) {
+            if (!quickActionSelector.isOpen() && quickActionSelector.openItem(inventory, equippedWeapon)) {
                 sfx.playSelect();
-                recordLastAction("quick_l1_open", true);
+                recordLastAction("quick_item_open", true);
             }
             return true;
         }
-        if (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U) {
-            if (!quickActionSelector.isOpen() && quickActionSelector.openR1()) {
+        if (keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y) {
+            if (!quickActionSelector.isOpen() && quickActionSelector.openDp()) {
                 sfx.playSelect();
-                recordLastAction("quick_r1_open", true);
+                recordLastAction("quick_dp_open", true);
             }
             return true;
         }
         if (quickActionSelector.isOpen()) {
-            // 選択モード中は他操作を遮断し、方向（斜め無視）・B（1つ戻る）・A（発動）のみ処理する。
+            // 選択モード中は他操作を遮断し、方向（斜め無視）・B（キャンセル）・A（発動）のみ処理する。
             if (isDirectionKey(keycode)) {
                 int[] d = directionDelta(keycode);
                 if (quickActionSelector.onDirection(d[0], d[1], inventory, equippedWeapon)) {
@@ -6970,10 +6965,9 @@ public class MallScreen implements Screen, InputProcessor {
             }
             if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
                     || keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK) {
-                if (quickActionSelector.onBack(inventory, equippedWeapon)) {
-                    sfx.playCancel();
-                    recordLastAction("quick_back", true);
-                }
+                quickActionSelector.cancel();
+                sfx.playCancel();
+                recordLastAction("quick_cancel", true);
                 return true;
             }
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
@@ -7009,15 +7003,14 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("tackle", tackle());
             return true;
         }
-        // A＋B 同時押し（トルネコ式足踏み）で1ターン待機（Issue #250）。
-        // L＋A（ダーツ）・R1＋A（体当たり）は上で処理済み。
-        if (isGamepadWaitCombo(keycode, isAHeld(), isBHeld())) {
+        // A＋B 同時押し（トルネコ式足踏み）で1ターン待機（Issue #250 / #314）。
+        // B押下中のA、または同フレームでBが押されている場合は攻撃を出さず足踏みへ直行する。
+        if (isGamepadWaitCombo(keycode, isAHeldForWaitCombo(), isBHeldForWaitCombo())) {
             recordLastAction("wait", waitTurn());
             return true;
         }
-        // Aボタン（キーボードはM／Enter）：階段・エスカレーターの上では
-        // 確認ダイアログを開く（2026-12-14決定、シレン方式）。階段以外では
-        // 何もしない。L＋A（ダーツ）・R1＋A（体当たり）は上で処理済み。
+        // Aボタン（キーボードはM／Enter、Fire TVは中央ボタン）：決定／攻撃／話すに一本化（Issue #314）。
+        // 優先順位：メッセージ送り → 階段確認 → 正面NPCと話す → ショップ → 正面攻撃。
         if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                 || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
                 || keycode == Input.Keys.DPAD_CENTER) {
@@ -7035,7 +7028,7 @@ public class MallScreen implements Screen, InputProcessor {
             } else if (openShopMenu()) {
                 recordLastAction("shop_open", true);
             } else {
-                recordLastAction("stairs_confirm_open", false);
+                recordLastAction("attack", attackFacing());
             }
             return true;
         }
@@ -7106,29 +7099,31 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // Xボタン（キーボードは J キー）で向き先の隣接敵を攻撃する（Q11）。
+        // Xボタン（キーボードは J / I キー、Fire TVはメニューボタン）でメニューを開く（Issue #314）。
         if (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.J) {
-            recordLastAction("attack", attackFacing());
+            openStartMenuTab(MallOverlayRenderer.TAB_ITEMS);
+            selectedItem = 0;
+            sfx.playSelect();
+            recordLastAction("open_inventory", true);
             return true;
         }
         switch (keycode) {
             // 矢印キー／W・X・A・D は画面の方向に進む（上＝北、下＝南、左＝西、右＝東）。
-            // R1 併用時は斜めのみ（Q8）。1 方向だけでは動かない。
             case Input.Keys.UP:
             case Input.Keys.W:
-                recordLastAction("move:north", moveWithR1(0, -1));
+                recordLastAction("move:north", moveInDirection(0, -1));
                 return true;
             case Input.Keys.DOWN:
             case Input.Keys.X:
-                recordLastAction("move:south", moveWithR1(0, 1));
+                recordLastAction("move:south", moveInDirection(0, 1));
                 return true;
             case Input.Keys.LEFT:
             case Input.Keys.A:
-                recordLastAction("move:west", moveWithR1(-1, 0));
+                recordLastAction("move:west", moveInDirection(-1, 0));
                 return true;
             case Input.Keys.RIGHT:
             case Input.Keys.D:
-                recordLastAction("move:east", moveWithR1(1, 0));
+                recordLastAction("move:east", moveInDirection(1, 0));
                 return true;
             // 残りの4方向は Q／E／Z／C キー（Q＝北西、E＝北東、Z＝南西、C＝南東）。
             case Input.Keys.Q:
@@ -7152,12 +7147,16 @@ public class MallScreen implements Screen, InputProcessor {
                 toggleMinimapMode();
                 return true;
             case Input.Keys.I:
-            case Input.Keys.BUTTON_START:
             case Input.Keys.MENU:
                 openStartMenuTab(MallOverlayRenderer.TAB_ITEMS);
                 selectedItem = 0;
                 sfx.playSelect();
                 recordLastAction("open_inventory", true);
+                return true;
+            case Input.Keys.BUTTON_START:
+                openStartMenuTab(MallOverlayRenderer.TAB_HELP);
+                sfx.playSelect();
+                recordLastAction("open_help", true);
                 return true;
             default:
                 return false;
@@ -7332,13 +7331,14 @@ public class MallScreen implements Screen, InputProcessor {
         recordLastAction("menu_tab", true);
     }
 
-    /** Startメニュー各タブ（持ち物・ログ・図鑑・ヘルプ）に共通の閉じるキーかどうか（Issue #191）。 */
+    /** メニュー各タブ（持ち物・ログ・図鑑・ヘルプ・設定）に共通の閉じるキーかどうか（Issue #191 / #314）。 */
     static boolean isStartMenuCommonCloseKey(int keycode) {
         return keycode == Input.Keys.N
                 || keycode == Input.Keys.BACK
                 || keycode == Input.Keys.ESCAPE
                 || keycode == Input.Keys.BUTTON_B
-                || keycode == Input.Keys.BUTTON_START
+                || keycode == Input.Keys.BUTTON_X
+                || keycode == Input.Keys.J
                 || keycode == Input.Keys.MENU;
     }
 
@@ -7395,7 +7395,7 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("open_encyclopedia", true);
             return true;
         }
-        if (keycode == Input.Keys.TAB && !showHelp) {
+        if ((keycode == Input.Keys.TAB || keycode == Input.Keys.BUTTON_START) && !showHelp) {
             openStartMenuTab(MallOverlayRenderer.TAB_HELP);
             sfx.playSelect();
             recordLastAction("open_help", true);
@@ -8037,14 +8037,14 @@ public class MallScreen implements Screen, InputProcessor {
             dashDoneDx = 0;
             dashDoneDy = 0;
         }
-        if (quickActionSelector.mode() == QuickActionSelector.Mode.L1_ITEM
-                && (keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y)
-                && !isLHeld()) {
-            quickActionSelector.cancel();
-            sfx.playCancel();
-        } else if (quickActionSelector.mode() == QuickActionSelector.Mode.R1_DP
+        if (quickActionSelector.mode() == QuickActionSelector.Mode.R1_ITEM
                 && (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U)
                 && !isR1Held()) {
+            quickActionSelector.cancel();
+            sfx.playCancel();
+        } else if (quickActionSelector.mode() == QuickActionSelector.Mode.L1_DP
+                && (keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y)
+                && !isLHeld()) {
             quickActionSelector.cancel();
             sfx.playCancel();
         }

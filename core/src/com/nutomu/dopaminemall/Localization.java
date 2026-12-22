@@ -53,8 +53,8 @@ public final class Localization {
         put("enc.tab_titles", "Titles", "称号");
         put("enc.progress", "Seen %d%%  Defeated %d%%  Details %d%%",
                 "目撃 %d%%  撃破 %d%%  詳細 %d%%");
-        put("enc.hint", "Left/Right, X: Sub-tab / Up/Down: Select / A,Enter: Equip / B,Esc: Close",
-                "左右・Xでサブタブ / 上下で選択 / A・Enterで決定 / B・Escで閉じる");
+        put("enc.hint", "Left/Right: Sub-tab / Up/Down: Select / A,Enter: Equip / B,X,Esc: Close",
+                "左右でサブタブ / 上下で選択 / A・Enterで決定 / B・X・Escで閉じる");
         // Startメニュー集約タブ・ログ履歴画面（Issue #177）
         put("menu.tab_items", "Items", "持ち物");
         put("menu.tab_log", "Log", "ログ");
@@ -67,11 +67,11 @@ public final class Localization {
         put("settings.layout_nintendo", "Nintendo", "Nintendo");
         put("settings.layout_xbox", "Xbox", "Xbox");
         put("settings.layout_nintendo_desc",
-                "Confirm: Right(A) / Cancel: Bottom(B) / Attack: Top(X) / Face: Left(Y)",
-                "決定: 右(A) / キャンセル: 下(B) / 攻撃: 上(X) / 向き: 左(Y)");
+                "Confirm/Attack: Right(A) / Cancel/Dash: Bottom(B) / Menu: Top(X) / Face: Left(Y)",
+                "決定・攻撃: 右(A) / キャンセル: 下(B) / メニュー: 上(X) / 向き: 左(Y)");
         put("settings.layout_xbox_desc",
-                "Confirm: Bottom(A) / Cancel: Right(B) / Attack: Left(X) / Face: Top(Y)",
-                "決定: 下(A) / キャンセル: 右(B) / 攻撃: 左(X) / 向き: 上(Y)");
+                "Confirm/Attack: Bottom(A) / Cancel/Dash: Right(B) / Menu: Left(X) / Face: Top(Y)",
+                "決定・攻撃: 下(A) / キャンセル: 右(B) / メニュー: 左(X) / 向き: 上(Y)");
         put("settings.skip_read_story", "Skip Read Story", "既読ストーリーをスキップ");
         put("settings.sound", "Sound", "サウンド");
         put("settings.language", "Language", "言語");
@@ -164,11 +164,11 @@ public final class Localization {
                 "HELP",
                 "ヘルプ");
         put("help.hint",
-                "Left/Right: Section  /  B / Esc / Tab: Close",
-                "左右：セクション切替 ／ B・Esc・Tab：閉じる");
+                "Left/Right: Section  /  B / START / Tab / Esc: Close",
+                "左右：セクション切替 ／ B・START・Tab・Esc：閉じる");
         put("help.hint_tabs",
-                "Left/Right: Section  /  L1/R1: Tabs  /  B / Esc / Tab: Close",
-                "左右：セクション切替 ／ L1・R1：タブ切替 ／ B・Esc・Tab：閉じる");
+                "Left/Right: Section  /  L1/R1: Tabs  /  B / START / Tab / Esc: Close",
+                "左右：セクション切替 ／ L1・R1：タブ切替 ／ B・START・Tab・Esc：閉じる");
 
         // セクションタブ見出し（5セクション）
         put("help.sec.gamepad.tab",
@@ -221,12 +221,9 @@ public final class Localization {
         put("help.gp.move",
                 "Move: D-pad (Diagonals: 2 dirs together. Web also supports Left Stick)",
                 "移動：十字キー（ななめは2方向同時押し。Web版は左スティックも可）");
-        put("help.gp.attack",
-                "Attack: %s  (Moving into an enemy also attacks)",
-                "攻撃：%s。敵のいるマスへ移動しても攻撃になる");
         put("help.gp.confirm",
-                "Confirm / Inspect / Stairs: %s",
-                "決定・調べる・階段：%s");
+                "Confirm / Attack / Talk: %s  (Moving into an enemy also attacks)",
+                "決定・攻撃・話す：%s（敵のいるマスへ移動しても攻撃）");
         put("help.gp.dash",
                 "Cancel / Dash: %s  (Hold %s + direction to dash)",
                 "キャンセル／ダッシュ：%s（%s＋方向でダッシュ）");
@@ -237,25 +234,25 @@ public final class Localization {
                 "Wait: %s + %s together  (Hold to keep waiting in place)",
                 "待機：%s＋%s同時押し（押しっぱなしで連続待機・足踏み）");
         put("help.gp.switch1",
-                "L1 Items: Hold L1 + D-pad (Up:Weapon/Right:Ranged/Down:Gadget/Left:Other) -> %s",
-                "L1アイテム：L1長押し＋方向（上:武器 右:遠距離 下:ガジェット 左:その他）→%s発動");
+                "Quick Action (Item): Hold R1 + D-pad (Up:Weapon/Right:Ranged/Down:Gadget/Left:Other) -> %s",
+                "クイックアクション（アイテム）：R1長押し＋方向（上:武器 右:遠距離 下:ガジェット 左:その他）→%s発動");
         put("help.gp.switch2",
-                "  Same dir: Cycle  /  %s: Step back  /  Release L1: Cancel",
-                "　同方向で切替 ／ %sで1つ戻る ／ L1を離すとキャンセル");
+                "  Same dir: Cycle  /  Release R1/L1 or %s: Cancel",
+                "　同方向で切替 ／ R1・L1を離すか%sでキャンセル");
         put("help.gp.dp",
-                "R1 DP Actions: Hold R1 + D-pad (Up:Hit-and-Away 10% / Right:Tackle 12%) -> %s",
-                "R1 DPアクション：R1長押し＋方向（上:ヒットアンドアウェイ10% 右:体当たり12%）→%s発動");
+                "Quick Action (DP Skill): Hold L1 + D-pad (Up:Hit-and-Away 10% / Right:Tackle 12%) -> %s",
+                "クイックアクション（DPスキル）：L1長押し＋方向（上:ヒットアンドアウェイ10% 右:体当たり12%）→%s発動");
         put("help.gp.menu",
-                "Menu: START (L1/R1 tabs, layout in Settings)  /  Minimap: SELECT",
-                "メニュー：START（L1／R1でタブ切替、設定で配置変更可）／ ミニマップ：SELECT");
+                "Menu: %s (L1/R1 tabs)  /  Help: START  /  Minimap: SELECT",
+                "メニュー：%s（L1／R1でタブ切替）／ ヘルプ：START ／ ミニマップ：SELECT");
 
         // 2. 操作：Fire TV リモコン
         put("help.tv.move",
                 "Move: D-pad (4 directions). Moving into an enemy attacks.",
                 "移動：十字キー（4方向）。敵のいるマスへ移動で攻撃");
         put("help.tv.confirm",
-                "Confirm / Inspect / Stairs: Center button",
-                "決定・調べる・階段：中央ボタン");
+                "Confirm / Attack / Talk / Stairs: Center button",
+                "決定・攻撃・話す・階段：中央ボタン");
         put("help.tv.back",
                 "Back / Close: Back button",
                 "戻る／閉じる：Back");
@@ -274,8 +271,8 @@ public final class Localization {
                 "Move: Arrows / W,A,X,D  |  Diagonals: Q / E / Z / C (1 key = 1 tile)",
                 "移動：矢印キー ／ W・A・X・D、ななめ Q／E／Z／C（1キー1マス）");
         put("help.kb.attack",
-                "Attack: J (front & diagonals)  /  Confirm & Stairs: M / Enter",
-                "攻撃：J（正面・ななめ） ／ 決定・調べる・階段：M／Enter");
+                "Confirm / Attack / Talk / Stairs: M / Enter",
+                "決定・攻撃・話す・階段：M／Enter");
         put("help.kb.dash",
                 "Dash: N + direction  (V to dash forward)",
                 "ダッシュ：N＋方向（Vで向いている方向へ）");
@@ -286,17 +283,17 @@ public final class Localization {
                 "Wait: S / .  (Hold to wait continuously)",
                 "待機：S／.（押しっぱなしで連続待機）");
         put("help.kb.switch",
-                "L1 Items: Hold Y + Arrows (Up:Weapon/Right:Ranged/Down:Gadget/Left:Other) -> M",
-                "L1アイテム：Y長押し＋方向（上:武器 右:遠距離 下:ガジェット 左:その他）→M発動");
+                "Quick Action (Item): Hold U + Arrows (Up:Weapon/Right:Ranged/Down:Gadget/Left:Other) -> M",
+                "クイックアクション（アイテム）：U長押し＋方向（上:武器 右:遠距離 下:ガジェット 左:その他）→M発動");
         put("help.kb.num",
-                "Number Keys: 1-4 Quick Item  /  6-7 DP Actions",
-                "数字キー：1〜4でアイテム ／ 6・7でDPアクション");
+                "Number Keys: 1-4 Quick Item  /  6-7 DP Skills",
+                "数字キー：1〜4でアイテム ／ 6・7でDPスキル");
         put("help.kb.dp",
-                "R1 DP Actions: Hold U + Arrows (Up:Hit-and-Away 10% / Right:Tackle 12%) -> M",
-                "R1 DPアクション：U長押し＋方向（上:ヒットアンドアウェイ10% 右:体当たり12%）→M発動");
+                "Quick Action (DP Skill): Hold Y + Arrows (Up:Hit-and-Away 10% / Right:Tackle 12%) -> M",
+                "クイックアクション（DPスキル）：Y長押し＋方向（上:ヒットアンドアウェイ10% 右:体当たり12%）→M発動");
         put("help.kb.menu",
-                "Menu: I (Y/U tabs) / Log: L / Records: K / Help: Tab",
-                "メニュー：I（Y／Uでタブ切替）／ ログ L ／ 図鑑・称号 K ／ ヘルプ Tab");
+                "Menu: J / I (Y/U tabs) / Log: L / Records: K / Help: Tab",
+                "メニュー：J／I（Y／Uでタブ切替）／ ログ L ／ 図鑑・称号 K ／ ヘルプ Tab");
         put("help.kb.minimap",
                 "Minimap: Space (Full / Corner / Off)",
                 "ミニマップ：Space（全体図／角／OFF）");
@@ -407,7 +404,7 @@ public final class Localization {
         put("hud.recent_picked", "%s (picked up)", "%s（拾った）");
         put("hud.recent_used", "%s (used)", "%s（使用）");
         put("hud.recent_equipped", "%s (equipped)", "%s（装備）");
-        put("hud.start_menu", "START: Menu", "START: メニュー");
+        put("hud.start_menu", "X: Menu", "X: メニュー");
         put("hud.keys",
                 "[SPACE] MAP   [I]/[START] ITEMS   [S] WAIT   [QWE/ASD/ZXC] MOVE",
                 "[SPACE]マップ   [I]/[START]持ち物   [S]待機   [QWE/ASD/ZXC]移動");
@@ -673,9 +670,9 @@ public final class Localization {
         put("msg.inv_max_carry", "You cannot carry more %s.",
                 "%sはこれ以上持てない。");
         put("msg.no_consumable", "No consumable item.", "使うアイテムがない。");
-        // L1/R1 統一クロス選択UI（Issue #261）
-        put("quick.l1.title", "L1 ITEM SELECT", "L1 アイテム選択");
-        put("quick.r1.title", "R1 DP ACTION", "R1 DPアクション");
+        // クイックアクションUI（R1＝アイテム、L1＝DPスキル。Issue #261 / #314）
+        put("quick.r1.title", "R1 QUICK ACTION (ITEM)", "R1 クイックアクション（アイテム）");
+        put("quick.l1.title", "L1 QUICK ACTION (DP SKILL)", "L1 クイックアクション（DPスキル）");
         put("quick.cat.weapon", "Weapon", "武器");
         put("quick.cat.ranged", "Ranged", "遠距離");
         put("quick.cat.gadget", "Gadget", "ガジェット");
@@ -695,8 +692,8 @@ public final class Localization {
         put("quick.item.ranged_meta", "Qty %d / Range %d", "残数 %d ／ 射程 %dマス");
         put("quick.item.ranged_qty", "Qty %d", "残数 %d");
         put("quick.item.other_meta", "Qty %d / Self", "残数 %d ／ 自分に使用");
-        put("quick.hint", "D-pad: Select/Cycle  A: Use  B: Back  Release: Cancel",
-                "方向: 選択・切替  A: 発動  B: 戻る  離す: キャンセル");
+        put("quick.hint", "D-pad: Select/Cycle  A: Use  Release / B: Cancel",
+                "方向: 選択・切替  A: 発動  離す・B: キャンセル");
         put("msg.no_recent", "No recently used items.", "最近使ったアイテムがない。");
         put("msg.no_recent_item", "That item is no longer carried.",
                 "そのアイテムはもう持っていない。");
