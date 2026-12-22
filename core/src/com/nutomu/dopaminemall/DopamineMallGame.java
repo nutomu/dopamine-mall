@@ -117,6 +117,11 @@ public class DopamineMallGame extends Game {
         return debugActions != null && debugActions.spawnEnemy(kindName, hp, attack, defense);
     }
 
+    /** __gameDebug.setEncyclopediaStage(stage) から呼ぶ。未登録なら false（Issue #292）。 */
+    public static boolean debugSetEncyclopediaStage(int stage) {
+        return debugActions != null && debugActions.setEncyclopediaStage(stage);
+    }
+
     /** __gameDebug.resetDebug() から呼ぶ。未登録なら何もしない。 */
     public static void debugResetDebug() {
         if (debugActions != null) {
