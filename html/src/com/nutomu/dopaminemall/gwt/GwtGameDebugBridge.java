@@ -52,6 +52,9 @@ public class GwtGameDebugBridge {
             spawnEnemy: function(kind, hp, atk, def) {
                 return @com.nutomu.dopaminemall.DopamineMallGame::debugSpawnEnemy(Ljava/lang/String;III)(kind, hp, atk, def);
             },
+            setEncyclopediaStage: function(stage) {
+                return @com.nutomu.dopaminemall.DopamineMallGame::debugSetEncyclopediaStage(I)(stage);
+            },
             resetDebug: function() {
                 @com.nutomu.dopaminemall.DopamineMallGame::debugResetDebug()();
             },

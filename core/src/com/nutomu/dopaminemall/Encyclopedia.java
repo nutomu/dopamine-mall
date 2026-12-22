@@ -272,6 +272,85 @@ public final class Encyclopedia {
         selectedTitle = Title.NONE;
     }
 
+    /** 指定コードが有効な図鑑詳細度（0〜3）かどうかを返す（Issue #292）。 */
+    public static boolean isValidStageCode(int stageCode) {
+        return stageCode >= Stage.UNSEEN.code && stageCode <= Stage.MASTERED.code;
+    }
+
+    /** デバッグメニュー用の詳細度ラベル（英語ASCII、Issue #292）。 */
+    public static String debugStageLabel(int stageCode) {
+        switch (stageCode) {
+            case 0:
+                return "0 (Reset)";
+            case 1:
+                return "1 (Seen)";
+            case 2:
+                return "2 (Defeated)";
+            case 3:
+                return "3 (Mastered)";
+            default:
+                return String.valueOf(stageCode);
+        }
+    }
+
+    /**
+     * 全敵の図鑑詳細度を一律設定する（デバッグ用、Issue #292）。
+     * 範囲外（0〜3以外）の場合は状態を変更せず false を返す。
+     */
+    public boolean setAllStages(int stageCode) {
+        if (!isValidStageCode(stageCode)) {
+            return false;
+        }
+        setAllStages(Stage.fromCode(stageCode));
+        return true;
+    }
+
+    /**
+     * 全敵の図鑑詳細度を一律設定する（デバッグ用、Issue #292）。
+     * 永続化・再読込時の整合性を保つため、討伐数も段階に合わせて設定し、
+     * 解放条件を満たさなくなった装備称号は NONE に戻す。
+     */
+    public void setAllStages(Stage stage) {
+        if (stage == null) {
+            return;
+        }
+        int targetDefeats;
+        switch (stage) {
+            case DEFEATED:
+                targetDefeats = 1;
+                break;
+            case MASTERED:
+                targetDefeats = DETAIL_PITY_KILLS;
+                break;
+            case UNSEEN:
+            case SEEN:
+            default:
+                targetDefeats = 0;
+                break;
+        }
+        for (int i = 0; i < stages.length; i++) {
+            stages[i] = stage;
+            defeats[i] = targetDefeats;
+        }
+        if (!isTitleUnlocked(selectedTitle)) {
+            selectedTitle = Title.NONE;
+        }
+    }
+
+    /** 全敵が同一の図鑑詳細度であればその段階を返し、混在していれば null を返す（Issue #292）。 */
+    public Stage uniformStageOrNull() {
+        if (stages.length == 0) {
+            return null;
+        }
+        Stage first = stages[0];
+        for (int i = 1; i < stages.length; i++) {
+            if (stages[i] != first) {
+                return null;
+            }
+        }
+        return first;
+    }
+
     /** ①目撃登録。新規に目撃状態へ遷移した場合のみ true を返す。 */
     public boolean recordSeen(Enemy.Kind kind) {
         if (kind == null) {

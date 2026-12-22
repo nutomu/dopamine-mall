@@ -16,6 +16,9 @@ public class DebugActions {
     public static final int MAX_FLOOR = 99;
     /** HP・攻撃力・防御力の設定範囲。 */
     public static final int MAX_STAT = 99;
+    /** 図鑑詳細度の一律設定範囲（0=未発見, 1=目撃, 2=撃破, 3=コンプ、Issue #292）。 */
+    public static final int MIN_ENCYCLOPEDIA_STAGE = Encyclopedia.Stage.UNSEEN.code;
+    public static final int MAX_ENCYCLOPEDIA_STAGE = Encyclopedia.Stage.MASTERED.code;
 
     private final MallScreen screen;
 
@@ -185,6 +188,25 @@ public class DebugActions {
         return ok;
     }
 
+    /** 全敵の図鑑詳細度を一律設定し、永続記録（Preferences）へ即時保存する（Issue #292）。
+     * 0=初期化（未発見）、1=目撃、2=撃破、3=コンプ（詳細解明）。範囲外は false。 */
+    public boolean setEncyclopediaStage(int stage) {
+        if (!Encyclopedia.isValidStageCode(stage)) {
+            screen.recordLastAction("debug:set_encyclopedia_stage", false);
+            return false;
+        }
+        boolean ok = screen.encyclopedia.setAllStages(stage);
+        if (ok) {
+            screen.encyclopedia.saveToPreferences();
+            if (!screen.encyclopedia.isTitleUnlocked(screen.runTitle)) {
+                screen.runTitle = screen.encyclopedia.selectedTitle();
+            }
+            screen.message = "DEBUG: Encyclopedia -> " + Encyclopedia.debugStageLabel(stage);
+        }
+        screen.recordLastAction("debug:set_encyclopedia_stage", ok);
+        return ok;
+    }
+
     /** 攻撃力・防御力のデバッグ用上書きを解除する（装備からの計算に戻る）。 */
     public void resetDebug() {
         screen.debugAttackOverride = null;
@@ -246,6 +268,10 @@ public class DebugActions {
                 "(e.g. \"GUARD_YOUNG\", \"DOPAKID_MALE\"). hp is 1.." + MAX_STAT + ",",
                 "atk/def are 0.." + MAX_STAT + ". False if the kind is",
                 "invalid or there is no free tile next to the player.");
+        appendHelpEntry(sb, "setEncyclopediaStage(n)",
+                "Set encyclopedia detail stage for all enemies",
+                "(" + MIN_ENCYCLOPEDIA_STAGE + "=unseen, 1=seen, 2=defeated, "
+                        + MAX_ENCYCLOPEDIA_STAGE + "=mastered) and save.");
         appendHelpEntry(sb, "resetDebug()",
                 "Clear the attack/defense overrides.");
         appendHelpEntry(sb, "help()",
@@ -260,6 +286,7 @@ public class DebugActions {
         sb.append("  __gameDebug.setFloor(3, \"12345\")\n");
         sb.append("  __gameDebug.giveItem(\"DRINK\")\n");
         sb.append("  __gameDebug.setHp(10)\n");
+        sb.append("  __gameDebug.setEncyclopediaStage(3)\n");
         return sb.toString();
     }
 
@@ -268,8 +295,12 @@ public class DebugActions {
     private static void appendHelpEntry(StringBuilder sb, String signature, String... lines) {
         sb.append("  ");
         sb.append(signature);
-        for (int i = signature.length() + 2; i < HELP_DESC_COL; i++) {
+        if (signature.length() + 2 >= HELP_DESC_COL) {
             sb.append(' ');
+        } else {
+            for (int i = signature.length() + 2; i < HELP_DESC_COL; i++) {
+                sb.append(' ');
+            }
         }
         sb.append(lines[0]);
         sb.append('\n');
