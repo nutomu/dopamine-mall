@@ -527,6 +527,66 @@ public class NotificationBannerTest {
                 + fntMeasurer.measure(truncated), fntMeasurer.measure(truncated) <= maxTextW);
     }
 
+    @Test
+    public void centerBannerDurationConstantsAreConsistent() {
+        assertTrue(NotificationBanner.CENTER_FADE_IN > 0f);
+        assertTrue(NotificationBanner.CENTER_HOLD_DURATION > 0f);
+        assertTrue(NotificationBanner.CENTER_FADE_OUT > 0f);
+        assertEquals(
+                NotificationBanner.CENTER_FADE_IN
+                        + NotificationBanner.CENTER_HOLD_DURATION
+                        + NotificationBanner.CENTER_FADE_OUT,
+                NotificationBanner.CENTER_DURATION,
+                0.0001f);
+    }
+
+    @Test
+    public void centerLineGradientAlphaIsSymmetricAndSmooth() {
+        assertEquals(1f, MallOverlayRenderer.centerLineGradientAlpha(0f), 0.0001f);
+        assertEquals(0f, MallOverlayRenderer.centerLineGradientAlpha(1f), 0.0001f);
+        assertEquals(0f, MallOverlayRenderer.centerLineGradientAlpha(-1f), 0.0001f);
+        assertEquals(0f, MallOverlayRenderer.centerLineGradientAlpha(1.5f), 0.0001f);
+        assertEquals(
+                MallOverlayRenderer.centerLineGradientAlpha(0.4f),
+                MallOverlayRenderer.centerLineGradientAlpha(-0.4f),
+                0.0001f);
+        float prev = 1f;
+        for (int i = 1; i <= 10; i++) {
+            float u = i / 10f;
+            float a = MallOverlayRenderer.centerLineGradientAlpha(u);
+            assertTrue("alpha must decrease monotonically at u=" + u, a < prev);
+            prev = a;
+        }
+    }
+
+    @Test
+    public void trackedTextWidthAddsLetterSpacingBetweenChars() {
+        assertEquals(0f, MallOverlayRenderer.trackedTextWidth(null, 0, 8f), 0.0001f);
+        assertEquals(0f, MallOverlayRenderer.trackedTextWidth(new float[] {20f}, 0, 8f), 0.0001f);
+        assertEquals(20f, MallOverlayRenderer.trackedTextWidth(new float[] {20f}, 1, 8f), 0.0001f);
+        assertEquals(48f, MallOverlayRenderer.trackedTextWidth(new float[] {20f, 20f}, 2, 8f), 0.0001f);
+        assertEquals(76f, MallOverlayRenderer.trackedTextWidth(new float[] {18f, 22f, 20f}, 3, 8f), 0.0001f);
+        assertEquals(40f, MallOverlayRenderer.trackedTextWidth(new float[] {20f, 20f}, 2, -5f), 0.0001f);
+    }
+
+    @Test
+    public void centerBannerConstantsMatchBorderlessSpec() {
+        assertTrue("Title scale should be larger than subtitle scale",
+                MallOverlayRenderer.CENTER_TITLE_SCALE > MallOverlayRenderer.CENTER_SUBTITLE_SCALE);
+        assertTrue("Title letter spacing should be positive",
+                MallOverlayRenderer.CENTER_TITLE_LETTER_SPACING > 0f);
+        assertTrue("Text shadow alpha should be visible",
+                MallOverlayRenderer.CENTER_SHADOW_ALPHA > 0.5f
+                        && MallOverlayRenderer.CENTER_SUBTITLE_SHADOW_ALPHA > 0.5f);
+        assertTrue("Subtitle color should be gold-toned (R > G > B)",
+                MallOverlayRenderer.CENTER_SUBTITLE_R > MallOverlayRenderer.CENTER_SUBTITLE_G
+                        && MallOverlayRenderer.CENTER_SUBTITLE_G > MallOverlayRenderer.CENTER_SUBTITLE_B);
+        assertTrue("Gradient line should have positive width and segments",
+                MallOverlayRenderer.CENTER_LINE_WIDTH > 0f
+                        && MallOverlayRenderer.CENTER_LINE_HEIGHT > 0f
+                        && MallOverlayRenderer.CENTER_LINE_SEGMENTS >= 4);
+    }
+
     private static Map<Character, Integer> loadGlyphAdvances(File fntFile) throws Exception {
         Map<Character, Integer> advances = new HashMap<Character, Integer>();
         Pattern p = Pattern.compile("char id=(\\d+).*?xadvance=(-?\\d+)");

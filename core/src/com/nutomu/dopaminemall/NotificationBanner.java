@@ -15,12 +15,14 @@ package com.nutomu.dopaminemall;
  */
 public final class NotificationBanner {
 
-    /** 中央オーバーレイ（フロア移動・施設入室）の表示時間（秒）。1〜1.5秒の仕様に合わせる。 */
-    public static final float CENTER_DURATION = 1.4f;
-    /** 中央オーバーレイのフェードイン時間（秒）。 */
+    /** 中央オーバーレイ（フロア移動・施設入室）のフェードイン時間（秒、Issue #287）。 */
     public static final float CENTER_FADE_IN = 0.12f;
-    /** 中央オーバーレイのフェードアウト時間（秒）。 */
+    /** 中央オーバーレイの保持時間（秒、Issue #287）。 */
+    public static final float CENTER_HOLD_DURATION = 0.88f;
+    /** 中央オーバーレイのフェードアウト時間（秒、Issue #287）。 */
     public static final float CENTER_FADE_OUT = 0.40f;
+    /** 中央オーバーレイの総表示時間（秒：フェードイン＋保持＋フェードアウト = 1.4秒）。 */
+    public static final float CENTER_DURATION = CENTER_FADE_IN + CENTER_HOLD_DURATION + CENTER_FADE_OUT;
 
     /** 下部メッセージの最大表示行数（通常は行数分だけせり上がり、最大4行まで拡張。Issue #279）。 */
     public static final int MAX_BOTTOM_LINES = 4;
