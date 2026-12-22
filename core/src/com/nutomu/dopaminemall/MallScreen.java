@@ -3318,7 +3318,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (fp != currentFacility) {
             currentFacility = fp;
             if (fp != null) {
-                notificationBanner.showCenter(fp.kind.label(), fp.kind.description());
+                notificationBanner.showCenter(floorNumber + "F", fp.kind.label());
             }
         }
         if (fp == null) {
