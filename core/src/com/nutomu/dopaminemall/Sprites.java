@@ -808,7 +808,7 @@ public class Sprites {
     /** アイテムの種類に対応するスプライト。
      * 状態異常・割合／固定ダメージ・特殊武器の13種はシオリ生成の
      * アイコン（2026-12-14差し替え）。それ以外は従来画像、
-     * 未対応の種類はドリンク絵にフォールバックする。 */
+     * 未配置の種類（HAMBURGER 等）はドリンク絵にフォールバックする。 */
     public TextureRegion itemTexture(Item.Kind kind) {
         switch (kind) {
             case DRINK:
