@@ -1386,19 +1386,22 @@ public class MallScreen implements Screen, InputProcessor {
         return dist;
     }
 
-    /** カメラをプレイヤーに追従させる（フロアの端でははみ出さない）。描画用の補間位置を使う。 */
-    private void followCamera() {
-        float px = tileX(playerRx);
-        float py = tileY(playerRy);
+    private final float[] cameraPosBuf = new float[2];
+
+    /**
+     * プレイヤーの描画補間座標からカメラ位置を計算し、フロア端クランプ後に整数ピクセルへスナップする（Issue #313）。
+     * 小数カメラ座標によるビットマップフォント・HUD・タイルのサブピクセル震えを防ぐ。
+     */
+    static void computeSnappedCameraPosition(float targetX, float targetY, int floorW, int floorH, float[] out) {
         // 見下ろし世界の範囲（タイル中心 ± 半タイル）
         float minX = -TILE / 2f;
-        float maxX = (floor.w - 1) * TILE + TILE / 2f;
-        float minY = -(floor.h - 1) * TILE - TILE / 2f;
+        float maxX = (floorW - 1) * TILE + TILE / 2f;
+        float minY = -(floorH - 1) * TILE - TILE / 2f;
         float maxY = TILE / 2f + 96f; // 上の行の家具・キャラクターが画面上にはみ出す分
         float worldW = maxX - minX;
         float worldH = maxY - minY;
-        float cx = px;
-        float cy = py;
+        float cx = targetX;
+        float cy = targetY;
         if (worldW <= VIEW_W) {
             cx = (minX + maxX) / 2f;
         } else {
@@ -1409,7 +1412,14 @@ public class MallScreen implements Screen, InputProcessor {
         } else {
             cy = Math.max(minY + VIEW_H / 2f, Math.min(maxY - VIEW_H / 2f, cy));
         }
-        camera.position.set(cx, cy, 0);
+        out[0] = Math.round(cx);
+        out[1] = Math.round(cy);
+    }
+
+    /** カメラをプレイヤーに追従させる（フロアの端でははみ出さない）。描画用の補間位置を使う。 */
+    private void followCamera() {
+        computeSnappedCameraPosition(tileX(playerRx), tileY(playerRy), floor.w, floor.h, cameraPosBuf);
+        camera.position.set(cameraPosBuf[0], cameraPosBuf[1], 0);
         camera.update();
     }
 
