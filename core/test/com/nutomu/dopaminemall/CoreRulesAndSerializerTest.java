@@ -55,6 +55,34 @@ public class CoreRulesAndSerializerTest {
     }
 
     @Test
+    public void dopamineDecayScalesExponentiallyAbove100Percent() {
+        // 100%以下は現行の基本減少率（1.0x = 0.25%/turn）を維持
+        assertEquals(1.0f, GameRules.dopamineDecayMultiplier(0f), 0.0001f);
+        assertEquals(1.0f, GameRules.dopamineDecayMultiplier(50f), 0.0001f);
+        assertEquals(1.0f, GameRules.dopamineDecayMultiplier(100f), 0.0001f);
+        assertEquals(MallScreen.DOPAMINE_DECAY_PER_TURN, GameRules.dopamineDecayPerTurn(100f), 0.0001f);
+
+        // 100%超は指数関数的に増加（a=3.5, k=4.0: 150%≈1.592x, 180%≈2.924x, 200%=5.0x）
+        float m120 = GameRules.dopamineDecayMultiplier(120f);
+        float m150 = GameRules.dopamineDecayMultiplier(150f);
+        float m180 = GameRules.dopamineDecayMultiplier(180f);
+        float m200 = GameRules.dopamineDecayMultiplier(200f);
+
+        assertEquals(1.592f, m150, 0.005f);
+        assertEquals(2.924f, m180, 0.005f);
+        assertEquals(5.0f, m200, 0.0001f);
+        assertEquals(MallScreen.DOPAMINE_DECAY_PER_TURN * 5.0f,
+                GameRules.dopamineDecayPerTurn(200f), 0.0001f);
+
+        // 単調増加かつ後半ほど急に立ち上がる（凸性）
+        assertTrue(1.0f < m120 && m120 < m150 && m150 < m180 && m180 < m200);
+        assertTrue((m180 - m150) > (m150 - m120));
+
+        // 200%超の入力でも5.0xにクランプされる
+        assertEquals(5.0f, GameRules.dopamineDecayMultiplier(250f), 0.0001f);
+    }
+
+    @Test
     public void effectiveAttackAndDefenseApplyBoostAndOverride() {
         assertEquals(6f, GameRules.playerAttackEffective(6, 1, null, 100f, null), 0.001f);
         assertEquals(7.8f, GameRules.playerAttackEffective(6, 1, null, 200f, null), 0.001f);
