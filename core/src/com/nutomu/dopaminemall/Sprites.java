@@ -869,6 +869,8 @@ public class Sprites {
                 return cachedRegion("drink");
             case ONIGIRI:
                 return cachedRegion("onigiri");
+            case HAMBURGER:
+                return cachedRegion("hamburger");
             case SWEETS:
                 return cachedRegion("cake");
             case UMBRELLA:
