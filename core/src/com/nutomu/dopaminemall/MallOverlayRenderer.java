@@ -41,6 +41,66 @@ final class MallOverlayRenderer {
     static final float STATUS_SHADOW_OFFSET_Y = 2.0f;
     static final float STATUS_SHADOW_ALPHA = 0.90f;
 
+    /** フロア／施設入場の中央枠なしテキスト表示定数（Issue #287：案A）。 */
+    static final float CENTER_BANNER_OFFSET_Y = 36f;
+    static final float CENTER_TITLE_SCALE = 1.50f;
+    static final float CENTER_TITLE_LETTER_SPACING = 8f;
+    static final float CENTER_TITLE_R = 1.00f;
+    static final float CENTER_TITLE_G = 0.98f;
+    static final float CENTER_TITLE_B = 0.92f;
+    static final float CENTER_SUBTITLE_SCALE = 0.95f;
+    static final float CENTER_SUBTITLE_R = 0.96f;
+    static final float CENTER_SUBTITLE_G = 0.80f;
+    static final float CENTER_SUBTITLE_B = 0.38f;
+    static final float CENTER_SHADOW_OFFSET_X = 2.5f;
+    static final float CENTER_SHADOW_OFFSET_Y = 2.5f;
+    static final float CENTER_SHADOW_ALPHA = 0.90f;
+    static final float CENTER_SUBTITLE_SHADOW_OFFSET_X = 1.8f;
+    static final float CENTER_SUBTITLE_SHADOW_OFFSET_Y = 1.8f;
+    static final float CENTER_SUBTITLE_SHADOW_ALPHA = 0.88f;
+    static final float CENTER_LINE_WIDTH = 280f;
+    static final float CENTER_LINE_HEIGHT = 1.5f;
+    static final int CENTER_LINE_SEGMENTS = 16;
+    static final float CENTER_LINE_R = 0.96f;
+    static final float CENTER_LINE_G = 0.80f;
+    static final float CENTER_LINE_B = 0.38f;
+    static final float CENTER_LINE_MAX_ALPHA = 0.85f;
+    static final float CENTER_TITLE_GAP_ABOVE_LINE = 14f;
+    static final float CENTER_SUBTITLE_GAP_BELOW_LINE = 14f;
+
+    /**
+     * 中央バナーのグラデーションライン用アルファ減衰関数（Issue #287）。
+     * 中央（{@code normalizedFromCenter == 0}）で 1.0、左右端（{@code >= 1}）で 0.0 を返す。
+     */
+    static float centerLineGradientAlpha(float normalizedFromCenter) {
+        float t = Math.abs(normalizedFromCenter);
+        if (t >= 1f) {
+            return 0f;
+        }
+        float inv = 1f - t;
+        return inv * inv;
+    }
+
+    /**
+     * 字間（letterSpacing）を適用した文字列の総幅を計算する純粋ヘルパー（Issue #287）。
+     * 1文字以下の場合は字間を加算しない。負の字間は 0 として扱う。
+     */
+    static float trackedTextWidth(float[] charAdvances, int count, float letterSpacing) {
+        if (charAdvances == null || count <= 0) {
+            return 0f;
+        }
+        int n = Math.min(count, charAdvances.length);
+        float spacing = Math.max(0f, letterSpacing);
+        float total = 0f;
+        for (int i = 0; i < n; i++) {
+            total += Math.max(0f, charAdvances[i]);
+        }
+        if (n > 1) {
+            total += spacing * (n - 1);
+        }
+        return total;
+    }
+
     /** ストーリー会話 D1白バー（Issue #280）。画面下部いっぱいの純白バー＋話者1人の上半身。 */
     static final float STORY_BAR_H = 152f;
     static final float STORY_BUST_H = 560f;
@@ -341,6 +401,9 @@ final class MallOverlayRenderer {
     private final float[] startTabBarGeom = new float[4];
     private final float[] helpPanelGeom = new float[4];
     private final float[] helpSectionBarGeom = new float[4];
+    /** 中央バナーのグラデーションライン描画用 Color（毎フレームのアロケーション回避、Issue #287）。 */
+    private final Color centerLineLeft = new Color();
+    private final Color centerLineRight = new Color();
 
     /** 下部メッセージの省略結果キャッシュ（退場行スロット含む。毎フレームの計測・文字列生成を避ける。Issue #188 / #279）。 */
     private final String[] cachedStatusRaw = new String[NotificationBanner.MAX_BOTTOM_LINES + 1];
@@ -2275,8 +2338,9 @@ final class MallOverlayRenderer {
     }
 
     /**
-     * フロア移動・施設入室時の中央オーバーレイ表示（Issue #147、トルネコ風）。
-     * 入力をブロックせず、1〜1.5秒でフェードアウトする。
+     * フロア移動・施設入室時の中央テキスト表示（Issue #147 / #287：案A・枠なし）。
+     * 枠・背景ボックスを廃し、上段にフロア数（大きく字間広め）、間に細い金色グラデーションライン、
+     * 下段にフロア名／施設名（小さめ金色系）を影付きで描く。入力を妨げず自動でフェードアウトする。
      */
     void drawCenterBanner(NotificationBanner banner) {
         if (banner == null || !banner.isCenterActive()) {
@@ -2291,59 +2355,121 @@ final class MallOverlayRenderer {
         boolean hasSubtitle = subtitle != null && !subtitle.isEmpty();
 
         float cx = camera.position.x;
-        float cy = camera.position.y + 36f;
-        float bandW = MallScreen.VIEW_W - MallScreen.SIDE_W * 2f;
-        float bandH = hasSubtitle ? 108f : 74f;
-        float bandX = cx - bandW / 2f;
-        float bandY = cy - bandH / 2f;
+        float cy = camera.position.y + CENTER_BANNER_OFFSET_Y;
 
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shapes.setProjectionMatrix(camera.combined);
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.04f, 0.04f, 0.08f, 0.74f * alpha);
-        shapes.rect(bandX, bandY, bandW, bandH);
-        shapes.setColor(1f, 0.86f, 0.42f, 0.85f * alpha);
-        shapes.rect(bandX, bandY + bandH - 2f, bandW, 2f);
-        shapes.rect(bandX, bandY, bandW, 2f);
-        shapes.setColor(1f, 0.92f, 0.65f, 0.30f * alpha);
-        shapes.rect(bandX, bandY + bandH - 6f, bandW, 1f);
-        shapes.rect(bandX, bandY + 5f, bandW, 1f);
-        shapes.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
+        if (hasSubtitle) {
+            float lineHalfW = CENTER_LINE_WIDTH * 0.5f;
+            float lineLeftX = cx - lineHalfW;
+            float lineY = cy - CENTER_LINE_HEIGHT * 0.5f;
+            float segW = CENTER_LINE_WIDTH / CENTER_LINE_SEGMENTS;
+            Gdx.gl.glEnable(GL20.GL_BLEND);
+            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+            shapes.setProjectionMatrix(camera.combined);
+            shapes.begin(ShapeRenderer.ShapeType.Filled);
+            for (int i = 0; i < CENTER_LINE_SEGMENTS; i++) {
+                float u0 = ((float) i / CENTER_LINE_SEGMENTS) * 2f - 1f;
+                float u1 = ((float) (i + 1) / CENTER_LINE_SEGMENTS) * 2f - 1f;
+                float a0 = centerLineGradientAlpha(u0) * CENTER_LINE_MAX_ALPHA * alpha;
+                float a1 = centerLineGradientAlpha(u1) * CENTER_LINE_MAX_ALPHA * alpha;
+                centerLineLeft.set(CENTER_LINE_R, CENTER_LINE_G, CENTER_LINE_B, a0);
+                centerLineRight.set(CENTER_LINE_R, CENTER_LINE_G, CENTER_LINE_B, a1);
+                shapes.rect(lineLeftX + i * segW, lineY, segW, CENTER_LINE_HEIGHT,
+                        centerLineLeft, centerLineRight, centerLineRight, centerLineLeft);
+            }
+            shapes.end();
+            Gdx.gl.glDisable(GL20.GL_BLEND);
+        }
 
         BitmapFont titleFont = Fonts.font;
         BitmapFont subFont = Fonts.hudFont;
-        float origScaleX = titleFont.getData().scaleX;
-        float origScaleY = titleFont.getData().scaleY;
+        float origTitleScaleX = titleFont.getData().scaleX;
+        float origTitleScaleY = titleFont.getData().scaleY;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         try {
-            titleFont.getData().setScale(origScaleX * 1.25f, origScaleY * 1.25f);
+            titleFont.getData().setScale(
+                    origTitleScaleX * CENTER_TITLE_SCALE,
+                    origTitleScaleY * CENTER_TITLE_SCALE);
             layout.setText(titleFont, title);
-            float titleX = cx - layout.width / 2f;
+            float trackedW = measureTrackedTextWidth(titleFont, title, CENTER_TITLE_LETTER_SPACING);
+            float titleX = cx - trackedW * 0.5f;
             float titleY = hasSubtitle
-                    ? cy + layout.height * 0.65f + 12f
-                    : cy + layout.height / 2f;
-            titleFont.setColor(0f, 0f, 0f, 0.78f * alpha);
-            titleFont.draw(batch, title, titleX + 2f, titleY - 2f);
-            titleFont.setColor(1f, 0.96f, 0.80f, alpha);
-            titleFont.draw(batch, title, titleX, titleY);
+                    ? cy + CENTER_TITLE_GAP_ABOVE_LINE + layout.height
+                    : cy + layout.height * 0.5f;
+            titleFont.setColor(0f, 0f, 0f, CENTER_SHADOW_ALPHA * alpha);
+            drawTrackedText(titleFont, title,
+                    titleX + CENTER_SHADOW_OFFSET_X, titleY - CENTER_SHADOW_OFFSET_Y,
+                    CENTER_TITLE_LETTER_SPACING);
+            titleFont.setColor(CENTER_TITLE_R, CENTER_TITLE_G, CENTER_TITLE_B, alpha);
+            drawTrackedText(titleFont, title, titleX, titleY, CENTER_TITLE_LETTER_SPACING);
         } finally {
-            titleFont.getData().setScale(origScaleX, origScaleY);
+            titleFont.getData().setScale(origTitleScaleX, origTitleScaleY);
             titleFont.setColor(Color.WHITE);
         }
         if (hasSubtitle) {
-            layout.setText(subFont, subtitle);
-            float subX = cx - layout.width / 2f;
-            float subY = cy - 14f;
-            subFont.setColor(0f, 0f, 0f, 0.75f * alpha);
-            subFont.draw(batch, subtitle, subX + 1.5f, subY - 1.5f);
-            subFont.setColor(0.92f, 0.94f, 0.98f, alpha);
-            subFont.draw(batch, subtitle, subX, subY);
-            subFont.setColor(Color.WHITE);
+            float origSubScaleX = subFont.getData().scaleX;
+            float origSubScaleY = subFont.getData().scaleY;
+            try {
+                subFont.getData().setScale(
+                        origSubScaleX * CENTER_SUBTITLE_SCALE,
+                        origSubScaleY * CENTER_SUBTITLE_SCALE);
+                layout.setText(subFont, subtitle);
+                float subX = cx - layout.width * 0.5f;
+                float subY = cy - CENTER_SUBTITLE_GAP_BELOW_LINE;
+                subFont.setColor(0f, 0f, 0f, CENTER_SUBTITLE_SHADOW_ALPHA * alpha);
+                subFont.draw(batch, subtitle,
+                        subX + CENTER_SUBTITLE_SHADOW_OFFSET_X,
+                        subY - CENTER_SUBTITLE_SHADOW_OFFSET_Y);
+                subFont.setColor(CENTER_SUBTITLE_R, CENTER_SUBTITLE_G, CENTER_SUBTITLE_B, alpha);
+                subFont.draw(batch, subtitle, subX, subY);
+            } finally {
+                subFont.getData().setScale(origSubScaleX, origSubScaleY);
+                subFont.setColor(Color.WHITE);
+            }
         }
         batch.end();
+    }
+
+    /** 字間（letterSpacing）を適用した文字列の描画幅をグリフ送り幅から計算する（0アロケーション、GWT互換）。 */
+    private float measureTrackedTextWidth(BitmapFont font, String text, float letterSpacing) {
+        if (text == null || text.isEmpty()) {
+            return 0f;
+        }
+        BitmapFont.BitmapFontData data = font.getData();
+        float scaleX = data.scaleX;
+        float spacing = Math.max(0f, letterSpacing);
+        float total = 0f;
+        int len = text.length();
+        for (int i = 0; i < len; i++) {
+            BitmapFont.Glyph g = data.getGlyph(text.charAt(i));
+            if (g != null) {
+                total += g.xadvance * scaleX;
+            }
+        }
+        if (len > 1) {
+            total += spacing * (len - 1);
+        }
+        return total;
+    }
+
+    /** 字間（letterSpacing）を適用して1文字ずつ描画する（String生成なし、GWT互換）。 */
+    private void drawTrackedText(BitmapFont font, String text, float x, float y, float letterSpacing) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        BitmapFont.BitmapFontData data = font.getData();
+        float scaleX = data.scaleX;
+        float spacing = Math.max(0f, letterSpacing);
+        float cursorX = x;
+        int len = text.length();
+        for (int i = 0; i < len; i++) {
+            font.draw(batch, text, cursorX, y, i, i + 1, 0f,
+                    com.badlogic.gdx.utils.Align.left, false);
+            BitmapFont.Glyph g = data.getGlyph(text.charAt(i));
+            if (g != null) {
+                cursorX += g.xadvance * scaleX + spacing;
+            }
+        }
     }
 
     /**
