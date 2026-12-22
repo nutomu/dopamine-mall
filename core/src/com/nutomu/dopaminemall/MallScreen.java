@@ -411,7 +411,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** おせっかい店員が主人公を追い始める距離（通常の CHASE_RANGE=5 より遠い）。 */
     private static final int MEDDLESOME_CHASE_RANGE = 8;
     /** ゲームセンター店員がメダルを投げる射程（チェビシェフ距離）。 */
-    private static final int ARCADE_RANGE = 4;
+    // ゲームセンター店員のメダル投擲射程は Item.Kind.MEDAL.throwRange へ統一（Issue #284）。
     /** ダーツの射程（シレンの矢と同じ10マス）。 */
     private static final int ARROW_RANGE = 10;
     /** ショッピングカートのダメージ倍率（攻撃力×1.2。2026-12-15決定、
@@ -539,6 +539,29 @@ public class MallScreen implements Screen, InputProcessor {
             this.x = x;
             this.y = y;
             this.enemyHit = enemyHit;
+            this.duration = duration;
+            this.timer = duration;
+        }
+    }
+    /** 進行中の投擲アニメーション一覧（主人公・敵共通、Issue #284）。 */
+    private final List<ProjectileAndCartLogic.ThrowAnim> activeThrowAnims =
+            new ArrayList<ProjectileAndCartLogic.ThrowAnim>();
+    /** 投擲の命中・壁衝突エフェクト一覧（Issue #284）。 */
+    private final List<ThrowImpactEffect> throwImpactEffects = new ArrayList<ThrowImpactEffect>();
+    private final int[] throwHitBufX = new int[16];
+    private final int[] throwHitBufY = new int[16];
+
+    private static final class ThrowImpactEffect {
+        final float x;
+        final float y;
+        final boolean targetHit;
+        final float duration;
+        float timer;
+
+        ThrowImpactEffect(float x, float y, boolean targetHit, float duration) {
+            this.x = x;
+            this.y = y;
+            this.targetHit = targetHit;
             this.duration = duration;
             this.timer = duration;
         }
@@ -915,6 +938,8 @@ public class MallScreen implements Screen, InputProcessor {
         blockedCartTurn = -1;
         activeCartAnims.clear();
         cartImpactEffects.clear();
+        activeThrowAnims.clear();
+        throwImpactEffects.clear();
         monsterHouseAnnounced = false;
         infoDeskAnnounced = false;
         toiletAnnounced = false;
@@ -4781,6 +4806,11 @@ public class MallScreen implements Screen, InputProcessor {
                         recordEvent("roll_spin");
                     }
                 });
+        activeThrowAnims.add(new ProjectileAndCartLogic.ThrowAnim(throwKind, res, false));
+        // 敵に当たらなかった投擲アイテムは消費せず最後の歩行可能マスへ床ドロップする（トルネコ式、Issue #284）。
+        if (!res.hitAny) {
+            dropItemAtOrNear(throwKind, res.dropX, res.dropY);
+        }
         if (res.stopReason == ProjectileAndCartLogic.ThrowStopReason.WALL) {
             if (!res.hitAny) {
                 setMessage(throwKind == Item.Kind.DARTS
@@ -5122,10 +5152,10 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return false;
         }
-        // ゲームセンター店員：射程内・射線が通ればメダルを投げる（2026-12-08実装）。
-        if (allowAttack && e.kind == Enemy.Kind.ARCADE_CLERK && dist >= 2
-                && dist <= ARCADE_RANGE
-                && hasLineOfSight(e.x, e.y, playerX, playerY)) {
+        // ゲームセンター店員：主人公が8方向直線上・メダル射程内で射線が通るときだけ投げる（Issue #284）。
+        if (allowAttack && e.kind == Enemy.Kind.ARCADE_CLERK
+                && ProjectileAndCartLogic.canThrowStraightTo(
+                        floor, e.x, e.y, playerX, playerY, 2, Item.Kind.MEDAL.throwRange)) {
             throwMedal(e);
             return false;
         }
@@ -5432,6 +5462,22 @@ public class MallScreen implements Screen, InputProcessor {
      * 遠距離から与える。被弾時の画面フラッシュとメッセージは通常攻撃と同じ。
      */
     private void throwMedal(Enemy clerk) {
+        int[] dir = ProjectileAndCartLogic.alignedEightDirection(
+                clerk.x, clerk.y, playerX, playerY);
+        if (dir == null) {
+            return;
+        }
+        clerk.facing = directionOf(dir[0], dir[1]);
+        sfx.play(SoundEffects.Se.ITEM_THROW);
+        ProjectileAndCartLogic.ThrowResult res = ProjectileAndCartLogic.simulateEnemyThrow(
+                floor, Item.Kind.MEDAL, clerk, playerX, playerY,
+                dir[0], dir[1], enemies, playRng);
+        activeThrowAnims.add(new ProjectileAndCartLogic.ThrowAnim(Item.Kind.MEDAL, res, true));
+        if (!res.hitAny) {
+            dropItemAtOrNear(Item.Kind.MEDAL, res.dropX, res.dropY);
+            setMessage(Localization.t("msg.arcade_throw_miss", clerk.label()));
+            return;
+        }
         // 防具コンボの軽減系メッセージは被弾メッセージより後に表示するため一時保持する（Issue #213）。
         String[] armorPreComboMsg = new String[1];
         int damage = applyArmorComboPreDamage(
@@ -5443,7 +5489,6 @@ public class MallScreen implements Screen, InputProcessor {
         }
         recordEvent("damaged");
         flash(1f, 0.2f, 0.2f);
-        clerk.facing = directionOf(playerX - clerk.x, playerY - clerk.y);
         slashTimer = SLASH_TIME;
         slashX = playerX;
         slashY = playerY;
@@ -8061,6 +8106,7 @@ public class MallScreen implements Screen, InputProcessor {
         mineExplosions.update(delta);
         updatePickupEffects(delta);
         updateCartPushAnims(delta);
+        updateThrowAnims(delta);
         // 入力を先に処理してから補間を進める。逆順だと、そのフレームで
         // 出した一歩が次のフレームまで描画に現れず、1マスごとに
         // 1フレーム止まって見える（2026-12-13指摘）。
@@ -8154,6 +8200,7 @@ public class MallScreen implements Screen, InputProcessor {
             batch.setColor(1f, 1f, 1f, 1f);
         }
         drawCartImpactBatchEffects();
+        drawThrowAnimBatchEffects();
         batch.end();
 
         // 階層別の雰囲気オーバーレイ＋パーティクル（主人公中心の同心円状の光は廃止、Issue #288）
@@ -8176,6 +8223,7 @@ public class MallScreen implements Screen, InputProcessor {
         drawMineExplosions();
         // カートの敵衝突・壁衝突リング演出（Issue #249）
         drawCartImpactShapeEffects();
+        drawThrowImpactShapeEffects();
         // パーティクル（きらめき・撃破時の破片。霧はテクスチャ付きなので後で描く）
         for (Particle p : particles) {
             if (p.tex != null) {
@@ -8939,6 +8987,97 @@ public class MallScreen implements Screen, InputProcessor {
                 shapes.circle(cx, cy, TILE * (0.14f + progress * 0.38f), 16);
                 shapes.setColor(1f, 0.85f, 0.45f, 0.45f * t);
                 shapes.circle(cx, cy, TILE * (0.08f + progress * 0.20f), 14);
+            }
+        }
+    }
+
+    /** 投擲アニメーションと命中・壁衝突エフェクトの更新（Issue #284）。 */
+    private void updateThrowAnims(float delta) {
+        for (int i = activeThrowAnims.size() - 1; i >= 0; i--) {
+            ProjectileAndCartLogic.ThrowAnim a = activeThrowAnims.get(i);
+            a.update(delta);
+            int hits = a.consumeNewlyReachedHits(throwHitBufX, throwHitBufY);
+            for (int h = 0; h < hits; h++) {
+                throwImpactEffects.add(new ThrowImpactEffect(
+                        throwHitBufX[h], throwHitBufY[h], true, 0.20f));
+            }
+            if (a.consumeWallImpactTriggered()) {
+                float lastX = a.pathX.length > 0 ? a.pathX[a.pathX.length - 1] : a.impactX;
+                float lastY = a.pathY.length > 0 ? a.pathY[a.pathY.length - 1] : a.impactY;
+                float ix = (lastX + a.impactX) * 0.5f;
+                float iy = (lastY + a.impactY) * 0.5f;
+                throwImpactEffects.add(new ThrowImpactEffect(ix, iy, false, 0.18f));
+                sfx.playBump();
+            }
+            if (a.isFinished()) {
+                activeThrowAnims.remove(i);
+            }
+        }
+        for (int i = throwImpactEffects.size() - 1; i >= 0; i--) {
+            ThrowImpactEffect ef = throwImpactEffects.get(i);
+            ef.timer -= delta;
+            if (ef.timer <= 0f) {
+                throwImpactEffects.remove(i);
+            }
+        }
+    }
+
+    /** 飛行中・転がり中の投擲アイテムと命中ヒットスターの描画（SpriteBatch パス、Issue #284）。 */
+    private void drawThrowAnimBatchEffects() {
+        if (activeThrowAnims.isEmpty() && throwImpactEffects.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < activeThrowAnims.size(); i++) {
+            ProjectileAndCartLogic.ThrowAnim a = activeThrowAnims.get(i);
+            float rx = a.renderX();
+            float ry = a.renderY();
+            float cx = tileX(rx);
+            float groundY = tileY(ry);
+            float size = TILE * (a.kind.rolling ? 0.56f : 0.48f);
+            float lift = TILE * (a.kind.rolling ? 0.10f : 0.26f);
+            sprites.drawShadow(batch, cx, groundY - TILE * 0.18f, size * 0.72f);
+            TextureRegion tex = sprites.itemTexture(a.kind);
+            if (tex != null) {
+                batch.setColor(1f, 1f, 1f, 1f);
+                batch.draw(tex, cx - size / 2f, groundY + lift - size / 2f,
+                        size / 2f, size / 2f, size, size, 1f, 1f, a.rotationDegrees());
+            }
+        }
+        for (int i = 0; i < throwImpactEffects.size(); i++) {
+            ThrowImpactEffect ef = throwImpactEffects.get(i);
+            if (!ef.targetHit) {
+                continue;
+            }
+            float t = Math.max(0f, ef.timer / ef.duration);
+            float scale = 0.55f + (1f - t) * 0.40f;
+            float size = TILE * scale;
+            float fx = tileX(ef.x);
+            float fy = tileY(ef.y);
+            batch.setColor(1f, 0.90f, 0.40f, t);
+            batch.draw(sprites.hitstar, fx - size / 2f, fy - size / 2f, size, size);
+        }
+        batch.setColor(1f, 1f, 1f, 1f);
+    }
+
+    /** 投擲の命中・壁衝突時の衝撃波リング演出（ShapeRenderer パス、Issue #284）。 */
+    private void drawThrowImpactShapeEffects() {
+        if (throwImpactEffects.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < throwImpactEffects.size(); i++) {
+            ThrowImpactEffect ef = throwImpactEffects.get(i);
+            float t = Math.max(0f, ef.timer / ef.duration);
+            float progress = 1f - t;
+            float cx = tileX(ef.x);
+            float cy = tileY(ef.y);
+            if (ef.targetHit) {
+                shapes.setColor(1f, 0.70f, 0.25f, 0.52f * t);
+                shapes.circle(cx, cy, TILE * (0.16f + progress * 0.38f), 16);
+            } else {
+                shapes.setColor(0.95f, 0.92f, 0.76f, 0.58f * t);
+                shapes.circle(cx, cy, TILE * (0.12f + progress * 0.30f), 14);
+                shapes.setColor(1f, 0.88f, 0.50f, 0.42f * t);
+                shapes.circle(cx, cy, TILE * (0.06f + progress * 0.16f), 12);
             }
         }
     }

@@ -852,6 +852,9 @@ public class Sprites {
             case STUN_GUN:
                 return cachedRegion("stun_gun");
             // 投擲系・転がる系（2026-12-15決定。アイコンは仮描画）。
+            // メダルは専用アイコン未配置のため既存の coins リージョンを流用（Issue #284）。
+            case MEDAL:
+                return cachedRegion("coins");
             case MARBLE:
                 return cachedRegion("marble");
             case BATTERY:

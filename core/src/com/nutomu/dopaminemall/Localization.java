@@ -445,6 +445,8 @@ public final class Localization {
         // ゲームセンター店員：射線が通ればメダルを投げて遠距離攻撃する。
         put("msg.arcade_throw", "%s threw a medal! %d dmg!",
                 "%sがメダルを投げた！%d ダメージ！");
+        put("msg.arcade_throw_miss", "%s threw a medal, but it missed!",
+                "%sがメダルを投げたが外れた！");
         // 割引シールを貼る店員：隣接時、攻撃の代わりに持ち物へシールを貼る。
         put("msg.discount_sticker", "A discount sticker hit %s! (Enhance %s -> %s)",
                 "%sに割引シールを貼られた！（強化値 %s → %s）");
