@@ -1009,6 +1009,26 @@ public class Sprites {
         }
     }
 
+    /** NPC会話バーのフォールバック用スプライトを返す（スプラッシュ未配置・アルファなし時、Issue #291）。 */
+    public TextureRegion npcPortrait(DepositNpc.NpcKind kind) {
+        if (kind == null) {
+            return null;
+        }
+        String spriteName = kind == DepositNpc.NpcKind.BLACKSMITH
+                ? "npc_custom_shop" : "npc_reseller";
+        try {
+            TextureRegion region = cachedRegion(spriteName);
+            if (region != null) {
+                return region;
+            }
+        } catch (Exception ignored) {
+            // 専用NPCスプライト未存在時は店員スプライトへフォールバック
+        }
+        Enemy.Kind fallbackKind = kind == DepositNpc.NpcKind.BLACKSMITH
+                ? Enemy.Kind.CHARISMATIC_CLERK : Enemy.Kind.MEDDLESOME_CLERK;
+        return enemyPortrait(fallbackKind, false);
+    }
+
     public void dispose() {
         tilesAtlas.dispose();
         charactersAtlas.dispose();
