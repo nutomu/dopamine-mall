@@ -1788,18 +1788,137 @@ final class MallOverlayRenderer {
         return start;
     }
 
-    /** 預かりNPCメニューの矩形（描画とタップ判定で共通。Issue #151 / #182）。
+    // ── NPC会話バー＋メニュー同時表示のレイアウト定数（Issue #291、ストーリーD1/N3と同系統） ──
+    static final float NPC_DIALOG_BAR_H = STORY_BAR_H;
+    static final float NPC_DIALOG_BUST_X = STORY_BUST_X;
+    static final float NPC_DIALOG_BUST_H = STORY_BUST_H;
+    static final float NPC_DIALOG_BUST_MAX_W = STORY_BUST_MAX_W;
+    static final float NPC_DIALOG_TEXT_X = STORY_TEXT_X;
+    static final float NPC_DIALOG_TEXT_RIGHT_PAD = STORY_TEXT_RIGHT_PAD;
+    static final float NPC_DIALOG_DIM_ALPHA = STORY_DIM_ALPHA;
+    static final int NPC_DIALOG_BAR_RGB = STORY_BAR_RGB;
+    static final int NPC_DIALOG_NAME_RGB = STORY_NAME_RGB;
+    static final int NPC_DIALOG_BODY_RGB = STORY_BODY_RGB;
+    static final float NPC_DIALOG_NAME_BASELINE_FROM_BAR_TOP = STORY_NAME_BASELINE_FROM_BAR_TOP;
+    static final float NPC_DIALOG_BODY_BASELINE_FROM_NAME = STORY_BODY_BASELINE_FROM_NAME;
+    static final float NPC_MENU_PANEL_W = 780f;
+    static final float NPC_MENU_LINE_H = 34f;
+    static final float NPC_MENU_RIGHT_MARGIN = 36f;
+    static final float NPC_MENU_BOTTOM_GAP = 20f;
+    static final float NPC_MENU_TOP_MARGIN = 20f;
+
+    /**
+     * NPC同時表示メニューの矩形を計算する（OpenGL非依存の純粋計算、Issue #291）。
+     * 画面左の立ち絵（NPC_DIALOG_BUST_X + NPC_DIALOG_BUST_MAX_W）と下部白バー（NPC_DIALOG_BAR_H）
+     * に重ならない画面右側領域に配置する。
+     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。
+     */
+    static float[] computeNpcMenuGeometry(float camX, float camY, int bodyRows, float[] out) {
+        float panelW = NPC_MENU_PANEL_W;
+        float lineH = NPC_MENU_LINE_H;
+        float panelH = 130f + Math.max(1, bodyRows) * lineH + 22f;
+        float viewLeft = camX - MallScreen.VIEW_W / 2f;
+        float viewBottom = camY - MallScreen.VIEW_H / 2f;
+        float x0 = viewLeft + MallScreen.VIEW_W - panelW - NPC_MENU_RIGHT_MARGIN;
+        float availBottom = viewBottom + NPC_DIALOG_BAR_H + NPC_MENU_BOTTOM_GAP;
+        float availTop = viewBottom + MallScreen.VIEW_H - NPC_MENU_TOP_MARGIN;
+        float centerY = (availBottom + availTop) * 0.5f;
+        float y0 = centerY + panelH * 0.5f;
+        if (y0 > availTop) {
+            y0 = availTop;
+        }
+        if (y0 - panelH < availBottom) {
+            y0 = availBottom + panelH;
+        }
+        out[0] = x0;
+        out[1] = y0;
+        out[2] = panelW;
+        out[3] = panelH;
+        out[4] = lineH;
+        return out;
+    }
+
+    /** 預かりNPCメニューの矩形（描画とタップ判定で共通。Issue #151 / #182 / #291）。
      * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
     float[] npcMenuGeometry(int bodyRows) {
-        float panelW = 780f;
-        float lineH = 34f;
-        float panelH = 130f + Math.max(1, bodyRows) * lineH + 22f;
-        npcMenuGeom[0] = camera.position.x - panelW / 2f;
-        npcMenuGeom[1] = camera.position.y + panelH / 2f;
-        npcMenuGeom[2] = panelW;
-        npcMenuGeom[3] = panelH;
-        npcMenuGeom[4] = lineH;
-        return npcMenuGeom;
+        return computeNpcMenuGeometry(camera.position.x, camera.position.y, bodyRows, npcMenuGeom);
+    }
+
+    /**
+     * NPC会話バー（D1純白バー＋左はみ出し透過スプラッシュ上半身＋N3濃グレー話者名＋本文）を描画する（Issue #291）。
+     *
+     * @param kind        NPC種別（カスタム屋・転売ヤー）
+     * @param stage       現在の台詞段階
+     * @param sprites     スプライト管理（透過スプラッシュ未配置・アルファなし時は既存NPCスプライトへフォールバック）
+     * @param dimBackdrop メニュー同時表示時は true（背景を薄く暗転）、完了時の一言のみ表示時は false
+     * @param alpha       全体不透明度（0..1）
+     */
+    void drawNpcDialogBar(DepositNpc.NpcKind kind, NpcDialog.Stage stage,
+                          Sprites sprites, boolean dimBackdrop, float alpha) {
+        if (kind == null || stage == null || alpha <= 0.001f) {
+            return;
+        }
+        float clampedAlpha = Math.max(0f, Math.min(1f, alpha));
+        float viewLeft = camera.position.x - MallScreen.VIEW_W / 2f;
+        float viewBottom = camera.position.y - MallScreen.VIEW_H / 2f;
+        float barY = viewBottom;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        if (dimBackdrop) {
+            shapes.setColor(0.02f, 0.02f, 0.05f, NPC_DIALOG_DIM_ALPHA * clampedAlpha);
+            shapes.rect(viewLeft, viewBottom, MallScreen.VIEW_W, MallScreen.VIEW_H);
+        }
+        // D1白バー：画面下部いっぱいの純白 #ffffff（枠なし）
+        shapes.setColor(
+                ((NPC_DIALOG_BAR_RGB >> 16) & 0xFF) / 255f,
+                ((NPC_DIALOG_BAR_RGB >> 8) & 0xFF) / 255f,
+                (NPC_DIALOG_BAR_RGB & 0xFF) / 255f,
+                clampedAlpha);
+        shapes.rect(viewLeft, barY, MallScreen.VIEW_W, NPC_DIALOG_BAR_H);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        if (sprites != null) {
+            batch.setColor(1f, 1f, 1f, clampedAlpha);
+            Texture splash = sprites.loadOptionalSplash(NpcDialog.splashPathFor(kind));
+            if (splash != null) {
+                drawStoryBust(splash, viewLeft + NPC_DIALOG_BUST_X, viewBottom);
+            } else {
+                TextureRegion portrait = sprites.npcPortrait(kind);
+                drawCenteredRegion(portrait, viewLeft + NPC_DIALOG_BUST_X, viewBottom,
+                        NPC_DIALOG_BUST_MAX_W, NPC_DIALOG_BUST_H * 0.8f);
+            }
+            batch.setColor(Color.WHITE);
+        }
+
+        float textX = viewLeft + NPC_DIALOG_TEXT_X;
+        float textW = MallScreen.VIEW_W - NPC_DIALOG_TEXT_X - NPC_DIALOG_TEXT_RIGHT_PAD;
+        float speakerY = barY + NPC_DIALOG_BAR_H - NPC_DIALOG_NAME_BASELINE_FROM_BAR_TOP;
+        BitmapFont bodyFont = Fonts.hudFont;
+        // 名前：濃グレー #55565e（N3）
+        bodyFont.setColor(
+                ((NPC_DIALOG_NAME_RGB >> 16) & 0xFF) / 255f,
+                ((NPC_DIALOG_NAME_RGB >> 8) & 0xFF) / 255f,
+                (NPC_DIALOG_NAME_RGB & 0xFF) / 255f,
+                clampedAlpha);
+        bodyFont.draw(batch, kind.label(), textX, speakerY);
+        // 本文：#1c1c22
+        bodyFont.setColor(
+                ((NPC_DIALOG_BODY_RGB >> 16) & 0xFF) / 255f,
+                ((NPC_DIALOG_BODY_RGB >> 8) & 0xFF) / 255f,
+                (NPC_DIALOG_BODY_RGB & 0xFF) / 255f,
+                clampedAlpha);
+        layout.setText(bodyFont, NpcDialog.textFor(stage), bodyFont.getColor(), textW,
+                com.badlogic.gdx.utils.Align.left, true);
+        bodyFont.draw(batch, layout, textX, speakerY - NPC_DIALOG_BODY_BASELINE_FROM_NAME);
+        bodyFont.setColor(Color.WHITE);
+        batch.setColor(Color.WHITE);
+        batch.end();
     }
 
     /** 預かりNPCの預け入れメニュー描画（Issue #151 / #182）。 */

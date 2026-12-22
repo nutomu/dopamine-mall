@@ -611,6 +611,15 @@ public final class Localization {
         put("npc.claimed_trader", "Received %s from Reseller! (%s)", "転売ヤーから%sを受け取った！（%s）");
         put("npc.claim_inv_full", "Bag is full! Make room and talk again.", "持ち物がいっぱい！整理してまた話しかけて。");
         put("npc.claim_max_carry", "Carry limit reached! Make room and talk again.", "所持上限だ！整理してまた話しかけて。");
+        put("npc.dialog.custom_base", "Which gear to customize?", "どれをカスタムする？");
+        put("npc.dialog.custom_material", "Which material will you use?", "素材はどれにする？");
+        put("npc.dialog.custom_preview", "Looks good?", "これでいい？");
+        put("npc.dialog.custom_done", "Nice finish.", "いい仕上がりだ");
+        put("npc.dialog.custom_repair_done", "Good as new.", "これで元通りだ");
+        put("npc.dialog.trader_deposit", "What are you leaving?", "どれをあずける？");
+        put("npc.dialog.trader_deposit_done", "See you in 3-5 floors.", "3-5階先でまた会おう");
+        put("npc.dialog.trader_claim", "Got your trade. Take it.", "交換してきた。受け取ってくれ");
+        put("npc.dialog.trader_claim_done", "Thanks for the trade.", "まいどあり");
         put("msg.info_desk", "Info desk: the stairs are %s, about %d tiles away.",
                 "案内所：階段は%sの方、約%dマス先にあるよ。");
         put("msg.toilet", "A toilet. Nothing special happens here.",
