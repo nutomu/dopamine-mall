@@ -453,6 +453,19 @@ public final class Localization {
         // 滑る床（2026-12-08実装）：滑る床に乗ると入力した方向に滑り続ける。
         put("msg.slippery", "The floor is slippery! You slide!",
                 "床が滑る！滑ってしまった！");
+        // 下層動物・中層UMA／歪み人間の特殊行動（Issue #243）。
+        put("msg.enemy_status_inflict", "%s inflicted %s!",
+                "%sの攻撃で%sになった！");
+        put("msg.complainer_shout", "%s shouted! Dopamine -%d",
+                "%sが叫んだ！ ドーパミン-%d");
+        put("msg.complainer_shout_confuse", "%s's shout confused you! Dopamine -%d",
+                "%sの叫び声で混乱した！ ドーパミン-%d");
+        put("msg.bird_retreat", "%s fluttered away!",
+                "%sは距離を取った！");
+        put("msg.distorted_hero_judge", "%s judged %s as evil and struck for %d dmg!",
+                "%sは%sを「悪」と断じて攻撃した！（%dダメージ）");
+        put("msg.distorted_guard_chase", "%s's eyes locked onto you!",
+                "%sの無数の目がこちらを捉えた！");
         put("msg.monster_house", "Monster house! Enemies everywhere!",
                 "モンスターハウスだ！敵だらけだ！");
         put("msg.inv_full_pickup", "Inventory is full! Cannot pick up %s.",

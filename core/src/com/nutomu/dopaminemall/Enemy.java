@@ -192,14 +192,40 @@ public class Enemy {
         MEDDLESOME_CLERK("おせっかい店員", "Meddlesome Clerk", 'o', 0.48, 0.52, 0.00, 0.05, 3, 50, 4.0, 1.0f, 0.6f, 0.7f, 55),
         /** 清掃員：明るい水色、記号 'J'。滑る床生成（スキルコスト10%）。 */
         CLEANER("清掃員", "Cleaner", 'J', 0.50, 0.50, 0.00, 0.10, 3, 50, 5.0, 0.55f, 0.85f, 0.95f, 60),
-        /** クマの着ぐるみ：茶色、記号 'b'（51〜80階）。やや耐久寄り。 */
-        BEAR_MASCOT("クマの着ぐるみ", "Bear Mascot", 'b', 0.49, 0.47, 0.04, 0.00, 51, 80, 30.0, 0.6f, 0.4f, 0.2f, 120),
-        /** ウサギの着ぐるみ：白っぽいピンク、記号 'r'（51〜80階）。 */
-        RABBIT_MASCOT("ウサギの着ぐるみ", "Rabbit Mascot", 'r', 0.48, 0.50, 0.02, 0.00, 51, 80, 25.0, 0.95f, 0.85f, 0.9f, 40),
-        /** 逃げ出した犬：黄土色、記号 'd'（51〜80階）。倍速2歩（スキルコスト25%・紙装甲）。 */
-        ESCAPED_DOG("逃げ出した犬", "Escaped Dog", 'd', 0.42, 0.58, 0.00, 0.25, 51, 80, 25.0, 0.8f, 0.65f, 0.35f, 25),
-        /** 逃げ出したサル：赤茶色、記号 'm'（51〜80階）。倍速2歩（スキルコスト25%・紙装甲）。 */
-        ESCAPED_MONKEY("逃げ出したサル", "Escaped Monkey", 'm', 0.41, 0.57, 0.02, 0.25, 51, 80, 20.0, 0.75f, 0.55f, 0.3f, 30),
+        /** 逃げ出した犬：黄土色、記号 'd'（21〜50階、Issue #243）。倍速2歩（スキルコスト25%・紙装甲）。 */
+        ESCAPED_DOG("逃げ出した犬", "Escaped Dog", 'd', 0.42, 0.58, 0.00, 0.25, 21, 50, 5.0, 0.8f, 0.65f, 0.35f, 25),
+        /** 逃げ出した鳥：空色、記号 'f'（21〜50階、Issue #243）。攻撃後に離脱する逃走寄り（スキルコスト10%）。 */
+        ESCAPED_BIRD("逃げ出した鳥", "Escaped Bird", 'f', 0.45, 0.55, 0.00, 0.10, 21, 50, 5.0, 0.55f, 0.8f, 1.0f, 15),
+        /** 逃げ出した蛇：深緑色、記号 's'（21〜50階、Issue #243）。毒付与（スキルコスト10%）。 */
+        ESCAPED_SNAKE("逃げ出した蛇", "Escaped Snake", 's', 0.46, 0.52, 0.02, 0.10, 21, 50, 5.0, 0.35f, 0.75f, 0.35f, 20),
+        /** クマの着ぐるみ：茶色、記号 'b'（31〜50階、Issue #243）。やや耐久寄り。 */
+        BEAR_MASCOT("クマの着ぐるみ", "Bear Mascot", 'b', 0.49, 0.47, 0.04, 0.00, 31, 50, 4.0, 0.6f, 0.4f, 0.2f, 120),
+        /** ウサギの着ぐるみ：白っぽいピンク、記号 'r'（31〜50階、Issue #243）。 */
+        RABBIT_MASCOT("ウサギの着ぐるみ", "Rabbit Mascot", 'r', 0.48, 0.50, 0.02, 0.00, 31, 50, 4.0, 0.95f, 0.85f, 0.9f, 40),
+        /** パチモンネズミ着ぐるみ：黒灰色、記号 'm'（31〜50階、Issue #243）。 */
+        MOUSE_MASCOT("パチモンネズミ着ぐるみ", "Knockoff Mouse Mascot", 'm', 0.47, 0.51, 0.02, 0.00, 31, 50, 4.5, 0.35f, 0.35f, 0.45f, 55),
+        /** 戦隊ヒーロー：赤色、記号 'H'（31〜50階、Issue #243）。 */
+        SENTAI_HERO("戦隊ヒーロー", "Sentai Hero", 'H', 0.46, 0.51, 0.03, 0.00, 31, 50, 4.5, 0.95f, 0.25f, 0.25f, 75),
+        /** 戦隊怪人：暗紫色、記号 'V'（31〜50階、Issue #243）。やや耐久寄り。 */
+        SENTAI_VILLAIN("戦隊怪人", "Sentai Villain", 'V', 0.50, 0.45, 0.05, 0.00, 31, 50, 4.5, 0.45f, 0.25f, 0.55f, 95),
+        /** 異形ネズミUMA：暗赤灰色、記号 'u'（51〜80階、Issue #243）。倍速2歩の高速襲撃（スキルコスト25%）。 */
+        MOUSE_UMA("異形ネズミUMA", "Aberrant Mouse UMA", 'u', 0.43, 0.57, 0.00, 0.25, 51, 80, 12.0, 0.45f, 0.2f, 0.3f, 60),
+        /** 本物の怪人：深紫色、記号 'X'（51〜80階、Issue #243）。高耐久＋状態異常（スキルコスト10%）。 */
+        REAL_VILLAIN("本物の怪人", "True Villain", 'X', 0.52, 0.41, 0.07, 0.10, 51, 80, 11.0, 0.35f, 0.15f, 0.45f, 130),
+        /** 歪んだ戦隊ヒーロー：鮮赤色、記号 'Z'（51〜80階、Issue #243）。他の通常敵も「悪」として裁く（スキルコスト5%）。 */
+        DISTORTED_HERO("歪んだ戦隊ヒーロー", "Distorted Sentai Hero", 'Z', 0.45, 0.53, 0.02, 0.05, 51, 80, 11.0, 0.85f, 0.1f, 0.2f, 85),
+        /** 歪み客：濁青色、記号 'c'（51〜80階、Issue #243）。擬態廃止、最初から歪んだ姿の通常敵。 */
+        DISTORTED_CUSTOMER("歪み客", "Distorted Customer", 'c', 0.49, 0.49, 0.02, 0.00, 51, 80, 14.0, 0.45f, 0.5f, 0.7f, 65),
+        /** 歪み万引き犯：暗緑色、記号 'h'（51〜80階、Issue #243）。手が増殖（盗み＋逃走強化、スキルコスト20%）。 */
+        DISTORTED_SHOPLIFTER("歪み万引き犯", "Distorted Shoplifter", 'h', 0.47, 0.53, 0.00, 0.20, 51, 80, 9.0, 0.25f, 0.45f, 0.25f, 65),
+        /** 歪み警備員：暗赤色、記号 'E'（51〜80階、Issue #243）。目が増殖（索敵範囲拡大、スキルコスト10%）。 */
+        DISTORTED_GUARD("歪み警備員", "Distorted Guard", 'E', 0.47, 0.48, 0.05, 0.10, 51, 80, 11.0, 0.75f, 0.1f, 0.15f, 85),
+        /** 歪み清掃員：青緑色、記号 'W'（51〜80階、Issue #243）。モップ一体化（滑る床を広げて突進、スキルコスト15%）。 */
+        DISTORTED_CLEANER("歪み清掃員", "Distorted Cleaner", 'W', 0.48, 0.50, 0.02, 0.15, 51, 80, 10.0, 0.35f, 0.75f, 0.85f, 75),
+        /** 歪みクレーマー：朱色、記号 'Q'（51〜80階、Issue #243）。口が巨大化（DP減少／混乱の叫び、スキルコスト15%）。 */
+        DISTORTED_COMPLAINER("歪みクレーマー", "Distorted Complainer", 'Q', 0.49, 0.50, 0.01, 0.15, 51, 80, 10.0, 0.95f, 0.25f, 0.15f, 85),
+        /** 歪みドパガキ：紫桃色、記号 'k'（51〜80階、Issue #243）。髪逆立ち（紙装甲・高火力・倍速、スキルコスト25%）。 */
+        DISTORTED_DOPAKID("歪みドパガキ", "Distorted Dopakid", 'k', 0.38, 0.62, 0.00, 0.25, 51, 80, 12.0, 0.9f, 0.3f, 0.8f, 50),
         /** ツチノコ：緑色、記号 't'（81〜89階）。 */
         TSUCHINOKO("ツチノコ", "Tsuchinoko", 't', 0.47, 0.51, 0.02, 0.00, 81, 89, 55.0, 0.3f, 0.8f, 0.3f, 40),
         /** 雪男：白っぽい水色、記号 'Y'（81〜89階）。やや防御寄り。 */
@@ -291,6 +317,10 @@ public class Enemy {
                 case COMPLAINER:
                 case NUISANCE_STREAMER:
                 case SHOPLIFTER:
+                case DISTORTED_CUSTOMER:
+                case DISTORTED_SHOPLIFTER:
+                case DISTORTED_COMPLAINER:
+                case DISTORTED_DOPAKID:
                     return Category.CUSTOMER;
                 case GUARD_YOUNG:
                 case GUARD_OLD:
@@ -300,6 +330,8 @@ public class Enemy {
                 case SLACKING_CLERK:
                 case MEDDLESOME_CLERK:
                 case CLEANER:
+                case DISTORTED_GUARD:
+                case DISTORTED_CLEANER:
                 case PART_TIMER:
                 case SHIFT_LEADER:
                 case EMPLOYEE:
@@ -313,8 +345,15 @@ public class Enemy {
                     return Category.STAFF;
                 case BEAR_MASCOT:
                 case RABBIT_MASCOT:
+                case MOUSE_MASCOT:
+                case SENTAI_HERO:
+                case SENTAI_VILLAIN:
                 case ESCAPED_DOG:
-                case ESCAPED_MONKEY:
+                case ESCAPED_BIRD:
+                case ESCAPED_SNAKE:
+                case MOUSE_UMA:
+                case REAL_VILLAIN:
+                case DISTORTED_HERO:
                 case TSUCHINOKO:
                 case YETI:
                 case GIANT_MASCOT:
@@ -333,11 +372,51 @@ public class Enemy {
             return spawnWeight <= 0.0 && this != GUARD_YOUNG && this != GUARD_OLD;
         }
 
-        /** 速い敵か（2026-12-13決定、Issue #9）。逃げ出した動物だけ。
+        /** 速い敵か（Issue #9 / #243）。逃げ出した犬・異形ネズミUMA・歪みドパガキ。
          * 着ぐるみは中身が人なので速くない。ボスには付けない
          * （個体側の Enemy.isFast がボスを除外する）。 */
         public boolean isFast() {
-            return this == ESCAPED_DOG || this == ESCAPED_MONKEY;
+            return this == ESCAPED_DOG
+                    || this == MOUSE_UMA
+                    || this == DISTORTED_DOPAKID;
+        }
+
+        /** 滑る床で滑らない敵か（清掃員・歪み清掃員）。 */
+        public boolean isSlipperyImmune() {
+            return this == CLEANER || this == DISTORTED_CLEANER;
+        }
+
+        /** 索敵範囲（チェビシェフ距離）。歪み警備員10、おせっかい店員8、通常5。 */
+        public int chaseRange() {
+            if (this == DISTORTED_GUARD) {
+                return 10;
+            }
+            if (this == MEDDLESOME_CLERK) {
+                return 8;
+            }
+            return 5;
+        }
+
+        /** 攻撃時にアイテムを盗む確率（歪み万引き犯は強化版70%、通常盗み敵50%）。 */
+        public double stealChance() {
+            if (this == DISTORTED_SHOPLIFTER) {
+                return 0.70;
+            }
+            if (this == SHOPLIFTER || this == PICKPOCKET) {
+                return 0.50;
+            }
+            return 0.0;
+        }
+
+        /** 盗み成功後の逃走歩数／ターン（歪み万引き犯は3歩、通常盗み敵は2歩）。 */
+        public int fleeSteps() {
+            if (this == DISTORTED_SHOPLIFTER) {
+                return 3;
+            }
+            if (this == SHOPLIFTER || this == PICKPOCKET) {
+                return 2;
+            }
+            return 1;
         }
 
         /** 階数・ボス格・強モブ指定に対する有効配分予算（スキルコスト先引き後、pt）。 */
@@ -809,9 +888,11 @@ public class Enemy {
         return damage;
     }
 
-    /** アイテムを盗む敵かどうか（万引き犯・スリ）。 */
+    /** アイテムを盗む敵かどうか（万引き犯・スリ・歪み万引き犯）。 */
     public boolean isThief() {
-        return kind == Kind.SHOPLIFTER || kind == Kind.PICKPOCKET;
+        return kind == Kind.SHOPLIFTER
+                || kind == Kind.PICKPOCKET
+                || kind == Kind.DISTORTED_SHOPLIFTER;
     }
 
     /** 盗品を所持しているか（Issue #180）。 */
