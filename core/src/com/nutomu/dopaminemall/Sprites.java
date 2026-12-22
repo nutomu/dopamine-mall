@@ -110,6 +110,8 @@ public class Sprites {
     public final Texture blackoutMask;
     /** 停電フロア用のマスク外縁塗りつぶし1x1テクスチャ（Issue #266）。 */
     public final Texture blackoutSolid;
+    /** 視覚ガイド等の単色矩形描画を SpriteBatch へ統合するための 1x1 白テクスチャ（Issue #312）。 */
+    public final Texture whitePixel;
     /** 床のオートタイル：壁際の影（Pixmap で生成したグラデーション）。
      * 壁に面する辺から内側へ薄くなる。4方向分を1枚のアトラス
      * （256x64、左から0=北、1=東、2=南、3=西）にまとめ、描画時の
@@ -176,6 +178,7 @@ public class Sprites {
         shadow = makeShadowTexture();
         blackoutMask = makeBlackoutMaskTexture();
         blackoutSolid = makeBlackoutSolidTexture();
+        whitePixel = makeWhitePixelTexture();
         floorShadowAtlas = makeFloorShadowAtlas();
         for (int i = 0; i < floorShadow.length; i++) {
             floorShadow[i] = new TextureRegion(floorShadowAtlas, i * 64, 0, 64, 64);
@@ -241,6 +244,17 @@ public class Sprites {
         pm.setBlending(Pixmap.Blending.None);
         pm.drawPixel(0, 0, com.badlogic.gdx.graphics.Color.rgba8888(
                 0.02f, 0.03f, 0.08f, FloorEvent.BLACKOUT_MAX_DARKNESS));
+        Texture t = new Texture(pm);
+        pm.dispose();
+        all.add(t);
+        return t;
+    }
+
+    /** 視覚ガイド等の単色矩形描画を SpriteBatch へ統合するための 1x1 白テクスチャを生成する（Issue #312）。 */
+    private Texture makeWhitePixelTexture() {
+        Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+        pm.setBlending(Pixmap.Blending.None);
+        pm.drawPixel(0, 0, com.badlogic.gdx.graphics.Color.rgba8888(1f, 1f, 1f, 1f));
         Texture t = new Texture(pm);
         pm.dispose();
         all.add(t);
