@@ -150,4 +150,23 @@ public class UnifiedEdgeDarknessTest {
         assertTrue("s==b 等高線上で折り目（傾きの急変）がないこと: jump=" + slopeJump,
                 slopeJump < 0.05f);
     }
+
+    @Test
+    public void statusBottomPaddingRaisesMessageByRoughlyOneLineWithIntegerAlignment() {
+        float linePitch = MallOverlayRenderer.STATUS_FONT_SIZE * MallOverlayRenderer.STATUS_LINE_HEIGHT_RATIO;
+        float pad = MallOverlayRenderer.STATUS_BOTTOM_PADDING;
+
+        // 画面最下部から約1行分（linePitch ≒ 33.6px）以上の余白を確保しつつ、上げ過ぎないこと（Issue #328）
+        assertTrue("下部余白は少なくとも1行ピッチ以上であること: " + pad, pad >= linePitch);
+        assertTrue("下部余白は2行ピッチ未満に収まること: " + pad, pad < linePitch * 2f);
+        // サブピクセル描画による文字震え防止のため整数ピクセルに揃っていること（Issue #313 / #328）
+        assertEquals("STATUS_BOTTOM_PADDING は整数ピクセルであること", Math.rint(pad), pad, 0.0f);
+
+        // 1行表示時も下部暗転がテキスト上端を十分に覆うこと
+        float h1 = MallHudRenderer.computeBottomDarknessHeight(1f);
+        float textTop1 = pad + linePitch;
+        assertTrue("1行表示時の暗転上端はテキスト上端より十分高いこと", h1 > textTop1 + linePitch);
+        float alphaBehind1 = MallHudRenderer.computeBottomDarknessAlpha(textTop1, h1, 1f);
+        assertTrue("1行表示時のテキスト背後暗転が十分な濃さを保つこと: " + alphaBehind1, alphaBehind1 > 0.45f);
+    }
 }

@@ -32,13 +32,14 @@ final class MallOverlayRenderer {
         float measure(String text);
     }
 
-    /** 下部メッセージの最大幅・左右余白・省略記号・スクロール／影描画定数（Issue #176 / #188 / #279 / #294）。 */
+    /** 下部メッセージの最大幅・左右余白・省略記号・スクロール／影描画定数（Issue #176 / #188 / #279 / #294 / #328）。 */
     static final float STATUS_BOX_MAX_W = 768f;
     static final float STATUS_BOX_H_PADDING = 20f;
     static final String ELLIPSIS = "…";
     static final float STATUS_FONT_SIZE = 24f;
     static final float STATUS_LINE_HEIGHT_RATIO = 1.4f;
-    static final float STATUS_BOTTOM_PADDING = 14f;
+    /** 画面下端から1行目下端までの余白（px）。画面最下部への張り付きを避けるため約1行分（34px）上げて 48px とする（Issue #328）。 */
+    static final float STATUS_BOTTOM_PADDING = 48f;
     static final float STATUS_SHADOW_OFFSET_X = 2.0f;
     static final float STATUS_SHADOW_OFFSET_Y = 2.0f;
     static final float STATUS_SHADOW_ALPHA = 0.90f;
