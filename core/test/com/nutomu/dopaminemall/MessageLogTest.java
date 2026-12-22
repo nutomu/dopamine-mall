@@ -98,11 +98,13 @@ public class MessageLogTest {
     @Test
     public void startMenuCommonCloseKeyIncludesMenuAndStart() {
         assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.MENU));
-        assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.BUTTON_START));
+        assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.BUTTON_X));
+        assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.J));
         assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.BUTTON_B));
         assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.ESCAPE));
         assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.BACK));
         assertTrue(MallScreen.isStartMenuCommonCloseKey(Input.Keys.N));
+        assertFalse(MallScreen.isStartMenuCommonCloseKey(Input.Keys.BUTTON_START));
         assertFalse(MallScreen.isStartMenuCommonCloseKey(Input.Keys.SPACE));
         assertFalse(MallScreen.isStartMenuCommonCloseKey(Input.Keys.BUTTON_SELECT));
         assertFalse(MallScreen.isStartMenuCommonCloseKey(Input.Keys.ENTER));

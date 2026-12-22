@@ -311,10 +311,15 @@ public class MenuUiLayoutTest {
                     MallOverlayRenderer.HELP_SECTION_GAMEPAD, GamepadSettings.Layout.NINTENDO);
             String[] xboxRows = MallOverlayRenderer.helpSectionRows(
                     MallOverlayRenderer.HELP_SECTION_GAMEPAD, GamepadSettings.Layout.XBOX);
-            assertTrue("Nintendo confirm is A(右): " + ninRows[2], ninRows[2].contains("A(右)"));
-            assertTrue("Xbox confirm is A(下): " + xboxRows[2], xboxRows[2].contains("A(下)"));
-            assertTrue("Nintendo attack is X(上): " + ninRows[1], ninRows[1].contains("X(上)"));
-            assertTrue("Xbox attack is X(左): " + xboxRows[1], xboxRows[1].contains("X(左)"));
+            assertTrue("Nintendo confirm/attack is A(右): " + ninRows[1], ninRows[1].contains("A(右)"));
+            assertTrue("Xbox confirm/attack is A(下): " + xboxRows[1], xboxRows[1].contains("A(下)"));
+            assertTrue("Nintendo menu is X(上): " + ninRows[8], ninRows[8].contains("X(上)"));
+            assertTrue("Xbox menu is X(左): " + xboxRows[8], xboxRows[8].contains("X(左)"));
+            assertTrue("Gamepad help uses Quick Action terminology: " + ninRows[5], ninRows[5].contains("クイックアクション"));
+            assertTrue("Gamepad help assigns R1 to Item: " + ninRows[5], ninRows[5].contains("R1"));
+            assertTrue("Gamepad help assigns L1 to DP Skill: " + ninRows[7], ninRows[7].contains("L1"));
+            assertTrue("Gamepad help assigns START to Help and SELECT to Minimap: " + ninRows[8],
+                    ninRows[8].contains("START") && ninRows[8].contains("SELECT"));
         } finally {
             Localization.setLanguage(prev);
         }

@@ -40,12 +40,12 @@ document.getElementById('embed-html').addEventListener('wheel', function(evt) {
 // keydown/keyupとして合成する。coreの長押し判定（heldKeys）は
 // keyDown/keyUpで維持されるため、合成イベントでそのまま動く。
 // マッピングはW3C標準マッピングの物理配置基準（Issue #240 で Nintendo/Xbox 切替対応、既定 Nintendo）:
-//   Nintendo: 右(1)=M(A決定) 下(0)=N(Bキャンセル) 上(3)=J(X攻撃) 左(2)=H(Y向き)
-//   Xbox:     下(0)=M(A決定) 右(1)=N(Bキャンセル) 左(2)=J(X攻撃) 上(3)=H(Y向き)
-//   共通:     L1=Y R1=U Select=Space Start=I 十字=矢印キー
+//   Nintendo: 右(1)=M(A決定/攻撃/話す) 下(0)=N(Bキャンセル/ダッシュ) 上(3)=J(Xメニュー) 左(2)=H(Y向き)
+//   Xbox:     下(0)=M(A決定/攻撃/話す) 右(1)=N(Bキャンセル/ダッシュ) 左(2)=J(Xメニュー) 上(3)=H(Y向き)
+//   共通:     L1=Y(DPスキル) R1=U(アイテム) Select=Space(ミニマップ) Start=Tab(ヘルプ) 十字=矢印キー
 (function () {
   var COMMON_BUTTON_KEYS = {
-    4: [89, 'y'], 5: [85, 'u'], 8: [32, ' '], 9: [73, 'i'],
+    4: [89, 'y'], 5: [85, 'u'], 8: [32, ' '], 9: [9, 'Tab'],
     12: [38, 'ArrowUp'], 13: [40, 'ArrowDown'],
     14: [37, 'ArrowLeft'], 15: [39, 'ArrowRight']
   };

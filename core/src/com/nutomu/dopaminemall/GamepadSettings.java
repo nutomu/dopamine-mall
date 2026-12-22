@@ -6,7 +6,7 @@ import com.badlogic.gdx.Preferences;
 /**
  * 設定画面で扱うゲームパッドのパッド種別（ボタンレイアウト）設定（Issue #240）。
  * <ul>
- *   <li>既定は {@link Layout#NINTENDO}（右=A決定、下=Bキャンセル、上=X攻撃、左=Y向き変更）。</li>
+ *   <li>既定は {@link Layout#NINTENDO}（右=A決定/攻撃/話す、下=Bキャンセル/ダッシュ、上=Xメニュー、左=Y向き変更）。</li>
  *   <li>設定の意味は「使用しているパッド種別」であり、Web 版（{@code window.__gameState.gamepadLayout}
  *       経由の {@code html/webapp/index.html} 側ボタン位置マッピング切替）と、設定・ヘルプの
  *       ボタン位置表示に効く。</li>
@@ -25,9 +25,9 @@ public final class GamepadSettings {
 
     /** ゲームパッドのパッド種別（ボタンレイアウト）。 */
     public enum Layout {
-        /** Nintendo 配置（既定）：右=決定(A)、下=キャンセル(B)、上=攻撃(X)、左=向き変更(Y)。 */
+        /** Nintendo 配置（既定）：右=決定/攻撃/話す(A)、下=キャンセル/ダッシュ(B)、上=メニュー(X)、左=向き変更(Y)。 */
         NINTENDO("nintendo"),
-        /** Xbox 配置：下=決定(A)、右=キャンセル(B)、左=攻撃(X)、上=向き変更(Y)。 */
+        /** Xbox 配置：下=決定/攻撃/話す(A)、右=キャンセル/ダッシュ(B)、左=メニュー(X)、上=向き変更(Y)。 */
         XBOX("xbox");
 
         private final String prefValue;
