@@ -514,6 +514,10 @@ public class Sprites {
             case COMPLAINER:
             case NUISANCE_STREAMER:
             case SHOPLIFTER:
+            case DISTORTED_CUSTOMER:
+            case DISTORTED_SHOPLIFTER:
+            case DISTORTED_COMPLAINER:
+            case DISTORTED_DOPAKID:
                 return "customer_" + dir;
             case PART_TIMER:
             case SHIFT_LEADER:
@@ -524,15 +528,21 @@ public class Sprites {
             case SLACKING_CLERK:
             case MEDDLESOME_CLERK:
             case CLEANER:
+            case DISTORTED_CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
                 return "clerk_" + dir;
             case GUARD_YOUNG:
             case GUARD_OLD:
+            case SENTAI_HERO:
+            case DISTORTED_HERO:
+            case DISTORTED_GUARD:
                 return "guard_" + dir;
             case BEAR_MASCOT:
+            case SENTAI_VILLAIN:
                 return "bear_" + dir;
             case ESCAPED_DOG:
+            case MOUSE_UMA:
                 return "dog_" + dir;
             case ANGEL:
                 return "angel_" + dir;
@@ -552,6 +562,10 @@ public class Sprites {
             case COMPLAINER:
             case NUISANCE_STREAMER:
             case SHOPLIFTER:
+            case DISTORTED_CUSTOMER:
+            case DISTORTED_SHOPLIFTER:
+            case DISTORTED_COMPLAINER:
+            case DISTORTED_DOPAKID:
                 return "customer";
             case PART_TIMER:
             case SHIFT_LEADER:
@@ -562,22 +576,30 @@ public class Sprites {
             case SLACKING_CLERK:
             case MEDDLESOME_CLERK:
             case CLEANER:
+            case DISTORTED_CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
                 return "clerk";
             case GUARD_YOUNG:
             case GUARD_OLD:
+            case SENTAI_HERO:
+            case DISTORTED_HERO:
+            case DISTORTED_GUARD:
                 return "guard";
             case BEAR_MASCOT:
+            case SENTAI_VILLAIN:
                 return "bear";
             case RABBIT_MASCOT:
+            case MOUSE_MASCOT:
+            case ESCAPED_BIRD:
                 return "rabbit";
             case ESCAPED_DOG:
+            case MOUSE_UMA:
                 return "dog";
-            case ESCAPED_MONKEY:
-                return "monkey";
+            case ESCAPED_SNAKE:
             case TSUCHINOKO:
                 return "tsuchinoko";
+            case REAL_VILLAIN:
             case YETI:
                 return "yeti";
             case ANGEL:
@@ -612,6 +634,10 @@ public class Sprites {
             case COMPLAINER:
             case NUISANCE_STREAMER:
             case SHOPLIFTER:
+            case DISTORTED_CUSTOMER:
+            case DISTORTED_SHOPLIFTER:
+            case DISTORTED_COMPLAINER:
+            case DISTORTED_DOPAKID:
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
@@ -621,12 +647,18 @@ public class Sprites {
             case SLACKING_CLERK:
             case MEDDLESOME_CLERK:
             case CLEANER:
+            case DISTORTED_CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
             case GUARD_YOUNG:
             case GUARD_OLD:
+            case SENTAI_HERO:
+            case DISTORTED_HERO:
+            case DISTORTED_GUARD:
             case BEAR_MASCOT:
+            case SENTAI_VILLAIN:
             case ESCAPED_DOG:
+            case MOUSE_UMA:
             case ANGEL:
                 return true;
             default:
@@ -718,6 +750,10 @@ public class Sprites {
             case COMPLAINER:
             case NUISANCE_STREAMER:
             case SHOPLIFTER:
+            case DISTORTED_CUSTOMER:
+            case DISTORTED_SHOPLIFTER:
+            case DISTORTED_COMPLAINER:
+            case DISTORTED_DOPAKID:
                 return cachedRegion("customer_" + dir);
             case PART_TIMER:
             case SHIFT_LEADER:
@@ -728,15 +764,21 @@ public class Sprites {
             case SLACKING_CLERK:
             case MEDDLESOME_CLERK:
             case CLEANER:
+            case DISTORTED_CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
                 return cachedRegion("clerk_" + dir);
             case GUARD_YOUNG:
             case GUARD_OLD:
+            case SENTAI_HERO:
+            case DISTORTED_HERO:
+            case DISTORTED_GUARD:
                 return cachedRegion("guard_" + dir);
             case BEAR_MASCOT:
+            case SENTAI_VILLAIN:
                 return cachedRegion("bear_" + dir);
             case ESCAPED_DOG:
+            case MOUSE_UMA:
                 return cachedRegion("dog_" + dir);
             case ANGEL:
                 return cachedRegion("angel_" + dir);
@@ -756,6 +798,10 @@ public class Sprites {
             case COMPLAINER:
             case NUISANCE_STREAMER:
             case SHOPLIFTER:
+            case DISTORTED_CUSTOMER:
+            case DISTORTED_SHOPLIFTER:
+            case DISTORTED_COMPLAINER:
+            case DISTORTED_DOPAKID:
                 return cachedRegion("customer");
             case PART_TIMER:
             case SHIFT_LEADER:
@@ -766,22 +812,30 @@ public class Sprites {
             case SLACKING_CLERK:
             case MEDDLESOME_CLERK:
             case CLEANER:
+            case DISTORTED_CLEANER:
             case MAD_PART_TIMER:
             case MAD_EMPLOYEE:
                 return cachedRegion("clerk");
             case GUARD_YOUNG:
             case GUARD_OLD:
+            case SENTAI_HERO:
+            case DISTORTED_HERO:
+            case DISTORTED_GUARD:
                 return cachedRegion("guard");
             case BEAR_MASCOT:
+            case SENTAI_VILLAIN:
                 return cachedRegion("bear");
             case RABBIT_MASCOT:
+            case MOUSE_MASCOT:
+            case ESCAPED_BIRD:
                 return cachedRegion("rabbit");
             case ESCAPED_DOG:
+            case MOUSE_UMA:
                 return cachedRegion("dog");
-            case ESCAPED_MONKEY:
-                return cachedRegion("monkey");
+            case ESCAPED_SNAKE:
             case TSUCHINOKO:
                 return cachedRegion("tsuchinoko");
+            case REAL_VILLAIN:
             case YETI:
                 return cachedRegion("yeti");
             case ANGEL:
