@@ -1147,6 +1147,11 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** モンスターハウスの中にまだ敵がいるかどうか。 */
     private boolean monsterHouseHasEnemies() {
+        return monsterHouseHasEnemies(floor, enemies);
+    }
+
+    /** モンスターハウス領域内に敵が残っているか判定する（単体テスト用の純粋ヘルパー）。 */
+    static boolean monsterHouseHasEnemies(Floor floor, List<Enemy> enemies) {
         if (!floor.hasMonsterHouse) {
             return false;
         }
@@ -3333,8 +3338,14 @@ public class MallScreen implements Screen, InputProcessor {
     /** 既存の Item インスタンス（割引シールなどの状態を含む）を指定マスまたは周囲に落とす。
      * ショッピングカートのあるマスには落とさない（カートの下に埋まって拾えなくなるため。Issue #82）。 */
     private void dropItemAtOrNear(Item item, int x, int y) {
-        if (itemAt(x, y) == null && floor.cartAt(x, y) == null
-                && depositNpcs.npcAt(x, y) == null) {
+        placeItemAtOrNear(item, x, y, floor, enemies, items, depositNpcs);
+    }
+
+    /** 既存の Item インスタンスを指定マスまたは周囲の空き歩行可能マスへ配置する（単体テスト用の純粋ヘルパー）。 */
+    static void placeItemAtOrNear(Item item, int x, int y, Floor floor,
+            List<Enemy> enemies, List<Item> items, DepositNpc depositNpcs) {
+        if (GimmickLogic.itemAt(items, x, y) == null && floor.cartAt(x, y) == null
+                && (depositNpcs == null || depositNpcs.npcAt(x, y) == null)) {
             item.x = x;
             item.y = y;
             items.add(item);
@@ -3350,9 +3361,10 @@ public class MallScreen implements Screen, InputProcessor {
                 if (!floor.isWalkable(nx, ny)) {
                     continue;
                 }
-                if (enemyAt(nx, ny) != null || itemAt(nx, ny) != null
+                if (GimmickLogic.enemyAt(enemies, nx, ny) != null
+                        || GimmickLogic.itemAt(items, nx, ny) != null
                         || floor.cartAt(nx, ny) != null
-                        || depositNpcs.npcAt(nx, ny) != null) {
+                        || (depositNpcs != null && depositNpcs.npcAt(nx, ny) != null)) {
                     continue;
                 }
                 item.x = nx;
@@ -5268,20 +5280,23 @@ public class MallScreen implements Screen, InputProcessor {
                 e.lungeTimer = ATTACK_LUNGE_TIME;
                 e.lungeDir = e.facing;
                 int dealt = otherTarget.takeDamage(e.attack, 1.0, playRng);
-                if (enemyVisible(e) || enemyVisible(otherTarget)) {
+                boolean visible = enemyVisible(e) || enemyVisible(otherTarget);
+                if (!otherTarget.isAlive()) {
+                    if (visible) {
+                        spawnDeathParticles(otherTarget);
+                        setMessage(Localization.t("msg.distorted_hero_judge_defeat",
+                                e.label(), otherTarget.label(), dealt, otherTarget.label()));
+                    }
+                    recordEvent("distorted_hero_defeated");
+                    enemies.remove(otherTarget);
+                    returnStolenItems(otherTarget, visible);
+                    if (monsterHouseMusic && !monsterHouseHasEnemies()) {
+                        monsterHouseMusic = false;
+                        updateMusic();
+                    }
+                } else if (visible) {
                     setMessage(Localization.t("msg.distorted_hero_judge",
                             e.label(), otherTarget.label(), dealt));
-                }
-                if (!otherTarget.isAlive()) {
-                    if (!otherTarget.stolenItems.isEmpty()) {
-                        for (Item stolen : otherTarget.stolenItems) {
-                            stolen.x = otherTarget.x;
-                            stolen.y = otherTarget.y;
-                            items.add(stolen);
-                        }
-                        otherTarget.stolenItems.clear();
-                    }
-                    enemies.remove(otherTarget);
                 }
                 return false;
             }
