@@ -1790,6 +1790,56 @@ public class MallScreen implements Screen, InputProcessor {
         depositNpcs.spawnForFloor(floor, floorNumber, isBossFloor, enemies, items, propCoords, playRng);
     }
 
+    /** Aボタン（決定／攻撃／話す）の解決結果（Issue #314, #327）。 */
+    enum ConfirmAction {
+        MESSAGE_ADVANCE,
+        STAIRS,
+        ATTACK,
+        NPC,
+        SHOP
+    }
+
+    /**
+     * Aボタン（決定／攻撃／話す）の優先順位を解決する（Issue #314, #327）。
+     * 優先順位：メッセージ送り → 階段確認 → 正面の敵への攻撃 → 正面NPCと話す → ショップ → 正面攻撃（カート／空振り）。
+     */
+    static ConfirmAction resolveConfirmAction(
+            boolean hasPendingMessages,
+            boolean onStairs,
+            boolean enemyInFront,
+            boolean npcInFront,
+            boolean shopAvailable) {
+        if (hasPendingMessages) {
+            return ConfirmAction.MESSAGE_ADVANCE;
+        }
+        if (onStairs) {
+            return ConfirmAction.STAIRS;
+        }
+        if (enemyInFront) {
+            return ConfirmAction.ATTACK;
+        }
+        if (npcInFront) {
+            return ConfirmAction.NPC;
+        }
+        if (shopAvailable) {
+            return ConfirmAction.SHOP;
+        }
+        return ConfirmAction.ATTACK;
+    }
+
+    /** 向き先の隣接1マスに敵がいるか（Issue #327）。 */
+    private boolean enemyInFrontOfPlayer() {
+        if (floor == null) {
+            return false;
+        }
+        int fx = playerX + DIR_DXY[playerFacing][0];
+        int fy = playerY + DIR_DXY[playerFacing][1];
+        if (!floor.inBounds(fx, fy)) {
+            return false;
+        }
+        return enemyAt(fx, fy) != null;
+    }
+
     /** 向き先に預かりNPCがいれば返す（Issue #151）。 */
     private DepositNpc.FloorNpc npcInFrontOfPlayer() {
         if (floor == null) {
@@ -7009,26 +7059,37 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("wait", waitTurn());
             return true;
         }
-        // Aボタン（キーボードはM／Enter、Fire TVは中央ボタン）：決定／攻撃／話すに一本化（Issue #314）。
-        // 優先順位：メッセージ送り → 階段確認 → 正面NPCと話す → ショップ → 正面攻撃。
+        // Aボタン（キーボードはM／Enter、Fire TVは中央ボタン）：決定／攻撃／話すに一本化（Issue #314, #327）。
+        // 優先順位：メッセージ送り → 階段確認 → 正面の敵への攻撃 → 正面NPCと話す → ショップ → 正面攻撃（カート／空振り）。
         if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                 || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
                 || keycode == Input.Keys.DPAD_CENTER) {
-            // 3行以上たまって▼送り待ちがあるときはA/決定で1行送る（ターン非消費、Issue #251）。
-            if (notificationBanner.hasPendingMessages()) {
-                notificationBanner.advanceStatus();
-                sfx.playSelect();
-                recordLastAction("message_advance", true);
-                return true;
-            }
-            if (onStairsTile()) {
-                recordLastAction("stairs_confirm_open", openStairsConfirm());
-            } else if (openNpcMenuInFront()) {
-                recordLastAction("npc_open", true);
-            } else if (openShopMenu()) {
-                recordLastAction("shop_open", true);
-            } else {
-                recordLastAction("attack", attackFacing());
+            ConfirmAction action = resolveConfirmAction(
+                    notificationBanner.hasPendingMessages(),
+                    onStairsTile(),
+                    enemyInFrontOfPlayer(),
+                    npcInFrontOfPlayer() != null,
+                    activeShopKindAtPlayer() != null);
+            switch (action) {
+                case MESSAGE_ADVANCE:
+                    // 3行以上たまって▼送り待ちがあるときはA/決定で1行送る（ターン非消費、Issue #251）。
+                    notificationBanner.advanceStatus();
+                    sfx.playSelect();
+                    recordLastAction("message_advance", true);
+                    break;
+                case STAIRS:
+                    recordLastAction("stairs_confirm_open", openStairsConfirm());
+                    break;
+                case NPC:
+                    recordLastAction("npc_open", openNpcMenuInFront());
+                    break;
+                case SHOP:
+                    recordLastAction("shop_open", openShopMenu());
+                    break;
+                case ATTACK:
+                default:
+                    recordLastAction("attack", attackFacing());
+                    break;
             }
             return true;
         }
