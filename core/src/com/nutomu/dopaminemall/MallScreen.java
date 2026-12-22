@@ -10673,6 +10673,9 @@ public class MallScreen implements Screen, InputProcessor {
         if (sprites != null) {
             sprites.dispose();
         }
+        if (overlayRenderer != null) {
+            overlayRenderer.dispose();
+        }
         shapes.dispose();
         batch.dispose();
         Fonts.dispose();
