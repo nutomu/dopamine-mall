@@ -667,6 +667,8 @@ public class MallScreen implements Screen, InputProcessor {
     private int debugAttackValue = PLAYER_ATTACK;
     /** デバッグメニューで指定中の防御力（Enter で適用する）。 */
     private int debugDefenseValue = PLAYER_DEFENSE;
+    /** デバッグメニューで指定中の図鑑詳細度（0=未発見, 1=目撃, 2=撃破, 3=コンプ、Issue #292）。 */
+    private int debugEncyclopediaStage = 0;
     /** 攻撃力・防御力のデバッグ用上書き（null なら基本値＋装備で計算する）。
      * DebugActions（デバッグメニューと window.__gameDebug の共通コア）が設定する。 */
     Integer debugAttackOverride = null;
@@ -8471,6 +8473,8 @@ public class MallScreen implements Screen, InputProcessor {
         debugAttackValue = playerAttack();
         debugDefenseValue = playerDefense();
         debugLevelValue = playerLevel;
+        Encyclopedia.Stage uniformStage = encyclopedia.uniformStageOrNull();
+        debugEncyclopediaStage = uniformStage != null ? uniformStage.code : 0;
     }
 
     /** デバッグメニューを閉じる。 */
@@ -8486,7 +8490,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** デバッグメニューの行（表示用。__gameState の menuOptions と共用）。
      * 行は英語ラベル（O オーバーレイと同じデバッグ表示の方針）。
      * 0=階、1=アイテムを渡す、2=HP、3=攻撃力、4=防御力、5=レベル、
-     * 6=上書き解除、7=スプライト確認、8=音楽、9=閉じる。
+     * 6=上書き解除、7=スプライト確認、8=図鑑詳細度一律設定（0〜3）、9=音楽、10=閉じる。
      * （2026-12-08 キーボード配置変更：音楽のオン／オフを N キーから
      * デバッグメニューへ移した。N は Bボタンになったため） */
     private java.util.List<String> debugMenuOptions() {
@@ -8499,6 +8503,15 @@ public class MallScreen implements Screen, InputProcessor {
         rows.add("Level: " + pendingValueText(debugLevelValue, playerLevel));
         rows.add("Reset ATK/DEF overrides");
         rows.add("Sprite viewer");
+        Encyclopedia.Stage uniformStage = encyclopedia.uniformStageOrNull();
+        String encLabel = Encyclopedia.debugStageLabel(debugEncyclopediaStage);
+        if (uniformStage == null) {
+            rows.add("Encyclopedia: " + encLabel + " (now mixed)");
+        } else if (uniformStage.code != debugEncyclopediaStage) {
+            rows.add("Encyclopedia: " + encLabel + " (now " + uniformStage.code + ")");
+        } else {
+            rows.add("Encyclopedia: " + encLabel);
+        }
         rows.add("Music: " + (music.isMuted() ? "OFF" : "ON"));
         rows.add("Close");
         return rows;
@@ -8560,7 +8573,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 選んでいる行の指定値を左右キーで変更する（Enter で適用するまでは反映しない）。
-     * 音楽の行（7）は左右キーでも切り替える。 */
+     * 音楽の行（9）は左右キーでも切り替える。 */
     private void adjustDebugRow(int delta) {
         if (debugMenuIndex == 0) {
             debugFloorValue = Math.max(DebugActions.MIN_FLOOR,
@@ -8580,6 +8593,9 @@ public class MallScreen implements Screen, InputProcessor {
             debugLevelValue = Math.max(1,
                     Math.min(MAX_LEVEL, debugLevelValue + delta));
         } else if (debugMenuIndex == 8) {
+            debugEncyclopediaStage = Math.max(DebugActions.MIN_ENCYCLOPEDIA_STAGE,
+                    Math.min(DebugActions.MAX_ENCYCLOPEDIA_STAGE, debugEncyclopediaStage + delta));
+        } else if (debugMenuIndex == 9) {
             toggleMusic();
         }
     }
@@ -8603,8 +8619,10 @@ public class MallScreen implements Screen, InputProcessor {
         } else if (debugMenuIndex == 7) {
             openSpriteDebug();
         } else if (debugMenuIndex == 8) {
-            toggleMusic();
+            debugActions.setEncyclopediaStage(debugEncyclopediaStage);
         } else if (debugMenuIndex == 9) {
+            toggleMusic();
+        } else if (debugMenuIndex == 10) {
             closeDebugMenu();
         }
     }

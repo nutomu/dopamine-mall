@@ -414,4 +414,101 @@ public class EncyclopediaTest {
         assertFalse(MallOverlayRenderer.isInEncyclopediaListColumn(x0, panelW, 0, art[0] + 10f));
         assertTrue(MallOverlayRenderer.isInEncyclopediaListColumn(x0, panelW, 1, art[0] + 10f));
     }
+
+    @Test
+    public void debugSetAllStagesSwitchesAllEnemiesAcross0To3AndPersistsRoundTrip() {
+        Encyclopedia enc = new Encyclopedia();
+        Enemy.Kind[] all = Enemy.Kind.values();
+        Enemy.Kind sample = Enemy.Kind.DOPAKID_MALE;
+
+        // 初期状態は全員 UNSEEN (0)
+        assertEquals(Encyclopedia.Stage.UNSEEN, enc.uniformStageOrNull());
+        assertFalse(enc.setAllStages(-1));
+        assertFalse(enc.setAllStages(4));
+        assertEquals(Encyclopedia.Stage.UNSEEN, enc.uniformStageOrNull());
+
+        // 段階1（目撃）: 全敵 SEEN、黒シルエット＋カテゴリ・出現階のみ
+        assertTrue(enc.setAllStages(1));
+        assertEquals(Encyclopedia.Stage.SEEN, enc.uniformStageOrNull());
+        assertEquals(all.length, enc.seenCount());
+        assertEquals(0, enc.defeatedCount());
+        assertEquals(0, enc.masteredCount());
+        for (Enemy.Kind k : all) {
+            assertEquals(Encyclopedia.Stage.SEEN, enc.stageOf(k));
+            assertEquals(0, enc.defeatsOf(k));
+        }
+        assertEquals(Encyclopedia.ArtMode.SILHOUETTE, Encyclopedia.artModeFor(enc.stageOf(sample)));
+        assertEquals(2, MallOverlayRenderer.buildEncyclopediaDetailLines(enc, sample).size());
+        assertEquals("001 " + sample.label(), Encyclopedia.formatListRowLabel(sample, enc.stageOf(sample)));
+
+        // 段階2（撃破）: 全敵 DEFEATED、フルカラー＋討伐数1・基礎HP・攻撃力
+        assertTrue(enc.setAllStages(2));
+        assertEquals(Encyclopedia.Stage.DEFEATED, enc.uniformStageOrNull());
+        assertEquals(all.length, enc.defeatedCount());
+        assertEquals(0, enc.masteredCount());
+        for (Enemy.Kind k : all) {
+            assertEquals(Encyclopedia.Stage.DEFEATED, enc.stageOf(k));
+            assertEquals(1, enc.defeatsOf(k));
+        }
+        assertEquals(Encyclopedia.ArtMode.FULL, Encyclopedia.artModeFor(enc.stageOf(sample)));
+        assertEquals(5, MallOverlayRenderer.buildEncyclopediaDetailLines(enc, sample).size());
+
+        // 段階3（コンプ）: 全敵 MASTERED、ドロップ解放＋全称号解放
+        assertTrue(enc.setAllStages(3));
+        assertEquals(Encyclopedia.Stage.MASTERED, enc.uniformStageOrNull());
+        assertEquals(all.length, enc.masteredCount());
+        for (Enemy.Kind k : all) {
+            assertEquals(Encyclopedia.Stage.MASTERED, enc.stageOf(k));
+            assertEquals(Encyclopedia.DETAIL_PITY_KILLS, enc.defeatsOf(k));
+        }
+        assertTrue(enc.selectTitle(Encyclopedia.Title.MALL_MASTER));
+        assertEquals(Encyclopedia.Title.MALL_MASTER, enc.selectedTitle());
+        assertEquals(Encyclopedia.loreFor(sample) == null ? 6 : 7,
+                MallOverlayRenderer.buildEncyclopediaDetailLines(enc, sample).size());
+
+        // 段階3 → 段階2 へ下げた後も永続化ラウンドトリップで DEFEATED が維持され、未解放称号は NONE へ戻る
+        assertTrue(enc.setAllStages(2));
+        assertEquals(Encyclopedia.Title.NONE, enc.selectedTitle());
+        Encyclopedia restored2 = new Encyclopedia();
+        restored2.deserialize(enc.serializeEntries(), enc.selectedTitle().name());
+        assertEquals(Encyclopedia.Stage.DEFEATED, restored2.uniformStageOrNull());
+        assertEquals(all.length, restored2.defeatedCount());
+        assertEquals(0, restored2.masteredCount());
+
+        // 段階0（初期化）: 全敵 UNSEEN、一覧は ???、右ペインは未発見表示
+        assertTrue(enc.setAllStages(0));
+        assertEquals(Encyclopedia.Stage.UNSEEN, enc.uniformStageOrNull());
+        assertEquals(0, enc.seenCount());
+        assertEquals(0, enc.defeatedCount());
+        assertEquals(0, enc.masteredCount());
+        assertEquals("", enc.serializeEntries());
+        assertEquals(Encyclopedia.ArtMode.NONE, Encyclopedia.artModeFor(enc.stageOf(sample)));
+        assertEquals("001 ???", Encyclopedia.formatListRowLabel(sample, enc.stageOf(sample)));
+        assertEquals(1, MallOverlayRenderer.buildEncyclopediaDetailLines(enc, sample).size());
+
+        // 混在状態では uniformStageOrNull() が null を返す
+        enc.recordSeen(sample);
+        if (all.length > 1) {
+            assertEquals(null, enc.uniformStageOrNull());
+        }
+    }
+
+    @Test
+    public void debugActionsHelpAndStageLabelsCoverEncyclopedia0To3() {
+        assertTrue(Encyclopedia.isValidStageCode(0));
+        assertTrue(Encyclopedia.isValidStageCode(1));
+        assertTrue(Encyclopedia.isValidStageCode(2));
+        assertTrue(Encyclopedia.isValidStageCode(3));
+        assertFalse(Encyclopedia.isValidStageCode(-1));
+        assertFalse(Encyclopedia.isValidStageCode(4));
+
+        assertEquals("0 (Reset)", Encyclopedia.debugStageLabel(0));
+        assertEquals("1 (Seen)", Encyclopedia.debugStageLabel(1));
+        assertEquals("2 (Defeated)", Encyclopedia.debugStageLabel(2));
+        assertEquals("3 (Mastered)", Encyclopedia.debugStageLabel(3));
+
+        String help = DebugActions.help();
+        assertTrue(help.contains("setEncyclopediaStage(n)"));
+        assertTrue(help.contains("0=unseen, 1=seen, 2=defeated, 3=mastered"));
+    }
 }
