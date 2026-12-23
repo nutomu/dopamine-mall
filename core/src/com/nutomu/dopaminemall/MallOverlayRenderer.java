@@ -305,14 +305,29 @@ final class MallOverlayRenderer {
         return new float[] {texW * scale, cropH * scale};
     }
 
-    /** Start/Xメニュー集約タブ定数（Issue #177 / #330：持ち物 / スキル / ログ / 図鑑・称号 / ヘルプ / 設定）。 */
+    /** Xメニュー全部入りタブ定数（Issue #177 / #326 / #330：持ち物・スキル・ログ ｜ 図鑑・称号・ヘルプ・設定）。 */
     static final int TAB_ITEMS = 0;
     static final int TAB_SKILLS = 1;
     static final int TAB_LOG = 2;
     static final int TAB_ENCYCLOPEDIA = 3;
-    static final int TAB_HELP = 4;
-    static final int TAB_SETTINGS = 5;
-    static final int START_MENU_TAB_COUNT = 6;
+    static final int TAB_TITLES = 4;
+    static final int TAB_HELP = 5;
+    static final int TAB_SETTINGS = 6;
+    static final int START_MENU_TAB_COUNT = 7;
+    /** 使用頻度グループ（持ち物・スキル・ログ）と参照・設定グループ（図鑑・称号・ヘルプ・設定）の区切り位置（Issue #326）。 */
+    static final int START_MENU_DIVIDER_AFTER_TAB = TAB_LOG;
+    static final float START_MENU_TAB_DIVIDER_GAP = 14f;
+    static final float START_MENU_TAB_BAR_W = 920f;
+    static final float START_MENU_TAB_SIDE_PAD = 54f;
+
+    /** Startポーズ専用画面の項目定数（Issue #326：「ゲームに戻る」を最上部）。 */
+    static final int PAUSE_ROW_RESUME = 0;
+    static final int PAUSE_ROW_SUSPEND = 1;
+    static final int PAUSE_ROW_QUIT = 2;
+    static final int PAUSE_ROW_COUNT = 3;
+    static final int PAUSE_CONFIRM_YES = 0;
+    static final int PAUSE_CONFIRM_NO = 1;
+    static final int PAUSE_CONFIRM_COUNT = 2;
     /** 設定画面の項目行数（ボタンレイアウト / 既読ストーリースキップ / サウンド / 言語。Issue #240）。 */
     static final int SETTINGS_ROW_COUNT = 4;
 
@@ -564,6 +579,7 @@ final class MallOverlayRenderer {
     private final float[] settingsMenuGeom = new float[5];
     private final float[] skillsMenuGeom = new float[5];
     private final float[] startTabBarGeom = new float[4];
+    private final float[] pauseMenuGeom = new float[5];
     private final float[] helpPanelGeom = new float[4];
     private final float[] helpSectionBarGeom = new float[4];
     /** 中央バナーのグラデーションライン描画用 Color（毎フレームのアロケーション回避、Issue #287）。 */
@@ -1086,9 +1102,46 @@ final class MallOverlayRenderer {
         return stairsConfirmGeom;
     }
 
-    /** Startメニュー上部タブバーの矩形（{左端x, 下端y, 幅, 高さ}。Issue #177）。 */
+    /** Xメニュー上部タブバーの1タブ幅（区切り線ギャップを除いた均等幅。Issue #326）。 */
+    static float startMenuTabWidth(float barW) {
+        float innerW = barW - START_MENU_TAB_SIDE_PAD * 2f - START_MENU_TAB_DIVIDER_GAP;
+        return innerW / START_MENU_TAB_COUNT;
+    }
+
+    /** Xメニュー上部タブバーの各タブ左端X座標（区切り線以降はギャップ分右へシフト。Issue #326）。 */
+    static float startMenuTabLeftX(float x0, float barW, int tabIndex) {
+        float tabW = startMenuTabWidth(barW);
+        float gap = tabIndex > START_MENU_DIVIDER_AFTER_TAB ? START_MENU_TAB_DIVIDER_GAP : 0f;
+        return x0 + START_MENU_TAB_SIDE_PAD + tabIndex * tabW + gap;
+    }
+
+    /** Xメニュー上部タブバーのグループ区切り線（ログ｜図鑑）の中心X座標（Issue #326）。 */
+    static float startMenuDividerX(float x0, float barW) {
+        float tabW = startMenuTabWidth(barW);
+        return x0 + START_MENU_TAB_SIDE_PAD
+                + (START_MENU_DIVIDER_AFTER_TAB + 1) * tabW
+                + START_MENU_TAB_DIVIDER_GAP * 0.5f;
+    }
+
+    /** Xメニュー上部タブバーのタップ判定（OpenGL非依存・テスト用。Issue #177 / #326）。 */
+    static int hitTestStartMenuTabStatic(float x0, float yBottom, float barW, float barH,
+                                         float wx, float wy) {
+        if (wy < yBottom || wy > yBottom + barH || wx < x0 || wx > x0 + barW) {
+            return -1;
+        }
+        float tabW = startMenuTabWidth(barW);
+        for (int i = 0; i < START_MENU_TAB_COUNT; i++) {
+            float tx = startMenuTabLeftX(x0, barW, i);
+            if (wx >= tx && wx <= tx + tabW) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Xメニュー上部タブバーの矩形（{左端x, 下端y, 幅, 高さ}。Issue #177 / #326）。 */
     float[] startMenuTabBarGeometry() {
-        float barW = 860f;
+        float barW = START_MENU_TAB_BAR_W;
         float barH = 40f;
         startTabBarGeom[0] = camera.position.x - barW / 2f;
         startTabBarGeom[1] = camera.position.y + MallScreen.VIEW_H / 2f - 8f - barH;
@@ -1098,29 +1151,16 @@ final class MallOverlayRenderer {
     }
 
     /**
-     * Startメニュー上部タブバーのタップ判定（Issue #177）。
-     * タブ領域内ならタブ番号（0..3）、外なら -1 を返す。
+     * Xメニュー上部タブバーのタップ判定（Issue #177 / #326）。
+     * タブ領域内ならタブ番号（0..6）、外または区切り線ギャップ上なら -1 を返す。
      */
     int hitTestStartMenuTab(float wx, float wy) {
         float[] g = startMenuTabBarGeometry();
-        float x0 = g[0];
-        float yBottom = g[1];
-        float barW = g[2];
-        float barH = g[3];
-        if (wy < yBottom || wy > yBottom + barH || wx < x0 || wx > x0 + barW) {
-            return -1;
-        }
-        float innerLeft = x0 + 54f;
-        float innerW = barW - 108f;
-        if (wx < innerLeft || wx > innerLeft + innerW) {
-            return -1;
-        }
-        int idx = (int) ((wx - innerLeft) / (innerW / START_MENU_TAB_COUNT));
-        return Math.max(0, Math.min(START_MENU_TAB_COUNT - 1, idx));
+        return hitTestStartMenuTabStatic(g[0], g[1], g[2], g[3], wx, wy);
     }
 
     /**
-     * Startメニュー上部の4タブバー（持ち物 / ログ / 図鑑・称号 / ヘルプ）を描画する（Issue #177）。
+     * Xメニュー上部の7タブバー（持ち物・スキル・ログ ｜ 図鑑・称号・ヘルプ・設定）を描画する（Issue #177 / #326 / #330）。
      */
     void drawStartMenuTabBar(int activeTab) {
         float[] g = startMenuTabBarGeometry();
@@ -1128,9 +1168,8 @@ final class MallOverlayRenderer {
         float yBottom = g[1];
         float barW = g[2];
         float barH = g[3];
-        float innerLeft = x0 + 54f;
-        float innerW = barW - 108f;
-        float tabW = innerW / START_MENU_TAB_COUNT;
+        float tabW = startMenuTabWidth(barW);
+        float dividerX = startMenuDividerX(x0, barW);
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -1141,8 +1180,11 @@ final class MallOverlayRenderer {
         shapes.setColor(0.45f, 0.52f, 0.68f, 0.55f);
         shapes.rect(x0, yBottom, barW, 1.5f);
         shapes.rect(x0, yBottom + barH - 1.5f, barW, 1.5f);
+        // 使用頻度グループ（持ち物・スキル・ログ）と参照・設定グループ（図鑑・称号・ヘルプ・設定）の区切り線
+        shapes.setColor(0.62f, 0.70f, 0.86f, 0.65f);
+        shapes.rect(dividerX - 0.75f, yBottom + 7f, 1.5f, barH - 14f);
         if (activeTab >= 0 && activeTab < START_MENU_TAB_COUNT) {
-            float tx = innerLeft + activeTab * tabW;
+            float tx = startMenuTabLeftX(x0, barW, activeTab);
             shapes.setColor(1f, 0.85f, 0.28f, 0.22f);
             shapes.rect(tx + 3f, yBottom + 3f, tabW - 6f, barH - 6f);
             shapes.setColor(1f, 0.88f, 0.35f, 0.95f);
@@ -1156,6 +1198,7 @@ final class MallOverlayRenderer {
             Localization.t("menu.tab_skills"),
             Localization.t("menu.tab_log"),
             Localization.t("menu.tab_encyclopedia"),
+            Localization.t("menu.tab_titles"),
             Localization.t("menu.tab_help"),
             Localization.t("menu.tab_settings"),
         };
@@ -1168,7 +1211,7 @@ final class MallOverlayRenderer {
         layout.setText(font, "[R1]");
         font.draw(batch, "[R1]", x0 + barW - 12f - layout.width, textY);
         for (int i = 0; i < START_MENU_TAB_COUNT; i++) {
-            float tx = innerLeft + i * tabW;
+            float tx = startMenuTabLeftX(x0, barW, i);
             layout.setText(font, labels[i]);
             float lx = tx + (tabW - layout.width) / 2f;
             if (i == activeTab) {
@@ -1179,6 +1222,193 @@ final class MallOverlayRenderer {
             font.draw(batch, labels[i], lx, textY);
         }
         font.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    /** プレイ時間（秒）を MM:SS または H:MM:SS 形式に整形する（GWT互換。Issue #326）。 */
+    static String formatPlayTime(float seconds) {
+        int total = seconds > 0f ? (int) seconds : 0;
+        int hours = total / 3600;
+        int mins = (total % 3600) / 60;
+        int secs = total % 60;
+        StringBuilder sb = new StringBuilder();
+        if (hours > 0) {
+            sb.append(hours).append(':');
+        }
+        if (mins < 10) {
+            sb.append('0');
+        }
+        sb.append(mins).append(':');
+        if (secs < 10) {
+            sb.append('0');
+        }
+        sb.append(secs);
+        return sb.toString();
+    }
+
+    /** ポーズ画面「タイトルに戻る」確認ダイアログの説明2行を返す（中断セーブ有無を明記。Issue #326）。 */
+    static String[] pauseQuitConfirmLines(boolean hasSuspendSave) {
+        if (hasSuspendSave) {
+            return new String[] {
+                Localization.t("pause.confirm_with_save_1"),
+                Localization.t("pause.confirm_with_save_2")
+            };
+        }
+        return new String[] {
+            Localization.t("pause.confirm_no_save_1"),
+            Localization.t("pause.confirm_no_save_2")
+        };
+    }
+
+    /** ポーズ専用パネルの矩形（{左端x, 上端y, 幅, 高さ, 行高}。Issue #326）。 */
+    float[] pauseMenuGeometry() {
+        float panelW = 600f;
+        float lineH = 44f;
+        float panelH = 356f;
+        pauseMenuGeom[0] = camera.position.x - panelW / 2f;
+        pauseMenuGeom[1] = camera.position.y + panelH / 2f;
+        pauseMenuGeom[2] = panelW;
+        pauseMenuGeom[3] = panelH;
+        pauseMenuGeom[4] = lineH;
+        return pauseMenuGeom;
+    }
+
+    static float pauseRowBaseline(float y0, float lineH, int row) {
+        return y0 - 154f - row * lineH;
+    }
+
+    static float pauseConfirmRowBaseline(float y0, float lineH, int row) {
+        return y0 - 216f - row * lineH;
+    }
+
+    /**
+     * Startボタン専用のポーズオーバーレイを描画する（Issue #326）。
+     * 状態表示（現在フロア・プレイ時間・所持金）＋「ゲームに戻る」「中断セーブ」「タイトルに戻る」と
+     * タイトル復帰確認ダイアログ（中断セーブ有無・進行の扱いを明記）を1画面で扱う。
+     */
+    void drawPauseMenu(int floorNumber, float playTimeSeconds, int playerGold,
+                       int selectedRow, boolean confirmQuit, int confirmChoice,
+                       boolean hasSuspendSave, String noticeText) {
+        float[] g = pauseMenuGeometry();
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float lineH = g[4];
+
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        float titleDividerY = y0 - 56f;
+        float statusDividerY = y0 - 108f;
+        float footerDividerY = y0 - panelH + 46f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        // 画面全体を軽く暗転させてポーズ中であることを明確にする
+        shapes.setColor(0f, 0f, 0f, 0.56f);
+        shapes.rect(camera.position.x - MallScreen.VIEW_W / 2f,
+                camera.position.y - MallScreen.VIEW_H / 2f,
+                MallScreen.VIEW_W, MallScreen.VIEW_H);
+        // パネル本体
+        shapes.setColor(0.04f, 0.05f, 0.10f, 0.94f);
+        shapes.rect(x0, y0 - panelH, panelW, panelH);
+        shapes.setColor(0.62f, 0.72f, 0.90f, 0.72f);
+        shapes.rect(x0, y0 - 2f, panelW, 2f);
+        shapes.rect(x0, y0 - panelH, panelW, 2f);
+        shapes.rect(x0, y0 - panelH, 2f, panelH);
+        shapes.rect(x0 + panelW - 2f, y0 - panelH, 2f, panelH);
+        drawDivider(x0, panelW, titleDividerY);
+        drawDivider(x0, panelW, statusDividerY);
+        drawDivider(x0, panelW, footerDividerY);
+
+        if (confirmQuit) {
+            int sel = (confirmChoice == PAUSE_CONFIRM_YES) ? PAUSE_CONFIRM_YES : PAUSE_CONFIRM_NO;
+            float selBaseline = pauseConfirmRowBaseline(y0, lineH, sel);
+            shapes.setColor(1f, 0.85f, 0.2f, 0.22f);
+            shapes.rect(x0 + 16f, selBaseline - 27f, panelW - 32f, lineH);
+            drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+                    MENU_CURSOR_SIZE, TITLE_SELECTED_COLOR);
+        } else {
+            int sel = Math.max(0, Math.min(selectedRow, PAUSE_ROW_COUNT - 1));
+            float selBaseline = pauseRowBaseline(y0, lineH, sel);
+            shapes.setColor(1f, 0.85f, 0.2f, 0.22f);
+            shapes.rect(x0 + 16f, selBaseline - 27f, panelW - 32f, lineH);
+            drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+                    MENU_CURSOR_SIZE, TITLE_SELECTED_COLOR);
+        }
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        // タイトル見出し
+        String header = confirmQuit
+                ? Localization.t("pause.confirm_title")
+                : Localization.t("pause.title");
+        hudFont.setColor(TITLE_SELECTED_COLOR);
+        layout.setText(hudFont, header);
+        hudFont.draw(batch, header, x0 + (panelW - layout.width) * 0.5f, y0 - 20f);
+
+        // 状態表示（現在フロア・プレイ時間・所持金）
+        String statusLine = Localization.t("pause.status_floor", floorNumber)
+                + "   |   "
+                + Localization.t("pause.status_time", formatPlayTime(playTimeSeconds))
+                + "   |   "
+                + Localization.t("pause.status_gold", Localization.formatCurrency(playerGold));
+        smallFont.setColor(QUICK_META_USABLE_COLOR);
+        layout.setText(smallFont, statusLine);
+        smallFont.draw(batch, statusLine, x0 + (panelW - layout.width) * 0.5f, y0 - 76f);
+
+        float textX = x0 + MENU_TEXT_X_OFFSET;
+        if (confirmQuit) {
+            String[] infoLines = pauseQuitConfirmLines(hasSuspendSave);
+            smallFont.setColor(hasSuspendSave ? QUICK_ACTION_DP_COLOR : QUICK_ITEM_ACCENT_COLOR);
+            smallFont.draw(batch, infoLines[0], x0 + MENU_PAD_X, y0 - 128f);
+            smallFont.setColor(QUICK_DESC_USABLE_COLOR);
+            smallFont.draw(batch, infoLines[1], x0 + MENU_PAD_X, y0 - 156f);
+
+            int sel = (confirmChoice == PAUSE_CONFIRM_YES) ? PAUSE_CONFIRM_YES : PAUSE_CONFIRM_NO;
+            String[] choices = {
+                Localization.t("pause.confirm_yes"),
+                Localization.t("pause.confirm_no")
+            };
+            for (int i = 0; i < PAUSE_CONFIRM_COUNT; i++) {
+                float baseline = pauseConfirmRowBaseline(y0, lineH, i);
+                hudFont.setColor(i == sel ? TITLE_SELECTED_COLOR : Color.WHITE);
+                hudFont.draw(batch, choices[i], textX, baseline);
+            }
+            smallFont.setColor(0.75f, 0.80f, 0.90f, 0.95f);
+            smallFont.draw(batch, Localization.t("pause.confirm_hint"),
+                    x0 + MENU_PAD_X, y0 - panelH + 30f);
+        } else {
+            int sel = Math.max(0, Math.min(selectedRow, PAUSE_ROW_COUNT - 1));
+            String[] rows = {
+                Localization.t("pause.resume"),
+                Localization.t("pause.suspend_save"),
+                Localization.t("pause.return_title")
+            };
+            for (int i = 0; i < PAUSE_ROW_COUNT; i++) {
+                float baseline = pauseRowBaseline(y0, lineH, i);
+                if (i == PAUSE_ROW_SUSPEND) {
+                    hudFont.setColor(i == sel ? QUICK_META_DISABLED_COLOR : QUICK_TITLE_DISABLED_COLOR);
+                } else {
+                    hudFont.setColor(i == sel ? TITLE_SELECTED_COLOR : Color.WHITE);
+                }
+                hudFont.draw(batch, rows[i], textX, baseline);
+            }
+            if (noticeText != null && !noticeText.isEmpty()) {
+                smallFont.setColor(QUICK_ITEM_ACCENT_COLOR);
+                smallFont.draw(batch, noticeText, x0 + MENU_PAD_X, y0 - panelH + 74f);
+            }
+            smallFont.setColor(0.75f, 0.80f, 0.90f, 0.95f);
+            smallFont.draw(batch, Localization.t("pause.hint"),
+                    x0 + MENU_PAD_X, y0 - panelH + 30f);
+        }
+
+        hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
         batch.end();
     }
 

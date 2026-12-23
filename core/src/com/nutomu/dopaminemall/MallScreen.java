@@ -665,9 +665,17 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean showEncyclopedia = false;
     private int encyclopediaTab = 0;
     private int encyclopediaCursor = 0;
-    /** 設定画面（スタートメニュー「設定」タブ、Issue #240）。 */
+    /** 設定画面（Xメニュー「設定」タブ、Issue #240 / #326）。 */
     private boolean showSettings = false;
     private int selectedSetting = 0;
+    /** Startボタン専用のポーズ画面状態（Issue #326）。 */
+    private boolean showPauseMenu = false;
+    private int pauseMenuIndex = MallOverlayRenderer.PAUSE_ROW_RESUME;
+    private boolean pauseConfirmQuit = false;
+    private int pauseConfirmIndex = MallOverlayRenderer.PAUSE_CONFIRM_NO;
+    private String pauseNotice = null;
+    private float runPlayTimeSeconds = 0f;
+    private boolean hasSuspendSave = false;
     /** ゲームパッドのボタンレイアウト設定（既定 Nintendo、Issue #240）。 */
     private GamepadSettings.Layout gamepadLayout = GamepadSettings.Layout.NINTENDO;
     /** 階段確認の選択（0=はい、1=いいえ）。開くたびに「はい」に戻す。 */
@@ -934,6 +942,9 @@ public class MallScreen implements Screen, InputProcessor {
         showLog = false;
         showSkills = false;
         showSettings = false;
+        showPauseMenu = false;
+        pauseConfirmQuit = false;
+        pauseNotice = null;
         defeatMoveGuardTimer = 0f;
         attackLungeTimer = 0f;
         waitHopTimer = 0f;
@@ -4295,7 +4306,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     private boolean isGameplayInputBlocked() {
-        return showSkills || isGameplayInputBlocked(gameOver, titleScreen, spriteDebug,
+        return showPauseMenu || showSkills || isGameplayInputBlocked(gameOver, titleScreen, spriteDebug,
                 showInventory, showLog, debugMenu, showHelp, showSettings,
                 showStairsConfirm, showShopMenu, showNpcMenu, showEncyclopedia,
                 // 会話モード終了のフェードアウト中も入力を受け付けない
@@ -4634,6 +4645,9 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 今の細かい画面状態（__gameState 公開用）。 */
     private String subScreenName() {
+        if (showPauseMenu) {
+            return "pause";
+        }
         if (showSettings) {
             return "settings";
         }
@@ -6493,6 +6507,13 @@ public class MallScreen implements Screen, InputProcessor {
         showHelp = false;
         showSettings = false;
         selectedSetting = 0;
+        showPauseMenu = false;
+        pauseMenuIndex = MallOverlayRenderer.PAUSE_ROW_RESUME;
+        pauseConfirmQuit = false;
+        pauseConfirmIndex = MallOverlayRenderer.PAUSE_CONFIRM_NO;
+        pauseNotice = null;
+        runPlayTimeSeconds = 0f;
+        hasSuspendSave = false;
         faceReserved = false;
         spriteDebug = false;
         holdMoveBlocked = false;
@@ -6572,6 +6593,10 @@ public class MallScreen implements Screen, InputProcessor {
         // デバッグ画面のどこでも開ける。
         // （2026-12-08 キーボード配置変更：H キー → Tab キー、閉じる B キー → N キー）
         // ダンジョン内でStartメニュー（持ち物/ログ/図鑑/ヘルプ）が開いているときの共通タブ切替（Issue #177）。
+        // Startボタン専用ポーズ画面（Issue #326）。
+        if (showPauseMenu) {
+            return handlePauseMenuKey(keycode);
+        }
         if (isStartMenuOpen() && handleStartMenuSharedKey(keycode)) {
             return true;
         }
@@ -6646,6 +6671,13 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (keycode == Input.Keys.TAB) {
+            if (!titleScreen && !gameOver && !debugMenu && !spriteDebug
+                    && !showStairsConfirm && !showShopMenu && !showNpcMenu) {
+                openPauseMenu();
+                sfx.playSelect();
+                recordLastAction("open_pause", true);
+                return true;
+            }
             showHelp = true;
             sfx.playSelect();
             recordLastAction("open_help", true);
@@ -7325,9 +7357,9 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("open_inventory", true);
                 return true;
             case Input.Keys.BUTTON_START:
-                openStartMenuTab(MallOverlayRenderer.TAB_HELP);
+                openPauseMenu();
                 sfx.playSelect();
-                recordLastAction("open_help", true);
+                recordLastAction("open_pause", true);
                 return true;
             default:
                 return false;
@@ -7368,20 +7400,143 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 図鑑・称号オーバーレイを開く（Issue #150）。 */
+    /** 図鑑・称号オーバーレイを開く（Issue #150 / #326）。 */
     private void openEncyclopedia() {
+        openEncyclopedia(0);
+    }
+
+    private void openEncyclopedia(int initialTab) {
         showEncyclopedia = true;
-        encyclopediaTab = 0;
+        encyclopediaTab = (initialTab == 1) ? 1 : 0;
         encyclopediaCursor = 0;
     }
 
-    /** ダンジョン内でStartメニュー集約タブのいずれかが開いているか（Issue #177）。 */
+    /** Startボタン専用ポーズ画面を開く（Issue #326）。 */
+    private void openPauseMenu() {
+        showInventory = false;
+        showSkills = false;
+        showLog = false;
+        showEncyclopedia = false;
+        showHelp = false;
+        showSettings = false;
+        showPauseMenu = true;
+        pauseMenuIndex = MallOverlayRenderer.PAUSE_ROW_RESUME;
+        pauseConfirmQuit = false;
+        pauseConfirmIndex = MallOverlayRenderer.PAUSE_CONFIRM_NO;
+        pauseNotice = null;
+    }
+
+    /** Startボタン専用ポーズ画面を閉じる（Issue #326）。 */
+    private void closePauseMenu() {
+        showPauseMenu = false;
+        pauseConfirmQuit = false;
+        pauseConfirmIndex = MallOverlayRenderer.PAUSE_CONFIRM_NO;
+        pauseNotice = null;
+    }
+
+    /** ポーズ画面のキー入力を処理する（Issue #326）。 */
+    private boolean handlePauseMenuKey(int keycode) {
+        if (pauseConfirmQuit) {
+            if (keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.TAB) {
+                closePauseMenu();
+                sfx.playCancel();
+                recordLastAction("close_pause", true);
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
+                    || keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK) {
+                pauseConfirmQuit = false;
+                pauseConfirmIndex = MallOverlayRenderer.PAUSE_CONFIRM_NO;
+                sfx.playCancel();
+                recordLastAction("pause_quit_cancel", true);
+                return true;
+            }
+            if (keycode == Input.Keys.UP || keycode == Input.Keys.W
+                    || keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
+                pauseConfirmIndex = (pauseConfirmIndex + 1) % MallOverlayRenderer.PAUSE_CONFIRM_COUNT;
+                sfx.playSelect();
+                recordLastAction("pause_confirm_select", true);
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                    || keycode == Input.Keys.ENTER || keycode == Input.Keys.SPACE
+                    || keycode == Input.Keys.DPAD_CENTER || keycode == Input.Keys.CENTER) {
+                activatePauseConfirmChoice(pauseConfirmIndex);
+                return true;
+            }
+            return true;
+        }
+        if (keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.TAB
+                || keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
+                || keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK) {
+            closePauseMenu();
+            sfx.playCancel();
+            recordLastAction("close_pause", true);
+            return true;
+        }
+        if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
+            pauseMenuIndex = (pauseMenuIndex + MallOverlayRenderer.PAUSE_ROW_COUNT - 1)
+                    % MallOverlayRenderer.PAUSE_ROW_COUNT;
+            pauseNotice = null;
+            sfx.playSelect();
+            recordLastAction("pause_up", true);
+            return true;
+        }
+        if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
+            pauseMenuIndex = (pauseMenuIndex + 1) % MallOverlayRenderer.PAUSE_ROW_COUNT;
+            pauseNotice = null;
+            sfx.playSelect();
+            recordLastAction("pause_down", true);
+            return true;
+        }
+        if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                || keycode == Input.Keys.ENTER || keycode == Input.Keys.SPACE
+                || keycode == Input.Keys.DPAD_CENTER || keycode == Input.Keys.CENTER) {
+            activatePauseMenuRow(pauseMenuIndex);
+            return true;
+        }
+        return true;
+    }
+
+    private void activatePauseMenuRow(int row) {
+        if (row == MallOverlayRenderer.PAUSE_ROW_RESUME) {
+            closePauseMenu();
+            sfx.playSelect();
+            recordLastAction("pause_resume", true);
+        } else if (row == MallOverlayRenderer.PAUSE_ROW_SUSPEND) {
+            pauseNotice = Localization.t("pause.suspend_unavailable");
+            sfx.playCancel();
+            recordLastAction("pause_suspend_unavailable", false);
+        } else if (row == MallOverlayRenderer.PAUSE_ROW_QUIT) {
+            pauseConfirmQuit = true;
+            pauseConfirmIndex = MallOverlayRenderer.PAUSE_CONFIRM_NO;
+            pauseNotice = null;
+            sfx.playSelect();
+            recordLastAction("pause_quit_prompt", true);
+        }
+    }
+
+    private void activatePauseConfirmChoice(int choice) {
+        if (choice == MallOverlayRenderer.PAUSE_CONFIRM_YES) {
+            closePauseMenu();
+            sfx.playSelect();
+            recordLastAction("pause_return_title", true);
+            returnToTitle();
+        } else {
+            pauseConfirmQuit = false;
+            pauseConfirmIndex = MallOverlayRenderer.PAUSE_CONFIRM_NO;
+            sfx.playCancel();
+            recordLastAction("pause_quit_cancel", true);
+        }
+    }
+
+    /** ダンジョン内でXメニュー集約タブのいずれかが開いているか（Issue #177 / #326）。 */
     private boolean isStartMenuOpen() {
-        return !titleScreen && !gameOver && !debugMenu && !spriteDebug
+        return !titleScreen && !gameOver && !debugMenu && !spriteDebug && !showPauseMenu
                 && (showInventory || showSkills || showLog || showEncyclopedia || showHelp || showSettings);
     }
 
-    /** 現在開いているStartメニュータブ番号（0..5、閉じていれば -1。Issue #177 / #240 / #330）。 */
+    /** 現在開いているXメニュータブ番号（0..6、閉じていれば -1。Issue #177 / #240 / #326 / #330）。 */
     private int activeStartMenuTab() {
         if (showInventory) {
             return MallOverlayRenderer.TAB_ITEMS;
@@ -7393,7 +7548,9 @@ public class MallScreen implements Screen, InputProcessor {
             return MallOverlayRenderer.TAB_LOG;
         }
         if (showEncyclopedia) {
-            return MallOverlayRenderer.TAB_ENCYCLOPEDIA;
+            return encyclopediaTab == 1
+                    ? MallOverlayRenderer.TAB_TITLES
+                    : MallOverlayRenderer.TAB_ENCYCLOPEDIA;
         }
         if (showHelp) {
             return MallOverlayRenderer.TAB_HELP;
@@ -7404,8 +7561,11 @@ public class MallScreen implements Screen, InputProcessor {
         return -1;
     }
 
-    /** 指定したStartメニュータブを開く（ログタブ時は最下端へ自動スクロール。Issue #177 / #240 / #330）。 */
+    /** 指定したXメニュータブを開く（ログタブ時は最下端へ自動スクロール。Issue #177 / #240 / #326 / #330）。 */
     private void openStartMenuTab(int tab) {
+        showPauseMenu = false;
+        pauseConfirmQuit = false;
+        pauseNotice = null;
         showInventory = false;
         showSkills = false;
         showLog = false;
@@ -7423,7 +7583,10 @@ public class MallScreen implements Screen, InputProcessor {
                         messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
                 break;
             case MallOverlayRenderer.TAB_ENCYCLOPEDIA:
-                openEncyclopedia();
+                openEncyclopedia(0);
+                break;
+            case MallOverlayRenderer.TAB_TITLES:
+                openEncyclopedia(1);
                 break;
             case MallOverlayRenderer.TAB_HELP:
                 showHelp = true;
@@ -7574,10 +7737,10 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("open_encyclopedia", true);
             return true;
         }
-        if ((keycode == Input.Keys.TAB || keycode == Input.Keys.BUTTON_START) && !showHelp) {
-            openStartMenuTab(MallOverlayRenderer.TAB_HELP);
+        if (keycode == Input.Keys.TAB || keycode == Input.Keys.BUTTON_START) {
+            openPauseMenu();
             sfx.playSelect();
-            recordLastAction("open_help", true);
+            recordLastAction("open_pause", true);
             return true;
         }
         return false;
@@ -7632,6 +7795,13 @@ public class MallScreen implements Screen, InputProcessor {
         showLog = false;
         showSkills = false;
         showSettings = false;
+        showPauseMenu = false;
+        pauseMenuIndex = MallOverlayRenderer.PAUSE_ROW_RESUME;
+        pauseConfirmQuit = false;
+        pauseConfirmIndex = MallOverlayRenderer.PAUSE_CONFIRM_NO;
+        pauseNotice = null;
+        runPlayTimeSeconds = 0f;
+        hasSuspendSave = false;
         showNpcMenu = false;
         activeNpc = null;
         customRepairJustDone = false;
@@ -7774,7 +7944,41 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public boolean touchDown(int screenX, int screenY, int pointer, int button) {
-        // Startメニュー上部タブバーのタップでタブを直接切り替える（Issue #177）。
+        // Startボタン専用ポーズ画面のタップ処理（Issue #326）。
+        if (showPauseMenu) {
+            Vector3 pv = new Vector3(screenX, screenY, 0);
+            viewport.unproject(pv);
+            float[] pg = overlayRenderer.pauseMenuGeometry();
+            if (pv.x < pg[0] || pv.x > pg[0] + pg[2] || pv.y < pg[1] - pg[3] || pv.y > pg[1]) {
+                closePauseMenu();
+                sfx.playCancel();
+                recordLastAction("close_pause", true);
+                return true;
+            }
+            if (pauseConfirmQuit) {
+                for (int i = 0; i < MallOverlayRenderer.PAUSE_CONFIRM_COUNT; i++) {
+                    float baseline = MallOverlayRenderer.pauseConfirmRowBaseline(pg[1], pg[4], i);
+                    float ry = baseline - 27f;
+                    if (pv.y >= ry && pv.y < ry + pg[4]) {
+                        pauseConfirmIndex = i;
+                        activatePauseConfirmChoice(i);
+                        return true;
+                    }
+                }
+            } else {
+                for (int i = 0; i < MallOverlayRenderer.PAUSE_ROW_COUNT; i++) {
+                    float baseline = MallOverlayRenderer.pauseRowBaseline(pg[1], pg[4], i);
+                    float ry = baseline - 27f;
+                    if (pv.y >= ry && pv.y < ry + pg[4]) {
+                        pauseMenuIndex = i;
+                        activatePauseMenuRow(i);
+                        return true;
+                    }
+                }
+            }
+            return true;
+        }
+        // Xメニュー上部タブバーのタップでタブを直接切り替える（Issue #177 / #326）。
         if (isStartMenuOpen()) {
             Vector3 tv = new Vector3(screenX, screenY, 0);
             viewport.unproject(tv);
@@ -8428,6 +8632,10 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
 
+        // プレイ時間を計測する（ポーズ・デバッグ中は停止、タブ切替等の異常deltaは除外。Issue #326）。
+        if (!showPauseMenu && !debugMenu && delta > 0f && delta <= 0.5f) {
+            runPlayTimeSeconds += delta;
+        }
         // 演出のタイマーを進める。
         if (flashTimer > 0) {
             flashTimer -= delta;
@@ -8566,7 +8774,7 @@ public class MallScreen implements Screen, InputProcessor {
         drawWorldOverlaySpritesAndLabels();
         // 停電フロア用の暗転マスク（HUD・ミニマップより下に描画し、点滅は入れない。Issue #266）。
         drawBlackoutOverlay(pcx, pcy);
-        boolean showPlayOverlays = !showInventory && !showSkills && !showLog && !showStairsConfirm
+        boolean showPlayOverlays = !showPauseMenu && !showInventory && !showSkills && !showLog && !showStairsConfirm
                 && !showShopMenu && !showNpcMenu && !showEncyclopedia
                 && !storyManager.isShowing() && !gameOver && !showHelp && !showSettings;
         drawHud(showPlayOverlays);
@@ -8621,7 +8829,7 @@ public class MallScreen implements Screen, InputProcessor {
                         ev, playerGold);
             }
         } else if (npcDialog.isDoneShowing()
-                && !showShopMenu && !showEncyclopedia && !showSettings
+                && !showPauseMenu && !showShopMenu && !showEncyclopedia && !showSettings
                 && !showInventory && !showSkills && !showHelp && !showLog && !showStairsConfirm) {
             overlayRenderer.drawNpcDialogBar(
                     npcDialog.doneKind(), npcDialog.doneStage(), sprites, false, npcDialog.doneAlpha());
@@ -8660,6 +8868,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (isStartMenuOpen()) {
             overlayRenderer.drawStartMenuTabBar(activeStartMenuTab());
+        }
+        if (showPauseMenu) {
+            overlayRenderer.drawPauseMenu(floorNumber, runPlayTimeSeconds, playerGold,
+                    pauseMenuIndex, pauseConfirmQuit, pauseConfirmIndex, hasSuspendSave, pauseNotice);
         }
     }
 
@@ -8738,6 +8950,7 @@ public class MallScreen implements Screen, InputProcessor {
         h = (h ^ (showSkills ? (selectedSkill + 1L) : 0L)) * 1099511628211L;
         h = (h ^ (showLog ? (logScrollTop + 1L) : 0L)) * 1099511628211L;
         h = (h ^ (showHelp ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ (showPauseMenu ? (1L + pauseMenuIndex * 4L + (pauseConfirmQuit ? 16L + pauseConfirmIndex : 0L)) : 0L)) * 1099511628211L;
         h = (h ^ (showStairsConfirm ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showEncyclopedia ? (encyclopediaTab + 1L) : 0L)) * 1099511628211L;
         h = (h ^ (storyManager.isShowing() ? ((storyManager.activeEvent().ordinal() + 1L) * 16L + storyManager.currentLineIndex()) : 0L)) * 1099511628211L;
