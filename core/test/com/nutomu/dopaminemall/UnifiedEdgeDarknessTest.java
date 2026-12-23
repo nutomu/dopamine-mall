@@ -152,13 +152,14 @@ public class UnifiedEdgeDarknessTest {
     }
 
     @Test
-    public void statusBottomPaddingRaisesMessageByRoughlyOneLineWithIntegerAlignment() {
+    public void statusBottomPaddingRaisesMessageByRoughlyHalfLineWithIntegerAlignment() {
         float linePitch = MallOverlayRenderer.STATUS_FONT_SIZE * MallOverlayRenderer.STATUS_LINE_HEIGHT_RATIO;
         float pad = MallOverlayRenderer.STATUS_BOTTOM_PADDING;
 
-        // 画面最下部から約1行分（linePitch ≒ 33.6px）以上の余白を確保しつつ、上げ過ぎないこと（Issue #328）
-        assertTrue("下部余白は少なくとも1行ピッチ以上であること: " + pad, pad >= linePitch);
-        assertTrue("下部余白は2行ピッチ未満に収まること: " + pad, pad < linePitch * 2f);
+        // 元余白14pxに約0.5行分（linePitch * 0.5 ≒ 16.8px）を加えた31pxとし、画面端分離と最下段視認を両立する（Issue #328）
+        assertEquals("STATUS_BOTTOM_PADDING は0.5行余白の31pxであること", 31f, pad, 0.0f);
+        assertTrue("下部余白は元14px＋0.4行ピッチ以上であること: " + pad, pad >= 14f + linePitch * 0.4f);
+        assertTrue("下部余白は1行ピッチ未満に収まり浮き過ぎないこと: " + pad, pad < linePitch);
         // サブピクセル描画による文字震え防止のため整数ピクセルに揃っていること（Issue #313 / #328）
         assertEquals("STATUS_BOTTOM_PADDING は整数ピクセルであること", Math.rint(pad), pad, 0.0f);
 
