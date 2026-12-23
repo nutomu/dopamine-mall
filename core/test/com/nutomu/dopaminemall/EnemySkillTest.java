@@ -63,7 +63,8 @@ public class EnemySkillTest {
         expectedNonZeroCosts.put(Enemy.Kind.DISTORTED_GUARD, 0.10);
         expectedNonZeroCosts.put(Enemy.Kind.DISTORTED_CLEANER, 0.15);
         expectedNonZeroCosts.put(Enemy.Kind.DISTORTED_COMPLAINER, 0.15);
-        expectedNonZeroCosts.put(Enemy.Kind.DISTORTED_DOPAKID, 0.25);
+        expectedNonZeroCosts.put(Enemy.Kind.DISTORTED_DOPAKID_RED, 0.25);
+        expectedNonZeroCosts.put(Enemy.Kind.DISTORTED_DOPAKID_BLACK, 0.25);
 
         for (Enemy.Kind kind : Enemy.Kind.values()) {
             double expected = expectedNonZeroCosts.containsKey(kind)
@@ -89,7 +90,8 @@ public class EnemySkillTest {
 
         assertTrue(Enemy.Kind.ESCAPED_DOG.isFast());
         assertTrue(Enemy.Kind.MOUSE_UMA.isFast());
-        assertTrue(Enemy.Kind.DISTORTED_DOPAKID.isFast());
+        assertTrue(Enemy.Kind.DISTORTED_DOPAKID_RED.isFast());
+        assertTrue(Enemy.Kind.DISTORTED_DOPAKID_BLACK.isFast());
         assertFalse(Enemy.Kind.DOPAKID_MALE.isFast());
 
         assertTrue(Enemy.Kind.CLEANER.isSlipperyImmune());
