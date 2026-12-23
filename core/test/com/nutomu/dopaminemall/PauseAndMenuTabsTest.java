@@ -3,7 +3,11 @@ package com.nutomu.dopaminemall;
 import org.junit.After;
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -107,5 +111,84 @@ public class PauseAndMenuTabsTest {
         assertTrue(Localization.t("help.kb.menu").contains("Pause: Tab"));
         assertEquals("Bestiary", Localization.t("menu.tab_encyclopedia"));
         assertEquals("Titles", Localization.t("menu.tab_titles"));
+    }
+
+    @Test
+    public void tabKeyIgnoredDuringShopNpcAndStairsModalsAndPreservedElsewhere() {
+        // ショップ・NPC・階段確認モーダル表示中は Tab を無効化（Issue #346）
+        assertEquals(MallScreen.TabKeyAction.IGNORE,
+                MallScreen.resolveTabKeyAction(false, false, false, false, true, false, false));
+        assertEquals(MallScreen.TabKeyAction.IGNORE,
+                MallScreen.resolveTabKeyAction(false, false, false, false, false, true, false));
+        assertEquals(MallScreen.TabKeyAction.IGNORE,
+                MallScreen.resolveTabKeyAction(false, false, false, false, false, false, true));
+
+        // ダンジョン通常操作中はポーズメニューを開く
+        assertEquals(MallScreen.TabKeyAction.OPEN_PAUSE,
+                MallScreen.resolveTabKeyAction(false, false, false, false, false, false, false));
+
+        // タイトル・ゲームオーバー・デバッグ・スプライトデバッグ画面では従来通りヘルプを開く
+        assertEquals(MallScreen.TabKeyAction.OPEN_HELP,
+                MallScreen.resolveTabKeyAction(true, false, false, false, false, false, false));
+        assertEquals(MallScreen.TabKeyAction.OPEN_HELP,
+                MallScreen.resolveTabKeyAction(false, true, false, false, false, false, false));
+        assertEquals(MallScreen.TabKeyAction.OPEN_HELP,
+                MallScreen.resolveTabKeyAction(false, false, true, false, false, false, false));
+        assertEquals(MallScreen.TabKeyAction.OPEN_HELP,
+                MallScreen.resolveTabKeyAction(false, false, false, true, false, false, false));
+    }
+
+    @Test
+    public void startMenuOpenStateExcludesShopNpcAndStairsModals() {
+        // 通常ダンジョン内でヘルプ／持ち物／スキルが開いていれば Xメニュー扱い
+        assertTrue(MallScreen.isStartMenuOpenState(
+                false, false, false, false, false, false, false, false,
+                false, false, false, false, true, false));
+        assertTrue(MallScreen.isStartMenuOpenState(
+                false, false, false, false, false, false, false, false,
+                true, false, false, false, false, false));
+
+        // 階段確認・ショップ・NPCモーダル表示中は showHelp や showInventory が立っていても二重防止で false
+        assertFalse(MallScreen.isStartMenuOpenState(
+                false, false, false, false, false, true, false, false,
+                false, false, false, false, true, false));
+        assertFalse(MallScreen.isStartMenuOpenState(
+                false, false, false, false, false, false, true, false,
+                false, false, false, false, true, false));
+        assertFalse(MallScreen.isStartMenuOpenState(
+                false, false, false, false, false, false, false, true,
+                false, false, false, false, true, false));
+        assertFalse(MallScreen.isStartMenuOpenState(
+                false, false, false, false, false, false, true, false,
+                true, false, false, false, false, false));
+
+        // ポーズ画面表示中も Xメニューではない
+        assertFalse(MallScreen.isStartMenuOpenState(
+                false, false, false, false, true, false, false, false,
+                false, false, false, false, true, false));
+    }
+
+    @Test
+    public void clearMenuOpenInputStateCancelsQuickActionAndClearsBufferedMoves() {
+        QuickActionSelector selector = new QuickActionSelector();
+        assertTrue(selector.open());
+        assertTrue(selector.onCycleDpSkill(1));
+        assertTrue(selector.isOpen());
+
+        List<int[]> bufferedMoves = new ArrayList<int[]>();
+        bufferedMoves.add(new int[]{1, 0});
+        bufferedMoves.add(new int[]{0, -1});
+        assertEquals(2, bufferedMoves.size());
+
+        MallScreen.clearMenuOpenInputState(selector, bufferedMoves);
+        assertFalse("展開中のクイックアクションがキャンセルされること", selector.isOpen());
+        assertEquals(QuickActionSelector.Mode.NONE, selector.mode());
+        assertTrue("先行移動バッファがクリアされること", bufferedMoves.isEmpty());
+
+        // すでに閉じている状態で呼んでも安全にバッファのみクリアされる
+        bufferedMoves.add(new int[]{-1, 0});
+        MallScreen.clearMenuOpenInputState(selector, bufferedMoves);
+        assertFalse(selector.isOpen());
+        assertTrue(bufferedMoves.isEmpty());
     }
 }

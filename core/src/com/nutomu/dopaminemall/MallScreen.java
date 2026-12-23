@@ -6739,16 +6739,21 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (keycode == Input.Keys.TAB) {
-            if (!titleScreen && !gameOver && !debugMenu && !spriteDebug
-                    && !showStairsConfirm && !showShopMenu && !showNpcMenu) {
+            TabKeyAction tabAction = resolveTabKeyAction(
+                    titleScreen, gameOver, debugMenu, spriteDebug,
+                    showStairsConfirm, showShopMenu, showNpcMenu);
+            if (tabAction == TabKeyAction.OPEN_PAUSE) {
                 openPauseMenu();
                 sfx.playSelect();
                 recordLastAction("open_pause", true);
                 return true;
             }
-            showHelp = true;
-            sfx.playSelect();
-            recordLastAction("open_help", true);
+            if (tabAction == TabKeyAction.OPEN_HELP) {
+                showHelp = true;
+                sfx.playSelect();
+                recordLastAction("open_help", true);
+                return true;
+            }
             return true;
         }
         // __gameState の画面オーバーレイ表示の切替（O）。全画面で有効。
@@ -7479,8 +7484,48 @@ public class MallScreen implements Screen, InputProcessor {
         encyclopediaCursor = 0;
     }
 
-    /** Startボタン専用ポーズ画面を開く（Issue #326）。 */
+    /** Tab キー押下時の遷移先（Issue #346）。 */
+    enum TabKeyAction {
+        /** ダンジョン通常操作中：ポーズメニューを開く。 */
+        OPEN_PAUSE,
+        /** タイトル・ゲームオーバー・デバッグ画面：ヘルプを開く。 */
+        OPEN_HELP,
+        /** ショップ・NPC・階段確認モーダル表示中：多重オープン防止のため無効化。 */
+        IGNORE
+    }
+
+    /**
+     * モーダル／画面状態に応じた Tab キー押下時の挙動を返す（Issue #346）。
+     * ショップ・NPC・階段確認の表示中は多重オープン防止のため無効化し、
+     * タイトル／ゲームオーバー／デバッグ画面では従来通りヘルプを開く。
+     */
+    static TabKeyAction resolveTabKeyAction(
+            boolean titleScreen, boolean gameOver, boolean debugMenu, boolean spriteDebug,
+            boolean showStairsConfirm, boolean showShopMenu, boolean showNpcMenu) {
+        if (showStairsConfirm || showShopMenu || showNpcMenu) {
+            return TabKeyAction.IGNORE;
+        }
+        if (titleScreen || gameOver || debugMenu || spriteDebug) {
+            return TabKeyAction.OPEN_HELP;
+        }
+        return TabKeyAction.OPEN_PAUSE;
+    }
+
+    /**
+     * ポーズ画面／Xメニュー起動時に一時的な入力状態（展開中クイックアクション・先行移動バッファ）をクリアする（Issue #346）。
+     */
+    static void clearMenuOpenInputState(QuickActionSelector selector, List<int[]> bufferedMoves) {
+        if (selector != null && selector.isOpen()) {
+            selector.cancel();
+        }
+        if (bufferedMoves != null) {
+            bufferedMoves.clear();
+        }
+    }
+
+    /** Startボタン専用ポーズ画面を開く（Issue #326 / #346）。 */
     private void openPauseMenu() {
+        clearMenuOpenInputState(quickActionSelector, bufferedMoves);
         showInventory = false;
         showSkills = false;
         showLog = false;
@@ -7598,10 +7643,26 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** ダンジョン内でXメニュー集約タブのいずれかが開いているか（Issue #177 / #326）。 */
-    private boolean isStartMenuOpen() {
+    /**
+     * ダンジョン内でXメニュー集約タブが開いているかを判定する純粋関数（Issue #177 / #326 / #346）。
+     * ショップ・NPC・階段確認モーダル表示中は多重オープン防止のため常に false とする。
+     */
+    static boolean isStartMenuOpenState(
+            boolean titleScreen, boolean gameOver, boolean debugMenu, boolean spriteDebug,
+            boolean showPauseMenu, boolean showStairsConfirm, boolean showShopMenu, boolean showNpcMenu,
+            boolean showInventory, boolean showSkills, boolean showLog,
+            boolean showEncyclopedia, boolean showHelp, boolean showSettings) {
         return !titleScreen && !gameOver && !debugMenu && !spriteDebug && !showPauseMenu
+                && !showStairsConfirm && !showShopMenu && !showNpcMenu
                 && (showInventory || showSkills || showLog || showEncyclopedia || showHelp || showSettings);
+    }
+
+    /** ダンジョン内でXメニュー集約タブのいずれかが開いているか（Issue #177 / #326 / #346）。 */
+    private boolean isStartMenuOpen() {
+        return isStartMenuOpenState(
+                titleScreen, gameOver, debugMenu, spriteDebug,
+                showPauseMenu, showStairsConfirm, showShopMenu, showNpcMenu,
+                showInventory, showSkills, showLog, showEncyclopedia, showHelp, showSettings);
     }
 
     /** 現在開いているXメニュータブ番号（0..6、閉じていれば -1。Issue #177 / #240 / #326 / #330）。 */
@@ -7629,8 +7690,9 @@ public class MallScreen implements Screen, InputProcessor {
         return -1;
     }
 
-    /** 指定したXメニュータブを開く（ログタブ時は最下端へ自動スクロール。Issue #177 / #240 / #326 / #330）。 */
+    /** 指定したXメニュータブを開く（ログタブ時は最下端へ自動スクロール。Issue #177 / #240 / #326 / #330 / #346）。 */
     private void openStartMenuTab(int tab) {
+        clearMenuOpenInputState(quickActionSelector, bufferedMoves);
         showPauseMenu = false;
         pauseConfirmQuit = false;
         pauseNotice = null;
