@@ -59,9 +59,36 @@ public final class Localization {
         put("menu.tab_items", "Items", "持ち物");
         put("menu.tab_skills", "Skills", "スキル");
         put("menu.tab_log", "Log", "ログ");
-        put("menu.tab_encyclopedia", "Records", "図鑑・称号");
+        put("menu.tab_encyclopedia", "Bestiary", "図鑑");
+        put("menu.tab_titles", "Titles", "称号");
         put("menu.tab_help", "Help", "ヘルプ");
         put("menu.tab_settings", "Settings", "設定");
+        // ポーズ専用画面（Startボタン、Issue #326）
+        put("pause.title", "PAUSE", "ポーズ");
+        put("pause.status_floor", "Floor %dF", "現在フロア %dF");
+        put("pause.status_time", "Time %s", "プレイ時間 %s");
+        put("pause.status_gold", "Gold %s", "所持金 %s");
+        put("pause.resume", "Resume Game", "ゲームに戻る");
+        put("pause.suspend_save", "Suspend Save (Coming Soon)", "中断セーブ（準備中）");
+        put("pause.return_title", "Return to Title", "タイトルに戻る");
+        put("pause.suspend_unavailable", "Suspend save is not available yet.", "中断セーブ機能は準備中です");
+        put("pause.hint",
+                "Up/Down: Select  /  A: Confirm  /  B / START: Resume",
+                "上下：選択 ／ A：決定 ／ B・START：ゲームに戻る");
+        put("pause.confirm_title", "Return to Title?", "タイトルに戻りますか？");
+        put("pause.confirm_no_save_1", "Suspend Save: None", "中断セーブ：なし");
+        put("pause.confirm_no_save_2",
+                "Current run progress will be lost. Bestiary & titles are kept.",
+                "現在の進行は失われます（図鑑・称号は保持されます）");
+        put("pause.confirm_with_save_1", "Suspend Save: Saved", "中断セーブ：あり");
+        put("pause.confirm_with_save_2",
+                "You can resume this run from the title screen.",
+                "次回タイトル画面から続きを再開できます");
+        put("pause.confirm_yes", "Yes (Return to Title)", "はい（タイトルに戻る）");
+        put("pause.confirm_no", "No (Back to Pause)", "いいえ（ポーズに戻る）");
+        put("pause.confirm_hint",
+                "Up/Down: Select  /  A: Confirm  /  B: Cancel",
+                "上下：選択 ／ A：決定 ／ B：キャンセル");
         // 設定画面（Issue #240）
         put("settings.title", "SETTINGS", "設定");
         put("settings.gamepad_layout", "Button Layout", "ボタンレイアウト");
@@ -165,11 +192,11 @@ public final class Localization {
                 "HELP",
                 "ヘルプ");
         put("help.hint",
-                "Left/Right: Section  /  B / START / Tab / Esc: Close",
-                "左右：セクション切替 ／ B・START・Tab・Esc：閉じる");
+                "Left/Right: Section  /  B / Esc: Close",
+                "左右：セクション切替 ／ B・Esc：閉じる");
         put("help.hint_tabs",
-                "Left/Right: Section  /  L1/R1: Tabs  /  B / START / Tab / Esc: Close",
-                "左右：セクション切替 ／ L1・R1：タブ切替 ／ B・START・Tab・Esc：閉じる");
+                "Left/Right: Section  /  L1/R1: Tabs  /  B / X / Esc: Close",
+                "左右：セクション切替 ／ L1・R1：タブ切替 ／ B・X・Esc：閉じる");
 
         // セクションタブ見出し（5セクション）
         put("help.sec.gamepad.tab",
@@ -244,8 +271,8 @@ public final class Localization {
                 "Quick Action (DP Skill): Hold L1 + %s/%s -> %s  (Also in %s Menu -> Skills)",
                 "クイックアクション（DPスキル）：L1長押し＋%s／%sでスキル選択→%s発動（%sメニューのスキルタブでも可）");
         put("help.gp.menu",
-                "Menu: %s (L1/R1 tabs)  /  Help: START  /  Minimap: SELECT",
-                "メニュー：%s（L1／R1でタブ切替）／ ヘルプ：START ／ ミニマップ：SELECT");
+                "Menu: %s (L1/R1 tabs)  /  Pause: START  /  Minimap: SELECT",
+                "メニュー：%s（L1／R1でタブ切替）／ ポーズ：START ／ ミニマップ：SELECT");
 
         // 2. 操作：Fire TV リモコン
         put("help.tv.move",
@@ -293,8 +320,8 @@ public final class Localization {
                 "Quick Action (DP Skill): Hold Y + J/H to cycle skills -> M  (Release Y: Cancel)",
                 "クイックアクション（DPスキル）：Y長押し＋J／Hでスキル選択→M発動（Yを離すとキャンセル）");
         put("help.kb.menu",
-                "Menu: J / I (Y/U tabs) / Log: L / Records: K / Help: Tab",
-                "メニュー：J／I（Y／Uでタブ切替）／ ログ L ／ 図鑑・称号 K ／ ヘルプ Tab");
+                "Menu: J / I (Y/U tabs) / Log: L / Bestiary: K / Pause: Tab",
+                "メニュー：J／I（Y／Uでタブ切替）／ ログ L ／ 図鑑 K ／ ポーズ Tab");
         put("help.kb.minimap",
                 "Minimap: Space (Full / Corner / Off)",
                 "ミニマップ：Space（全体図／角／OFF）");
