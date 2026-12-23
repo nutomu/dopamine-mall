@@ -378,25 +378,52 @@ final class MallOverlayRenderer {
     private static final Color QUICK_STANDBY_ACCENT_COLOR = new Color(0.68f, 0.74f, 0.86f, 1f);
     private static final Color QUICK_ACTION_ITEM_COLOR = new Color(1.00f, 0.90f, 0.54f, 1f);
     private static final Color QUICK_ACTION_DP_COLOR = new Color(0.56f, 0.94f, 1.00f, 1f);
-    /** クイックアクションB案ガラス質感の定数パレット（毎フレームの Color 生成を回避。Issue #319）。 */
-    private static final Color QUICK_GLASS_SHADOW = new Color(0.00f, 0.00f, 0.00f, 0.34f);
-    private static final Color QUICK_GLASS_BG = new Color(0.05f, 0.07f, 0.12f, 0.78f);
-    private static final Color QUICK_GLASS_SHEEN_TOP = new Color(1.00f, 1.00f, 1.00f, 0.12f);
-    private static final Color QUICK_GLASS_HEADER_WASH = new Color(1.00f, 1.00f, 1.00f, 0.03f);
-    private static final Color QUICK_GLASS_BORDER = new Color(0.72f, 0.80f, 0.94f, 0.28f);
-    private static final Color QUICK_GLASS_DIVIDER = new Color(0.70f, 0.78f, 0.92f, 0.20f);
-    private static final Color QUICK_SLOT_BG = new Color(0.11f, 0.15f, 0.23f, 0.56f);
-    private static final Color QUICK_SLOT_BG_DISABLED = new Color(0.08f, 0.10f, 0.16f, 0.42f);
-    private static final Color QUICK_SLOT_BORDER = new Color(0.70f, 0.78f, 0.92f, 0.24f);
-    private static final Color QUICK_SLOT_BORDER_DISABLED = new Color(0.45f, 0.50f, 0.60f, 0.18f);
-    private static final Color QUICK_SLOT_SEL_DISABLED_BG = new Color(0.42f, 0.45f, 0.52f, 0.62f);
-    private static final Color QUICK_SLOT_INK_DARK_ITEM = new Color(0.10f, 0.07f, 0.02f, 1f);
-    private static final Color QUICK_SLOT_INK_DARK_DP = new Color(0.03f, 0.10f, 0.14f, 1f);
-    private static final Color QUICK_SLOT_CAT_COLOR = new Color(0.72f, 0.79f, 0.90f, 1f);
-    private static final Color QUICK_SLOT_CAT_DISABLED_COLOR = new Color(0.48f, 0.52f, 0.60f, 1f);
-    private static final Color QUICK_SLOT_ITEM_TEXT_COLOR = new Color(0.92f, 0.95f, 0.99f, 1f);
-    private static final Color QUICK_HINT_COLOR = new Color(0.74f, 0.80f, 0.88f, 0.88f);
-    private static final Color QUICK_BADGE_BG = new Color(0.12f, 0.16f, 0.24f, 0.58f);
+    /** クイックアクション帯スクロールUIの定数パレット・アニメ定数（毎フレームの Color 生成を回避。Issue #319）。 */
+    static final float QUICK_BELT_SCROLL_DURATION = 0.12f;
+    static final float QUICK_CONFIRM_BLINK_SPEED = 5.2f;
+    private static final Color QUICK_SHADOW = new Color(0.00f, 0.00f, 0.00f, 0.38f);
+    private static final Color QUICK_ITEM_BG_DIM = new Color(0.07f, 0.10f, 0.16f, 0.82f);
+    private static final Color QUICK_ITEM_BG_ACTIVE = new Color(0.07f, 0.21f, 0.43f, 0.90f);
+    private static final Color QUICK_SKILL_BG_DIM = new Color(0.17f, 0.08f, 0.10f, 0.82f);
+    private static final Color QUICK_SKILL_BG_ACTIVE = new Color(0.43f, 0.10f, 0.13f, 0.90f);
+    private static final Color QUICK_BOTTOM_BG_DIM = new Color(0.09f, 0.11f, 0.16f, 0.88f);
+    private static final Color QUICK_BORDER_DIM = new Color(0.56f, 0.63f, 0.75f, 0.62f);
+    private static final Color QUICK_BORDER_ITEM_ACTIVE = new Color(0.38f, 0.68f, 1.00f, 0.96f);
+    private static final Color QUICK_BORDER_SKILL_ACTIVE = new Color(0.95f, 0.36f, 0.38f, 0.96f);
+    private static final Color QUICK_AREA_ITEM_TITLE_DIM = new Color(0.64f, 0.74f, 0.86f, 0.88f);
+    private static final Color QUICK_AREA_ITEM_TITLE_ACTIVE = new Color(0.76f, 0.88f, 1.00f, 1.00f);
+    private static final Color QUICK_AREA_SKILL_TITLE_DIM = new Color(0.84f, 0.56f, 0.58f, 0.88f);
+    private static final Color QUICK_AREA_SKILL_TITLE_ACTIVE = new Color(1.00f, 0.72f, 0.72f, 1.00f);
+    private static final Color QUICK_SLOT_BG = new Color(0.07f, 0.09f, 0.14f, 0.76f);
+    private static final Color QUICK_SLOT_BG_SELECTED = new Color(0.42f, 0.28f, 0.06f, 0.62f);
+    private static final Color QUICK_SLOT_BORDER = new Color(0.64f, 0.72f, 0.84f, 0.54f);
+    private static final Color QUICK_SLOT_BORDER_SELECTED = new Color(0.98f, 0.72f, 0.18f, 0.96f);
+    private static final Color QUICK_SLOT_CHIP_BG_DIM = new Color(0.11f, 0.15f, 0.23f, 0.94f);
+    private static final Color QUICK_SLOT_CHIP_BG_ACTIVE = new Color(0.10f, 0.24f, 0.46f, 0.96f);
+    private static final Color QUICK_SLOT_DASH_COLOR = new Color(0.58f, 0.66f, 0.78f, 0.66f);
+    private static final Color QUICK_PILL_BG_USABLE = new Color(0.99f, 0.72f, 0.16f, 0.98f);
+    private static final Color QUICK_PILL_BG_DISABLED = new Color(0.40f, 0.43f, 0.50f, 0.86f);
+    private static final Color QUICK_SLOT_INK_DARK = new Color(0.10f, 0.07f, 0.02f, 1f);
+    private static final Color QUICK_SLOT_ITEM_TEXT = new Color(0.88f, 0.92f, 0.97f, 0.92f);
+    private static final Color QUICK_SLOT_ITEM_FADE = new Color(0.76f, 0.82f, 0.90f, 0.42f);
+    private static final Color QUICK_SLOT_CAT_TEXT = new Color(0.84f, 0.90f, 0.98f, 0.96f);
+    private static final Color QUICK_SKILL_KEY_CYAN = new Color(0.32f, 0.90f, 0.96f, 0.96f);
+    private static final Color QUICK_CONFIRM_GREEN = new Color(0.36f, 0.89f, 0.52f, 1.00f);
+    private static final Color QUICK_CONFIRM_GLOW = new Color(0.36f, 0.89f, 0.52f, 0.28f);
+    private static final Color QUICK_CONFIRM_DIM_BG = new Color(0.15f, 0.18f, 0.24f, 0.76f);
+    private static final Color QUICK_CONFIRM_DIM_BORDER = new Color(0.46f, 0.50f, 0.58f, 0.72f);
+    private static final Color QUICK_CONFIRM_DIM_TEXT = new Color(0.52f, 0.56f, 0.64f, 0.88f);
+    private static final Color QUICK_SUB_TEXT_COLOR = new Color(0.76f, 0.82f, 0.90f, 0.82f);
+
+    /** クイックアクションUIのアニメ用軽量状態（ゼロGC。Issue #319）。 */
+    private float quickAnimTime = 0f;
+    private QuickActionSelector.Mode quickPrevMode = QuickActionSelector.Mode.NONE;
+    private int quickPrevSlot = -1;
+    private int quickPrevItemIndex = -1;
+    private int quickPrevSkill = -1;
+    private float quickItemScrollTimer = 0f;
+    private float quickSkillScrollTimer = 0f;
+    private int quickSkillScrollDir = 0;
     private static final Color SKILL_DP_BADGE_COLOR = new Color(0.45f, 0.90f, 1.00f, 1f);
     /** メニュー共通の左右余白と▶カーソル領域幅（固定X座標で行頭ずれを防止。Issue #182）。 */
     static final float MENU_PAD_X = 20f;
@@ -3918,93 +3945,203 @@ final class MallOverlayRenderer {
     }
 
 
-    /** クイックアクションUIのレイアウト座標（単体テストで1280×720収容・非重複を検証可能。Issue #319）。 */
+    /** クイックアクションUI（帯スクロール＋青L／赤逆L）のレイアウト座標（Issue #319）。 */
     static final class QuickActionLayout {
         final float panelX, panelY, panelW, panelH;
+        final float leftX, leftY, leftW, leftH;
+        final float rightX, rightY, rightW, rightH;
+        final float bottomX, bottomY, bottomW, bottomH;
         final float crossCx, crossCy;
-        final float slotW, slotH;
-        final float[] slotX, slotY;
-        final float dpBarX, dpBarY, dpCardW, dpCardH, dpGap;
-        final float dividerX;
-        final float detailX, detailW;
-        final float badgeY, badgeH;
+        final float[] slotX, slotY, slotW, slotH;
+        final float skillBoxX, skillBoxY, skillBoxW, skillBoxH;
+        final float detailLeftX, detailLeftW;
+        final float detailMidX, detailMidW;
+        final float confirmCx, confirmCy, confirmR;
 
         QuickActionLayout(float panelX, float panelY, float panelW, float panelH,
+                          float leftX, float leftY, float leftW, float leftH,
+                          float rightX, float rightY, float rightW, float rightH,
+                          float bottomX, float bottomY, float bottomW, float bottomH,
                           float crossCx, float crossCy,
-                          float slotW, float slotH, float[] slotX, float[] slotY,
-                          float dpBarX, float dpBarY, float dpCardW, float dpCardH, float dpGap,
-                          float dividerX, float detailX, float detailW,
-                          float badgeY, float badgeH) {
+                          float[] slotX, float[] slotY, float[] slotW, float[] slotH,
+                          float skillBoxX, float skillBoxY, float skillBoxW, float skillBoxH,
+                          float detailLeftX, float detailLeftW,
+                          float detailMidX, float detailMidW,
+                          float confirmCx, float confirmCy, float confirmR) {
             this.panelX = panelX;
             this.panelY = panelY;
             this.panelW = panelW;
             this.panelH = panelH;
+            this.leftX = leftX;
+            this.leftY = leftY;
+            this.leftW = leftW;
+            this.leftH = leftH;
+            this.rightX = rightX;
+            this.rightY = rightY;
+            this.rightW = rightW;
+            this.rightH = rightH;
+            this.bottomX = bottomX;
+            this.bottomY = bottomY;
+            this.bottomW = bottomW;
+            this.bottomH = bottomH;
             this.crossCx = crossCx;
             this.crossCy = crossCy;
-            this.slotW = slotW;
-            this.slotH = slotH;
             this.slotX = slotX;
             this.slotY = slotY;
-            this.dpBarX = dpBarX;
-            this.dpBarY = dpBarY;
-            this.dpCardW = dpCardW;
-            this.dpCardH = dpCardH;
-            this.dpGap = dpGap;
-            this.dividerX = dividerX;
-            this.detailX = detailX;
-            this.detailW = detailW;
-            this.badgeY = badgeY;
-            this.badgeH = badgeH;
+            this.slotW = slotW;
+            this.slotH = slotH;
+            this.skillBoxX = skillBoxX;
+            this.skillBoxY = skillBoxY;
+            this.skillBoxW = skillBoxW;
+            this.skillBoxH = skillBoxH;
+            this.detailLeftX = detailLeftX;
+            this.detailLeftW = detailLeftW;
+            this.detailMidX = detailMidX;
+            this.detailMidW = detailMidW;
+            this.confirmCx = confirmCx;
+            this.confirmCy = confirmCy;
+            this.confirmR = confirmR;
         }
     }
 
-    /** 画面中心 (cx, cy) からクイックアクションのB案ガラス質感レイアウトを算出する（Issue #319）。 */
+    /**
+     * 画面中心 (cx, cy) からクイックアクション新仕様（左アイテム十字＋右スキル＋下帯を隙間なく隣接配置）の
+     * レイアウトを算出する（Issue #319）。
+     */
     static QuickActionLayout computeQuickActionLayout(float cx, float cy) {
-        float panelW = 796f;
-        float panelH = 316f;
+        float panelW = 980f;
+        float panelH = 564f;
         float panelX = Math.round(cx - panelW / 2f);
-        float panelY = Math.round(cy - panelH / 2f - 18f);
+        float panelY = Math.round(cy - panelH / 2f - 10f);
 
-        float crossCx = panelX + 206f;
-        float crossCy = panelY + 190f;
-        float slotW = 116f;
-        float slotH = 48f;
-        float offsetX = 128f;
-        float offsetY = 58f;
+        float bottomH = 128f;
+        float bottomX = panelX;
+        float bottomY = panelY;
+        float bottomW = panelW;
+
+        float upperY = bottomY + bottomH;
+        float upperH = panelH - bottomH;
+        float leftW = 610f;
+        float rightW = panelW - leftW;
+        float leftX = panelX;
+        float rightX = panelX + leftW;
+
+        // 左エリア：十字4スロット（中央空白を詰めて左右スロットに幅を確保）
+        float crossCx = leftX + leftW / 2f;
+        float crossCy = upperY + upperH / 2f - 12f;
+        float hSlotW = 266f;
+        float hSlotH = 74f;
+        float hGap = 22f;
+        float vSlotW = 240f;
+        float vSlotH = 138f;
+        float vGap = 16f;
+
+        float[] slotW = new float[] { vSlotW, hSlotW, vSlotW, hSlotW };
+        float[] slotH = new float[] { vSlotH, hSlotH, vSlotH, hSlotH };
         float[] slotX = new float[] {
-            crossCx - slotW / 2f,            // UP: 武器
-            crossCx + offsetX - slotW / 2f,  // RIGHT: 遠距離
-            crossCx - slotW / 2f,            // DOWN: 消耗品
-            crossCx - offsetX - slotW / 2f   // LEFT: ガジェット
+            crossCx - vSlotW / 2f,           // UP: 武器
+            crossCx + hGap / 2f,             // RIGHT: 投擲
+            crossCx - vSlotW / 2f,           // DOWN: 消耗品
+            crossCx - hGap / 2f - hSlotW     // LEFT: ガジェット
         };
         float[] slotY = new float[] {
-            crossCy + offsetY - slotH / 2f,
-            crossCy - slotH / 2f,
-            crossCy - offsetY - slotH / 2f,
-            crossCy - slotH / 2f
+            crossCy + hSlotH / 2f + vGap,
+            crossCy - hSlotH / 2f,
+            crossCy - hSlotH / 2f - vGap - vSlotH,
+            crossCy - hSlotH / 2f
         };
 
-        float dpBarX = panelX + 20f;
-        float dpBarY = panelY + 38f;
-        float dpGap = 12f;
-        float dpCardW = 180f;
-        float dpCardH = 36f;
+        // 右エリア：スキル縦リスト枠
+        float skillBoxW = 318f;
+        float skillBoxH = 292f;
+        float skillBoxX = rightX + (rightW - skillBoxW) / 2f;
+        float skillBoxY = upperY + (upperH - 36f - skillBoxH) / 2f;
 
-        float dividerX = panelX + 412f;
-        float detailX = panelX + 432f;
-        float detailW = panelX + panelW - detailX - 20f;
-        float badgeY = panelY + panelH - 54f;
-        float badgeH = 26f;
+        // 下帯：左（タイトル）＋中央（説明・所持数/消費DP）＋右（A決定ボタン）
+        float detailLeftX = bottomX + 32f;
+        float detailLeftW = 286f;
+        float detailMidX = bottomX + 336f;
+        float detailMidW = 452f;
+        float confirmCx = bottomX + bottomW - 124f;
+        float confirmCy = bottomY + bottomH / 2f;
+        float confirmR = 25f;
 
         return new QuickActionLayout(
                 panelX, panelY, panelW, panelH,
+                leftX, upperY, leftW, upperH,
+                rightX, upperY, rightW, upperH,
+                bottomX, bottomY, bottomW, bottomH,
                 crossCx, crossCy,
-                slotW, slotH, slotX, slotY,
-                dpBarX, dpBarY, dpCardW, dpCardH, dpGap,
-                dividerX, detailX, detailW, badgeY, badgeH);
+                slotX, slotY, slotW, slotH,
+                skillBoxX, skillBoxY, skillBoxW, skillBoxH,
+                detailLeftX, detailLeftW,
+                detailMidX, detailMidW,
+                confirmCx, confirmCy, confirmR);
     }
 
-    /** 十字スロット2行目に表示する代表アイテム名（空ならダッシュ、強化値付き。Issue #319）。 */
+    /**
+     * アイテム帯に表示する3枠 [anchorIdx, next1Idx, next2Idx] を返す純粋ヘルパー（空枠は -1。Issue #319）。
+     * 未選択時は中央寄りアンカーを空（-1）にし、奥へ先頭・次を並べる。
+     * 選択時はアンカーに選択中アイテムを置き、キー方向奥へ一方向巡回で次・次の次を重複なく並べる。
+     */
+    static int[] buildItemBeltIndices(int listSize, int selectedIndex, boolean slotSelected) {
+        if (listSize <= 0) {
+            return new int[] { -1, -1, -1 };
+        }
+        if (!slotSelected) {
+            return new int[] {
+                -1,
+                0,
+                listSize >= 2 ? 1 : -1
+            };
+        }
+        int sel = ((selectedIndex % listSize) + listSize) % listSize;
+        int next1 = listSize >= 2 ? (sel + 1) % listSize : -1;
+        int next2 = listSize >= 3 ? (sel + 2) % listSize : -1;
+        return new int[] { sel, next1, next2 };
+    }
+
+    /**
+     * スキル縦リストに表示する3枠 [prevIdx(上), centerIdx(中央), nextIdx(下)] を返す純粋ヘルパー（空枠は -1。Issue #319）。
+     * 未選択時は中央を空（-1）にし、上に先頭（Xで選ばれる項目）、下に末尾（Yで選ばれる項目）を並べる。
+     */
+    static int[] buildSkillBeltIndices(int skillCount, int selectedSkill, boolean skillMode) {
+        if (skillCount <= 0) {
+            return new int[] { -1, -1, -1 };
+        }
+        if (!skillMode) {
+            if (skillCount == 1) {
+                return new int[] { 0, -1, -1 };
+            }
+            return new int[] { 0, -1, skillCount - 1 };
+        }
+        int sel = ((selectedSkill % skillCount) + skillCount) % skillCount;
+        if (skillCount == 1) {
+            return new int[] { -1, sel, -1 };
+        }
+        int prev = (sel - 1 + skillCount) % skillCount;
+        int next = (sel + 1) % skillCount;
+        return new int[] { prev, sel, next };
+    }
+
+    /** 帯スクロールの残り比率 [0..1] を2次イーズアウトで補間する純粋ヘルパー（Issue #319）。 */
+    static float quickBeltEaseOut(float remainingRatio) {
+        if (remainingRatio <= 0f) {
+            return 0f;
+        }
+        if (remainingRatio >= 1f) {
+            return 1f;
+        }
+        return remainingRatio * remainingRatio;
+    }
+
+    /** 選択中かつ使用可能な A 決定ボタンの点滅アルファ（0.62〜1.00）を返す純粋ヘルパー（Issue #319）。 */
+    static float quickConfirmBlinkAlpha(float elapsedSeconds) {
+        float wave = 0.5f + 0.5f * (float) Math.sin(elapsedSeconds * QUICK_CONFIRM_BLINK_SPEED);
+        return 0.62f + 0.38f * wave;
+    }
+
+    /** 十字スロットに表示するアイテム名（空ならダッシュ、強化値付き。Issue #319）。 */
     static String formatQuickActionSlotItemLabel(Item item) {
         if (item == null || item.kind == null) {
             return "—";
@@ -4012,7 +4149,23 @@ final class MallOverlayRenderer {
         return item.kind.label() + Item.formatEnhanceTag(item.enhanceLevel);
     }
 
-    /** 1px細線の矩形フレームを描画する（ガラス質感パネル共通。Issue #319）。 */
+    /** 十字スロットの枠ラベル名を返す（上:武器 / 右:投擲 / 下:消耗品 / 左:ガジェット。Issue #319）。 */
+    static String quickActionSlotGroupLabel(int slot) {
+        switch (slot) {
+            case QuickActionSelector.DIR_UP:
+                return Localization.t("quick.cat.weapon");
+            case QuickActionSelector.DIR_RIGHT:
+                return Localization.t("quick.slot.ranged");
+            case QuickActionSelector.DIR_DOWN:
+                return Localization.t("quick.cat.consumable");
+            case QuickActionSelector.DIR_LEFT:
+                return Localization.t("quick.cat.gadget");
+            default:
+                return "";
+        }
+    }
+
+    /** 1px細線の矩形フレームを描画する（Issue #319）。 */
     private void drawHairlineRect(float x, float y, float w, float h, float t) {
         shapes.rect(x, y + h - t, w, t);
         shapes.rect(x, y, w, t);
@@ -4020,11 +4173,77 @@ final class MallOverlayRenderer {
         shapes.rect(x + w - t, y, t, h);
     }
 
+    /** 破線の矩形フレームを描画する（未選択時の中央空きスロット用。GWT互換。Issue #319）。 */
+    private void drawDashedRect(float x, float y, float w, float h, float dash, float gap, float t) {
+        float step = dash + gap;
+        for (float px = x; px < x + w; px += step) {
+            float seg = Math.min(dash, x + w - px);
+            shapes.rect(px, y + h - t, seg, t);
+            shapes.rect(px, y, seg, t);
+        }
+        for (float py = y; py < y + h; py += step) {
+            float seg = Math.min(dash, y + h - py);
+            shapes.rect(x, py, t, seg);
+            shapes.rect(x + w - t, py, t, seg);
+        }
+    }
+
     /**
-     * L1集約クイックアクションオーバーレイを描画する（Issue #261 / #319 / #330 / #333）。
-     * 半透明ダークパネル＋細線のガラス質感をベースに、選択中はアンバー（DPスキルはシアン）で塗りつぶす。
-     * 左側スロットにカテゴリ名＋代表アイテム名、右側に階層付き詳細を表示し、操作説明は最小限に抑える。
+     * グループ名ラベルが被る辺の一部だけ枠線を途切れさせて矩形枠を描く（Issue #319）。
+     * {@code gapOnTop} が true なら上辺、false なら下辺の [gapX0, gapX1] を空ける。
      */
+    private void drawRectBorderWithGap(float x, float y, float w, float h, float t,
+                                       boolean gapOnTop, float gapX0, float gapX1) {
+        float clamped0 = Math.max(x, Math.min(x + w, gapX0));
+        float clamped1 = Math.max(clamped0, Math.min(x + w, gapX1));
+        // 左右辺
+        shapes.rect(x, y, t, h);
+        shapes.rect(x + w - t, y, t, h);
+        if (gapOnTop) {
+            // 下辺は連続
+            shapes.rect(x, y, w, t);
+            // 上辺はギャップを空けて左右に分ける
+            if (clamped0 > x) {
+                shapes.rect(x, y + h - t, clamped0 - x, t);
+            }
+            if (clamped1 < x + w) {
+                shapes.rect(clamped1, y + h - t, (x + w) - clamped1, t);
+            }
+        } else {
+            // 上辺は連続
+            shapes.rect(x, y + h - t, w, t);
+            // 下辺はギャップを空けて左右に分ける
+            if (clamped0 > x) {
+                shapes.rect(x, y, clamped0 - x, t);
+            }
+            if (clamped1 < x + w) {
+                shapes.rect(clamped1, y, (x + w) - clamped1, t);
+            }
+        }
+    }
+
+    /** 方向三角アイコンを描く（▲=0, ▶=1, ▼=2, ◀=3。tools/chars.txt未収録文字を回避。Issue #319）。 */
+    private void drawDirectionTriangle(float cx, float cy, float radius, int dir) {
+        if (dir == QuickActionSelector.DIR_UP) {
+            shapes.triangle(cx, cy + radius, cx - radius, cy - radius * 0.72f, cx + radius, cy - radius * 0.72f);
+        } else if (dir == QuickActionSelector.DIR_DOWN) {
+            shapes.triangle(cx, cy - radius, cx - radius, cy + radius * 0.72f, cx + radius, cy + radius * 0.72f);
+        } else if (dir == QuickActionSelector.DIR_LEFT) {
+            shapes.triangle(cx - radius, cy, cx + radius * 0.72f, cy + radius, cx + radius * 0.72f, cy - radius);
+        } else {
+            shapes.triangle(cx + radius, cy, cx - radius * 0.72f, cy + radius, cx - radius * 0.72f, cy - radius);
+        }
+    }
+
+    /** 枠線のみの丸リングを描く（X/Y/Aバッジ用。Issue #319）。 */
+    private void drawCircleRing(float cx, float cy, float outerR, float thickness, Color ringColor, Color innerFill) {
+        shapes.setColor(ringColor);
+        shapes.circle(cx, cy, outerR, 28);
+        shapes.setColor(innerFill);
+        shapes.circle(cx, cy, Math.max(1f, outerR - thickness), 28);
+    }
+
+    /** 既存呼び出し互換オーバーロード（delta=0 扱い）。 */
     void drawQuickActionSelector(QuickActionSelector selector,
                                  List<Item> inventory,
                                  Item equippedWeapon,
@@ -4032,311 +4251,555 @@ final class MallOverlayRenderer {
                                  boolean hasAdjacentTarget,
                                  boolean hasHitAndAwayTarget,
                                  boolean hasTackleTarget) {
+        drawQuickActionSelector(selector, inventory, equippedWeapon, currentDopamine,
+                hasAdjacentTarget, hasHitAndAwayTarget, hasTackleTarget, 0f);
+    }
+
+    /**
+     * L1集約クイックアクションオーバーレイを描画する（Issue #261 / #319 / #330 / #333）。
+     * 左アイテム十字（帯スクロール）＋右スキル縦リスト＋下詳細帯を隙間なく隣接配置し、
+     * アイテム選択中は左＋下を青L字、スキル選択中は右＋下を赤逆L字で連結強調する。
+     */
+    void drawQuickActionSelector(QuickActionSelector selector,
+                                 List<Item> inventory,
+                                 Item equippedWeapon,
+                                 float currentDopamine,
+                                 boolean hasAdjacentTarget,
+                                 boolean hasHitAndAwayTarget,
+                                 boolean hasTackleTarget,
+                                 float delta) {
         if (selector == null || !selector.isOpen()) {
+            quickAnimTime = 0f;
+            quickPrevMode = QuickActionSelector.Mode.NONE;
+            quickPrevSlot = -1;
+            quickPrevItemIndex = -1;
+            quickPrevSkill = -1;
+            quickItemScrollTimer = 0f;
+            quickSkillScrollTimer = 0f;
+            quickSkillScrollDir = 0;
             return;
         }
+        float dt = Math.max(0f, Math.min(0.1f, delta));
+        quickAnimTime += dt;
+
         QuickActionSelector.Mode mode = selector.mode();
         boolean isItemMode = (mode == QuickActionSelector.Mode.ITEM);
-        boolean isDpMode = (mode == QuickActionSelector.Mode.DP_SKILL);
+        boolean isSkillMode = (mode == QuickActionSelector.Mode.DP_SKILL);
+        int selSlot = isItemMode ? selector.selectedSlot() : -1;
+        int selItemIdx = isItemMode ? selector.selectedIndex() : -1;
+        int selSkill = isSkillMode ? selector.selectedDpSkill() : -1;
+
+        // 選択変化を検出して帯スクロールアニメをトリガー
+        if (quickPrevMode == QuickActionSelector.Mode.NONE) {
+            quickAnimTime = 0f;
+            quickItemScrollTimer = 0f;
+            quickSkillScrollTimer = 0f;
+        } else {
+            if (isItemMode && (quickPrevMode != QuickActionSelector.Mode.ITEM
+                    || selSlot != quickPrevSlot || selItemIdx != quickPrevItemIndex)) {
+                quickItemScrollTimer = QUICK_BELT_SCROLL_DURATION;
+            }
+            if (isSkillMode && (quickPrevMode != QuickActionSelector.Mode.DP_SKILL
+                    || selSkill != quickPrevSkill)) {
+                int diff = 1;
+                if (quickPrevMode == QuickActionSelector.Mode.DP_SKILL && quickPrevSkill >= 0) {
+                    int nextUp = (quickPrevSkill + 1) % QuickActionSelector.DP_SKILL_COUNT;
+                    diff = (selSkill == nextUp) ? 1 : -1;
+                } else if (selSkill == QuickActionSelector.DP_SKILL_COUNT - 1) {
+                    diff = -1;
+                }
+                quickSkillScrollDir = diff;
+                quickSkillScrollTimer = QUICK_BELT_SCROLL_DURATION;
+            }
+        }
+        quickPrevMode = mode;
+        quickPrevSlot = selSlot;
+        quickPrevItemIndex = selItemIdx;
+        quickPrevSkill = selSkill;
+        if (quickItemScrollTimer > 0f) {
+            quickItemScrollTimer = Math.max(0f, quickItemScrollTimer - dt);
+        }
+        if (quickSkillScrollTimer > 0f) {
+            quickSkillScrollTimer = Math.max(0f, quickSkillScrollTimer - dt);
+        }
+
+        float itemScrollProgress = QUICK_BELT_SCROLL_DURATION > 0f
+                ? quickBeltEaseOut(quickItemScrollTimer / QUICK_BELT_SCROLL_DURATION) : 0f;
+        float skillScrollProgress = QUICK_BELT_SCROLL_DURATION > 0f
+                ? quickBeltEaseOut(quickSkillScrollTimer / QUICK_BELT_SCROLL_DURATION) : 0f;
+
         float cx = camera.position.x;
         float cy = camera.position.y;
         QuickActionLayout lay = computeQuickActionLayout(cx, cy);
-        float panelX = lay.panelX;
-        float panelY = lay.panelY;
-        float panelW = lay.panelW;
-        float panelH = lay.panelH;
 
-        boolean[] slotUsable = new boolean[QuickActionSelector.SLOT_COUNT];
-        Item[] slotSample = new Item[QuickActionSelector.SLOT_COUNT];
-        String[] slotLabel = new String[] {
-            QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_UP).label(),
-            QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_RIGHT).label(),
-            QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_DOWN).label(),
-            QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_LEFT).label()
-        };
+        // スロットごとのアイテム一覧と選択可能状態
+        @SuppressWarnings("unchecked")
+        List<Item>[] slotLists = new List[QuickActionSelector.SLOT_COUNT];
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
-            List<Item> items = QuickActionSelector.itemsForSlot(s, inventory, equippedWeapon);
-            if (!items.isEmpty()) {
-                Item sample = (isItemMode && s == selector.selectedSlot())
-                        ? selector.selectedItem(inventory, equippedWeapon) : items.get(0);
-                slotSample[s] = sample;
-                slotUsable[s] = QuickActionSelector.isItemUsable(sample, equippedWeapon, hasAdjacentTarget);
-            }
+            slotLists[s] = QuickActionSelector.itemsForSlot(s, inventory, equippedWeapon);
         }
+        Item selectedItem = isItemMode ? selector.selectedItem(inventory, equippedWeapon) : null;
+        boolean selectedItemUsable = selectedItem != null
+                && QuickActionSelector.isItemUsable(selectedItem, equippedWeapon, hasAdjacentTarget);
 
-        boolean[] dpUsable = new boolean[QuickActionSelector.DP_SKILL_COUNT];
-        String[] dpLabel = new String[] {
+        String[] skillLabels = new String[] {
             Localization.t("quick.dp.hit_and_away"),
             Localization.t("quick.dp.tackle")
         };
+        boolean[] skillUsable = new boolean[QuickActionSelector.DP_SKILL_COUNT];
         for (int i = 0; i < QuickActionSelector.DP_SKILL_COUNT; i++) {
-            dpUsable[i] = QuickActionSelector.isDpSkillUsable(
+            skillUsable[i] = QuickActionSelector.isDpSkillUsable(
                     i, currentDopamine, hasHitAndAwayTarget, hasTackleTarget);
         }
+        boolean selUsable = (isItemMode && selectedItemUsable)
+                || (isSkillMode && selSkill >= 0 && selSkill < skillUsable.length && skillUsable[selSkill]);
 
-        int selSlot = isItemMode ? selector.selectedSlot() : -1;
-        int selDp = isDpMode ? selector.selectedDpSkill() : -1;
-        boolean selUsable = (isItemMode && selSlot >= 0 && slotUsable[selSlot])
-                || (isDpMode && selDp >= 0 && dpUsable[selDp]);
+        BitmapFont titleFont = Fonts.font;
+        BitmapFont headFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
 
-        // モード別アクセントカラー（アイテム=アンバー、DPスキル=シアン、未選択=スレート）
-        Color accentColor = isItemMode ? QUICK_ITEM_ACCENT_COLOR
-                : (isDpMode ? QUICK_DP_ACCENT_COLOR : QUICK_STANDBY_ACCENT_COLOR);
+        // グループ名チップの配置計算（枠線を一部消す位置とテキスト描画で共有）
+        String[] groupLabels = new String[QuickActionSelector.SLOT_COUNT];
+        float[] chipX = new float[QuickActionSelector.SLOT_COUNT];
+        float[] chipY = new float[QuickActionSelector.SLOT_COUNT];
+        float[] chipW = new float[QuickActionSelector.SLOT_COUNT];
+        float chipH = 22f;
+        for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
+            groupLabels[s] = quickActionSlotGroupLabel(s);
+            layout.setText(smallFont, groupLabels[s]);
+            float w = layout.width + 26f;
+            chipW[s] = w;
+            float sx = lay.slotX[s];
+            float sy = lay.slotY[s];
+            float sw = lay.slotW[s];
+            float sh = lay.slotH[s];
+            if (s == QuickActionSelector.DIR_UP) {
+                chipX[s] = sx + (sw - w) / 2f;
+                chipY[s] = sy + sh - chipH / 2f;
+            } else if (s == QuickActionSelector.DIR_DOWN) {
+                chipX[s] = sx + (sw - w) / 2f;
+                chipY[s] = sy - chipH / 2f;
+            } else if (s == QuickActionSelector.DIR_LEFT) {
+                // ガジェットは上辺左
+                chipX[s] = sx + 14f;
+                chipY[s] = sy + sh - chipH / 2f;
+            } else {
+                // 投擲は上辺右
+                chipX[s] = sx + sw - w - 14f;
+                chipY[s] = sy + sh - chipH / 2f;
+            }
+        }
 
-        float detailX = lay.detailX;
-        float detailW = lay.detailW;
-        float badgeY = lay.badgeY;
-        float badgeH = lay.badgeH;
-        float topY = badgeY - 18f;
-
+        // ---- 1. 図形パス ----
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        // ガラス浮遊シャドウ
-        shapes.setColor(QUICK_GLASS_SHADOW);
-        shapes.rect(panelX + 4f, panelY - 6f, panelW, panelH);
-        // 半透明ダークガラス背景
-        shapes.setColor(QUICK_GLASS_BG);
-        shapes.rect(panelX, panelY, panelW, panelH);
-        // ガラス上部ハイライト帯
-        shapes.setColor(QUICK_GLASS_HEADER_WASH);
-        shapes.rect(panelX, panelY + panelH - 34f, panelW, 34f);
-        shapes.setColor(QUICK_GLASS_SHEEN_TOP);
-        shapes.rect(panelX + 1f, panelY + panelH - 2f, panelW - 2f, 1.5f);
-        // 繊細な1px細線フレーム＋上辺モードアクセント細線
-        shapes.setColor(QUICK_GLASS_BORDER);
-        drawHairlineRect(panelX, panelY, panelW, panelH, 1f);
-        shapes.setColor(accentColor.r, accentColor.g, accentColor.b, 0.82f);
-        shapes.rect(panelX + 1f, panelY + panelH - 2.5f, panelW - 2f, 2f);
-        // 左右領域の細線区切り
-        shapes.setColor(QUICK_GLASS_DIVIDER);
-        shapes.rect(lay.dividerX, panelY + 34f, 1f, panelH - 64f);
-        // 詳細タイトル下の水平細線
-        shapes.rect(detailX, topY - 26f, detailW, 1f);
-        // 十字中心マーカー（控えめなガラス指標：アイテム=四角、その他=円）
+
+        // パネル全体シャドウ
+        shapes.setColor(QUICK_SHADOW);
+        shapes.rect(lay.panelX + 5f, lay.panelY - 7f, lay.panelW, lay.panelH);
+
+        // 3エリア背景塗り（隙間なし・L字/逆L字は同色で連結）
+        shapes.setColor(isItemMode ? QUICK_ITEM_BG_ACTIVE : QUICK_ITEM_BG_DIM);
+        shapes.rect(lay.leftX, lay.leftY, lay.leftW, lay.leftH);
+        shapes.setColor(isSkillMode ? QUICK_SKILL_BG_ACTIVE : QUICK_SKILL_BG_DIM);
+        shapes.rect(lay.rightX, lay.rightY, lay.rightW, lay.rightH);
+        shapes.setColor(isItemMode ? QUICK_ITEM_BG_ACTIVE
+                : (isSkillMode ? QUICK_SKILL_BG_ACTIVE : QUICK_BOTTOM_BG_DIM));
+        shapes.rect(lay.bottomX, lay.bottomY, lay.bottomW, lay.bottomH);
+
+        // 3エリア外枠・L字／逆L字ボーダー
+        float borderT = 2f;
         if (isItemMode) {
-            shapes.setColor(QUICK_ITEM_ACCENT_COLOR.r, QUICK_ITEM_ACCENT_COLOR.g, QUICK_ITEM_ACCENT_COLOR.b, 0.36f);
-            shapes.rect(lay.crossCx - 9f, lay.crossCy - 9f, 18f, 18f);
+            // 非選択（右エリア）の控えめ外枠
+            shapes.setColor(QUICK_BORDER_DIM);
+            shapes.rect(lay.rightX, lay.rightY + lay.rightH - 1.5f, lay.rightW, 1.5f);
+            shapes.rect(lay.rightX + lay.rightW - 1.5f, lay.rightY, 1.5f, lay.rightH);
+            // 青L字（左エリア＋下帯）の外周を一体で囲む（左と下の境界線は描かない）
+            shapes.setColor(QUICK_BORDER_ITEM_ACTIVE);
+            shapes.rect(lay.leftX, lay.leftY + lay.leftH - borderT, lay.leftW, borderT); // 左エリア上辺
+            shapes.rect(lay.leftX, lay.bottomY, borderT, lay.panelH);                    // 全体左辺
+            shapes.rect(lay.bottomX, lay.bottomY, lay.bottomW, borderT);                 // 全体下辺
+            shapes.rect(lay.bottomX + lay.bottomW - borderT, lay.bottomY, borderT, lay.bottomH); // 下帯右辺
+            shapes.rect(lay.rightX, lay.bottomY + lay.bottomH - borderT, lay.rightW, borderT);   // 下帯右上段差
+            shapes.rect(lay.rightX - borderT / 2f, lay.leftY, borderT, lay.leftH);               // 左右境界線
+        } else if (isSkillMode) {
+            // 非選択（左エリア）の控えめ外枠
+            shapes.setColor(QUICK_BORDER_DIM);
+            shapes.rect(lay.leftX, lay.leftY + lay.leftH - 1.5f, lay.leftW, 1.5f);
+            shapes.rect(lay.leftX, lay.leftY, 1.5f, lay.leftH);
+            // 赤逆L字（右エリア＋下帯）の外周を一体で囲む（右と下の境界線は描かない）
+            shapes.setColor(QUICK_BORDER_SKILL_ACTIVE);
+            shapes.rect(lay.rightX, lay.rightY + lay.rightH - borderT, lay.rightW, borderT); // 右エリア上辺
+            shapes.rect(lay.rightX + lay.rightW - borderT, lay.bottomY, borderT, lay.panelH); // 全体右辺
+            shapes.rect(lay.bottomX, lay.bottomY, lay.bottomW, borderT);                     // 全体下辺
+            shapes.rect(lay.bottomX, lay.bottomY, borderT, lay.bottomH);                     // 下帯左辺
+            shapes.rect(lay.leftX, lay.bottomY + lay.bottomH - borderT, lay.leftW, borderT); // 下帯左上段差
+            shapes.rect(lay.rightX - borderT / 2f, lay.rightY, borderT, lay.rightH);         // 左右境界線
         } else {
-            shapes.setColor(accentColor.r, accentColor.g, accentColor.b, 0.20f);
-            shapes.circle(lay.crossCx, lay.crossCy, 9f, 16);
+            // 未選択：全体を控えめなスレート細線で区切る
+            shapes.setColor(QUICK_BORDER_DIM);
+            drawHairlineRect(lay.panelX, lay.panelY, lay.panelW, lay.panelH, 1.5f);
+            shapes.rect(lay.rightX, lay.leftY, 1.2f, lay.leftH);
+            shapes.rect(lay.bottomX, lay.bottomY + lay.bottomH, lay.bottomW, 1.2f);
         }
 
-        // アイテム十字4スロット（選択中はアンバー塗りつぶし）
+        // アイテム4スロット（背景・枠線［グループ名部欠け］・アンカー［破線 or アンバーピル］・チップ）
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
             float sx = lay.slotX[s];
             float sy = lay.slotY[s];
+            float sw = lay.slotW[s];
+            float sh = lay.slotH[s];
             boolean selected = (s == selSlot);
-            boolean usable = slotUsable[s];
+            boolean gapOnTop = (s != QuickActionSelector.DIR_DOWN);
+
+            // スロット背景
+            shapes.setColor(selected ? QUICK_SLOT_BG_SELECTED : QUICK_SLOT_BG);
+            shapes.rect(sx, sy, sw, sh);
+
+            // スロット枠線（グループ名ラベル区間だけ途切れさせる）
+            float gap0 = chipX[s] - 2f;
+            float gap1 = chipX[s] + chipW[s] + 2f;
             if (selected) {
-                if (usable) {
-                    shapes.setColor(QUICK_ITEM_ACCENT_COLOR.r, QUICK_ITEM_ACCENT_COLOR.g,
-                            QUICK_ITEM_ACCENT_COLOR.b, 0.92f);
-                } else {
-                    shapes.setColor(QUICK_SLOT_SEL_DISABLED_BG);
-                }
-                shapes.rect(sx, sy, lay.slotW, lay.slotH);
-                shapes.setColor(usable ? QUICK_ITEM_ACCENT_COLOR : QUICK_GLASS_BORDER);
-                drawHairlineRect(sx, sy, lay.slotW, lay.slotH, 1.5f);
+                shapes.setColor(QUICK_SLOT_BORDER_SELECTED);
+                drawRectBorderWithGap(sx, sy, sw, sh, 2f, gapOnTop, gap0, gap1);
+                drawRectBorderWithGap(sx + 4f, sy + 4f, sw - 8f, sh - 8f, 1f, gapOnTop, gap0, gap1);
             } else {
-                shapes.setColor(usable ? QUICK_SLOT_BG : QUICK_SLOT_BG_DISABLED);
-                shapes.rect(sx, sy, lay.slotW, lay.slotH);
-                shapes.setColor(usable ? QUICK_SLOT_BORDER : QUICK_SLOT_BORDER_DISABLED);
-                drawHairlineRect(sx, sy, lay.slotW, lay.slotH, 1f);
+                shapes.setColor(QUICK_SLOT_BORDER);
+                drawRectBorderWithGap(sx, sy, sw, sh, 1.2f, gapOnTop, gap0, gap1);
+            }
+
+            // アンカー領域（選択中はアンバーピル、未選択時は破線の空スロット）
+            float pillX, pillY, pillW, pillH;
+            if (s == QuickActionSelector.DIR_UP) {
+                pillW = sw - 46f;
+                pillH = 38f;
+                pillX = sx + (sw - pillW) / 2f;
+                pillY = sy + 12f;
+            } else if (s == QuickActionSelector.DIR_DOWN) {
+                pillW = sw - 46f;
+                pillH = 38f;
+                pillX = sx + (sw - pillW) / 2f;
+                pillY = sy + sh - pillH - 12f;
+            } else if (s == QuickActionSelector.DIR_LEFT) {
+                pillW = 114f;
+                pillH = 42f;
+                pillX = sx + sw - pillW - 12f;
+                pillY = sy + (sh - pillH) / 2f - 2f;
+            } else {
+                pillW = 114f;
+                pillH = 42f;
+                pillX = sx + 12f;
+                pillY = sy + (sh - pillH) / 2f - 2f;
+            }
+
+            if (selected) {
+                boolean hasItem = !slotLists[s].isEmpty();
+                shapes.setColor(hasItem && selectedItemUsable ? QUICK_PILL_BG_USABLE : QUICK_PILL_BG_DISABLED);
+                shapes.rect(pillX, pillY, pillW, pillH);
+            } else {
+                shapes.setColor(QUICK_SLOT_DASH_COLOR);
+                drawDashedRect(pillX, pillY, pillW, pillH, 7f, 5f, 1.5f);
+            }
+
+            // グループ名チップ背景＋方向三角アイコン
+            shapes.setColor(isItemMode ? QUICK_SLOT_CHIP_BG_ACTIVE : QUICK_SLOT_CHIP_BG_DIM);
+            shapes.rect(chipX[s], chipY[s], chipW[s], chipH);
+            shapes.setColor(QUICK_SLOT_CAT_TEXT);
+            float triCy = chipY[s] + chipH / 2f;
+            if (s == QuickActionSelector.DIR_RIGHT) {
+                // 投擲▶（右側に三角）
+                drawDirectionTriangle(chipX[s] + chipW[s] - 10f, triCy, 5f, s);
+            } else {
+                // ▲武器 / ◀ガジェット / ▼消耗品（左側に三角）
+                drawDirectionTriangle(chipX[s] + 10f, triCy, 5f, s);
             }
         }
 
-        // DPスキルカード（X/Y巡回、選択中はシアン塗りつぶし＋ひし形モチーフ）
-        for (int i = 0; i < QuickActionSelector.DP_SKILL_COUNT; i++) {
-            float dx = lay.dpBarX + i * (lay.dpCardW + lay.dpGap);
-            float dy = lay.dpBarY;
-            boolean selected = (i == selDp);
-            boolean usable = dpUsable[i];
-            if (selected) {
-                if (usable) {
-                    shapes.setColor(QUICK_DP_ACCENT_COLOR.r, QUICK_DP_ACCENT_COLOR.g,
-                            QUICK_DP_ACCENT_COLOR.b, 0.90f);
-                } else {
-                    shapes.setColor(QUICK_SLOT_SEL_DISABLED_BG);
-                }
-                shapes.rect(dx, dy, lay.dpCardW, lay.dpCardH);
-                shapes.setColor(usable ? QUICK_DP_ACCENT_COLOR : QUICK_GLASS_BORDER);
-                drawHairlineRect(dx, dy, lay.dpCardW, lay.dpCardH, 1.5f);
-                drawDiamondIcon(dx + 14f, dy + lay.dpCardH / 2f, 4.5f,
-                        usable ? QUICK_SLOT_INK_DARK_DP : QUICK_DESC_DISABLED_COLOR);
-            } else {
-                shapes.setColor(usable ? QUICK_SLOT_BG : QUICK_SLOT_BG_DISABLED);
-                shapes.rect(dx, dy, lay.dpCardW, lay.dpCardH);
-                shapes.setColor(usable ? QUICK_SLOT_BORDER : QUICK_SLOT_BORDER_DISABLED);
-                drawHairlineRect(dx, dy, lay.dpCardW, lay.dpCardH, 1f);
-                drawDiamondIcon(dx + 14f, dy + lay.dpCardH / 2f, 4.5f,
-                        usable ? QUICK_DP_ACCENT_COLOR : QUICK_DESC_DISABLED_COLOR);
-            }
-        }
-
-        // 右側上部：モード識別ピル（細線＋左アクセント＋形状モチーフ）
-        shapes.setColor(QUICK_BADGE_BG);
-        shapes.rect(detailX, badgeY, detailW, badgeH);
-        shapes.setColor(QUICK_GLASS_BORDER);
-        drawHairlineRect(detailX, badgeY, detailW, badgeH, 1f);
-        shapes.setColor(accentColor.r, accentColor.g, accentColor.b, 0.92f);
-        shapes.rect(detailX, badgeY, 3f, badgeH);
-        float iconCx = detailX + 18f;
-        float iconCy = badgeY + badgeH / 2f;
-        if (isItemMode) {
-            shapes.setColor(QUICK_ITEM_ACCENT_COLOR);
-            shapes.rect(iconCx - 5f, iconCy - 5f, 10f, 10f);
-        } else if (isDpMode) {
-            drawDiamondIcon(iconCx, iconCy, 6.5f, QUICK_DP_ACCENT_COLOR);
+        // 右エリア：スキル縦リスト枠
+        float sbX = lay.skillBoxX;
+        float sbY = lay.skillBoxY;
+        float sbW = lay.skillBoxW;
+        float sbH = lay.skillBoxH;
+        shapes.setColor(isSkillMode ? QUICK_SLOT_BG_SELECTED : QUICK_SLOT_BG);
+        shapes.rect(sbX, sbY, sbW, sbH);
+        if (isSkillMode) {
+            shapes.setColor(QUICK_SLOT_BORDER_SELECTED);
+            drawHairlineRect(sbX, sbY, sbW, sbH, 2f);
+            drawHairlineRect(sbX + 4f, sbY + 4f, sbW - 8f, sbH - 8f, 1f);
         } else {
-            shapes.setColor(QUICK_STANDBY_ACCENT_COLOR);
-            shapes.circle(iconCx, iconCy, 5f, 16);
+            shapes.setColor(QUICK_SLOT_BORDER);
+            drawHairlineRect(sbX, sbY, sbW, sbH, 1.2f);
         }
+
+        // スキル中央枠（未選択は破線、選択中はアンバーピル）
+        float skPillW = sbW - 56f;
+        float skPillH = 48f;
+        float skPillX = sbX + (sbW - skPillW) / 2f;
+        float skPillY = sbY + (sbH - skPillH) / 2f;
+        if (isSkillMode) {
+            shapes.setColor(selUsable ? QUICK_PILL_BG_USABLE : QUICK_PILL_BG_DISABLED);
+            shapes.rect(skPillX, skPillY, skPillW, skPillH);
+        } else {
+            shapes.setColor(QUICK_SLOT_DASH_COLOR);
+            drawDashedRect(skPillX, skPillY, skPillW, skPillH, 8f, 5f, 1.5f);
+        }
+
+        // ▲X（右寄せ）と ▼Y（左寄せ）のバッジ図形
+        float xBadgeCx = sbX + sbW - 34f;
+        float xBadgeCy = sbY + sbH - 34f;
+        float yBadgeCx = sbX + 58f;
+        float yBadgeCy = sbY + 34f;
+        Color skillInnerBg = isSkillMode ? QUICK_SLOT_BG_SELECTED : QUICK_SLOT_BG;
+        shapes.setColor(QUICK_SKILL_KEY_CYAN);
+        drawDirectionTriangle(xBadgeCx - 28f, xBadgeCy, 7.5f, QuickActionSelector.DIR_UP);
+        drawCircleRing(xBadgeCx, xBadgeCy, 16f, 2.2f, QUICK_SKILL_KEY_CYAN, skillInnerBg);
+
+        shapes.setColor(QUICK_SKILL_KEY_CYAN);
+        drawDirectionTriangle(yBadgeCx - 28f, yBadgeCy, 7.5f, QuickActionSelector.DIR_DOWN);
+        drawCircleRing(yBadgeCx, yBadgeCy, 16f, 2.2f, QUICK_SKILL_KEY_CYAN, skillInnerBg);
+
+        // 下帯右側：A 決定ボタン（未選択／使用不可はグレー減光、選択中かつ使用可能は点滅グロウ）
+        float confirmBlink = quickConfirmBlinkAlpha(quickAnimTime);
+        if (selUsable) {
+            shapes.setColor(QUICK_CONFIRM_GLOW.r, QUICK_CONFIRM_GLOW.g, QUICK_CONFIRM_GLOW.b,
+                    0.18f + 0.24f * (confirmBlink - 0.62f) / 0.38f);
+            shapes.circle(lay.confirmCx, lay.confirmCy, lay.confirmR + 14f, 32);
+            shapes.setColor(QUICK_CONFIRM_GLOW.r, QUICK_CONFIRM_GLOW.g, QUICK_CONFIRM_GLOW.b,
+                    0.32f + 0.30f * (confirmBlink - 0.62f) / 0.38f);
+            shapes.circle(lay.confirmCx, lay.confirmCy, lay.confirmR + 7f, 32);
+            shapes.setColor(QUICK_CONFIRM_GREEN.r, QUICK_CONFIRM_GREEN.g, QUICK_CONFIRM_GREEN.b, confirmBlink);
+            shapes.circle(lay.confirmCx, lay.confirmCy, lay.confirmR, 32);
+        } else {
+            drawCircleRing(lay.confirmCx, lay.confirmCy, lay.confirmR, 2f,
+                    QUICK_CONFIRM_DIM_BORDER, QUICK_CONFIRM_DIM_BG);
+        }
+
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
+        // ---- 2. テキストパス ----
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        BitmapFont headFont = Fonts.hudFont;
-        BitmapFont bodyFont = Fonts.hudSmallFont;
 
-        // タイトル（細身で控えめに表示）
-        headFont.setColor(accentColor);
-        headFont.draw(batch, Localization.t("quick.title"), panelX + 20f, panelY + panelH - 12f);
+        // エリアタイトル（「アイテム」「スキル」のみ。画面タイトルなし）
+        headFont.setColor(isItemMode ? QUICK_AREA_ITEM_TITLE_ACTIVE : QUICK_AREA_ITEM_TITLE_DIM);
+        headFont.draw(batch, Localization.t("quick.area.item"), lay.leftX + 24f, lay.leftY + lay.leftH - 18f);
+        headFont.setColor(isSkillMode ? QUICK_AREA_SKILL_TITLE_ACTIVE : QUICK_AREA_SKILL_TITLE_DIM);
+        headFont.draw(batch, Localization.t("quick.area.skill"), lay.rightX + 24f, lay.rightY + lay.rightH - 18f);
 
-        // 十字スロット（上段：カテゴリ名、下段：代表アイテム名）
+        // アイテム4スロットの帯テキスト＋枠グループ名
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
             float sx = lay.slotX[s];
             float sy = lay.slotY[s];
-            float centerX = sx + lay.slotW / 2f;
+            float sw = lay.slotW[s];
+            float sh = lay.slotH[s];
             boolean selected = (s == selSlot);
-            boolean usable = slotUsable[s];
-            if (selected && usable) {
-                bodyFont.setColor(QUICK_SLOT_INK_DARK_ITEM);
-            } else if (!usable) {
-                bodyFont.setColor(QUICK_SLOT_CAT_DISABLED_COLOR);
+            List<Item> list = slotLists[s];
+            int[] belt = buildItemBeltIndices(list.size(), selected ? selector.selectedIndex() : 0, selected);
+            float scrollOff = selected ? itemScrollProgress : 0f;
+
+            // グループ名テキスト（枠に被せたチップ内）
+            smallFont.setColor(QUICK_SLOT_CAT_TEXT);
+            float chipTextY = chipY[s] + chipH / 2f + smallFont.getCapHeight() / 2f;
+            if (s == QuickActionSelector.DIR_RIGHT) {
+                smallFont.draw(batch, groupLabels[s], chipX[s] + 7f, chipTextY);
             } else {
-                bodyFont.setColor(QUICK_SLOT_CAT_COLOR);
+                smallFont.draw(batch, groupLabels[s], chipX[s] + 19f, chipTextY);
             }
-            String catText = truncateToWidth(slotLabel[s], lay.slotW - 10f, fontWidthMeasurer(bodyFont));
-            drawCentered(bodyFont, catText, centerX, sy + lay.slotH - 8f);
 
-            if (selected && usable) {
-                bodyFont.setColor(QUICK_SLOT_INK_DARK_ITEM);
-            } else if (!usable) {
-                bodyFont.setColor(QUICK_DESC_DISABLED_COLOR);
+            // 帯アイテム名（アイテム名のみ、端は薄くフェード）
+            if (s == QuickActionSelector.DIR_UP || s == QuickActionSelector.DIR_DOWN) {
+                boolean isUp = (s == QuickActionSelector.DIR_UP);
+                float centerX = sx + sw / 2f;
+                float maxW = sw - 34f;
+                float anchorCy = isUp ? (sy + 12f + 19f) : (sy + sh - 12f - 19f);
+                float stepY = isUp ? 36f : -36f;
+                float animShiftY = stepY * scrollOff;
+
+                for (int k = 0; k < 3; k++) {
+                    int idx = belt[k];
+                    if (idx < 0 || idx >= list.size()) {
+                        continue;
+                    }
+                    String name = formatQuickActionSlotItemLabel(list.get(idx));
+                    float rowCy = anchorCy + stepY * k + animShiftY;
+                    if (k == 0 && selected) {
+                        headFont.setColor(selectedItemUsable ? QUICK_SLOT_INK_DARK : QUICK_DESC_USABLE_COLOR);
+                        String txt = truncateToWidth(name, sw - 54f, fontWidthMeasurer(headFont));
+                        drawCentered(headFont, txt, centerX, rowCy + headFont.getCapHeight() / 2f);
+                    } else if (k == 1) {
+                        smallFont.setColor(QUICK_SLOT_ITEM_TEXT);
+                        String txt = truncateToWidth(name, maxW, fontWidthMeasurer(smallFont));
+                        drawCentered(smallFont, txt, centerX, rowCy + smallFont.getCapHeight() / 2f);
+                    } else {
+                        smallFont.setColor(QUICK_SLOT_ITEM_FADE);
+                        String txt = truncateToWidth(name, maxW, fontWidthMeasurer(smallFont));
+                        drawCentered(smallFont, txt, centerX, rowCy + smallFont.getCapHeight() / 2f);
+                    }
+                }
             } else {
-                bodyFont.setColor(QUICK_SLOT_ITEM_TEXT_COLOR);
-            }
-            String itemText = truncateToWidth(
-                    formatQuickActionSlotItemLabel(slotSample[s]),
-                    lay.slotW - 10f, fontWidthMeasurer(bodyFont));
-            drawCentered(bodyFont, itemText, centerX, sy + 18f);
-        }
+                // LEFT (ガジェット): アンカー右端、左へ next1, next2
+                // RIGHT (投擲): アンカー左端、右へ next1, next2
+                boolean isLeft = (s == QuickActionSelector.DIR_LEFT);
+                float rowCy = sy + sh / 2f - 2f;
+                float pillW = 114f;
+                float anchorCx = isLeft ? (sx + sw - 12f - pillW / 2f) : (sx + 12f + pillW / 2f);
+                float dirSign = isLeft ? -1f : 1f;
+                float animShiftX = dirSign * 32f * scrollOff;
 
-        // DPスキルセクション見出し＋カードラベル
-        bodyFont.setColor(isDpMode ? QUICK_DP_ACCENT_COLOR : QUICK_SLOT_CAT_COLOR);
-        bodyFont.draw(batch, Localization.t("quick.dp.section"), lay.dpBarX, lay.dpBarY + lay.dpCardH + 17f);
-        for (int i = 0; i < QuickActionSelector.DP_SKILL_COUNT; i++) {
-            float dx = lay.dpBarX + i * (lay.dpCardW + lay.dpGap);
-            boolean selected = (i == selDp);
-            boolean usable = dpUsable[i];
-            if (selected && usable) {
-                bodyFont.setColor(QUICK_SLOT_INK_DARK_DP);
-            } else if (!usable) {
-                bodyFont.setColor(QUICK_DESC_DISABLED_COLOR);
-            } else {
-                bodyFont.setColor(QUICK_SLOT_ITEM_TEXT_COLOR);
-            }
-            String lbl = truncateToWidth(dpLabel[i], lay.dpCardW - 30f, fontWidthMeasurer(bodyFont));
-            bodyFont.draw(batch, lbl, dx + 24f, lay.dpBarY + lay.dpCardH / 2f + bodyFont.getCapHeight() / 2f);
-        }
-
-        // 右側モードバッジテキスト
-        String modeLabel = isItemMode ? Localization.t("quick.mode.item")
-                : (isDpMode ? Localization.t("quick.mode.dp") : Localization.t("quick.mode.unselected"));
-        bodyFont.setColor(accentColor);
-        bodyFont.draw(batch, modeLabel, detailX + 32f, badgeY + badgeH / 2f + bodyFont.getCapHeight() / 2f);
-
-        // 右側詳細パネル（階層表示・R値なし）
-        String detailTitle;
-        String detailMeta;
-        String detailDesc;
-        String actionNote;
-        if (isItemMode) {
-            List<Item> list = QuickActionSelector.itemsForSlot(selSlot, inventory, equippedWeapon);
-            Item sel = selector.selectedItem(inventory, equippedWeapon);
-            if (sel == null) {
-                detailTitle = Localization.t("quick.empty");
-                detailMeta = Localization.t("quick.disabled");
-                detailDesc = "";
-                actionNote = Localization.t("quick.action.disabled");
-            } else {
-                String idxTag = list.size() > 1
-                        ? " (" + (selector.selectedIndex() + 1) + "/" + list.size() + ")" : "";
-                detailTitle = sel.kind.label() + Item.formatEnhanceTag(sel.enhanceLevel) + idxTag;
-                int qty = QuickActionSelector.countKindInSlot(selSlot, sel.kind, inventory, equippedWeapon);
-                detailMeta = formatQuickActionItemMeta(sel, qty, selUsable);
-                detailDesc = formatInventoryEffectLine(sel);
-                if (!selUsable) {
-                    actionNote = Localization.t("quick.action.disabled");
-                } else if (sel.kind.type == Item.Type.WEAPON) {
-                    actionNote = Localization.t("quick.action.weapon");
-                } else if (sel.kind.type == Item.Type.ARROW) {
-                    actionNote = Localization.t("quick.action.ranged");
-                } else {
-                    actionNote = Localization.t("quick.action.consumable");
+                // アンカー（k=0）
+                if (belt[0] >= 0 && belt[0] < list.size() && selected) {
+                    String name = formatQuickActionSlotItemLabel(list.get(belt[0]));
+                    smallFont.setColor(selectedItemUsable ? QUICK_SLOT_INK_DARK : QUICK_DESC_USABLE_COLOR);
+                    String txt = truncateToWidth(name, pillW - 12f, fontWidthMeasurer(smallFont));
+                    drawCentered(smallFont, txt, anchorCx + animShiftX * 0.35f, rowCy + smallFont.getCapHeight() / 2f);
+                }
+                // 次（k=1）
+                if (belt[1] >= 0 && belt[1] < list.size()) {
+                    String name = formatQuickActionSlotItemLabel(list.get(belt[1]));
+                    smallFont.setColor(QUICK_SLOT_ITEM_TEXT);
+                    float nextW = 78f;
+                    float nextCx = isLeft
+                            ? (sx + sw - 12f - pillW - 44f + animShiftX * 0.5f)
+                            : (sx + 12f + pillW + 44f + animShiftX * 0.5f);
+                    String txt = truncateToWidth(name, nextW, fontWidthMeasurer(smallFont));
+                    drawCentered(smallFont, txt, nextCx, rowCy + smallFont.getCapHeight() / 2f);
+                }
+                // 次の次（k=2：端フェード）
+                if (belt[2] >= 0 && belt[2] < list.size()) {
+                    String name = formatQuickActionSlotItemLabel(list.get(belt[2]));
+                    smallFont.setColor(QUICK_SLOT_ITEM_FADE);
+                    float fadeW = 54f;
+                    float fadeCx = isLeft ? (sx + 30f) : (sx + sw - 30f);
+                    String txt = truncateToWidth(name, fadeW, fontWidthMeasurer(smallFont));
+                    drawCentered(smallFont, txt, fadeCx, rowCy + smallFont.getCapHeight() / 2f);
                 }
             }
-        } else if (isDpMode) {
-            int cost = QuickActionSelector.dpSkillCost(selDp);
-            if (selDp == QuickActionSelector.DP_SKILL_HIT_AND_AWAY) {
-                detailTitle = Localization.t("quick.dp.hit_and_away");
-                detailDesc = Localization.t("quick.dp.hit_and_away_desc");
+        }
+
+        // 右エリア：スキル縦リストのテキスト（▲X / 前 / 選択中 / 次 / ▼Y）
+        headFont.setColor(QUICK_SKILL_KEY_CYAN);
+        drawCentered(headFont, "X", xBadgeCx, xBadgeCy + headFont.getCapHeight() / 2f);
+        drawCentered(headFont, "Y", yBadgeCx, yBadgeCy + headFont.getCapHeight() / 2f);
+
+        int[] skillBelt = buildSkillBeltIndices(QuickActionSelector.DP_SKILL_COUNT, selSkill, isSkillMode);
+        float skillCenterX = sbX + sbW / 2f;
+        float skillCenterY = skPillY + skPillH / 2f;
+        float skillShiftY = isSkillMode ? (quickSkillScrollDir * 24f * skillScrollProgress) : 0f;
+
+        if (skillBelt[0] >= 0 && skillBelt[0] < skillLabels.length) {
+            smallFont.setColor(QUICK_SLOT_ITEM_TEXT);
+            String txt = truncateToWidth(skillLabels[skillBelt[0]], sbW - 40f, fontWidthMeasurer(smallFont));
+            drawCentered(smallFont, txt, skillCenterX, skillCenterY + 58f + skillShiftY + smallFont.getCapHeight() / 2f);
+        }
+        if (skillBelt[1] >= 0 && skillBelt[1] < skillLabels.length && isSkillMode) {
+            headFont.setColor(selUsable ? QUICK_SLOT_INK_DARK : QUICK_DESC_USABLE_COLOR);
+            String txt = truncateToWidth(skillLabels[skillBelt[1]], skPillW - 18f, fontWidthMeasurer(headFont));
+            drawCentered(headFont, txt, skillCenterX, skillCenterY + skillShiftY * 0.4f + headFont.getCapHeight() / 2f);
+        }
+        if (skillBelt[2] >= 0 && skillBelt[2] < skillLabels.length) {
+            smallFont.setColor(QUICK_SLOT_ITEM_TEXT);
+            String txt = truncateToWidth(skillLabels[skillBelt[2]], sbW - 40f, fontWidthMeasurer(smallFont));
+            drawCentered(smallFont, txt, skillCenterX, skillCenterY - 58f + skillShiftY + smallFont.getCapHeight() / 2f);
+        }
+
+        // 下帯：詳細表示（左＝カテゴリ＆名前、中央＝説明＆所持数/消費DP、右＝A決定）
+        float bottomTopY = lay.bottomY + lay.bottomH;
+        if (isItemMode) {
+            if (selectedItem == null) {
+                smallFont.setColor(QUICK_AREA_ITEM_TITLE_ACTIVE);
+                smallFont.draw(batch, quickActionSlotGroupLabel(selSlot), lay.detailLeftX, bottomTopY - 24f);
+                titleFont.setColor(QUICK_TITLE_DISABLED_COLOR);
+                titleFont.draw(batch, truncateToWidth(Localization.t("quick.empty"),
+                        lay.detailLeftW, fontWidthMeasurer(titleFont)), lay.detailLeftX, bottomTopY - 58f);
+                smallFont.setColor(QUICK_SUB_TEXT_COLOR);
+                smallFont.draw(batch, Localization.t("quick.unselected.cancel"), lay.detailMidX, lay.bottomY + 30f);
             } else {
-                detailTitle = Localization.t("quick.dp.tackle");
-                detailDesc = Localization.t("quick.dp.tackle_desc");
+                smallFont.setColor(QUICK_AREA_ITEM_TITLE_ACTIVE);
+                smallFont.draw(batch, selectedItem.kind.category().label(), lay.detailLeftX, bottomTopY - 24f);
+                String itemTitle = formatQuickActionSlotItemLabel(selectedItem);
+                BitmapFont nameFont = titleFont;
+                layout.setText(titleFont, itemTitle);
+                if (layout.width > lay.detailLeftW) {
+                    nameFont = headFont;
+                }
+                nameFont.setColor(selectedItemUsable ? Color.WHITE : QUICK_TITLE_DISABLED_COLOR);
+                nameFont.draw(batch, truncateToWidth(itemTitle, lay.detailLeftW, fontWidthMeasurer(nameFont)),
+                        lay.detailLeftX, bottomTopY - 58f);
+
+                // 説明文（最大2行折り返し）
+                String desc = formatInventoryEffectLine(selectedItem);
+                headFont.setColor(selectedItemUsable ? QUICK_DESC_USABLE_COLOR : QUICK_DESC_DISABLED_COLOR);
+                layout.setText(headFont, desc, headFont.getColor(), lay.detailMidW,
+                        com.badlogic.gdx.utils.Align.left, true);
+                headFont.draw(batch, layout, lay.detailMidX, bottomTopY - 24f);
+
+                // 所持数（使用不可時のみ補足）
+                int qty = QuickActionSelector.countKindInSlot(selSlot, selectedItem.kind, inventory, equippedWeapon);
+                String ownedText = Localization.t("quick.qty", qty);
+                if (!selectedItemUsable) {
+                    ownedText = ownedText + "  /  " + Localization.t("quick.disabled");
+                }
+                smallFont.setColor(selectedItemUsable ? QUICK_SUB_TEXT_COLOR : QUICK_META_DISABLED_COLOR);
+                smallFont.draw(batch, ownedText, lay.detailMidX, lay.bottomY + 30f);
             }
-            detailMeta = Localization.t("quick.dp.cost", cost)
-                    + "  /  " + Localization.t(selUsable ? "quick.usable" : "quick.disabled");
-            actionNote = Localization.t(selUsable ? "quick.action.dp" : "quick.action.disabled");
+        } else if (isSkillMode) {
+            // スキル選択時：上段のカテゴリ重複タグは出さず空欄（将来の系統表示用）
+            String skillTitle = (selSkill == QuickActionSelector.DP_SKILL_HIT_AND_AWAY)
+                    ? Localization.t("quick.dp.hit_and_away")
+                    : Localization.t("quick.dp.tackle");
+            String skillDesc = (selSkill == QuickActionSelector.DP_SKILL_HIT_AND_AWAY)
+                    ? Localization.t("quick.dp.hit_and_away_desc")
+                    : Localization.t("quick.dp.tackle_desc");
+            BitmapFont nameFont = titleFont;
+            layout.setText(titleFont, skillTitle);
+            if (layout.width > lay.detailLeftW) {
+                nameFont = headFont;
+            }
+            nameFont.setColor(selUsable ? Color.WHITE : QUICK_TITLE_DISABLED_COLOR);
+            nameFont.draw(batch, truncateToWidth(skillTitle, lay.detailLeftW, fontWidthMeasurer(nameFont)),
+                    lay.detailLeftX, lay.bottomY + lay.bottomH / 2f + nameFont.getCapHeight() / 2f - 4f);
+
+            headFont.setColor(selUsable ? QUICK_DESC_USABLE_COLOR : QUICK_DESC_DISABLED_COLOR);
+            layout.setText(headFont, skillDesc, headFont.getColor(), lay.detailMidW,
+                    com.badlogic.gdx.utils.Align.left, true);
+            headFont.draw(batch, layout, lay.detailMidX, bottomTopY - 24f);
+
+            int cost = QuickActionSelector.dpSkillCost(selSkill);
+            String costText = Localization.t("quick.dp.cost", cost);
+            if (!selUsable) {
+                costText = costText + "  /  " + Localization.t("quick.disabled");
+            }
+            smallFont.setColor(selUsable ? QUICK_SUB_TEXT_COLOR : QUICK_META_DISABLED_COLOR);
+            smallFont.draw(batch, costText, lay.detailMidX, lay.bottomY + 30f);
         } else {
-            detailTitle = Localization.t("quick.unselected.title");
-            detailMeta = Localization.t("quick.unselected.meta");
-            detailDesc = "";
-            actionNote = Localization.t("quick.unselected.action");
+            // 未選択時の下帯：「方向キー / X・Y で選択」＋説明文＋小さく「L1を離すとキャンセル」
+            headFont.setColor(Color.WHITE);
+            headFont.draw(batch, truncateToWidth(Localization.t("quick.unselected.title"),
+                    lay.detailLeftW, fontWidthMeasurer(headFont)),
+                    lay.detailLeftX, lay.bottomY + lay.bottomH / 2f + headFont.getCapHeight() / 2f - 4f);
+
+            headFont.setColor(QUICK_DESC_USABLE_COLOR);
+            layout.setText(headFont, Localization.t("quick.unselected.desc"), headFont.getColor(),
+                    lay.detailMidW, com.badlogic.gdx.utils.Align.left, true);
+            headFont.draw(batch, layout, lay.detailMidX, bottomTopY - 24f);
+
+            smallFont.setColor(QUICK_SUB_TEXT_COLOR);
+            smallFont.draw(batch, Localization.t("quick.unselected.cancel"), lay.detailMidX, lay.bottomY + 30f);
         }
 
-        headFont.setColor((isItemMode || isDpMode) ? (selUsable ? Color.WHITE : QUICK_TITLE_DISABLED_COLOR)
-                : QUICK_DESC_USABLE_COLOR);
-        headFont.draw(batch, truncateToWidth(detailTitle, detailW, fontWidthMeasurer(headFont)),
-                detailX, topY);
-        bodyFont.setColor((isItemMode || isDpMode)
-                ? (selUsable ? QUICK_META_USABLE_COLOR : QUICK_META_DISABLED_COLOR)
-                : QUICK_META_USABLE_COLOR);
-        bodyFont.draw(batch, truncateToWidth(detailMeta, detailW, fontWidthMeasurer(bodyFont)),
-                detailX, topY - 40f);
-        if (!detailDesc.isEmpty()) {
-            bodyFont.setColor(selUsable ? QUICK_DESC_USABLE_COLOR : QUICK_DESC_DISABLED_COLOR);
-            bodyFont.draw(batch, truncateToWidth(detailDesc, detailW, fontWidthMeasurer(bodyFont)),
-                    detailX, topY - 68f);
-        }
-        // Aボタンで起きる操作を簡潔に表示
-        if (selUsable) {
-            bodyFont.setColor(isDpMode ? QUICK_ACTION_DP_COLOR : QUICK_ACTION_ITEM_COLOR);
-        } else {
-            bodyFont.setColor(QUICK_META_DISABLED_COLOR);
-        }
-        bodyFont.draw(batch, truncateToWidth(actionNote, detailW, fontWidthMeasurer(bodyFont)),
-                detailX, panelY + 56f);
+        // A 決定ボタンテキスト
+        headFont.setColor(selUsable ? QUICK_SLOT_INK_DARK : QUICK_CONFIRM_DIM_TEXT);
+        drawCentered(headFont, "A", lay.confirmCx, lay.confirmCy + headFont.getCapHeight() / 2f);
+        headFont.setColor(selUsable ? Color.WHITE : QUICK_CONFIRM_DIM_TEXT);
+        headFont.draw(batch, Localization.t("quick.confirm"),
+                lay.confirmCx + lay.confirmR + 12f, lay.confirmCy + headFont.getCapHeight() / 2f);
 
-        // 最小限の下部操作ヒント
-        bodyFont.setColor(QUICK_HINT_COLOR);
-        drawCentered(bodyFont, Localization.t("quick.hint"), cx, panelY + 21f);
-
+        titleFont.setColor(Color.WHITE);
         headFont.setColor(Color.WHITE);
-        bodyFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
         batch.end();
     }
 
