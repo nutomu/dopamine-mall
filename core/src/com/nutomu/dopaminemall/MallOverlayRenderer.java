@@ -280,6 +280,12 @@ final class MallOverlayRenderer {
     static final float STORY_NEXT_CENTER_Y_FROM_BAR_BOTTOM = 24f;
     /** 「▼」点滅の速さ（下部メッセージ▼の 0.55 + 0.45*sin(elapsed*8) と同方式）。 */
     static final float STORY_NEXT_BLINK_SPEED = 8f;
+    /** デバッグ用ストーリー一気通貫閲覧の場面インジケータ最小幅（Issue #323）。 */
+    static final float STORY_BROWSE_BANNER_MIN_W = 620f;
+    /** デバッグ用ストーリー一気通貫閲覧の場面インジケータ高さ（2行分）。 */
+    static final float STORY_BROWSE_BANNER_H = 58f;
+    /** デバッグ用ストーリー一気通貫閲覧の場面インジケータ上端余白。 */
+    static final float STORY_BROWSE_BANNER_TOP_MARGIN = 14f;
 
     /** フェード進捗（0〜1、イーズアウト）。経過が負なら0、duration 以上で1。 */
     static float storyFadeProgress(float elapsedSeconds, float durationSeconds) {
@@ -3785,6 +3791,30 @@ final class MallOverlayRenderer {
                 nextCx + STORY_NEXT_HALF_W, nextCy + STORY_NEXT_H * 0.5f,
                 nextCx, nextCy - STORY_NEXT_H * 0.5f);
 
+        // デバッグ用ストーリー一気通貫閲覧の場面インジケータ背景（Issue #323）
+        boolean browsing = showing && storyManager.isBrowsing();
+        String browseTitle = null;
+        String browseHint = null;
+        float browseBannerX = 0f;
+        float browseBannerY = 0f;
+        float browseBannerW = 0f;
+        if (browsing) {
+            browseTitle = storyManager.formatBrowseIndicator();
+            browseHint = Localization.t("story.browse.hint");
+            BitmapFont bannerFont = Fonts.hudFont;
+            layout.setText(bannerFont, browseTitle);
+            float titleW = layout.width;
+            layout.setText(bannerFont, browseHint);
+            float hintW = layout.width;
+            browseBannerW = Math.min(MallScreen.VIEW_W - 32f,
+                    Math.max(STORY_BROWSE_BANNER_MIN_W, Math.max(titleW, hintW) + 40f));
+            browseBannerX = viewLeft + (MallScreen.VIEW_W - browseBannerW) / 2f;
+            browseBannerY = viewBottom + MallScreen.VIEW_H
+                    - STORY_BROWSE_BANNER_TOP_MARGIN - STORY_BROWSE_BANNER_H;
+            shapes.setColor(0.06f, 0.07f, 0.11f, 0.82f * wholeAlpha);
+            shapes.rect(browseBannerX, browseBannerY, browseBannerW, STORY_BROWSE_BANNER_H);
+        }
+
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
@@ -3811,6 +3841,20 @@ final class MallOverlayRenderer {
             bodyFont.draw(batch, pageStr,
                     viewLeft + MallScreen.VIEW_W - layout.width - STORY_TEXT_RIGHT_PAD, speakerY);
             bodyFont.setColor(Color.WHITE);
+        }
+        if (browsing && browseTitle != null) {
+            BitmapFont bannerFont = Fonts.hudFont;
+            layout.setText(bannerFont, browseTitle);
+            bannerFont.setColor(1f, 0.94f, 0.72f, wholeAlpha);
+            bannerFont.draw(batch, browseTitle,
+                    browseBannerX + (browseBannerW - layout.width) / 2f,
+                    browseBannerY + STORY_BROWSE_BANNER_H - 9f);
+            layout.setText(bannerFont, browseHint);
+            bannerFont.setColor(0.84f, 0.86f, 0.90f, wholeAlpha);
+            bannerFont.draw(batch, browseHint,
+                    browseBannerX + (browseBannerW - layout.width) / 2f,
+                    browseBannerY + 23f);
+            bannerFont.setColor(Color.WHITE);
         }
         batch.setColor(Color.WHITE);
         batch.end();
