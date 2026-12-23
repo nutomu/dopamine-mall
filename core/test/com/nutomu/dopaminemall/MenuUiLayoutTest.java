@@ -40,7 +40,7 @@ public class MenuUiLayoutTest {
     }
 
     @Test
-    public void inventoryDetailMovesEffectAndRarityToBottomArea() {
+    public void inventoryDetailShowsCategoryAndHidesRarity() {
         Localization.setLanguage(Localization.Language.JAPANESE);
         Item sword = new Item(Item.Kind.UMBRELLA, 0, 0);
         sword.enhanceLevel = -2;
@@ -50,8 +50,30 @@ public class MenuUiLayoutTest {
         assertTrue(row.contains("-2"));
         assertTrue(effect.contains("攻撃"));
         assertTrue(effect.contains("-20%"));
-        assertTrue(meta.contains("R" + sword.kind.rarity));
-        assertTrue(meta.contains(sword.kind.rarityLabel()));
+        assertEquals("［武器］", meta);
+        assertFalse(meta.contains("R" + sword.kind.rarity));
+        assertFalse(meta.contains("コモン"));
+
+        assertEquals("［武器］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.STUN_GUN, 0, 0)));
+        assertEquals("［遠距離］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.DARTS, 0, 0)));
+        assertEquals("［消耗品］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.DRINK, 0, 0)));
+        assertEquals("［ガジェット］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.BUZZER, 0, 0)));
+        assertEquals("［ガジェット］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.SPARKLER, 0, 0)));
+        assertEquals("［ガジェット］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.FIRECRACKER, 0, 0)));
+        assertEquals("［ガジェット］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.CAFFEINE, 0, 0)));
+        assertEquals("［防具］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.APRON, 0, 0)));
+
+        Localization.setLanguage(Localization.Language.ENGLISH);
+        assertEquals("[Weapon]", MallOverlayRenderer.formatInventoryMetaLine(sword));
+        assertEquals("[Weapon]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.STUN_GUN, 0, 0)));
+        assertEquals("[Ranged]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.DARTS, 0, 0)));
+        assertEquals("[Consumable]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.DRINK, 0, 0)));
+        assertEquals("[Gadget]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.BUZZER, 0, 0)));
+        assertEquals("[Gadget]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.SPARKLER, 0, 0)));
+        assertEquals("[Gadget]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.FIRECRACKER, 0, 0)));
+        assertEquals("[Gadget]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.CAFFEINE, 0, 0)));
+        assertEquals("[Armor]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.APRON, 0, 0)));
+        assertFalse(MallOverlayRenderer.formatInventoryMetaLine(sword).contains("Common"));
     }
 
     @Test

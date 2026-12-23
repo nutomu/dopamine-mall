@@ -457,9 +457,9 @@ final class MallOverlayRenderer {
         }
     }
 
-    /** 持ち物下部説明エリア2行目（レアリティ表示を説明側へ移動。Issue #182）。 */
+    /** 持ち物下部説明エリア2行目：アイテムカテゴリ表示（クイックアクションと共通分類、Issue #333）。 */
     static String formatInventoryMetaLine(Item it) {
-        return Localization.t("inv.rarity", it.kind.rarityLabel(), it.kind.rarity).trim();
+        return Localization.t("inv.category", it.kind.category().label());
     }
 
     /** 持ち物画面ヘッダ高さ（タイトル＋武器行＋防具行＋区切り、装備の有無によらず固定。Issue #237）。 */
@@ -1971,7 +1971,7 @@ final class MallOverlayRenderer {
                     x0 + MENU_TEXT_X_OFFSET, inventoryRowBaseline(y0, lineH, 0));
         }
 
-        // 情報階層（下部説明エリア）：選択中アイテムの効果とレアリティを1〜2行で表示
+        // 情報階層（下部説明エリア）：選択中アイテムの効果とカテゴリを1〜2行で表示
         if (clampedSel >= 0) {
             Item selIt = inventory.get(clampedSel);
             float descMaxW = panelW - MENU_PAD_X * 2f;
@@ -3671,10 +3671,10 @@ final class MallOverlayRenderer {
 
         boolean[] slotUsable = new boolean[QuickActionSelector.SLOT_COUNT];
         String[] slotLabel = new String[] {
-            Localization.t("quick.cat.weapon"),
-            Localization.t("quick.cat.ranged"),
-            Localization.t("quick.cat.consumable"),
-            Localization.t("quick.cat.gadget")
+            QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_UP).label(),
+            QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_RIGHT).label(),
+            QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_DOWN).label(),
+            QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_LEFT).label()
         };
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
             List<Item> items = QuickActionSelector.itemsForSlot(s, inventory, equippedWeapon);
