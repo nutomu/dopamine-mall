@@ -452,6 +452,8 @@ public class MallScreen implements Screen, InputProcessor {
     private Item equippedWeapon = null;
     private Item equippedArmor = null;
     private boolean showInventory = false;
+    private boolean showSkills = false;
+    private int selectedSkill = 0;
     /** 持ち物一覧で現在選んでいる項目（ハイライト表示用）。 */
     private int selectedItem = 0;
 
@@ -930,6 +932,7 @@ public class MallScreen implements Screen, InputProcessor {
         npcDialog.clearDone();
         showEncyclopedia = false;
         showLog = false;
+        showSkills = false;
         showSettings = false;
         defeatMoveGuardTimer = 0f;
         attackLungeTimer = 0f;
@@ -3790,7 +3793,7 @@ public class MallScreen implements Screen, InputProcessor {
         return isHeld(Input.Keys.BUTTON_Y) || isHeld(Input.Keys.H);
     }
 
-    /** R1ボタン（クイックアクション：アイテム。キーボードは U キー）が押されているか（Issue #314）。 */
+    /** R1ボタン（斜め移動アシスト。キーボードは U キー）が押されているか（Issue #330）。 */
     private boolean isR1Held() {
         return isHeld(Input.Keys.BUTTON_R1) || isHeld(Input.Keys.U);
     }
@@ -3887,9 +3890,17 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 押下中の上下左右成分から方向を合成する（Issue #245 / #314）。
-     * 2方向同時押し（例: 上＋右）は斜めになる。R1斜め固定（旧Q8）は Issue #314 で廃止。 */
+    /** 押下中の上下左右成分から方向を合成する（Issue #245 / #330）。 */
     static int[] composeHeldDirection(int dx, int dy) {
+        return composeHeldDirection(dx, dy, false);
+    }
+
+    /**
+     * 押下中の上下左右成分から方向を合成する（Issue #245 / #330）。
+     * 2方向同時押し（例: 上＋右）は斜めになる。
+     * {@code diagonalOnly == true}（R1斜め移動アシスト押下中）は斜め以外の単方向入力を無視して {@code null} を返す。
+     */
+    static int[] composeHeldDirection(int dx, int dy, boolean diagonalOnly) {
         if (dx > 1) dx = 1;
         if (dx < -1) dx = -1;
         if (dy > 1) dy = 1;
@@ -3897,11 +3908,14 @@ public class MallScreen implements Screen, InputProcessor {
         if (dx == 0 && dy == 0) {
             return null;
         }
+        if (diagonalOnly && (dx == 0 || dy == 0)) {
+            return null;
+        }
         return new int[]{dx, dy};
     }
 
     /** 今押されている方向キーから移動方向を決める。移動しない場合は null。
-     * Q/E/Z/C は単独で斜め。十字キー・W/X/A/D の2方向同時押しも斜め。 */
+     * Q/E/Z/C は単独で斜め。十字キー・W/X/A/D の2方向同時押しも斜め。R1押下中は斜めのみ許可（Issue #330）。 */
     private int[] heldDirection() {
         for (int k : new int[]{Input.Keys.Q, Input.Keys.E, Input.Keys.Z, Input.Keys.C}) {
             if (isHeld(k)) {
@@ -3919,7 +3933,7 @@ public class MallScreen implements Screen, InputProcessor {
                 dy += d[1];
             }
         }
-        return composeHeldDirection(dx, dy);
+        return composeHeldDirection(dx, dy, isR1Held());
     }
 
     /** 向き変更用に、今押されている方向キーをそのまま合成する（Issue #245）。 */
@@ -3945,6 +3959,9 @@ public class MallScreen implements Screen, InputProcessor {
         int[] dir = heldDirection();
         if (dir != null) {
             return requestMove(dir[0], dir[1]);
+        }
+        if (isR1Held() && (dx == 0 || dy == 0)) {
+            return false;
         }
         return requestMove(dx, dy);
     }
@@ -4278,7 +4295,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     private boolean isGameplayInputBlocked() {
-        return isGameplayInputBlocked(gameOver, titleScreen, spriteDebug,
+        return showSkills || isGameplayInputBlocked(gameOver, titleScreen, spriteDebug,
                 showInventory, showLog, debugMenu, showHelp, showSettings,
                 showStairsConfirm, showShopMenu, showNpcMenu, showEncyclopedia,
                 // 会話モード終了のフェードアウト中も入力を受け付けない
@@ -4298,7 +4315,7 @@ public class MallScreen implements Screen, InputProcessor {
             resetHoldWait();
             return;
         }
-        if (isYHeld() || isLHeld() || isR1Held() || quickActionSelector.isOpen()) {
+        if (isYHeld() || isLHeld() || quickActionSelector.isOpen()) {
             dashBumpShown = false;
             resetHoldWait();
             return;
@@ -4464,7 +4481,7 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         if (isGameplayInputBlocked()
-                || isBHeld() || isYHeld() || isLHeld() || isR1Held() || quickActionSelector.isOpen()) {
+                || isBHeld() || isYHeld() || isLHeld() || quickActionSelector.isOpen()) {
             bufferedMoves.clear();
             return;
         }
@@ -4653,6 +4670,9 @@ public class MallScreen implements Screen, InputProcessor {
         if (showLog) {
             return "log";
         }
+        if (showSkills) {
+            return "skills";
+        }
         if (showInventory) {
             return "inventory";
         }
@@ -4687,43 +4707,50 @@ public class MallScreen implements Screen, InputProcessor {
         return enemyAt(nx, ny) != null;
     }
 
+    /** DPスキルを実行する共通ヘルパー（クイックアクション／Xメニュー「スキル」タブ共通。Issue #330）。 */
+    private boolean executeDpSkill(int skillIndex) {
+        if (gameOver || !QuickActionSelector.isDpSkillUsable(
+                skillIndex, dopamine, hasHitAndAwayTarget(), hasTackleTarget())) {
+            return false;
+        }
+        if (skillIndex == QuickActionSelector.DP_SKILL_HIT_AND_AWAY) {
+            return hitAndAway();
+        }
+        if (skillIndex == QuickActionSelector.DP_SKILL_TACKLE) {
+            return tackle();
+        }
+        return false;
+    }
+
     /**
-     * L1/R1 統一クロス選択モードで A を押したときの発動処理（Issue #261）。
-     * 使えない項目（グレー表示）は無反応・ターン非消費で false を返す。
+     * L1集約クイックアクションで A を押したときの発動処理（Issue #261 / #330）。
+     * 未選択や使えない項目（グレー表示）は無反応・ターン非消費で false を返す。
      */
     private boolean executeQuickActionSelection() {
         if (gameOver || !quickActionSelector.isOpen()) {
             return false;
         }
-        if (quickActionSelector.mode() == QuickActionSelector.Mode.L1_DP) {
-            int slot = quickActionSelector.selectedSlot();
-            if (!QuickActionSelector.isDpSlotUsable(
-                    slot, dopamine, hasHitAndAwayTarget(), hasTackleTarget())) {
-                return false;
-            }
-            boolean ok = false;
-            if (slot == QuickActionSelector.DP_SLOT_HIT_AND_AWAY) {
-                ok = hitAndAway();
-            } else if (slot == QuickActionSelector.DP_SLOT_TACKLE) {
-                ok = tackle();
-            }
+        QuickActionSelector.Mode mode = quickActionSelector.mode();
+        if (mode == QuickActionSelector.Mode.UNSELECTED || mode == QuickActionSelector.Mode.NONE) {
+            return false;
+        }
+        if (mode == QuickActionSelector.Mode.DP_SKILL) {
+            boolean ok = executeDpSkill(quickActionSelector.selectedDpSkill());
             if (ok) {
-                quickActionSelector.markActivatedDp(slot);
+                quickActionSelector.markActivated();
             }
             return ok;
         }
-        // R1_ITEM
-        int slot = quickActionSelector.selectedSlot();
+        // ITEM
         Item sel = quickActionSelector.selectedItem(inventory, equippedWeapon);
         if (!QuickActionSelector.isItemUsable(sel, equippedWeapon, hasAdjacentAttackTarget())) {
             return false;
         }
-        Item.Kind usedKind = sel.kind;
         if (sel.kind.type == Item.Type.WEAPON) {
-            // 装備変更せずその場で1回攻撃（Issue #261）
+            // 装備変更せずその場で1回攻撃（Issue #261 / #330）
             boolean ok = attackFacingWithTemporaryWeapon(sel);
             if (ok) {
-                quickActionSelector.markActivatedItem(slot, usedKind);
+                quickActionSelector.markActivated();
             }
             return ok;
         }
@@ -4733,20 +4760,20 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (sel.kind.type == Item.Type.ARROW) {
             if (!beginPlayerAction()) {
-                quickActionSelector.markActivatedItem(slot, usedKind);
+                quickActionSelector.markActivated();
                 return true;
             }
             if (throwDartAt(invIdx, true)) {
                 turn++;
                 enemyTurn();
-                quickActionSelector.markActivatedItem(slot, usedKind);
+                quickActionSelector.markActivated();
                 return true;
             }
             return false;
         }
         boolean ok = useItem(invIdx);
         if (ok) {
-            quickActionSelector.markActivatedItem(slot, usedKind);
+            quickActionSelector.markActivated();
         }
         return ok;
     }
@@ -6439,6 +6466,7 @@ public class MallScreen implements Screen, InputProcessor {
         equippedWeapon = null;
         equippedArmor = null;
         showInventory = false;
+        showSkills = false;
         showLog = false;
         logScrollTop = 0;
         selectedItem = 0;
@@ -6498,7 +6526,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (faceReserved) {
             faceReserved = false;
             if (isDirectionKey(keycode) && !titleScreen && !gameOver
-                    && !spriteDebug && !debugMenu && !showInventory && !showLog
+                    && !spriteDebug && !debugMenu && !showInventory && !showSkills && !showLog
                     && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia && !showSettings) {
                 int[] d = directionDelta(keycode);
                 changeFacing(d[0], d[1]);
@@ -6794,6 +6822,43 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
+        // スキル一覧（Xメニュー「スキル」タブ）が開いているとき（Issue #330）。
+        if (showSkills) {
+            if (isStartMenuCommonCloseKey(keycode)) {
+                showSkills = false;
+                sfx.playCancel();
+                recordLastAction("close_skills", true);
+                return true;
+            }
+            if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
+                selectedSkill = (selectedSkill - 1 + QuickActionSelector.DP_SKILL_COUNT)
+                        % QuickActionSelector.DP_SKILL_COUNT;
+                sfx.playSelect();
+                recordLastAction("skill_up", true);
+                return true;
+            }
+            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
+                selectedSkill = (selectedSkill + 1) % QuickActionSelector.DP_SKILL_COUNT;
+                sfx.playSelect();
+                recordLastAction("skill_down", true);
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                    || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
+                    || keycode == Input.Keys.DPAD_CENTER) {
+                if (QuickActionSelector.isDpSkillUsable(
+                        selectedSkill, dopamine, hasHitAndAwayTarget(), hasTackleTarget())) {
+                    showSkills = false;
+                    boolean ok = executeDpSkill(selectedSkill);
+                    recordLastAction("use_dp_skill", ok);
+                } else {
+                    sfx.playCancel();
+                    recordLastAction("use_dp_skill", false);
+                }
+                return true;
+            }
+            return true;
+        }
         // ログ履歴画面が開いているとき（Issue #177 / #260）：上下で1行、左右/PageUp/PageDownでページスクロール。
         // タブ切替は L1/R1（handleStartMenuSharedKey）に統一し、左右入力ではタブ移動しない。
         if (showLog) {
@@ -7029,36 +7094,36 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // ---- クイックアクション：R1（アイテム）／L1（DPスキル）（Issue #261 / #314） ----
-        if (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U) {
-            if (!quickActionSelector.isOpen() && quickActionSelector.openItem(inventory, equippedWeapon)) {
-                sfx.playSelect();
-                recordLastAction("quick_item_open", true);
-            }
-            return true;
-        }
+        // ---- クイックアクション：L1集約（方向=アイテム／X・Y=DPスキル／A=使用／離す=キャンセル。Issue #330） ----
         if (keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y) {
-            if (!quickActionSelector.isOpen() && quickActionSelector.openDp()) {
+            if (!quickActionSelector.isOpen() && quickActionSelector.open()) {
                 sfx.playSelect();
-                recordLastAction("quick_dp_open", true);
+                recordLastAction("quick_open", true);
             }
             return true;
         }
         if (quickActionSelector.isOpen()) {
-            // 選択モード中は他操作を遮断し、方向（斜め無視）・B（キャンセル）・A（発動）のみ処理する。
+            // 選択モード中は他操作を遮断。BとR1は不使用、キャンセルはL1離しのみ。
             if (isDirectionKey(keycode)) {
                 int[] d = directionDelta(keycode);
                 if (quickActionSelector.onDirection(d[0], d[1], inventory, equippedWeapon)) {
                     sfx.playSelect();
-                    recordLastAction("quick_select", true);
+                    recordLastAction("quick_select_item", true);
                 }
                 return true;
             }
-            if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
-                    || keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK) {
-                quickActionSelector.cancel();
-                sfx.playCancel();
-                recordLastAction("quick_cancel", true);
+            if (keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.J) {
+                if (quickActionSelector.onCycleDpSkill(1)) {
+                    sfx.playSelect();
+                    recordLastAction("quick_select_dp_next", true);
+                }
+                return true;
+            }
+            if (keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.H) {
+                if (quickActionSelector.onCycleDpSkill(-1)) {
+                    sfx.playSelect();
+                    recordLastAction("quick_select_dp_prev", true);
+                }
                 return true;
             }
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
@@ -7313,13 +7378,16 @@ public class MallScreen implements Screen, InputProcessor {
     /** ダンジョン内でStartメニュー集約タブのいずれかが開いているか（Issue #177）。 */
     private boolean isStartMenuOpen() {
         return !titleScreen && !gameOver && !debugMenu && !spriteDebug
-                && (showInventory || showLog || showEncyclopedia || showHelp || showSettings);
+                && (showInventory || showSkills || showLog || showEncyclopedia || showHelp || showSettings);
     }
 
-    /** 現在開いているStartメニュータブ番号（0..4、閉じていれば -1。Issue #177 / #240）。 */
+    /** 現在開いているStartメニュータブ番号（0..5、閉じていれば -1。Issue #177 / #240 / #330）。 */
     private int activeStartMenuTab() {
         if (showInventory) {
             return MallOverlayRenderer.TAB_ITEMS;
+        }
+        if (showSkills) {
+            return MallOverlayRenderer.TAB_SKILLS;
         }
         if (showLog) {
             return MallOverlayRenderer.TAB_LOG;
@@ -7336,14 +7404,19 @@ public class MallScreen implements Screen, InputProcessor {
         return -1;
     }
 
-    /** 指定したStartメニュータブを開く（ログタブ時は最下端へ自動スクロール。Issue #177 / #240）。 */
+    /** 指定したStartメニュータブを開く（ログタブ時は最下端へ自動スクロール。Issue #177 / #240 / #330）。 */
     private void openStartMenuTab(int tab) {
         showInventory = false;
+        showSkills = false;
         showLog = false;
         showEncyclopedia = false;
         showHelp = false;
         showSettings = false;
         switch (tab) {
+            case MallOverlayRenderer.TAB_SKILLS:
+                showSkills = true;
+                selectedSkill = Math.max(0, Math.min(selectedSkill, QuickActionSelector.DP_SKILL_COUNT - 1));
+                break;
             case MallOverlayRenderer.TAB_LOG:
                 showLog = true;
                 logScrollTop = MessageLog.bottomScrollTop(
@@ -7557,6 +7630,7 @@ public class MallScreen implements Screen, InputProcessor {
         runRecord.resetRun();
         showEncyclopedia = false;
         showLog = false;
+        showSkills = false;
         showSettings = false;
         showNpcMenu = false;
         activeNpc = null;
@@ -7756,6 +7830,40 @@ public class MallScreen implements Screen, InputProcessor {
                 sfx.playCancel();
                 recordLastAction("close_help", true);
                 return true;
+            }
+            return true;
+        }
+        // スキル画面のタップ処理（枠外で閉じる、1回目選択・2回目発動。Issue #330）。
+        if (showSkills) {
+            Vector3 skv = new Vector3(screenX, screenY, 0);
+            viewport.unproject(skv);
+            float[] skg = overlayRenderer.skillsMenuGeometry();
+            if (skv.x < skg[0] || skv.x > skg[0] + skg[2] || skv.y < skg[1] - skg[3] || skv.y > skg[1]) {
+                showSkills = false;
+                sfx.playCancel();
+                recordLastAction("close_skills", true);
+                return true;
+            }
+            for (int i = 0; i < QuickActionSelector.DP_SKILL_COUNT; i++) {
+                float baseline = MallOverlayRenderer.skillsRowBaseline(skg[1], skg[4], i);
+                float ry = baseline - 32f;
+                if (skv.y >= ry && skv.y < ry + skg[4] - 4f) {
+                    if (i == selectedSkill) {
+                        if (QuickActionSelector.isDpSkillUsable(
+                                selectedSkill, dopamine, hasHitAndAwayTarget(), hasTackleTarget())) {
+                            showSkills = false;
+                            recordLastAction("use_dp_skill", executeDpSkill(selectedSkill));
+                        } else {
+                            sfx.playCancel();
+                            recordLastAction("use_dp_skill", false);
+                        }
+                    } else {
+                        selectedSkill = i;
+                        sfx.playSelect();
+                        recordLastAction("select_dp_skill", true);
+                    }
+                    return true;
+                }
             }
             return true;
         }
@@ -8143,18 +8251,13 @@ public class MallScreen implements Screen, InputProcessor {
             dashDoneDx = 0;
             dashDoneDy = 0;
         }
-        if (quickActionSelector.mode() == QuickActionSelector.Mode.R1_ITEM
-                && (keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U)
-                && !isR1Held()) {
-            quickActionSelector.cancel();
-            sfx.playCancel();
-        } else if (quickActionSelector.mode() == QuickActionSelector.Mode.L1_DP
+        if (quickActionSelector.isOpen()
                 && (keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y)
                 && !isLHeld()) {
             quickActionSelector.cancel();
             sfx.playCancel();
         }
-        quickActionSelector.updateReleaseLock(isLHeld(), isR1Held(), isAHeld());
+        quickActionSelector.updateReleaseLock(isLHeld(), isAHeld());
         return false;
     }
 
@@ -8463,7 +8566,7 @@ public class MallScreen implements Screen, InputProcessor {
         drawWorldOverlaySpritesAndLabels();
         // 停電フロア用の暗転マスク（HUD・ミニマップより下に描画し、点滅は入れない。Issue #266）。
         drawBlackoutOverlay(pcx, pcy);
-        boolean showPlayOverlays = !showInventory && !showLog && !showStairsConfirm
+        boolean showPlayOverlays = !showInventory && !showSkills && !showLog && !showStairsConfirm
                 && !showShopMenu && !showNpcMenu && !showEncyclopedia
                 && !storyManager.isShowing() && !gameOver && !showHelp && !showSettings;
         drawHud(showPlayOverlays);
@@ -8481,6 +8584,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (showInventory) {
             drawInventory();
+        }
+        if (showSkills) {
+            overlayRenderer.drawSkillsMenu(selectedSkill, dopamine,
+                    hasHitAndAwayTarget(), hasTackleTarget());
         }
         if (showLog) {
             overlayRenderer.drawLogHistory(messageLog, logScrollTop);
@@ -8515,7 +8622,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
         } else if (npcDialog.isDoneShowing()
                 && !showShopMenu && !showEncyclopedia && !showSettings
-                && !showInventory && !showHelp && !showLog && !showStairsConfirm) {
+                && !showInventory && !showSkills && !showHelp && !showLog && !showStairsConfirm) {
             overlayRenderer.drawNpcDialogBar(
                     npcDialog.doneKind(), npcDialog.doneStage(), sprites, false, npcDialog.doneAlpha());
         }
@@ -8628,6 +8735,7 @@ public class MallScreen implements Screen, InputProcessor {
         h = (h ^ (equippedWeapon != null ? equippedWeapon.kind.ordinal() + 1 : 0)) * 1099511628211L;
         h = (h ^ (equippedArmor != null ? equippedArmor.kind.ordinal() + 1 : 0)) * 1099511628211L;
         h = (h ^ (showInventory ? 1L : 0L)) * 1099511628211L;
+        h = (h ^ (showSkills ? (selectedSkill + 1L) : 0L)) * 1099511628211L;
         h = (h ^ (showLog ? (logScrollTop + 1L) : 0L)) * 1099511628211L;
         h = (h ^ (showHelp ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showStairsConfirm ? 1L : 0L)) * 1099511628211L;
@@ -9012,6 +9120,9 @@ public class MallScreen implements Screen, InputProcessor {
                     opts.add(DepositNpc.formatItemName(it));
                 }
             }
+        } else if (showSkills) {
+            opts.add(Localization.t("quick.dp.hit_and_away"));
+            opts.add(Localization.t("quick.dp.tackle"));
         } else if (showInventory && !inventory.isEmpty()) {
             for (Item it : inventory) {
                 opts.add(it.kind.label());
@@ -9024,6 +9135,9 @@ public class MallScreen implements Screen, InputProcessor {
     private int currentMenuFocus() {
         if (showSettings) {
             return Math.max(0, Math.min(selectedSetting, MallOverlayRenderer.SETTINGS_ROW_COUNT - 1));
+        }
+        if (showSkills) {
+            return Math.max(0, Math.min(selectedSkill, QuickActionSelector.DP_SKILL_COUNT - 1));
         }
         if (showHelp || showLog || spriteDebug) {
             return -1;
