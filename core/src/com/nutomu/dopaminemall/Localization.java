@@ -705,7 +705,7 @@ public final class Localization {
         put("quick.mode.item", "ITEM", "アイテム");
         put("quick.mode.dp", "DP SKILL", "DPスキル");
         put("quick.dp.section", "[X/Y] DP SKILL", "[X/Y] DPスキル");
-        put("quick.unselected.title", "Select an item or DP skill", "アイテムまたはスキルを選択してください");
+        put("quick.unselected.title", "Select an action", "操作を選択");
         put("quick.unselected.meta", "D-pad: Item  /  X, Y: DP Skill", "十字キー：アイテム ／ X・Y：DPスキル");
         put("quick.unselected.action", "[A] Select first to activate", "[A] 選択してから発動");
         put("quick.action.weapon", "[A] Attack once without equipping", "[A] 装備せずその場で1回攻撃");
@@ -741,8 +741,8 @@ public final class Localization {
         put("quick.item.ranged_meta", "Qty %d / Range %d", "残数 %d ／ 射程 %dマス");
         put("quick.item.ranged_qty", "Qty %d", "残数 %d");
         put("quick.item.other_meta", "Qty %d / Self", "残数 %d ／ 自分に使用");
-        put("quick.hint", "D-pad: Item  X/Y: DP Skill  A: Use  Release L1: Cancel",
-                "十字: アイテム  X/Y: DPスキル  A: 使用  L1離す: キャンセル");
+        put("quick.hint", "D-pad Item ・ X/Y DP ・ A Use ・ Release Cancel",
+                "十字 アイテム ・ X/Y DPスキル ・ A 使う ・ L1離す キャンセル");
         put("msg.no_recent", "No recently used items.", "最近使ったアイテムがない。");
         put("msg.no_recent_item", "That item is no longer carried.",
                 "そのアイテムはもう持っていない。");

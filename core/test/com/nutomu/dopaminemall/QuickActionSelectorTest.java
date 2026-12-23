@@ -287,4 +287,63 @@ public class QuickActionSelectorTest {
             }
         }
     }
+
+    @Test
+    public void glassLayoutFitsInside1280x720WithoutOverlap() {
+        MallOverlayRenderer.QuickActionLayout lay =
+                MallOverlayRenderer.computeQuickActionLayout(640f, 360f);
+
+        // パネル全体が1280×720画面内に収まること
+        assertTrue(lay.panelX >= 0f);
+        assertTrue(lay.panelY >= 0f);
+        assertTrue(lay.panelX + lay.panelW <= 1280f);
+        assertTrue(lay.panelY + lay.panelH <= 720f);
+
+        // 十字4スロットがパネル内かつ相互に重ならないこと
+        float crossMinY = Float.MAX_VALUE;
+        for (int i = 0; i < QuickActionSelector.SLOT_COUNT; i++) {
+            assertTrue(lay.slotX[i] > lay.panelX);
+            assertTrue(lay.slotX[i] + lay.slotW < lay.dividerX);
+            assertTrue(lay.slotY[i] > lay.panelY);
+            assertTrue(lay.slotY[i] + lay.slotH < lay.panelY + lay.panelH);
+            if (lay.slotY[i] < crossMinY) {
+                crossMinY = lay.slotY[i];
+            }
+            for (int j = i + 1; j < QuickActionSelector.SLOT_COUNT; j++) {
+                boolean overlapX = lay.slotX[i] < lay.slotX[j] + lay.slotW
+                        && lay.slotX[i] + lay.slotW > lay.slotX[j];
+                boolean overlapY = lay.slotY[i] < lay.slotY[j] + lay.slotH
+                        && lay.slotY[i] + lay.slotH > lay.slotY[j];
+                assertFalse("スロット " + i + " と " + j + " が重ならないこと", overlapX && overlapY);
+            }
+        }
+
+        // DPスキルカードが十字スロット・区切り線・下部ヒント領域と重ならないこと
+        float dpTop = lay.dpBarY + lay.dpCardH;
+        float dpRight = lay.dpBarX + QuickActionSelector.DP_SKILL_COUNT * lay.dpCardW
+                + (QuickActionSelector.DP_SKILL_COUNT - 1) * lay.dpGap;
+        assertTrue(lay.dpBarX > lay.panelX);
+        assertTrue(dpRight < lay.dividerX);
+        assertTrue(dpTop + 20f < crossMinY);
+        assertTrue(lay.dpBarY > lay.panelY + 28f);
+
+        // 右側詳細パネルが区切り線の右かつパネル内に収まること
+        assertTrue(lay.detailX > lay.dividerX);
+        assertTrue(lay.detailX + lay.detailW < lay.panelX + lay.panelW);
+    }
+
+    @Test
+    public void slotRepresentativeItemLabelFormatting() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        assertEquals("—", MallOverlayRenderer.formatQuickActionSlotItemLabel(null));
+
+        Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
+        assertEquals(Item.Kind.UMBRELLA.label(),
+                MallOverlayRenderer.formatQuickActionSlotItemLabel(umbrella));
+
+        Item enhanced = new Item(Item.Kind.UMBRELLA, 0, 0);
+        enhanced.enhanceLevel = 2;
+        assertEquals(Item.Kind.UMBRELLA.label() + Item.formatEnhanceTag(2),
+                MallOverlayRenderer.formatQuickActionSlotItemLabel(enhanced));
+    }
 }
