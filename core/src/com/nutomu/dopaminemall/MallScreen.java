@@ -9987,11 +9987,44 @@ public class MallScreen implements Screen, InputProcessor {
         return tile == Floor.Tile.MACHINE || tile == Floor.Tile.SHELF || tile == Floor.Tile.COUNTER;
     }
 
+    /** フロア最外周の壁座標かどうか（Issue #258）。 */
+    static boolean isOuterPerimeterWall(Floor targetFloor, int x, int y) {
+        return x <= 0 || x >= targetFloor.w - 1 || y <= 0 || y >= targetFloor.h - 1;
+    }
+
     /**
-     * フロアの壁装飾（スーパー棚・ゲームセンター筐体セット絵）の配置を計算する（Issue #244）。
+     * 店舗区画（部屋）の北側内壁かどうかを判定する（Issue #258）。
+     * マップ外周壁・通路側外壁・ボス部屋・施設区画に接する壁は除外する。
+     */
+    static boolean isShopRoomInteriorNorthWall(Floor targetFloor, int x, int y) {
+        if (targetFloor == null || isOuterPerimeterWall(targetFloor, x, y)) {
+            return false;
+        }
+        if (targetFloor.tiles[x][y] != Floor.Tile.WALL) {
+            return false;
+        }
+        int southY = y + 1;
+        if (southY >= targetFloor.h || targetFloor.tiles[x][southY] == Floor.Tile.WALL) {
+            return false;
+        }
+        if (targetFloor.roomId[x][southY] < 0 || targetFloor.isInBossRoom(x, southY)) {
+            return false;
+        }
+        for (FacilityPlacement p : targetFloor.facilities) {
+            if (x >= p.x0 && x <= p.x1 && southY >= p.y0 && southY <= p.y1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * フロアの壁装飾（商品棚・ゲームセンター筐体セット絵）の配置を計算する（Issue #244, #258）。
      * <ul>
      *   <li>壁装飾は必ず {@link Floor.Tile#WALL} タイルにのみ設定し、開けた区画（島配置）の
      *       床・家具行へのフォールバック描画は行わない。</li>
+     *   <li>商品棚装飾（{@link #DECO_SUPERMARKET}）はフロア外周壁・通路側外壁には置かず、
+     *       店舗区画（部屋）に面した北側内壁にのみ配置する（Issue #258）。</li>
      *   <li>壁のすぐ手前（{@code y + 1}）に大型家具（筐体・棚・カウンター）がある壁には
      *       壁装飾を重ねない。</li>
      * </ul>
@@ -10003,12 +10036,17 @@ public class MallScreen implements Screen, InputProcessor {
                 outSlice[x][y] = 0;
             }
         }
-        // スーパーフロア：入口のない外周の北壁・南壁にセット絵を繰り返す。
-        // ただし手前（y=1）にカウンターや棚が置かれている位置には重ねない。
-        if (targetFloor.type == FloorType.SUPERMARKET) {
+        // 店舗区画（部屋）の北側内壁にのみ商品棚セット絵を配置する（Issue #258）。
+        // マップ外周壁（y=0, y=h-1）や通路に面した外壁には商品棚を並べない。
+        for (int y = 1; y < targetFloor.h - 1; y++) {
+            int runIndex = 0;
             for (int x = 1; x < targetFloor.w - 1; x++) {
-                decorateWall(targetFloor, outKind, outSlice, x, 0, DECO_SUPERMARKET, (x - 1) % 4);
-                decorateWall(targetFloor, outKind, outSlice, x, targetFloor.h - 1, DECO_SUPERMARKET, (x - 1) % 4);
+                if (isShopRoomInteriorNorthWall(targetFloor, x, y)) {
+                    decorateWall(targetFloor, outKind, outSlice, x, y, DECO_SUPERMARKET, runIndex % 4);
+                    runIndex++;
+                } else {
+                    runIndex = 0;
+                }
             }
         }
         // ゲームセンター施設：部屋の北側に接する壁を優先し、なければ南側。
@@ -10032,37 +10070,46 @@ public class MallScreen implements Screen, InputProcessor {
         wallDecoKind = new int[floor.w][floor.h];
         wallDecoSlice = new int[floor.w][floor.h];
         wallDecalKind = new int[floor.w][floor.h];
-        for (int x = 0; x < floor.w; x++) {
-            for (int y = 0; y < floor.h; y++) {
-                wallDecalKind[x][y] = -1;
-            }
-        }
         computeWallDeco(floor, wallDecoKind, wallDecoSlice);
-        placeWallDecals();
+        computeWallDecals(floor, wallDecoKind, wallDecalKind);
     }
 
-    /** 壁デカール（ポスター・ドア・シャッター・看板・窓）を配置する。
-     * 南側が床で前面が見える壁のうち、セット絵装飾のない場所に、
+    /** 壁デカール（ポスター・ドア・シャッター・看板・窓）を配置する（Issue #258）。
+     * 南側が床で前面が見える壁のうち、セット絵装飾や手前の大型家具がない場所に、
      * フロアシードで決定的に数枚貼る（同じ階に入り直しても同じ配置）。
-     * 隣り合う壁には貼らず、ボス部屋に面する壁も避ける。 */
-    private void placeWallDecals() {
+     * 外周壁はポスター・案内表示のみ、通路側外壁もポスター・案内表示寄りにし、
+     * 隣り合う壁やボス部屋に面する壁は避ける。 */
+    static void computeWallDecals(Floor targetFloor, int[][] decoKind, int[][] outDecalKind) {
+        for (int x = 0; x < targetFloor.w; x++) {
+            for (int y = 0; y < targetFloor.h; y++) {
+                outDecalKind[x][y] = -1;
+            }
+        }
         List<int[]> candidates = new ArrayList<int[]>();
-        for (int x = 0; x < floor.w; x++) {
-            for (int y = 0; y < floor.h - 1; y++) {
-                if (floor.tiles[x][y] != Floor.Tile.WALL
-                        || wallDecoKind[x][y] >= 0) {
+        for (int x = 0; x < targetFloor.w; x++) {
+            for (int y = 0; y < targetFloor.h - 1; y++) {
+                if (targetFloor.tiles[x][y] != Floor.Tile.WALL
+                        || decoKind[x][y] >= 0) {
                     continue;
                 }
-                Floor.Tile south = floor.tiles[x][y + 1];
-                if (south == Floor.Tile.WALL || floor.isInBossRoom(x, y + 1)) {
+                Floor.Tile south = targetFloor.tiles[x][y + 1];
+                if (south == Floor.Tile.WALL
+                        || isTallWallFrontFurniture(south)
+                        || targetFloor.isInBossRoom(x, y + 1)) {
                     continue;
                 }
                 candidates.add(new int[]{x, y});
             }
         }
-        Random random = new Random(floor.seed + 7);
-        // ポスター・看板・窓を多めに、ドア・シャッターは少なめに。
-        int[] weighted = {DECAL_POSTER, DECAL_POSTER, DECAL_SIGN, DECAL_SIGN,
+        Random random = new Random(targetFloor.seed + 7);
+        // 外周壁はモール外壁らしくポスター・案内表示のみ（Issue #258）。
+        int[] outerWeighted = {DECAL_POSTER, DECAL_SIGN};
+        // 通路側外壁はポスター・案内表示を厚めにしつつ、窓・シャッター・ドアを少し混ぜる。
+        int[] corridorWeighted = {DECAL_POSTER, DECAL_POSTER, DECAL_POSTER,
+                DECAL_SIGN, DECAL_SIGN, DECAL_SIGN,
+                DECAL_WINDOW, DECAL_SHUTTER, DECAL_DOOR};
+        // 部屋内壁（手前家具などで商品棚が付かない箇所）は従来どおりのバランス。
+        int[] roomWeighted = {DECAL_POSTER, DECAL_POSTER, DECAL_SIGN, DECAL_SIGN,
                 DECAL_WINDOW, DECAL_WINDOW, DECAL_DOOR, DECAL_SHUTTER};
         int target = 6 + random.nextInt(5);
         int placed = 0;
@@ -10070,11 +10117,19 @@ public class MallScreen implements Screen, InputProcessor {
             int[] c = candidates.remove(random.nextInt(candidates.size()));
             int x = c[0];
             int y = c[1];
-            if ((x > 0 && wallDecalKind[x - 1][y] >= 0)
-                    || (x < floor.w - 1 && wallDecalKind[x + 1][y] >= 0)) {
+            if ((x > 0 && outDecalKind[x - 1][y] >= 0)
+                    || (x < targetFloor.w - 1 && outDecalKind[x + 1][y] >= 0)) {
                 continue;
             }
-            wallDecalKind[x][y] = weighted[random.nextInt(weighted.length)];
+            int[] pool;
+            if (isOuterPerimeterWall(targetFloor, x, y)) {
+                pool = outerWeighted;
+            } else if (targetFloor.roomId[x][y + 1] < 0) {
+                pool = corridorWeighted;
+            } else {
+                pool = roomWeighted;
+            }
+            outDecalKind[x][y] = pool[random.nextInt(pool.length)];
             placed++;
         }
     }
