@@ -119,4 +119,25 @@ public class StoryDialogueLayoutTest {
         assertFalse(Sprites.isPowerOfTwo(0));
         assertFalse(Sprites.isPowerOfTwo(-512));
     }
+
+    @Test
+    public void browseBannerDoesNotOverlapBustOrWhiteBar() {
+        float bannerBottomFromViewBottom = MallScreen.VIEW_H
+                - MallOverlayRenderer.STORY_BROWSE_BANNER_TOP_MARGIN
+                - MallOverlayRenderer.STORY_BROWSE_BANNER_H;
+        assertTrue("Browse banner must sit above bust area",
+                bannerBottomFromViewBottom >= MallOverlayRenderer.STORY_BUST_H);
+        assertTrue("Browse banner must sit above white dialogue bar",
+                bannerBottomFromViewBottom > MallOverlayRenderer.STORY_BAR_H);
+
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            assertFalse(Localization.t("story.browse.hint").isEmpty());
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            assertFalse(Localization.t("story.browse.hint").isEmpty());
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
 }

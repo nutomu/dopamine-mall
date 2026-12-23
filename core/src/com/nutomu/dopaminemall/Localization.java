@@ -1065,6 +1065,11 @@ public final class Localization {
         put("story.boss_archangel.line1",
                 "Whoa, it's huge. What's here? What happens here? I'm so hyped.",
                 "やっば、超広いじゃん。ここには何がいるの？何が起こるの？上がる⤴");
+
+        // デバッグ用ストーリー一気通貫閲覧の操作ガイド（Issue #323）
+        put("story.browse.hint",
+                "A: Next   Left/Right: Jump Scene   B: Back",
+                "A：次へ   左右：場面移動   B：戻る");
     }
 
     private Localization() {

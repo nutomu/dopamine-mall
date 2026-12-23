@@ -257,11 +257,35 @@ public final class StoryManager {
         }
     }
 
+    /**
+     * デバッグ用ストーリー一気通貫閲覧の時系列プレイリスト（Issue #323）。
+     * intro → 各ボスの戦闘前・撃破後を階数順に並べる。
+     */
+    private static final Event[] BROWSE_PLAYLIST = {
+            Event.GAME_START,
+            Event.PRE_BOSS_PART_TIMER, Event.BOSS_PART_TIMER,
+            Event.PRE_BOSS_SHIFT_LEADER, Event.BOSS_SHIFT_LEADER,
+            Event.PRE_BOSS_EMPLOYEE, Event.BOSS_EMPLOYEE,
+            Event.PRE_BOSS_ASSISTANT_MANAGER, Event.BOSS_ASSISTANT_MANAGER,
+            Event.PRE_BOSS_MANAGER, Event.BOSS_MANAGER,
+            Event.PRE_BOSS_MAD_PART_TIMER, Event.BOSS_MAD_PART_TIMER,
+            Event.PRE_BOSS_MAD_SHIFT_LEADER, Event.BOSS_MAD_SHIFT_LEADER,
+            Event.PRE_BOSS_MAD_EMPLOYEE, Event.BOSS_MAD_EMPLOYEE,
+            Event.PRE_BOSS_MAD_ASSISTANT_MANAGER, Event.BOSS_MAD_ASSISTANT_MANAGER,
+            Event.PRE_BOSS_MAD_MANAGER, Event.BOSS_MAD_MANAGER,
+            Event.PRE_BOSS_ANGEL, Event.BOSS_ANGEL,
+            Event.PRE_BOSS_ARCHANGEL, Event.BOSS_ARCHANGEL
+    };
+
     private final Set<Event> readEvents = new HashSet<Event>();
     private Event activeEvent = null;
     private int activeLineIndex = 0;
     /** 既読のストーリーをスキップするか（既定 false＝毎回表示。Issue #238 / #240）。 */
     private boolean skipRead = false;
+    /** デバッグ用の一気通貫閲覧モード中か（既読フラグを汚さない。Issue #323）。 */
+    private boolean browseMode = false;
+    /** 閲覧モード中の現在インデックス（BROWSE_PLAYLIST 上の 0 始まり、非閲覧時は -1）。 */
+    private int browseIndex = -1;
 
     /** 指定イベントが既読かどうか。 */
     public boolean isRead(Event event) {
@@ -322,6 +346,8 @@ public final class StoryManager {
             return false;
         }
         boolean newlyRead = readEvents.add(event);
+        browseMode = false;
+        browseIndex = -1;
         activeEvent = event;
         activeLineIndex = 0;
         if (newlyRead) {
@@ -353,8 +379,12 @@ public final class StoryManager {
     /**
      * セリフを 1 行進める。次行があれば true を返して表示継続し、
      * 最終行ならオーバーレイを閉じて false を返す。
+     * 閲覧モード中は {@link #advanceBrowse()} へ委譲し、場面末尾から次の場面へ連続遷移する。
      */
     public boolean advance() {
+        if (browseMode) {
+            return advanceBrowse();
+        }
         if (activeEvent == null) {
             return false;
         }
@@ -369,6 +399,8 @@ public final class StoryManager {
 
     /** 表示中のストーリーを即座に閉じる（既読フラグは保持する）。 */
     public void dismiss() {
+        browseMode = false;
+        browseIndex = -1;
         activeEvent = null;
         activeLineIndex = 0;
     }
@@ -376,6 +408,109 @@ public final class StoryManager {
     /** 既読状態と表示中状態をすべて初期化する。 */
     public void clear() {
         readEvents.clear();
+        browseMode = false;
+        browseIndex = -1;
+        activeEvent = null;
+        activeLineIndex = 0;
+    }
+
+    /** 一気通貫閲覧プレイリストの総場面数を返す（Issue #323）。 */
+    public static int browseCount() {
+        return BROWSE_PLAYLIST.length;
+    }
+
+    /** 一気通貫閲覧プレイリストの指定インデックス（0 始まり）のイベントを返す。範囲外は null。 */
+    public static Event browseEventAt(int index) {
+        if (index < 0 || index >= BROWSE_PLAYLIST.length) {
+            return null;
+        }
+        return BROWSE_PLAYLIST[index];
+    }
+
+    /** 指定インデックスの場面インジケータ表示文字列を返す（例: "[1/25] ドーパミン・モールへ"）。 */
+    public static String formatBrowseLabel(int index) {
+        Event e = browseEventAt(index);
+        if (e == null) {
+            return "";
+        }
+        return "[" + (index + 1) + "/" + BROWSE_PLAYLIST.length + "] " + e.title();
+    }
+
+    /** デバッグ用の一気通貫閲覧モード中かどうか。 */
+    public boolean isBrowsing() {
+        return browseMode && activeEvent != null;
+    }
+
+    /** 閲覧モード中の現在場面インデックス（0 始まり）。非閲覧時は -1。 */
+    public int browseIndex() {
+        return isBrowsing() ? browseIndex : -1;
+    }
+
+    /** 閲覧モード中の現在地インジケータ文字列を返す（非閲覧時は空文字）。 */
+    public String formatBrowseIndicator() {
+        if (!isBrowsing()) {
+            return "";
+        }
+        return formatBrowseLabel(browseIndex);
+    }
+
+    /**
+     * デバッグ用のストーリー一気通貫閲覧を開始する（Issue #323）。
+     * 既読フラグ（readEvents / Preferences）は一切変更せず、skipRead 設定も無視して再生する。
+     */
+    public boolean startBrowseAll(int startIndex) {
+        if (BROWSE_PLAYLIST.length == 0) {
+            return false;
+        }
+        int clamped = Math.max(0, Math.min(BROWSE_PLAYLIST.length - 1, startIndex));
+        browseMode = true;
+        browseIndex = clamped;
+        activeEvent = BROWSE_PLAYLIST[clamped];
+        activeLineIndex = 0;
+        return true;
+    }
+
+    /**
+     * 閲覧モードでセリフを 1 行進める。場面の末尾なら次の場面の先頭へ連続遷移し、
+     * 最終場面の最終行を終えたら閲覧モードを終了して false を返す。
+     */
+    public boolean advanceBrowse() {
+        if (!isBrowsing()) {
+            return false;
+        }
+        if (activeLineIndex + 1 < activeEvent.lineCount()) {
+            activeLineIndex++;
+            return true;
+        }
+        if (browseIndex + 1 < BROWSE_PLAYLIST.length) {
+            browseIndex++;
+            activeEvent = BROWSE_PLAYLIST[browseIndex];
+            activeLineIndex = 0;
+            return true;
+        }
+        stopBrowse();
+        return false;
+    }
+
+    /**
+     * 閲覧モードで場面を delta 件だけジャンプする（両端はループする）。
+     * 既読フラグは変更しない。
+     */
+    public boolean jumpBrowse(int delta) {
+        if (!isBrowsing()) {
+            return false;
+        }
+        int count = BROWSE_PLAYLIST.length;
+        browseIndex = ((browseIndex + delta) % count + count) % count;
+        activeEvent = BROWSE_PLAYLIST[browseIndex];
+        activeLineIndex = 0;
+        return true;
+    }
+
+    /** 閲覧モードを中断して閉じる（既読フラグは変更しない）。 */
+    public void stopBrowse() {
+        browseMode = false;
+        browseIndex = -1;
         activeEvent = null;
         activeLineIndex = 0;
     }

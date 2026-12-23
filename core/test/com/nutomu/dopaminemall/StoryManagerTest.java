@@ -199,4 +199,105 @@ public class StoryManagerTest {
         assertTrue("74F Mad Assistant Manager should drop >= 10000 bonus gold",
                 MallScreen.MAD_ASSISTANT_MANAGER_VAULT_BONUS_GOLD >= 10000);
     }
+
+    @Test
+    public void browsePlaylistCoversAllEventsInChronologicalOrder() {
+        int count = StoryManager.browseCount();
+        assertEquals(StoryManager.Event.values().length, count);
+        assertEquals(25, count);
+        assertEquals(StoryManager.Event.GAME_START, StoryManager.browseEventAt(0));
+        assertEquals(StoryManager.Event.PRE_BOSS_PART_TIMER, StoryManager.browseEventAt(1));
+        assertEquals(StoryManager.Event.BOSS_PART_TIMER, StoryManager.browseEventAt(2));
+        assertEquals(StoryManager.Event.PRE_BOSS_MANAGER, StoryManager.browseEventAt(9));
+        assertEquals(StoryManager.Event.BOSS_MANAGER, StoryManager.browseEventAt(10));
+        assertEquals(StoryManager.Event.PRE_BOSS_ARCHANGEL, StoryManager.browseEventAt(23));
+        assertEquals(StoryManager.Event.BOSS_ARCHANGEL, StoryManager.browseEventAt(24));
+        assertNull(StoryManager.browseEventAt(-1));
+        assertNull(StoryManager.browseEventAt(count));
+
+        Set<StoryManager.Event> seen = new HashSet<StoryManager.Event>();
+        for (int i = 0; i < count; i++) {
+            StoryManager.Event e = StoryManager.browseEventAt(i);
+            assertNotNull(e);
+            assertTrue("Duplicate event in browse playlist: " + e, seen.add(e));
+        }
+        assertEquals(StoryManager.Event.values().length, seen.size());
+    }
+
+    @Test
+    public void browseModeAdvancesAcrossScenesAndDoesNotPolluteReadFlags() {
+        StoryManager sm = new StoryManager();
+        // 既読スキップ ON＋GAME_START のみ既読の状態で開始
+        sm.setSkipRead(true);
+        assertTrue(sm.triggerGameStart());
+        sm.dismiss();
+        assertEquals(1, sm.readCount());
+        assertTrue(sm.isRead(StoryManager.Event.GAME_START));
+        assertFalse(sm.isRead(StoryManager.Event.PRE_BOSS_PART_TIMER));
+
+        assertTrue(sm.startBrowseAll(0));
+        assertTrue(sm.isShowing());
+        assertTrue(sm.isBrowsing());
+        assertEquals(0, sm.browseIndex());
+        assertEquals(StoryManager.Event.GAME_START, sm.activeEvent());
+
+        // 全25場面の全行を最後まで送り切る
+        int totalSteps = 0;
+        int expectedLines = 0;
+        for (int i = 0; i < StoryManager.browseCount(); i++) {
+            expectedLines += StoryManager.browseEventAt(i).lineCount();
+        }
+        while (sm.advanceBrowse()) {
+            totalSteps++;
+            assertTrue("Browse should not exceed total line count", totalSteps < expectedLines + 5);
+        }
+        assertEquals(expectedLines - 1, totalSteps);
+        assertFalse(sm.isShowing());
+        assertFalse(sm.isBrowsing());
+        assertEquals(-1, sm.browseIndex());
+
+        // 既読フラグが一切汚れていないこと
+        assertEquals(1, sm.readCount());
+        assertTrue(sm.isRead(StoryManager.Event.GAME_START));
+        assertFalse(sm.isRead(StoryManager.Event.PRE_BOSS_PART_TIMER));
+        assertFalse(sm.isRead(StoryManager.Event.BOSS_ARCHANGEL));
+    }
+
+    @Test
+    public void browseModeJumpWrapsIndicatorAndStopClosesCleanly() {
+        StoryManager sm = new StoryManager();
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            assertTrue(sm.startBrowseAll(0));
+            assertEquals("[1/25] ドーパミン・モールへ", sm.formatBrowseIndicator());
+
+            // 左ジャンプで末尾へラップ
+            assertTrue(sm.jumpBrowse(-1));
+            assertEquals(24, sm.browseIndex());
+            assertEquals(StoryManager.Event.BOSS_ARCHANGEL, sm.activeEvent());
+            assertEquals("[25/25] 大天使 撃破", sm.formatBrowseIndicator());
+
+            // 右ジャンプで先頭へラップ
+            assertTrue(sm.jumpBrowse(1));
+            assertEquals(0, sm.browseIndex());
+            assertEquals(StoryManager.Event.GAME_START, sm.activeEvent());
+
+            // advance() も閲覧モード時は次場面へ連続遷移する
+            assertTrue(sm.advance());
+            assertEquals(1, sm.browseIndex());
+            assertEquals(StoryManager.Event.PRE_BOSS_PART_TIMER, sm.activeEvent());
+            assertEquals(0, sm.currentLineIndex());
+
+            // 中断で閉じて既読フラグは 0 のまま
+            sm.stopBrowse();
+            assertFalse(sm.isShowing());
+            assertFalse(sm.isBrowsing());
+            assertEquals(-1, sm.browseIndex());
+            assertEquals("", sm.formatBrowseIndicator());
+            assertEquals(0, sm.readCount());
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
 }
