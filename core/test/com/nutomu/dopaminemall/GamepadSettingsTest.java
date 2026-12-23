@@ -60,8 +60,8 @@ public class GamepadSettingsTest {
 
     @Test
     public void startMenuTabsIncludeSettingsAndCycleAcrossFiveTabs() {
-        assertEquals(5, MallOverlayRenderer.START_MENU_TAB_COUNT);
-        assertEquals(4, MallOverlayRenderer.TAB_SETTINGS);
+        assertEquals(6, MallOverlayRenderer.START_MENU_TAB_COUNT);
+        assertEquals(5, MallOverlayRenderer.TAB_SETTINGS);
         assertEquals(MallOverlayRenderer.TAB_SETTINGS,
                 MallOverlayRenderer.cycleStartMenuTab(MallOverlayRenderer.TAB_HELP, 1));
         assertEquals(MallOverlayRenderer.TAB_ITEMS,
@@ -165,6 +165,14 @@ public class GamepadSettingsTest {
                 MallScreen.composeHeldDirection(1, 0));
         // 相殺・無入力は null。
         org.junit.Assert.assertNull(MallScreen.composeHeldDirection(0, 0));
+        // R1斜め移動アシスト（diagonalOnly=true）は単方向を無視し、斜めのみ許可（Issue #330）
+        org.junit.Assert.assertArrayEquals(new int[]{1, -1},
+                MallScreen.composeHeldDirection(1, -1, true));
+        org.junit.Assert.assertArrayEquals(new int[]{-1, 1},
+                MallScreen.composeHeldDirection(-1, 1, true));
+        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(0, -1, true));
+        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(1, 0, true));
+        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(0, 0, true));
     }
 
     @Test
