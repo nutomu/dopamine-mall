@@ -20,21 +20,32 @@ public class QuickActionSelectorTest {
     public void categorizesItemsWithConsumableDownGadgetLeftAndExcludesArmorAndEquippedWeapon() {
         Item equippedBat = new Item(Item.Kind.BAT, 0, 0);
         Item sparePan = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        Item stunGun = new Item(Item.Kind.STUN_GUN, 0, 0);
         Item darts = new Item(Item.Kind.DARTS, 0, 0);
         Item drink = new Item(Item.Kind.DRINK, 0, 0);
+        Item buzzer = new Item(Item.Kind.BUZZER, 0, 0);
+        Item sparkler = new Item(Item.Kind.SPARKLER, 0, 0);
+        Item firecracker = new Item(Item.Kind.FIRECRACKER, 0, 0);
+        Item caffeine = new Item(Item.Kind.CAFFEINE, 0, 0);
         Item armor = new Item(Item.Kind.APRON, 0, 0);
 
         List<Item> inv = new ArrayList<Item>();
         inv.add(equippedBat);
         inv.add(sparePan);
+        inv.add(stunGun);
         inv.add(darts);
         inv.add(drink);
+        inv.add(buzzer);
+        inv.add(sparkler);
+        inv.add(firecracker);
+        inv.add(caffeine);
         inv.add(armor);
 
         List<Item> weapons = QuickActionSelector.itemsForSlot(
                 QuickActionSelector.DIR_UP, inv, equippedBat);
-        assertEquals(1, weapons.size());
+        assertEquals(2, weapons.size());
         assertSame(sparePan, weapons.get(0));
+        assertSame(stunGun, weapons.get(1));
 
         List<Item> ranged = QuickActionSelector.itemsForSlot(
                 QuickActionSelector.DIR_RIGHT, inv, equippedBat);
@@ -48,7 +59,11 @@ public class QuickActionSelectorTest {
 
         List<Item> gadgets = QuickActionSelector.itemsForSlot(
                 QuickActionSelector.DIR_LEFT, inv, equippedBat);
-        assertTrue(gadgets.isEmpty());
+        assertEquals(4, gadgets.size());
+        assertSame(buzzer, gadgets.get(0));
+        assertSame(sparkler, gadgets.get(1));
+        assertSame(firecracker, gadgets.get(2));
+        assertSame(caffeine, gadgets.get(3));
 
         // 防具はクイックアクション対象外
         assertFalse(QuickActionSelector.isItemUsable(armor, equippedBat, true));
@@ -233,7 +248,25 @@ public class QuickActionSelectorTest {
         assertEquals(Item.Category.CONSUMABLE, QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_DOWN));
         assertEquals(Item.Category.GADGET, QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_LEFT));
 
+        // 代表アイテムのカテゴリ期待値を直接固定（ComboEffect.classifyMaterial のガジェット定義と整合）
+        assertEquals(Item.Category.WEAPON, Item.Kind.UMBRELLA.category());
+        assertEquals(Item.Category.WEAPON, Item.Kind.STUN_GUN.category());
+        assertEquals(Item.Category.ARMOR, Item.Kind.APRON.category());
+        assertEquals(Item.Category.RANGED, Item.Kind.DARTS.category());
+        assertEquals(Item.Category.RANGED, Item.Kind.BOWLING_BALL.category());
+        assertEquals(Item.Category.CONSUMABLE, Item.Kind.DRINK.category());
+        assertEquals(Item.Category.CONSUMABLE, Item.Kind.ONIGIRI.category());
+        assertEquals(Item.Category.GADGET, Item.Kind.BUZZER.category());
+        assertEquals(Item.Category.GADGET, Item.Kind.TEAR_SPRAY.category());
+        assertEquals(Item.Category.GADGET, Item.Kind.SPARKLER.category());
+        assertEquals(Item.Category.GADGET, Item.Kind.FIRECRACKER.category());
+        assertEquals(Item.Category.GADGET, Item.Kind.CAFFEINE.category());
+
         for (Item.Kind kind : Item.Kind.values()) {
+            if (ComboEffect.classifyMaterial(kind) == ComboEffect.MaterialCategory.GADGET) {
+                assertEquals("ComboEffect GADGET must map to Item.Category.GADGET: " + kind,
+                        Item.Category.GADGET, kind.category());
+            }
             Item item = new Item(kind, 0, 0);
             List<Item> single = java.util.Collections.singletonList(item);
             Item.Category cat = kind.category();
