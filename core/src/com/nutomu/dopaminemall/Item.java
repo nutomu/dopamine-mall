@@ -337,20 +337,25 @@ public class Item {
             return this == ONIGIRI || this == HAMBURGER || this == SWEETS;
         }
 
-        /** 持ち物詳細・クイックアクション共通のアイテムカテゴリを返す（Issue #333）。 */
+        /**
+         * 持ち物詳細・クイックアクション共通のアイテムカテゴリを返す（Issue #333）。
+         * 優先順は {@link ComboEffect#classifyMaterial(Item.Kind)} のガジェット定義に揃える：
+         * 武器／防具 → 状態異常・割合ダメージ・固定ダメージならガジェット → その他の {@link Type#ARROW} は遠距離 → 残りは消耗品。
+         */
         public Category category() {
-            switch (type) {
-                case WEAPON:
-                    return Category.WEAPON;
-                case ARROW:
-                    return Category.RANGED;
-                case CONSUMABLE:
-                    return Category.CONSUMABLE;
-                case ARMOR:
-                    return Category.ARMOR;
-                default:
-                    return Category.CONSUMABLE;
+            if (type == Type.WEAPON) {
+                return Category.WEAPON;
             }
+            if (type == Type.ARMOR) {
+                return Category.ARMOR;
+            }
+            if (statusKind != null || percentDamageItem || fixedDamageItem) {
+                return Category.GADGET;
+            }
+            if (type == Type.ARROW) {
+                return Category.RANGED;
+            }
+            return Category.CONSUMABLE;
         }
 
         /** 割合ダメージ（最大HPに対する%。花火系のみ）。割合 = 10 + R×0.4。 */

@@ -54,14 +54,24 @@ public class MenuUiLayoutTest {
         assertFalse(meta.contains("R" + sword.kind.rarity));
         assertFalse(meta.contains("コモン"));
 
+        assertEquals("［武器］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.STUN_GUN, 0, 0)));
         assertEquals("［遠距離］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.DARTS, 0, 0)));
         assertEquals("［消耗品］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.DRINK, 0, 0)));
+        assertEquals("［ガジェット］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.BUZZER, 0, 0)));
+        assertEquals("［ガジェット］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.SPARKLER, 0, 0)));
+        assertEquals("［ガジェット］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.FIRECRACKER, 0, 0)));
+        assertEquals("［ガジェット］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.CAFFEINE, 0, 0)));
         assertEquals("［防具］", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.APRON, 0, 0)));
 
         Localization.setLanguage(Localization.Language.ENGLISH);
         assertEquals("[Weapon]", MallOverlayRenderer.formatInventoryMetaLine(sword));
+        assertEquals("[Weapon]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.STUN_GUN, 0, 0)));
         assertEquals("[Ranged]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.DARTS, 0, 0)));
         assertEquals("[Consumable]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.DRINK, 0, 0)));
+        assertEquals("[Gadget]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.BUZZER, 0, 0)));
+        assertEquals("[Gadget]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.SPARKLER, 0, 0)));
+        assertEquals("[Gadget]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.FIRECRACKER, 0, 0)));
+        assertEquals("[Gadget]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.CAFFEINE, 0, 0)));
         assertEquals("[Armor]", MallOverlayRenderer.formatInventoryMetaLine(new Item(Item.Kind.APRON, 0, 0)));
         assertFalse(MallOverlayRenderer.formatInventoryMetaLine(sword).contains("Common"));
     }
