@@ -60,8 +60,8 @@ public class GamepadSettingsTest {
 
     @Test
     public void startMenuTabsIncludeSettingsAndCycleAcrossFiveTabs() {
-        assertEquals(6, MallOverlayRenderer.START_MENU_TAB_COUNT);
-        assertEquals(5, MallOverlayRenderer.TAB_SETTINGS);
+        assertEquals(7, MallOverlayRenderer.START_MENU_TAB_COUNT);
+        assertEquals(6, MallOverlayRenderer.TAB_SETTINGS);
         assertEquals(MallOverlayRenderer.TAB_SETTINGS,
                 MallOverlayRenderer.cycleStartMenuTab(MallOverlayRenderer.TAB_HELP, 1));
         assertEquals(MallOverlayRenderer.TAB_ITEMS,
