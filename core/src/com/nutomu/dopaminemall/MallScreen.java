@@ -309,7 +309,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** 中央フロア／施設オーバーレイと下部状態変化ボックスの状態（Issue #147）。 */
     private final NotificationBanner notificationBanner = new NotificationBanner();
     /** L1（アイテム）／R1（DPアクション）統一クロス選択状態（Issue #261）。 */
-    private final QuickActionSelector quickActionSelector = new QuickActionSelector();
+    final QuickActionSelector quickActionSelector = new QuickActionSelector();
     /** 連続で壁にぶつかった回数（3回連続で「壁だ。」を表示、移動成功でリセット。Issue #251）。 */
     private int consecutiveWallBumps = 0;
     /** 現在プレイヤーが入っている施設（同一施設内での再通知を防ぐ、Issue #147）。 */
@@ -482,7 +482,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 描画が大きく遅れている間の方向入力はここに溜め、描画が追いつく
      * ペースで1マスずつ実行する。方向を変える／方向以外のキーを押す／
      * 階が変わる／敵が隣接したら破棄する（意図しない先行を防ぐ）。 */
-    private final List<int[]> bufferedMoves = new ArrayList<int[]>();
+    final List<int[]> bufferedMoves = new ArrayList<int[]>();
     /** 入力バッファに溜められる上限（これを超えた連打は捨てる）。 */
     private static final int BUFFERED_MOVE_MAX = 6;
     /** 論理位置が描画位置より先行してよい上限（タイル）。
@@ -595,7 +595,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** ダッシュ中に最後に進んだ方向（方向転換で dashBumpShown をリセットする）。 */
     private int dashLastDx = 0;
     private int dashLastDy = 0;
-    private boolean titleScreen = true;
+    boolean titleScreen = true;
     /** タイトル画面のメニュー項目数（ゲーム開始／図鑑・称号／操作説明／言語切り替え、Issue #150）。 */
     private static final int TITLE_MENU_COUNT = 4;
     /** タイトル画面のメニュー選択（0=ゲーム開始、1=図鑑・称号、2=操作説明、3=言語切り替え）。 */
@@ -682,7 +682,7 @@ public class MallScreen implements Screen, InputProcessor {
     private int stairsConfirmIndex = 0;
     /** デバッグメニュー（隠しコマンド：コナミコマンドで開く。テスト用）。
      * Q30(b)：G キー単独やタイトルメニューからは開けない。 */
-    private boolean debugMenu = false;
+    boolean debugMenu = false;
     /** コナミコマンドの入力種別（konamiInput の戻り値）。 */
     private static final int KONAMI_UP = 0;
     private static final int KONAMI_DOWN = 1;
@@ -718,7 +718,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** デバッグメニューで選択中のストーリー閲覧開始場面インデックス（Issue #323）。 */
     private int debugStoryIndex = 0;
     /** デバッグメニューから開いたストーリー一気通貫閲覧の終了後にデバッグメニューへ戻すか（Issue #323）。 */
-    private boolean returnToDebugMenuAfterStoryBrowse = false;
+    boolean returnToDebugMenuAfterStoryBrowse = false;
     /** 攻撃力・防御力のデバッグ用上書き（null なら基本値＋装備で計算する）。
      * DebugActions（デバッグメニューと window.__gameDebug の共通コア）が設定する。 */
     Integer debugAttackOverride = null;
@@ -3272,6 +3272,19 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** 死亡・リスタート遷移時にストーリー表示状態・復帰フラグ・退場フェード・入力状態を確実にクリアする（Issue #349）。 */
+    void clearStoryStateOnScreenReset(boolean clearInputBuffers) {
+        storyManager.dismiss();
+        returnToDebugMenuAfterStoryBrowse = false;
+        if (overlayRenderer != null) {
+            overlayRenderer.resetStoryState();
+        }
+        if (clearInputBuffers) {
+            quickActionSelector.reset();
+            bufferedMoves.clear();
+        }
+    }
+
     /** ゲームオーバー状態へ遷移する共通処理（完全ブラックアウトの経過時間も初期化、Issue #289）。 */
     void triggerGameOver() {
         playerHp = 0;
@@ -3280,6 +3293,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         gameOver = true;
         flashTimer = 0f;
+        clearStoryStateOnScreenReset(true);
         setMessage(Localization.t("msg.game_over"));
         recordEvent("game_over");
     }
@@ -6508,7 +6522,7 @@ public class MallScreen implements Screen, InputProcessor {
         debugAttackOverride = null;
         debugDefenseOverride = null;
         debugMenu = false;
-        returnToDebugMenuAfterStoryBrowse = false;
+        clearStoryStateOnScreenReset(true);
         showHelp = false;
         showSettings = false;
         selectedSetting = 0;
@@ -8653,30 +8667,14 @@ public class MallScreen implements Screen, InputProcessor {
         // スプライト確認デバッグモード：ダンジョンは描かず、確認画面だけ表示する。
         if (spriteDebug) {
             drawSpriteDebug(delta);
-            if (showStateOverlay) {
-                drawStateOverlay();
-            }
-            if (showHelp) {
-                drawHelp();
-            }
+            drawSpriteDebugOverlays(delta);
             return;
         }
 
         // タイトル画面：ダンジョンは描かず、タイトルだけ表示する。
         if (titleScreen) {
             drawTitle();
-            if (showStateOverlay) {
-                drawStateOverlay();
-            }
-            if (debugMenu) {
-                drawDebugMenu();
-            }
-            if (showEncyclopedia) {
-                overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, false, runTitle, sprites);
-            }
-            if (showHelp) {
-                drawHelp();
-            }
+            drawTitleOverlays(delta);
             return;
         }
 
@@ -8686,15 +8684,7 @@ public class MallScreen implements Screen, InputProcessor {
             Gdx.gl.glClearColor(0f, 0f, 0f, 1f);
             Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
             drawGameOver();
-            if (showStateOverlay) {
-                drawStateOverlay();
-            }
-            if (debugMenu) {
-                drawDebugMenu();
-            }
-            if (showHelp) {
-                drawHelp();
-            }
+            drawGameOverOverlays(delta);
             return;
         }
 
@@ -8904,7 +8894,7 @@ public class MallScreen implements Screen, InputProcessor {
             overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, true, runTitle, sprites);
         }
         // 非表示中も呼ぶ（閉じたときにフェード状態を初期化するため）
-        overlayRenderer.drawStory(storyManager, sprites, delta);
+        drawStoryOverlay(delta);
         // 攻撃・被弾時の画面フラッシュ（全体にかかる薄い色）
         if (flashTimer > 0) {
             Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -9294,8 +9284,57 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** ストーリーオーバーレイを描画・退場フェード更新する（非表示中も呼ぶ、Issue #349）。 */
+    void drawStoryOverlay(float delta) {
+        if (overlayRenderer != null) {
+            overlayRenderer.drawStory(storyManager, sprites, delta);
+        }
+    }
+
+    /** スプライトデバッグ画面のオーバーレイ描画（入力側と整合させストーリー描画も含める、Issue #349）。 */
+    void drawSpriteDebugOverlays(float delta) {
+        if (showStateOverlay) {
+            drawStateOverlay();
+        }
+        if (showHelp) {
+            drawHelp();
+        }
+        drawStoryOverlay(delta);
+    }
+
+    /** タイトル画面のオーバーレイ描画（デバッグのストーリー閲覧描画を含む、Issue #349）。 */
+    void drawTitleOverlays(float delta) {
+        if (showStateOverlay) {
+            drawStateOverlay();
+        }
+        if (debugMenu) {
+            drawDebugMenu();
+        }
+        if (showEncyclopedia) {
+            overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, false, runTitle, sprites);
+        }
+        if (showHelp) {
+            drawHelp();
+        }
+        drawStoryOverlay(delta);
+    }
+
+    /** ゲームオーバー画面のオーバーレイ描画（デバッグのストーリー閲覧描画を含む、Issue #349）。 */
+    void drawGameOverOverlays(float delta) {
+        if (showStateOverlay) {
+            drawStateOverlay();
+        }
+        if (debugMenu) {
+            drawDebugMenu();
+        }
+        if (showHelp) {
+            drawHelp();
+        }
+        drawStoryOverlay(delta);
+    }
+
     /** デバッグメニューからストーリー一気通貫閲覧を開始する（Issue #323）。 */
-    private void startDebugStoryBrowse(int startIndex) {
+    void startDebugStoryBrowse(int startIndex) {
         debugMenu = false;
         returnToDebugMenuAfterStoryBrowse = true;
         storyManager.startBrowseAll(startIndex);
