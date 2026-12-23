@@ -7,7 +7,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Issue #244: 壁デカール（ゲーム機・スーパー棚）とオブジェクトの二重表示防止の単体テスト。
+ * Issue #244 / #258: 壁デカール（ゲーム機・商品棚・ポスター等）の配置ルールと
+ * オブジェクト二重表示防止の単体テスト。
  */
 public class WallDecoLayoutTest {
 
@@ -51,29 +52,107 @@ public class WallDecoLayoutTest {
     }
 
     @Test
-    public void supermarketWallDecoSkipsTilesDirectlyBehindCounterOrShelf() {
+    public void supermarketOuterPerimeterWallsNeverReceiveShelfDeco() {
         Floor f = new Floor(FloorType.SUPERMARKET, 14, 12);
         for (int x = 0; x < f.w; x++) {
             f.tiles[x][0] = Floor.Tile.WALL;
             f.tiles[x][f.h - 1] = Floor.Tile.WALL;
         }
-        f.tiles[4][1] = Floor.Tile.COUNTER;
-        f.tiles[5][1] = Floor.Tile.SHELF;
-        f.tiles[6][1] = Floor.Tile.MACHINE;
+        for (int y = 0; y < f.h; y++) {
+            f.tiles[0][y] = Floor.Tile.WALL;
+            f.tiles[f.w - 1][y] = Floor.Tile.WALL;
+        }
 
         int[][] kind = new int[f.w][f.h];
         int[][] slice = new int[f.w][f.h];
         MallScreen.computeWallDeco(f, kind, slice);
 
-        assertEquals(MallScreen.DECO_SUPERMARKET, kind[3][0]);
-        assertEquals(-1, kind[4][0]);
-        assertEquals(-1, kind[5][0]);
-        assertEquals(-1, kind[6][0]);
-        assertEquals(MallScreen.DECO_SUPERMARKET, kind[7][0]);
+        for (int x = 0; x < f.w; x++) {
+            assertEquals("North outer wall must not have shelf deco", -1, kind[x][0]);
+            assertEquals("South outer wall must not have shelf deco", -1, kind[x][f.h - 1]);
+        }
+        for (int y = 0; y < f.h; y++) {
+            assertEquals("West outer wall must not have shelf deco", -1, kind[0][y]);
+            assertEquals("East outer wall must not have shelf deco", -1, kind[f.w - 1][y]);
+        }
+    }
+
+    @Test
+    public void shopRoomInteriorNorthWallReceivesShelfDecoAndSkipsFrontFurniture() {
+        Floor f = new Floor(FloorType.TENANT, 14, 12);
+        for (int x = 0; x < f.w; x++) {
+            f.tiles[x][0] = Floor.Tile.WALL;
+            f.tiles[x][f.h - 1] = Floor.Tile.WALL;
+        }
+        for (int y = 0; y < f.h; y++) {
+            f.tiles[0][y] = Floor.Tile.WALL;
+            f.tiles[f.w - 1][y] = Floor.Tile.WALL;
+        }
+        // 店舗区画（部屋）: x=2..9, y=2..7（北壁 y=2、南壁 y=7）
+        f.addRoom(2, 2, 9, 7);
+        for (int x = 2; x <= 9; x++) {
+            f.tiles[x][2] = Floor.Tile.WALL;
+            f.tiles[x][7] = Floor.Tile.WALL;
+        }
+        for (int y = 2; y <= 7; y++) {
+            f.tiles[2][y] = Floor.Tile.WALL;
+            f.tiles[9][y] = Floor.Tile.WALL;
+        }
+        // 手前（y=3）に大型家具を配置（Issue #244 の重複禁止）
+        f.tiles[4][3] = Floor.Tile.COUNTER;
+        f.tiles[5][3] = Floor.Tile.SHELF;
+        f.tiles[6][3] = Floor.Tile.MACHINE;
+
+        int[][] kind = new int[f.w][f.h];
+        int[][] slice = new int[f.w][f.h];
+        MallScreen.computeWallDeco(f, kind, slice);
+
+        // 部屋の内幅北壁（x=3,7,8）は商品棚デカールが付き、手前家具あり（x=4,5,6）と左右端壁（x=2,9）は付かない
+        assertEquals(-1, kind[2][2]);
+        assertEquals(MallScreen.DECO_SUPERMARKET, kind[3][2]);
+        assertEquals(-1, kind[4][2]);
+        assertEquals(-1, kind[5][2]);
+        assertEquals(-1, kind[6][2]);
+        assertEquals(MallScreen.DECO_SUPERMARKET, kind[7][2]);
+        assertEquals(MallScreen.DECO_SUPERMARKET, kind[8][2]);
+        assertEquals(-1, kind[9][2]);
+
+        // 通路側外壁（部屋の南壁 y=7）およびマップ外周壁（y=0）には商品棚デカールを置かない
+        for (int x = 2; x <= 9; x++) {
+            assertEquals("Corridor-facing south wall must not have shelf deco", -1, kind[x][7]);
+            assertEquals("Outer perimeter north wall must not have shelf deco", -1, kind[x][0]);
+        }
+    }
+
+    @Test
+    public void outerPerimeterWallDecalsUsePostersAndSignsOnly() {
+        int outerDecalCount = 0;
+        for (int floorNum = 1; floorNum <= 30; floorNum++) {
+            Floor f = FloorGenerator.generate(floorNum, 2000L + floorNum * 53L);
+            int[][] decoKind = new int[f.w][f.h];
+            int[][] decoSlice = new int[f.w][f.h];
+            int[][] decalKind = new int[f.w][f.h];
+            MallScreen.computeWallDeco(f, decoKind, decoSlice);
+            MallScreen.computeWallDecals(f, decoKind, decalKind);
+
+            for (int x = 0; x < f.w; x++) {
+                for (int y = 0; y < f.h; y++) {
+                    int decal = decalKind[x][y];
+                    if (decal >= 0 && MallScreen.isOuterPerimeterWall(f, x, y)) {
+                        outerDecalCount++;
+                        assertTrue("Outer perimeter wall decal must be POSTER or SIGN, got " + decal,
+                                decal == MallScreen.DECAL_POSTER || decal == MallScreen.DECAL_SIGN);
+                    }
+                }
+            }
+        }
+        assertTrue("Expected at least one outer perimeter poster/sign decal across 30 floors",
+                outerDecalCount > 0);
     }
 
     @Test
     public void generatedFloorsNeverOverlapWallDecoWithFrontFurnitureOrNonWalls() {
+        int tenantShelfCount = 0;
         for (int floorNum = 1; floorNum <= 25; floorNum++) {
             Floor f = FloorGenerator.generate(floorNum, 1000L + floorNum * 37L);
             int[][] kind = new int[f.w][f.h];
@@ -89,6 +168,13 @@ public class WallDecoLayoutTest {
                             assertFalse("Wall deco must not overlap front tall furniture at (" + x + "," + (y + 1) + ")",
                                     MallScreen.isTallWallFrontFurniture(f.tiles[x][y + 1]));
                         }
+                        if (kind[x][y] == MallScreen.DECO_SUPERMARKET) {
+                            assertFalse("Shelf deco must never be placed on outer perimeter wall (" + x + "," + y + ")",
+                                    MallScreen.isOuterPerimeterWall(f, x, y));
+                            assertTrue("Shelf deco must face an interior shop room (" + x + "," + y + ")",
+                                    y + 1 < f.h && f.roomId[x][y + 1] >= 0 && !f.isInBossRoom(x, y + 1));
+                            tenantShelfCount++;
+                        }
                     }
                 }
             }
@@ -102,5 +188,7 @@ public class WallDecoLayoutTest {
                 }
             }
         }
+        assertTrue("Expected shop room interior shelf wall deco on generated tenant floors",
+                tenantShelfCount > 0);
     }
 }
