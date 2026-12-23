@@ -225,8 +225,10 @@ public class Enemy {
         DISTORTED_CLEANER("歪み清掃員", "Distorted Cleaner", 'W', 0.48, 0.50, 0.02, 51, 80, 10.0, 0.35f, 0.75f, 0.85f, 75, EnemySkill.SLIPPERY_SPREAD),
         /** 歪みクレーマー：朱色、記号 'Q'（51〜80階、Issue #243）。口が巨大化（DP減少／混乱の叫び、スキルコスト15%）。 */
         DISTORTED_COMPLAINER("歪みクレーマー", "Distorted Complainer", 'Q', 0.49, 0.50, 0.01, 51, 80, 10.0, 0.95f, 0.25f, 0.15f, 85, EnemySkill.DP_DRAIN_SHOUT),
-        /** 歪みドパガキ：紫桃色、記号 'k'（51〜80階、Issue #243）。髪逆立ち（紙装甲・高火力・倍速、スキルコスト25%）。 */
-        DISTORTED_DOPAKID("歪みドパガキ", "Distorted Dopakid", 'k', 0.38, 0.62, 0.00, 51, 80, 12.0, 0.9f, 0.3f, 0.8f, 50, EnemySkill.DOUBLE_SPEED),
+        /** 歪みドパガキ（赤）：赤色、記号 'k'（51〜80階、Issue #340 / 原案再生成3版v1）。髪逆立ち（紙装甲・高火力・倍速、スキルコスト25%）。 */
+        DISTORTED_DOPAKID_RED("歪みドパガキ（赤）", "Distorted Dopakid (Red)", 'k', 0.38, 0.62, 0.00, 51, 80, 6.0, 0.92f, 0.22f, 0.30f, 50, EnemySkill.DOUBLE_SPEED),
+        /** 歪みドパガキ（黒）：黒紫色、記号 'K'（51〜80階、Issue #340 / 原案再生成3版v2）。髪逆立ち（紙装甲・高火力・倍速、スキルコスト25%）。 */
+        DISTORTED_DOPAKID_BLACK("歪みドパガキ（黒）", "Distorted Dopakid (Black)", 'K', 0.38, 0.62, 0.00, 51, 80, 6.0, 0.24f, 0.22f, 0.30f, 50, EnemySkill.DOUBLE_SPEED),
         /** ツチノコ：緑色、記号 't'（81〜89階）。 */
         TSUCHINOKO("ツチノコ", "Tsuchinoko", 't', 0.47, 0.51, 0.02, 81, 89, 55.0, 0.3f, 0.8f, 0.3f, 40),
         /** 雪男：白っぽい水色、記号 'Y'（81〜89階）。やや防御寄り。 */
@@ -352,7 +354,8 @@ public class Enemy {
                 case DISTORTED_CUSTOMER:
                 case DISTORTED_SHOPLIFTER:
                 case DISTORTED_COMPLAINER:
-                case DISTORTED_DOPAKID:
+                case DISTORTED_DOPAKID_RED:
+                case DISTORTED_DOPAKID_BLACK:
                     return Category.CUSTOMER;
                 case GUARD_YOUNG:
                 case GUARD_OLD:

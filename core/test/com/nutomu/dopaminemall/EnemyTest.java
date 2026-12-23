@@ -10,6 +10,7 @@ import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -124,15 +125,16 @@ public class EnemyTest {
                 Enemy.Kind.MOUSE_UMA, Enemy.Kind.REAL_VILLAIN, Enemy.Kind.DISTORTED_HERO,
                 Enemy.Kind.DISTORTED_CUSTOMER, Enemy.Kind.DISTORTED_SHOPLIFTER,
                 Enemy.Kind.DISTORTED_GUARD, Enemy.Kind.DISTORTED_CLEANER,
-                Enemy.Kind.DISTORTED_COMPLAINER, Enemy.Kind.DISTORTED_DOPAKID);
+                Enemy.Kind.DISTORTED_COMPLAINER, Enemy.Kind.DISTORTED_DOPAKID_RED,
+                Enemy.Kind.DISTORTED_DOPAKID_BLACK);
 
         Set<Enemy.Kind> f50 = sampleKinds(50, 2000, 20261225L);
         for (Enemy.Kind k : midMobs) {
             assertFalse("Mid mob must not spawn on 50F: " + k, f50.contains(k));
         }
 
-        Set<Enemy.Kind> f60 = sampleKinds(60, 3000, 20261226L);
-        assertEquals("51-80F mob pool must match the 9 Issue #243 mid-floor mobs", midMobs, f60);
+        Set<Enemy.Kind> f60 = sampleKinds(60, 5000, 20261226L);
+        assertEquals("51-80F mob pool must match the 10 mid-floor mobs (including Red/Black Dopakid)", midMobs, f60);
 
         Set<Enemy.Kind> f81 = sampleKinds(81, 1000, 20261227L);
         for (Enemy.Kind k : midMobs) {
@@ -154,7 +156,8 @@ public class EnemyTest {
 
         assertTrue(Enemy.Kind.ESCAPED_DOG.isFast());
         assertTrue(Enemy.Kind.MOUSE_UMA.isFast());
-        assertTrue(Enemy.Kind.DISTORTED_DOPAKID.isFast());
+        assertTrue(Enemy.Kind.DISTORTED_DOPAKID_RED.isFast());
+        assertTrue(Enemy.Kind.DISTORTED_DOPAKID_BLACK.isFast());
         assertFalse(Enemy.Kind.BEAR_MASCOT.isFast());
 
         Enemy distortedShoplifter = new Enemy(Enemy.Kind.DISTORTED_SHOPLIFTER, 1, 1, 60);
@@ -166,6 +169,49 @@ public class EnemyTest {
         assertTrue(Enemy.Kind.CLEANER.isSlipperyImmune());
         assertTrue(Enemy.Kind.DISTORTED_CLEANER.isSlipperyImmune());
         assertFalse(Enemy.Kind.DISTORTED_CUSTOMER.isSlipperyImmune());
+    }
+
+    @Test
+    public void distortedDopakidSplitIntoRedAndBlackVariants() {
+        for (Enemy.Kind k : Enemy.Kind.values()) {
+            assertFalse("Legacy single DISTORTED_DOPAKID must be replaced by RED/BLACK",
+                    "DISTORTED_DOPAKID".equals(k.name()));
+        }
+        Enemy.Kind red = Enemy.Kind.DISTORTED_DOPAKID_RED;
+        Enemy.Kind black = Enemy.Kind.DISTORTED_DOPAKID_BLACK;
+
+        // 出現範囲・重み合計（現行12.0を6.0ずつに分割）・スキル・ドロップ・カテゴリを固定
+        assertEquals(51, red.minFloor);
+        assertEquals(80, red.maxFloor);
+        assertEquals(51, black.minFloor);
+        assertEquals(80, black.maxFloor);
+        assertEquals(6.0, red.spawnWeight, 1e-9);
+        assertEquals(6.0, black.spawnWeight, 1e-9);
+        assertEquals(12.0, red.spawnWeight + black.spawnWeight, 1e-9);
+
+        assertTrue(red.hasSkill(EnemySkill.DOUBLE_SPEED));
+        assertTrue(black.hasSkill(EnemySkill.DOUBLE_SPEED));
+        assertTrue(red.isFast());
+        assertTrue(black.isFast());
+        assertEquals(0.25, red.skillCostRatio, 1e-9);
+        assertEquals(0.25, black.skillCostRatio, 1e-9);
+        assertEquals(Enemy.Category.CUSTOMER, red.category());
+        assertEquals(Enemy.Category.CUSTOMER, black.category());
+        assertEquals(Item.Kind.CAFFEINE, Item.relatedDropKind(red));
+        assertEquals(Item.Kind.CAFFEINE, Item.relatedDropKind(black));
+
+        // 表示名・記号・色・図鑑ID・スプラッシュ受け口が赤／黒で区別できること
+        assertNotEquals(red.japaneseName, black.japaneseName);
+        assertNotEquals(red.englishName, black.englishName);
+        assertNotEquals(red.symbol, black.symbol);
+        assertFalse("Red and Black colors must be distinct",
+                red.r == black.r && red.g == black.g && red.b == black.b);
+        assertNotEquals(Encyclopedia.formatEntryId(red), Encyclopedia.formatEntryId(black));
+
+        String[] redSplash = Encyclopedia.splashPathCandidatesFor(red);
+        String[] blackSplash = Encyclopedia.splashPathCandidatesFor(black);
+        assertEquals("splash/enemy_distorted_dopakid_red.png", redSplash[0]);
+        assertEquals("splash/enemy_distorted_dopakid_black.png", blackSplash[0]);
     }
 
     @Test
