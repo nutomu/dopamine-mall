@@ -531,7 +531,8 @@ public class Sprites {
             case DISTORTED_CUSTOMER:
             case DISTORTED_SHOPLIFTER:
             case DISTORTED_COMPLAINER:
-            case DISTORTED_DOPAKID:
+            case DISTORTED_DOPAKID_RED:
+            case DISTORTED_DOPAKID_BLACK:
                 return "customer_" + dir;
             case PART_TIMER:
             case SHIFT_LEADER:
@@ -579,7 +580,8 @@ public class Sprites {
             case DISTORTED_CUSTOMER:
             case DISTORTED_SHOPLIFTER:
             case DISTORTED_COMPLAINER:
-            case DISTORTED_DOPAKID:
+            case DISTORTED_DOPAKID_RED:
+            case DISTORTED_DOPAKID_BLACK:
                 return "customer";
             case PART_TIMER:
             case SHIFT_LEADER:
@@ -651,7 +653,8 @@ public class Sprites {
             case DISTORTED_CUSTOMER:
             case DISTORTED_SHOPLIFTER:
             case DISTORTED_COMPLAINER:
-            case DISTORTED_DOPAKID:
+            case DISTORTED_DOPAKID_RED:
+            case DISTORTED_DOPAKID_BLACK:
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
@@ -684,7 +687,10 @@ public class Sprites {
      * 該当しない種類は null（従来の8方向1フレーム／1枚絵を使う）。
      * アルバイト／社員は通常モブが正式採用の絵で、田中・バイトリーダー・
      * 副店長・店長はボス専用絵を持つ。幹部候補社員は専用絵がまだないため
-     * 社員の絵を仮に使う。 */
+     * 社員の絵を仮に使う。
+     * 歪みドパガキ赤／黒（Issue #340）の専用ちび歩行アセット組み込み時は
+     * DISTORTED_DOPAKID_RED -> "distorted_dopakid_red"（原案再生成3版v1）、
+     * DISTORTED_DOPAKID_BLACK -> "distorted_dopakid_black"（原案再生成3版v2）へ割り当てる。 */
     public String enemyChibiKey(Enemy.Kind kind, boolean isBoss) {
         switch (kind) {
             case DOPAKID_MALE:
@@ -767,7 +773,8 @@ public class Sprites {
             case DISTORTED_CUSTOMER:
             case DISTORTED_SHOPLIFTER:
             case DISTORTED_COMPLAINER:
-            case DISTORTED_DOPAKID:
+            case DISTORTED_DOPAKID_RED:
+            case DISTORTED_DOPAKID_BLACK:
                 return cachedRegion("customer_" + dir);
             case PART_TIMER:
             case SHIFT_LEADER:
@@ -815,7 +822,8 @@ public class Sprites {
             case DISTORTED_CUSTOMER:
             case DISTORTED_SHOPLIFTER:
             case DISTORTED_COMPLAINER:
-            case DISTORTED_DOPAKID:
+            case DISTORTED_DOPAKID_RED:
+            case DISTORTED_DOPAKID_BLACK:
                 return cachedRegion("customer");
             case PART_TIMER:
             case SHIFT_LEADER:
