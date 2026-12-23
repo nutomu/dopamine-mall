@@ -715,6 +715,10 @@ public class MallScreen implements Screen, InputProcessor {
     private int debugDefenseValue = PLAYER_DEFENSE;
     /** デバッグメニューで指定中の図鑑詳細度（0=未発見, 1=目撃, 2=撃破, 3=コンプ、Issue #292）。 */
     private int debugEncyclopediaStage = 0;
+    /** デバッグメニューで選択中のストーリー閲覧開始場面インデックス（Issue #323）。 */
+    private int debugStoryIndex = 0;
+    /** デバッグメニューから開いたストーリー一気通貫閲覧の終了後にデバッグメニューへ戻すか（Issue #323）。 */
+    private boolean returnToDebugMenuAfterStoryBrowse = false;
     /** 攻撃力・防御力のデバッグ用上書き（null なら基本値＋装備で計算する）。
      * DebugActions（デバッグメニューと window.__gameDebug の共通コア）が設定する。 */
     Integer debugAttackOverride = null;
@@ -6504,6 +6508,7 @@ public class MallScreen implements Screen, InputProcessor {
         debugAttackOverride = null;
         debugDefenseOverride = null;
         debugMenu = false;
+        returnToDebugMenuAfterStoryBrowse = false;
         showHelp = false;
         showSettings = false;
         selectedSetting = 0;
@@ -6652,6 +6657,55 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (storyManager.isShowing()) {
+            if (storyManager.isBrowsing()) {
+                // デバッグ用ストーリー一気通貫閲覧（Issue #323）：
+                // B/Esc/N で中断、左右/L1/R1 で場面ジャンプ、A/Enter/Space で1行送り・次場面へ遷移。
+                if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
+                        || keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK) {
+                    if (storyManager.browseIndex() >= 0) {
+                        debugStoryIndex = storyManager.browseIndex();
+                    }
+                    storyManager.stopBrowse();
+                    if (returnToDebugMenuAfterStoryBrowse) {
+                        returnToDebugMenuAfterStoryBrowse = false;
+                        debugMenu = true;
+                    }
+                    sfx.playCancel();
+                    recordLastAction("close_story_browse", true);
+                    return true;
+                }
+                if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A
+                        || keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y) {
+                    storyManager.jumpBrowse(-1);
+                    debugStoryIndex = Math.max(0, storyManager.browseIndex());
+                    sfx.playSelect();
+                    recordLastAction("story_browse_prev", true);
+                    return true;
+                }
+                if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D
+                        || keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U) {
+                    storyManager.jumpBrowse(1);
+                    debugStoryIndex = Math.max(0, storyManager.browseIndex());
+                    sfx.playSelect();
+                    recordLastAction("story_browse_next", true);
+                    return true;
+                }
+                if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                        || keycode == Input.Keys.ENTER || keycode == Input.Keys.SPACE
+                        || keycode == Input.Keys.DPAD_CENTER || keycode == Input.Keys.Z) {
+                    boolean stillShowing = storyManager.advanceBrowse();
+                    if (stillShowing) {
+                        debugStoryIndex = Math.max(0, storyManager.browseIndex());
+                    } else if (returnToDebugMenuAfterStoryBrowse) {
+                        returnToDebugMenuAfterStoryBrowse = false;
+                        debugMenu = true;
+                    }
+                    sfx.playSelect();
+                    recordLastAction(stillShowing ? "advance_story_browse" : "close_story_browse", true);
+                    return true;
+                }
+                return true;
+            }
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.BUTTON_B
                     || keycode == Input.Keys.BUTTON_X || keycode == Input.Keys.BUTTON_Y
                     || keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.BUTTON_SELECT
@@ -8093,11 +8147,23 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // ストーリー表示中は画面タップで1行送り／最終行で閉じる（Issue #169 / #238）。
+        // ストーリー表示中は画面タップで1行送り／最終行で閉じる（Issue #169 / #238 / #323）。
         if (storyManager.isShowing()) {
+            boolean wasBrowsing = storyManager.isBrowsing();
             boolean stillShowing = storyManager.advance();
-            sfx.playSelect();
-            recordLastAction(stillShowing ? "advance_story" : "close_story", true);
+            if (wasBrowsing) {
+                if (stillShowing) {
+                    debugStoryIndex = Math.max(0, storyManager.browseIndex());
+                } else if (returnToDebugMenuAfterStoryBrowse) {
+                    returnToDebugMenuAfterStoryBrowse = false;
+                    debugMenu = true;
+                }
+                sfx.playSelect();
+                recordLastAction(stillShowing ? "advance_story_browse" : "close_story_browse", true);
+            } else {
+                sfx.playSelect();
+                recordLastAction(stillShowing ? "advance_story" : "close_story", true);
+            }
             return true;
         }
         // 会話モード終了のフェードアウト中はタップ入力を受け付けない（貫通防止）
@@ -8633,7 +8699,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
 
         // プレイ時間を計測する（ポーズ・デバッグ中は停止、タブ切替等の異常deltaは除外。Issue #326）。
-        if (!showPauseMenu && !debugMenu && delta > 0f && delta <= 0.5f) {
+        if (!showPauseMenu && !debugMenu && !storyManager.isBrowsing() && delta > 0f && delta <= 0.5f) {
             runPlayTimeSeconds += delta;
         }
         // 演出のタイマーを進める。
@@ -8954,6 +9020,7 @@ public class MallScreen implements Screen, InputProcessor {
         h = (h ^ (showStairsConfirm ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (showEncyclopedia ? (encyclopediaTab + 1L) : 0L)) * 1099511628211L;
         h = (h ^ (storyManager.isShowing() ? ((storyManager.activeEvent().ordinal() + 1L) * 16L + storyManager.currentLineIndex()) : 0L)) * 1099511628211L;
+        h = (h ^ (storyManager.isBrowsing() ? (storyManager.browseIndex() + 1L) : 0L)) * 1099511628211L;
         h = (h ^ (bossRoomActivated ? 1L : 0L)) * 1099511628211L;
         h = (h ^ (message != null ? message.hashCode() : 0)) * 1099511628211L;
         h = (h ^ (debugAttackOverride != null ? debugAttackOverride.intValue() + 1 : 0)) * 1099511628211L;
@@ -9067,6 +9134,7 @@ public class MallScreen implements Screen, InputProcessor {
         debugLevelValue = playerLevel;
         Encyclopedia.Stage uniformStage = encyclopedia.uniformStageOrNull();
         debugEncyclopediaStage = uniformStage != null ? uniformStage.code : 0;
+        debugStoryIndex = Math.max(0, Math.min(StoryManager.browseCount() - 1, debugStoryIndex));
     }
 
     /** デバッグメニューを閉じる。 */
@@ -9082,7 +9150,8 @@ public class MallScreen implements Screen, InputProcessor {
     /** デバッグメニューの行（表示用。__gameState の menuOptions と共用）。
      * 行は英語ラベル（O オーバーレイと同じデバッグ表示の方針）。
      * 0=階、1=アイテムを渡す、2=HP、3=攻撃力、4=防御力、5=レベル、
-     * 6=上書き解除、7=スプライト確認、8=図鑑詳細度一律設定（0〜3）、9=音楽、10=閉じる。
+     * 6=上書き解除、7=スプライト確認、8=ストーリー閲覧（一気通貫、Issue #323）、
+     * 9=図鑑詳細度一律設定（0〜3）、10=音楽、11=閉じる。
      * （2026-12-08 キーボード配置変更：音楽のオン／オフを N キーから
      * デバッグメニューへ移した。N は Bボタンになったため） */
     private java.util.List<String> debugMenuOptions() {
@@ -9095,6 +9164,7 @@ public class MallScreen implements Screen, InputProcessor {
         rows.add("Level: " + pendingValueText(debugLevelValue, playerLevel));
         rows.add("Reset ATK/DEF overrides");
         rows.add("Sprite viewer");
+        rows.add("Story viewer: " + StoryManager.formatBrowseLabel(debugStoryIndex));
         Encyclopedia.Stage uniformStage = encyclopedia.uniformStageOrNull();
         String encLabel = Encyclopedia.debugStageLabel(debugEncyclopediaStage);
         if (uniformStage == null) {
@@ -9165,7 +9235,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 選んでいる行の指定値を左右キーで変更する（Enter で適用するまでは反映しない）。
-     * 音楽の行（9）は左右キーでも切り替える。 */
+     * 音楽の行（10）は左右キーでも切り替える。 */
     private void adjustDebugRow(int delta) {
         if (debugMenuIndex == 0) {
             debugFloorValue = Math.max(DebugActions.MIN_FLOOR,
@@ -9185,9 +9255,12 @@ public class MallScreen implements Screen, InputProcessor {
             debugLevelValue = Math.max(1,
                     Math.min(MAX_LEVEL, debugLevelValue + delta));
         } else if (debugMenuIndex == 8) {
+            int count = StoryManager.browseCount();
+            debugStoryIndex = ((debugStoryIndex + delta) % count + count) % count;
+        } else if (debugMenuIndex == 9) {
             debugEncyclopediaStage = Math.max(DebugActions.MIN_ENCYCLOPEDIA_STAGE,
                     Math.min(DebugActions.MAX_ENCYCLOPEDIA_STAGE, debugEncyclopediaStage + delta));
-        } else if (debugMenuIndex == 9) {
+        } else if (debugMenuIndex == 10) {
             toggleMusic();
         }
     }
@@ -9211,12 +9284,23 @@ public class MallScreen implements Screen, InputProcessor {
         } else if (debugMenuIndex == 7) {
             openSpriteDebug();
         } else if (debugMenuIndex == 8) {
-            debugActions.setEncyclopediaStage(debugEncyclopediaStage);
+            startDebugStoryBrowse(debugStoryIndex);
         } else if (debugMenuIndex == 9) {
-            toggleMusic();
+            debugActions.setEncyclopediaStage(debugEncyclopediaStage);
         } else if (debugMenuIndex == 10) {
+            toggleMusic();
+        } else if (debugMenuIndex == 11) {
             closeDebugMenu();
         }
+    }
+
+    /** デバッグメニューからストーリー一気通貫閲覧を開始する（Issue #323）。 */
+    private void startDebugStoryBrowse(int startIndex) {
+        debugMenu = false;
+        returnToDebugMenuAfterStoryBrowse = true;
+        storyManager.startBrowseAll(startIndex);
+        debugStoryIndex = Math.max(0, storyManager.browseIndex());
+        recordLastAction("debug:story_browse", true);
     }
 
     /** 操作説明のヘルプオーバーレイ（Tab で開く・閉じる。タスク45）。
