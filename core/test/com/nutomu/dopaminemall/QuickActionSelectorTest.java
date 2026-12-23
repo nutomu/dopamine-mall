@@ -225,4 +225,33 @@ public class QuickActionSelectorTest {
         assertTrue("攻撃力が重複しないこと: " + panMeta, !panMeta.contains("攻撃+") && !panMeta.contains("攻撃 +"));
         assertTrue("攻撃力が効果行に表示されること: " + panEffect, panEffect.contains("攻撃"));
     }
+
+    @Test
+    public void quickActionCategoriesAlignWithItemKindCategory() {
+        assertEquals(Item.Category.WEAPON, QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_UP));
+        assertEquals(Item.Category.RANGED, QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_RIGHT));
+        assertEquals(Item.Category.CONSUMABLE, QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_DOWN));
+        assertEquals(Item.Category.GADGET, QuickActionSelector.categoryForSlot(QuickActionSelector.DIR_LEFT));
+
+        for (Item.Kind kind : Item.Kind.values()) {
+            Item item = new Item(kind, 0, 0);
+            List<Item> single = java.util.Collections.singletonList(item);
+            Item.Category cat = kind.category();
+            int matchedSlots = 0;
+            for (int slot = 0; slot < QuickActionSelector.SLOT_COUNT; slot++) {
+                boolean inSlot = !QuickActionSelector.itemsForSlot(slot, single, null).isEmpty();
+                if (QuickActionSelector.categoryForSlot(slot) == cat) {
+                    assertTrue("Kind " + kind + " should appear in slot " + slot, inSlot);
+                    matchedSlots++;
+                } else {
+                    assertFalse("Kind " + kind + " should not appear in slot " + slot, inSlot);
+                }
+            }
+            if (cat == Item.Category.ARMOR) {
+                assertEquals(0, matchedSlots);
+            } else {
+                assertEquals(1, matchedSlots);
+            }
+        }
+    }
 }

@@ -690,6 +690,7 @@ public final class Localization {
         put("quick.cat.ranged", "Ranged", "遠距離");
         put("quick.cat.consumable", "Consumable", "消耗品");
         put("quick.cat.gadget", "Gadget", "ガジェット");
+        put("quick.cat.armor", "Armor", "防具");
         put("quick.cat.other", "Other", "その他");
         // Xメニュー「スキル」タブ（Issue #330）
         put("skills.title", "DP SKILLS", "DPスキル");
@@ -737,12 +738,8 @@ public final class Localization {
         // 状態異常アイテム（2026-12-13決定）の持ち物説明。
         put("inv.status_throw", "Throw: %s %d turns", "投げる：%s %dターン");
         put("inv.status_self", "Use: %s %d turns", "使う：%s %dターン");
-        // レアリティ値システム（2026-12-13決定）。区分ラベルは表示用のみ。
-        put("rarity.common", "Common", "コモン");
-        put("rarity.rare", "Rare", "レア");
-        put("rarity.epic", "Epic", "エピック");
-        put("rarity.legendary", "Legendary", "レジェンダリー");
-        put("inv.rarity", " [%s R%d]", "［%s R%d］");
+        // 持ち物詳細のカテゴリ表示（Issue #333：レアリティ名・R数値のプレイヤー表示を廃止し、クイックアクションと分類を統一）。
+        put("inv.category", "[%s]", "［%s］");
         put("inv.percent", "Throw: %d%% of max HP", "投げる：最大HPの%d%%ダメージ");
         put("inv.fixed", "Throw: fixed %d dmg", "投げる：固定%dダメージ");
         put("inv.special", " +%d%% proc +%d", " 発動%d%% 追加固定%d");
