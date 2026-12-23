@@ -38,8 +38,8 @@ final class MallOverlayRenderer {
     static final String ELLIPSIS = "…";
     static final float STATUS_FONT_SIZE = 24f;
     static final float STATUS_LINE_HEIGHT_RATIO = 1.4f;
-    /** 画面下端から1行目下端までの余白（px）。画面最下部への張り付きを避けるため約1行分（34px）上げて 48px とする（Issue #328）。 */
-    static final float STATUS_BOTTOM_PADDING = 48f;
+    /** 画面下端から1行目下端までの余白（px）。画面最下部への張り付きと最下段視認のバランスから元14px＋約0.5行分（16.8px）の31pxとする（Issue #328）。 */
+    static final float STATUS_BOTTOM_PADDING = 31f;
     static final float STATUS_SHADOW_OFFSET_X = 2.0f;
     static final float STATUS_SHADOW_OFFSET_Y = 2.0f;
     static final float STATUS_SHADOW_ALPHA = 0.90f;
