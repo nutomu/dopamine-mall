@@ -4,13 +4,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * クイックアクション（R1＝アイテム、L1＝DPスキル）の「押して方向選択→A発動」統一UIの純粋状態マシン（Issue #261 / #314）。
+ * L1集約クイックアクションの純粋状態マシン（Issue #261 / #314 / #330）。
  * <ul>
- *   <li>R1押下：上=武器（装備中を除く）、右=遠距離、下=ガジェット、左=その他。</li>
- *   <li>L1押下：上=ヒットアンドアウェイ、右=体当たり、下/左=将来拡張用空きスロット。</li>
- *   <li>方向入力でカテゴリ切替、同方向の再入力でカテゴリ内巡回。斜め入力・押しっぱなし巡回は無視する。</li>
- *   <li>使えない項目はグレー表示・無反応・ターン非消費。</li>
- *   <li>R1/L1を離すか B でキャンセル（B履歴戻りは Issue #314 で廃止）。A発動後は R1/L1 と A の両方を離すまで再入しない。</li>
+ *   <li>L1保持で開き、初期状態は常に未選択（{@link Mode#UNSELECTED}、前回モード・選択を記憶しない）。</li>
+ *   <li>方向キー（斜め無視）：アイテム選択（{@link Mode#ITEM}）へ切替・選択（上=武器［装備中除く］、右=遠距離、下=消耗品、左=ガジェット）。防具は対象外。同方向再入力でカテゴリ内巡回。</li>
+ *   <li>X/Y：DPスキル選択（{@link Mode#DP_SKILL}）へ切替・前後巡回（ヒットアンドアウェイ / 体当たり）。</li>
+ *   <li>スキル選択中に方向キーでアイテム側へ、アイテム選択中にX/Yでスキル側へ相互遷移。</li>
+ *   <li>未選択または使用不可の項目でAを押しても無反応・ターン非消費。</li>
+ *   <li>L1を離したらキャンセル。B・R1はクイックアクション中不使用。A発動後はL1とAの両方を離すまで再入しない。</li>
  * </ul>
  * OpenGL 非依存・GWT 互換で単体テスト可能。
  */
@@ -18,8 +19,9 @@ public final class QuickActionSelector {
 
     public enum Mode {
         NONE,
-        R1_ITEM,
-        L1_DP
+        UNSELECTED,
+        ITEM,
+        DP_SKILL
     }
 
     /** 十字スロット方向定数（上=0、右=1、下=2、左=3）。 */
@@ -29,23 +31,19 @@ public final class QuickActionSelector {
     public static final int DIR_LEFT = 3;
     public static final int SLOT_COUNT = 4;
 
-    /** L1 DPスキルのスロット定義。下・左は将来4つまで拡張可能。 */
-    public static final int DP_SLOT_HIT_AND_AWAY = DIR_UP;
-    public static final int DP_SLOT_TACKLE = DIR_RIGHT;
+    /** DPスキルのインデックス定数（X/Y巡回およびXメニュー「スキル」タブ共通）。 */
+    public static final int DP_SKILL_HIT_AND_AWAY = 0;
+    public static final int DP_SKILL_TACKLE = 1;
+    public static final int DP_SKILL_COUNT = 2;
     public static final int DP_COST_HIT_AND_AWAY = 10;
     public static final int DP_COST_TACKLE = 12;
 
     private Mode mode = Mode.NONE;
-    private int selectedSlot = DIR_UP;
+    private int selectedSlot = -1;
     private int selectedIndex = 0;
+    private int selectedDpSkill = -1;
 
-    /** 最後に使った R1 アイテムの記憶（次回 R1 押下時の初期選択用）。 */
-    private int lastItemSlot = DIR_UP;
-    private Item.Kind lastItemKind = null;
-    /** 最後に使った L1 DP スキルの記憶（次回 L1 押下時の初期選択用）。 */
-    private int lastDpSlot = DP_SLOT_HIT_AND_AWAY;
-
-    /** 発動後の再入ロック（R1/L1 と A の両方を離すまで解除しない）。 */
+    /** 発動後の再入ロック（L1 と A の両方を離すまで解除しない）。 */
     private boolean lockedUntilRelease = false;
 
     public Mode mode() {
@@ -68,92 +66,56 @@ public final class QuickActionSelector {
         return selectedIndex;
     }
 
-    /**
-     * R1押下時にアイテム選択モードを開く。再入ロック中は開かない。
-     */
-    public boolean openItem(List<Item> inventory, Item equippedWeapon) {
-        if (lockedUntilRelease || mode == Mode.R1_ITEM) {
-            return false;
-        }
-        mode = Mode.R1_ITEM;
-        // 最後に使ったアイテムが残っていれば初期選択する
-        if (lastItemKind != null) {
-            List<Item> lastList = itemsForSlot(lastItemSlot, inventory, equippedWeapon);
-            for (int i = 0; i < lastList.size(); i++) {
-                if (lastList.get(i).kind == lastItemKind) {
-                    selectedSlot = lastItemSlot;
-                    selectedIndex = i;
-                    return true;
-                }
-            }
-        }
-        // 残っていない場合は最後のカテゴリ、それも空なら最初の非空カテゴリを選ぶ
-        if (!itemsForSlot(lastItemSlot, inventory, equippedWeapon).isEmpty()) {
-            selectedSlot = lastItemSlot;
-            selectedIndex = 0;
-            return true;
-        }
-        for (int s = 0; s < SLOT_COUNT; s++) {
-            if (!itemsForSlot(s, inventory, equippedWeapon).isEmpty()) {
-                selectedSlot = s;
-                selectedIndex = 0;
-                return true;
-            }
-        }
-        selectedSlot = DIR_UP;
-        selectedIndex = 0;
-        return true;
+    public int selectedDpSkill() {
+        return mode == Mode.DP_SKILL ? selectedDpSkill : -1;
     }
 
     /**
-     * L1押下時にDPスキル選択モードを開く。再入ロック中は開かない。
+     * L1押下時にクイックアクションを未選択状態で開く（Issue #330）。
+     * 再入ロック中や既に開いている場合は開かない。
      */
-    public boolean openDp() {
-        if (lockedUntilRelease || mode == Mode.L1_DP) {
+    public boolean open() {
+        if (lockedUntilRelease || isOpen()) {
             return false;
         }
-        mode = Mode.L1_DP;
-        selectedSlot = lastDpSlot;
+        mode = Mode.UNSELECTED;
+        selectedSlot = -1;
         selectedIndex = 0;
+        selectedDpSkill = -1;
         return true;
     }
 
-    /** R1/L1 を離したとき、または B を押したときのキャンセル処理。 */
+    /** L1を離したときのキャンセル処理。 */
     public void cancel() {
         mode = Mode.NONE;
+        selectedSlot = -1;
+        selectedIndex = 0;
+        selectedDpSkill = -1;
     }
 
     /**
-     * A 発動完了時に呼ぶ：モードを閉じ、R1/L1 と A の両方を離すまで再入ロックを掛ける。
+     * A 発動完了時に呼ぶ：モードを閉じ、L1 と A の両方を離すまで再入ロックを掛ける。
      */
-    public void markActivatedItem(int slot, Item.Kind kind) {
-        lastItemSlot = slot;
-        lastItemKind = kind;
+    public void markActivated() {
         mode = Mode.NONE;
+        selectedSlot = -1;
+        selectedIndex = 0;
+        selectedDpSkill = -1;
         lockedUntilRelease = true;
     }
 
     /**
-     * L1 DP スキル発動完了時に呼ぶ：モードを閉じ、再入ロックを掛ける。
+     * キー解放ごとに呼び出し、L1 と A がすべて離されたら再入ロックを解除する。
      */
-    public void markActivatedDp(int slot) {
-        lastDpSlot = slot;
-        mode = Mode.NONE;
-        lockedUntilRelease = true;
-    }
-
-    /**
-     * キー解放ごとに呼び出し、L1/R1 と A がすべて離されたら再入ロックを解除する。
-     */
-    public void updateReleaseLock(boolean l1Held, boolean r1Held, boolean aHeld) {
-        if (lockedUntilRelease && !l1Held && !r1Held && !aHeld) {
+    public void updateReleaseLock(boolean l1Held, boolean aHeld) {
+        if (lockedUntilRelease && !l1Held && !aHeld) {
             lockedUntilRelease = false;
         }
     }
 
     /** 強制リセット（フロア遷移・リスタート・ゲームオーバー時）。 */
     public void reset() {
-        mode = Mode.NONE;
+        cancel();
         lockedUntilRelease = false;
     }
 
@@ -181,7 +143,8 @@ public final class QuickActionSelector {
     }
 
     /**
-     * 方向入力を処理する。斜めは無視。別方向ならカテゴリ切替、同方向ならカテゴリ内巡回。
+     * 方向入力を処理する。斜めは無視。
+     * 未選択またはDPスキル選択中ならアイテム選択側へ切替え、別方向ならカテゴリ切替、同方向ならカテゴリ内巡回。
      *
      * @return 選択状態が変化した場合 {@code true}
      */
@@ -193,15 +156,13 @@ public final class QuickActionSelector {
         if (dir < 0) {
             return false;
         }
-        if (mode == Mode.L1_DP) {
-            if (dir == selectedSlot) {
-                return false;
-            }
+        if (mode != Mode.ITEM) {
+            mode = Mode.ITEM;
             selectedSlot = dir;
             selectedIndex = 0;
+            selectedDpSkill = -1;
             return true;
         }
-        // R1_ITEM
         if (dir != selectedSlot) {
             selectedSlot = dir;
             selectedIndex = 0;
@@ -215,7 +176,36 @@ public final class QuickActionSelector {
         return true;
     }
 
-    /** R1 の指定スロットに属するアイテム一覧を返す（装備中武器は除外、Issue #261）。 */
+    /**
+     * X/Y 入力で DP スキル選択側へ切替・前後巡回する（Issue #330）。
+     * {@code delta > 0} で次へ（X）、{@code delta < 0} で前へ（Y）。
+     * 未選択またはアイテム選択中から遷移した場合は、正方向なら先頭・負方向なら末尾を選ぶ。
+     *
+     * @return 選択状態が変化した場合 {@code true}
+     */
+    public boolean onCycleDpSkill(int delta) {
+        if (!isOpen() || delta == 0 || DP_SKILL_COUNT <= 0) {
+            return false;
+        }
+        if (mode != Mode.DP_SKILL) {
+            mode = Mode.DP_SKILL;
+            selectedSlot = -1;
+            selectedIndex = 0;
+            selectedDpSkill = delta > 0 ? 0 : (DP_SKILL_COUNT - 1);
+            return true;
+        }
+        int next = ((selectedDpSkill + delta) % DP_SKILL_COUNT + DP_SKILL_COUNT) % DP_SKILL_COUNT;
+        if (next == selectedDpSkill) {
+            return false;
+        }
+        selectedDpSkill = next;
+        return true;
+    }
+
+    /**
+     * 指定スロットに属するアイテム一覧を返す（Issue #261 / #330）。
+     * 上=武器（装備中除く）、右=遠距離、下=消耗品（防具は対象外）、左=ガジェット。
+     */
     public static List<Item> itemsForSlot(int slot, List<Item> inventory, Item equippedWeapon) {
         List<Item> result = new ArrayList<Item>();
         if (inventory == null) {
@@ -238,12 +228,12 @@ public final class QuickActionSelector {
                     }
                     break;
                 case DIR_DOWN:
-                    // ガジェット（杖等）：将来アイテム追加時にここへ分類する
-                    break;
-                case DIR_LEFT:
-                    if (it.kind.type == Item.Type.CONSUMABLE || it.kind.type == Item.Type.ARMOR) {
+                    if (it.kind.type == Item.Type.CONSUMABLE) {
                         result.add(it);
                     }
+                    break;
+                case DIR_LEFT:
+                    // ガジェット（杖等）：将来アイテム追加時にここへ分類する
                     break;
                 default:
                     break;
@@ -252,9 +242,9 @@ public final class QuickActionSelector {
         return result;
     }
 
-    /** 現在 R1 で選択中のアイテムを返す（空スロットなら null）。 */
+    /** 現在アイテム選択モードで選択中のアイテムを返す（未選択・スキルモード・空スロットなら null）。 */
     public Item selectedItem(List<Item> inventory, Item equippedWeapon) {
-        if (mode != Mode.R1_ITEM) {
+        if (mode != Mode.ITEM || selectedSlot < 0) {
             return null;
         }
         List<Item> list = itemsForSlot(selectedSlot, inventory, equippedWeapon);
@@ -282,15 +272,16 @@ public final class QuickActionSelector {
     }
 
     /**
-     * R1 選択アイテムが現在使用可能か判定する（使えないものはグレー表示・無反応・ターン非消費）。
+     * 選択アイテムが現在クイックアクションで使用可能か判定する（使えないものはグレー表示・無反応・ターン非消費）。
      * <ul>
      *   <li>武器：隣接1マス先に敵またはカートがある場合のみ使用可（装備変更せず1回攻撃）。</li>
      *   <li>遠距離：所持していれば常時使用可（射程外でも消費して1ターン経過）。</li>
-     *   <li>その他：研磨剤は装備武器あり＆最大強化未満のみ使用可。回復・防具は常時使用可。</li>
+     *   <li>消耗品：研磨剤は装備武器あり＆最大強化未満のみ使用可。その他消耗品は常時使用可。</li>
+     *   <li>防具：クイックアクション対象外（常に不可）。</li>
      * </ul>
      */
     public static boolean isItemUsable(Item item, Item equippedWeapon, boolean hasAdjacentTarget) {
-        if (item == null) {
+        if (item == null || item.kind.type == Item.Type.ARMOR) {
             return false;
         }
         if (item.kind.type == Item.Type.WEAPON) {
@@ -302,15 +293,26 @@ public final class QuickActionSelector {
         return true;
     }
 
+    /** 指定DPスキルのDP消費量（%）を返す。 */
+    public static int dpSkillCost(int skillIndex) {
+        if (skillIndex == DP_SKILL_HIT_AND_AWAY) {
+            return DP_COST_HIT_AND_AWAY;
+        }
+        if (skillIndex == DP_SKILL_TACKLE) {
+            return DP_COST_TACKLE;
+        }
+        return 0;
+    }
+
     /**
-     * L1 DP スキルスロットが現在使用可能か判定する（グレー表示・無反応・ターン非消費の基準）。
+     * DPスキルが現在使用可能か判定する（グレー表示・無反応・ターン非消費の基準）。
      */
-    public static boolean isDpSlotUsable(int slot, float currentDopamine,
-                                         boolean hasHitAndAwayTarget, boolean hasTackleTarget) {
-        if (slot == DP_SLOT_HIT_AND_AWAY) {
+    public static boolean isDpSkillUsable(int skillIndex, float currentDopamine,
+                                          boolean hasHitAndAwayTarget, boolean hasTackleTarget) {
+        if (skillIndex == DP_SKILL_HIT_AND_AWAY) {
             return currentDopamine >= DP_COST_HIT_AND_AWAY && hasHitAndAwayTarget;
         }
-        if (slot == DP_SLOT_TACKLE) {
+        if (skillIndex == DP_SKILL_TACKLE) {
             return currentDopamine >= DP_COST_TACKLE && hasTackleTarget;
         }
         return false;

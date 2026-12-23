@@ -12,22 +12,24 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Issue #261（L1/R1操作見直し：押して方向選択→A発動に統一）の単体テスト。
+ * Issue #261 / #314 / #330（L1集約クイックアクション：方向キー=アイテム、X/Y=DPスキル巡回）の単体テスト。
  */
 public class QuickActionSelectorTest {
 
     @Test
-    public void l1CategorizesItemsAndExcludesEquippedWeapon() {
+    public void categorizesItemsWithConsumableDownGadgetLeftAndExcludesArmorAndEquippedWeapon() {
         Item equippedBat = new Item(Item.Kind.BAT, 0, 0);
         Item sparePan = new Item(Item.Kind.FRYING_PAN, 0, 0);
         Item darts = new Item(Item.Kind.DARTS, 0, 0);
         Item drink = new Item(Item.Kind.DRINK, 0, 0);
+        Item armor = new Item(Item.Kind.APRON, 0, 0);
 
         List<Item> inv = new ArrayList<Item>();
         inv.add(equippedBat);
         inv.add(sparePan);
         inv.add(darts);
         inv.add(drink);
+        inv.add(armor);
 
         List<Item> weapons = QuickActionSelector.itemsForSlot(
                 QuickActionSelector.DIR_UP, inv, equippedBat);
@@ -39,18 +41,21 @@ public class QuickActionSelectorTest {
         assertEquals(1, ranged.size());
         assertSame(darts, ranged.get(0));
 
-        List<Item> gadgets = QuickActionSelector.itemsForSlot(
+        List<Item> consumables = QuickActionSelector.itemsForSlot(
                 QuickActionSelector.DIR_DOWN, inv, equippedBat);
+        assertEquals(1, consumables.size());
+        assertSame(drink, consumables.get(0));
+
+        List<Item> gadgets = QuickActionSelector.itemsForSlot(
+                QuickActionSelector.DIR_LEFT, inv, equippedBat);
         assertTrue(gadgets.isEmpty());
 
-        List<Item> others = QuickActionSelector.itemsForSlot(
-                QuickActionSelector.DIR_LEFT, inv, equippedBat);
-        assertEquals(1, others.size());
-        assertSame(drink, others.get(0));
+        // 防具はクイックアクション対象外
+        assertFalse(QuickActionSelector.isItemUsable(armor, equippedBat, true));
     }
 
     @Test
-    public void r1ItemDirectionSwitchesCategoryCyclesSameDirIgnoresDiagonalAndCancelsCleanly() {
+    public void opensUnselectedAndSwitchesBetweenItemAndDpSkillByInput() {
         Item pan = new Item(Item.Kind.FRYING_PAN, 0, 0);
         Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
         Item darts = new Item(Item.Kind.DARTS, 0, 0);
@@ -60,16 +65,23 @@ public class QuickActionSelectorTest {
         inv.add(darts);
 
         QuickActionSelector sel = new QuickActionSelector();
-        assertTrue(sel.openItem(inv, null));
-        assertEquals(QuickActionSelector.Mode.R1_ITEM, sel.mode());
-        assertEquals(QuickActionSelector.DIR_UP, sel.selectedSlot());
-        assertSame(pan, sel.selectedItem(inv, null));
+        assertTrue(sel.open());
+        assertEquals(QuickActionSelector.Mode.UNSELECTED, sel.mode());
+        assertEquals(-1, sel.selectedSlot());
+        assertEquals(-1, sel.selectedDpSkill());
+        assertNull(sel.selectedItem(inv, null));
 
         // 斜め入力は無視される
         assertFalse(sel.onDirection(1, -1, inv, null));
+        assertEquals(QuickActionSelector.Mode.UNSELECTED, sel.mode());
+
+        // 上方向でアイテムモード（武器）へ遷移
+        assertTrue(sel.onDirection(0, -1, inv, null));
+        assertEquals(QuickActionSelector.Mode.ITEM, sel.mode());
+        assertEquals(QuickActionSelector.DIR_UP, sel.selectedSlot());
         assertSame(pan, sel.selectedItem(inv, null));
 
-        // 同じ方向（上）で武器内を巡回
+        // 同方向（上）で武器内を巡回
         assertTrue(sel.onDirection(0, -1, inv, null));
         assertSame(umbrella, sel.selectedItem(inv, null));
 
@@ -78,71 +90,80 @@ public class QuickActionSelectorTest {
         assertEquals(QuickActionSelector.DIR_RIGHT, sel.selectedSlot());
         assertSame(darts, sel.selectedItem(inv, null));
 
-        // B押下または離しで即キャンセル（履歴戻りは廃止、Issue #314）
+        // アイテム選択中に X (+1) で DPスキル側へ遷移
+        assertTrue(sel.onCycleDpSkill(1));
+        assertEquals(QuickActionSelector.Mode.DP_SKILL, sel.mode());
+        assertEquals(QuickActionSelector.DP_SKILL_HIT_AND_AWAY, sel.selectedDpSkill());
+        assertNull(sel.selectedItem(inv, null));
+
+        // X (+1) で次の DPスキル（体当たり）へ巡回
+        assertTrue(sel.onCycleDpSkill(1));
+        assertEquals(QuickActionSelector.DP_SKILL_TACKLE, sel.selectedDpSkill());
+
+        // Y (-1) で前の DPスキル（ヒットアンドアウェイ）へ戻る
+        assertTrue(sel.onCycleDpSkill(-1));
+        assertEquals(QuickActionSelector.DP_SKILL_HIT_AND_AWAY, sel.selectedDpSkill());
+
+        // DPスキル選択中に方向キーでアイテム側へ戻る
+        assertTrue(sel.onDirection(0, 1, inv, null));
+        assertEquals(QuickActionSelector.Mode.ITEM, sel.mode());
+        assertEquals(QuickActionSelector.DIR_DOWN, sel.selectedSlot());
+        assertEquals(-1, sel.selectedDpSkill());
+
+        // L1離しキャンセル
         sel.cancel();
         assertFalse(sel.isOpen());
         assertEquals(QuickActionSelector.Mode.NONE, sel.mode());
     }
 
     @Test
-    public void remembersLastUsedItemAndEnforcesPostActivationReleaseLock() {
-        Item pan = new Item(Item.Kind.FRYING_PAN, 0, 0);
+    public void neverRemembersPreviousModeAndEnforcesPostActivationReleaseLock() {
         Item darts = new Item(Item.Kind.DARTS, 0, 0);
-        Item drink = new Item(Item.Kind.DRINK, 0, 0);
         List<Item> inv = new ArrayList<Item>();
-        inv.add(pan);
         inv.add(darts);
-        inv.add(drink);
 
         QuickActionSelector sel = new QuickActionSelector();
-        assertTrue(sel.openItem(inv, null));
-        sel.onDirection(1, 0, inv, null); // 右：ダーツ
-        sel.markActivatedItem(QuickActionSelector.DIR_RIGHT, Item.Kind.DARTS);
+        assertTrue(sel.open());
+        assertTrue(sel.onCycleDpSkill(-1)); // 負方向なら末尾の体当たりから
+        assertEquals(QuickActionSelector.DP_SKILL_TACKLE, sel.selectedDpSkill());
 
-        // 発動直後は閉じて再入ロック中
+        sel.markActivated();
         assertFalse(sel.isOpen());
         assertTrue(sel.isLockedUntilRelease());
-        assertFalse(sel.openItem(inv, null));
-        assertFalse(sel.openDp());
+        assertFalse(sel.open());
 
-        // R1だけ離してもAが押されていればロック継続
-        sel.updateReleaseLock(false, false, true);
+        // L1だけ離してもAが押されていればロック継続
+        sel.updateReleaseLock(false, true);
         assertTrue(sel.isLockedUntilRelease());
-        assertFalse(sel.openItem(inv, null));
+        assertFalse(sel.open());
 
-        // 両方離すとロック解除され、前回使ったダーツが初期選択される
-        sel.updateReleaseLock(false, false, false);
+        // 両方離すとロック解除され、次回開くときは必ず未選択から開始
+        sel.updateReleaseLock(false, false);
         assertFalse(sel.isLockedUntilRelease());
-        assertTrue(sel.openItem(inv, null));
-        assertEquals(QuickActionSelector.DIR_RIGHT, sel.selectedSlot());
-        assertSame(darts, sel.selectedItem(inv, null));
+        assertTrue(sel.open());
+        assertEquals(QuickActionSelector.Mode.UNSELECTED, sel.mode());
+        assertEquals(-1, sel.selectedSlot());
+        assertEquals(-1, sel.selectedDpSkill());
     }
 
     @Test
-    public void l1DpSelectorAndUsabilityRulesWorkAsAgreed() {
-        QuickActionSelector sel = new QuickActionSelector();
-        assertTrue(sel.openDp());
-        assertEquals(QuickActionSelector.Mode.L1_DP, sel.mode());
-        assertEquals(QuickActionSelector.DP_SLOT_HIT_AND_AWAY, sel.selectedSlot());
+    public void dpSkillAndItemUsabilityRulesWorkAsAgreed() {
+        assertTrue(QuickActionSelector.isDpSkillUsable(
+                QuickActionSelector.DP_SKILL_HIT_AND_AWAY, 10f, true, false));
+        assertFalse(QuickActionSelector.isDpSkillUsable(
+                QuickActionSelector.DP_SKILL_HIT_AND_AWAY, 9f, true, false));
+        assertFalse(QuickActionSelector.isDpSkillUsable(
+                QuickActionSelector.DP_SKILL_HIT_AND_AWAY, 50f, false, false));
 
-        // DP・対象条件チェック
-        assertTrue(QuickActionSelector.isDpSlotUsable(
-                QuickActionSelector.DP_SLOT_HIT_AND_AWAY, 10f, true, false));
-        assertFalse(QuickActionSelector.isDpSlotUsable(
-                QuickActionSelector.DP_SLOT_HIT_AND_AWAY, 9f, true, false));
-        assertFalse(QuickActionSelector.isDpSlotUsable(
-                QuickActionSelector.DP_SLOT_HIT_AND_AWAY, 50f, false, false));
+        assertTrue(QuickActionSelector.isDpSkillUsable(
+                QuickActionSelector.DP_SKILL_TACKLE, 12f, false, true));
+        assertFalse(QuickActionSelector.isDpSkillUsable(
+                QuickActionSelector.DP_SKILL_TACKLE, 11f, false, true));
+        assertFalse(QuickActionSelector.isDpSkillUsable(
+                QuickActionSelector.DP_SKILL_TACKLE, 50f, false, false));
 
-        assertTrue(QuickActionSelector.isDpSlotUsable(
-                QuickActionSelector.DP_SLOT_TACKLE, 12f, false, true));
-        assertFalse(QuickActionSelector.isDpSlotUsable(
-                QuickActionSelector.DP_SLOT_TACKLE, 11f, false, true));
-        assertFalse(QuickActionSelector.isDpSlotUsable(
-                QuickActionSelector.DP_SLOT_TACKLE, 50f, false, false));
-
-        // 将来スロット（下・左）は常に使用不可
-        assertFalse(QuickActionSelector.isDpSlotUsable(QuickActionSelector.DIR_DOWN, 100f, true, true));
-        assertFalse(QuickActionSelector.isDpSlotUsable(QuickActionSelector.DIR_LEFT, 100f, true, true));
+        assertFalse(QuickActionSelector.isDpSkillUsable(-1, 100f, true, true));
+        assertFalse(QuickActionSelector.isDpSkillUsable(99, 100f, true, true));
 
         // 武器は隣接対象ありのみ使用可、遠距離は常時使用可、研磨剤は装備武器あり＆最大強化未満のみ
         Item pan = new Item(Item.Kind.FRYING_PAN, 0, 0);
@@ -157,7 +178,6 @@ public class QuickActionSelectorTest {
         assertFalse(QuickActionSelector.isItemUsable(polish, null, false));
         assertFalse(QuickActionSelector.isItemUsable(polish, maxBat, false));
         assertTrue(QuickActionSelector.isItemUsable(polish, pan, false));
-        assertNull(sel.selectedItem(null, null));
     }
 
     @Test
@@ -176,7 +196,7 @@ public class QuickActionSelectorTest {
         assertEquals(8, QuickActionSelector.countKindInSlot(
                 QuickActionSelector.DIR_RIGHT, Item.Kind.DARTS, inv, null));
         assertEquals(3, QuickActionSelector.countKindInSlot(
-                QuickActionSelector.DIR_LEFT, Item.Kind.DRINK, inv, null));
+                QuickActionSelector.DIR_DOWN, Item.Kind.DRINK, inv, null));
         assertEquals(0, QuickActionSelector.countKindInSlot(
                 QuickActionSelector.DIR_RIGHT, Item.Kind.DRINK, inv, null));
     }
