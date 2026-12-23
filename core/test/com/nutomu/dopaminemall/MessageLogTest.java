@@ -74,15 +74,18 @@ public class MessageLogTest {
 
     @Test
     public void startMenuTabCyclesInAgreedOrder() {
-        assertEquals(5, MallOverlayRenderer.START_MENU_TAB_COUNT);
+        assertEquals(6, MallOverlayRenderer.START_MENU_TAB_COUNT);
         assertEquals(MallOverlayRenderer.TAB_ITEMS, 0);
-        assertEquals(MallOverlayRenderer.TAB_LOG, 1);
-        assertEquals(MallOverlayRenderer.TAB_ENCYCLOPEDIA, 2);
-        assertEquals(MallOverlayRenderer.TAB_HELP, 3);
-        assertEquals(MallOverlayRenderer.TAB_SETTINGS, 4);
+        assertEquals(MallOverlayRenderer.TAB_SKILLS, 1);
+        assertEquals(MallOverlayRenderer.TAB_LOG, 2);
+        assertEquals(MallOverlayRenderer.TAB_ENCYCLOPEDIA, 3);
+        assertEquals(MallOverlayRenderer.TAB_HELP, 4);
+        assertEquals(MallOverlayRenderer.TAB_SETTINGS, 5);
 
-        assertEquals(MallOverlayRenderer.TAB_LOG,
+        assertEquals(MallOverlayRenderer.TAB_SKILLS,
                 MallOverlayRenderer.cycleStartMenuTab(MallOverlayRenderer.TAB_ITEMS, 1));
+        assertEquals(MallOverlayRenderer.TAB_LOG,
+                MallOverlayRenderer.cycleStartMenuTab(MallOverlayRenderer.TAB_SKILLS, 1));
         assertEquals(MallOverlayRenderer.TAB_ENCYCLOPEDIA,
                 MallOverlayRenderer.cycleStartMenuTab(MallOverlayRenderer.TAB_LOG, 1));
         assertEquals(MallOverlayRenderer.TAB_HELP,

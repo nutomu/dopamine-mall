@@ -316,8 +316,10 @@ public class MenuUiLayoutTest {
             assertTrue("Nintendo menu is X(上): " + ninRows[8], ninRows[8].contains("X(上)"));
             assertTrue("Xbox menu is X(左): " + xboxRows[8], xboxRows[8].contains("X(左)"));
             assertTrue("Gamepad help uses Quick Action terminology: " + ninRows[5], ninRows[5].contains("クイックアクション"));
-            assertTrue("Gamepad help assigns R1 to Item: " + ninRows[5], ninRows[5].contains("R1"));
-            assertTrue("Gamepad help assigns L1 to DP Skill: " + ninRows[7], ninRows[7].contains("L1"));
+            assertTrue("Gamepad help assigns R1 to diagonal assist: " + ninRows[0], ninRows[0].contains("R1"));
+            assertTrue("Gamepad help assigns L1 to Quick Action Item: " + ninRows[5],
+                    ninRows[5].contains("L1") && ninRows[5].contains("消耗品"));
+            assertTrue("Gamepad help assigns L1 to Quick Action DP Skill: " + ninRows[7], ninRows[7].contains("L1"));
             assertTrue("Gamepad help assigns START to Help and SELECT to Minimap: " + ninRows[8],
                     ninRows[8].contains("START") && ninRows[8].contains("SELECT"));
         } finally {
