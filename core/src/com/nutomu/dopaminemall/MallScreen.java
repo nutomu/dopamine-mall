@@ -8905,7 +8905,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (quickActionSelector.isOpen()) {
                 overlayRenderer.drawQuickActionSelector(
                         quickActionSelector, inventory, equippedWeapon, dopamine,
-                        hasAdjacentAttackTarget(), hasHitAndAwayTarget(), hasTackleTarget());
+                        hasAdjacentAttackTarget(), hasHitAndAwayTarget(), hasTackleTarget(), delta);
             }
         }
         if (showInventory) {

@@ -268,8 +268,8 @@ public final class Localization {
                 "  Same dir: Cycle  /  Release L1: Cancel",
                 "　同方向で切替 ／ L1を離すとキャンセル");
         put("help.gp.dp",
-                "Quick Action (DP Skill): Hold L1 + %s/%s -> %s  (Also in %s Menu -> Skills)",
-                "クイックアクション（DPスキル）：L1長押し＋%s／%sでスキル選択→%s発動（%sメニューのスキルタブでも可）");
+                "Quick Action (Skill): Hold L1 + %s/%s -> %s  (Also in %s Menu -> Skills)",
+                "クイックアクション（スキル）：L1長押し＋%s／%sでスキル選択→%s発動（%sメニューのスキルタブでも可）");
         put("help.gp.menu",
                 "Menu: %s (L1/R1 tabs)  /  Pause: START  /  Minimap: SELECT",
                 "メニュー：%s（L1／R1でタブ切替）／ ポーズ：START ／ ミニマップ：SELECT");
@@ -314,11 +314,11 @@ public final class Localization {
                 "Quick Action (Item): Hold Y + Arrows (Up:Weapon/Right:Ranged/Down:Consumable/Left:Gadget) -> M",
                 "クイックアクション（アイテム）：Y長押し＋方向（上:武器 右:遠距離 下:消耗品 左:ガジェット）→M発動");
         put("help.kb.num",
-                "Number Keys: 1-4 Quick Item  /  6-7 DP Skills",
-                "数字キー：1〜4でアイテム ／ 6・7でDPスキル");
+                "Number Keys: 1-4 Quick Item  /  6-7 Skills",
+                "数字キー：1〜4でアイテム ／ 6・7でスキル");
         put("help.kb.dp",
-                "Quick Action (DP Skill): Hold Y + J/H to cycle skills -> M  (Release Y: Cancel)",
-                "クイックアクション（DPスキル）：Y長押し＋J／Hでスキル選択→M発動（Yを離すとキャンセル）");
+                "Quick Action (Skill): Hold Y + J/H to cycle skills -> M  (Release Y: Cancel)",
+                "クイックアクション（スキル）：Y長押し＋J／Hでスキル選択→M発動（Yを離すとキャンセル）");
         put("help.kb.menu",
                 "Menu: J / I (Y/U tabs) / Log: L / Bestiary: K / Pause: Tab",
                 "メニュー：J／I（Y／Uでタブ切替）／ ログ L ／ 図鑑 K ／ ポーズ Tab");
@@ -703,15 +703,22 @@ public final class Localization {
         put("quick.title", "L1 QUICK ACTION", "L1 クイックアクション");
         put("quick.mode.unselected", "STANDBY", "未選択");
         put("quick.mode.item", "ITEM", "アイテム");
-        put("quick.mode.dp", "DP SKILL", "DPスキル");
-        put("quick.dp.section", "[X/Y] DP SKILL", "[X/Y] DPスキル");
-        put("quick.unselected.title", "Select an item or DP skill", "アイテムまたはスキルを選択してください");
-        put("quick.unselected.meta", "D-pad: Item  /  X, Y: DP Skill", "十字キー：アイテム ／ X・Y：DPスキル");
+        put("quick.mode.dp", "SKILL", "スキル");
+        put("quick.dp.section", "SKILL", "スキル");
+        put("quick.area.item", "ITEM", "アイテム");
+        put("quick.area.skill", "SKILL", "スキル");
+        put("quick.slot.ranged", "Throw", "投擲");
+        put("quick.unselected.title", "D-pad / X・Y to select", "方向キー / X・Y で選択");
+        put("quick.unselected.desc", "D-pad for items, X・Y for skills.", "方向キーでアイテム、X・Yでスキルを選ぶ。");
+        put("quick.unselected.cancel", "Release L1 to cancel", "L1を離すとキャンセル");
+        put("quick.confirm", "OK", "決定");
+        put("quick.qty", "Owned x%d", "所持 ×%d");
+        put("quick.unselected.meta", "D-pad: Item  /  X, Y: Skill", "十字キー：アイテム ／ X・Y：スキル");
         put("quick.unselected.action", "[A] Select first to activate", "[A] 選択してから発動");
         put("quick.action.weapon", "[A] Attack once without equipping", "[A] 装備せずその場で1回攻撃");
         put("quick.action.ranged", "[A] Fire ahead", "[A] 向いている方向へ撃つ");
         put("quick.action.consumable", "[A] Use now", "[A] その場で使用する");
-        put("quick.action.dp", "[A] Activate DP skill", "[A] DPスキルを発動する");
+        put("quick.action.dp", "[A] Activate skill", "[A] スキルを発動する");
         put("quick.action.disabled", "[A] Cannot use right now", "[A] 現在は使用不可");
         put("quick.cat.weapon", "Weapon", "武器");
         put("quick.cat.ranged", "Ranged", "遠距離");
@@ -720,7 +727,7 @@ public final class Localization {
         put("quick.cat.armor", "Armor", "防具");
         put("quick.cat.other", "Other", "その他");
         // Xメニュー「スキル」タブ（Issue #330）
-        put("skills.title", "DP SKILLS", "DPスキル");
+        put("skills.title", "SKILLS", "スキル");
         put("skills.current_dp", "Current DP: %d%%", "現在DP：%d%%");
         put("skills.hint", "Up/Down: Select  [A]/[Enter]: Use  [L1]/[R1]: Tabs  [B]/[X]: Close",
                 "上下：選択  [A]/[Enter]：発動  [L1]/[R1]：タブ切替  [B]/[X]：閉じる");
@@ -732,7 +739,7 @@ public final class Localization {
         put("quick.empty", "No item", "対象なし");
         put("quick.usable", "Ready", "使用可");
         put("quick.disabled", "Unavailable", "使用不可");
-        put("quick.dp.cost", "DP -%d%%", "DP消費 %d%%");
+        put("quick.dp.cost", "DP %d%%", "消費 DP %d%%");
         put("quick.dp.hit_and_away_desc", "Attack enemy 2 tiles ahead (no move)", "2マス先の敵を攻撃（移動なし）");
         put("quick.dp.tackle_desc", "Attack + knock enemy back 2 tiles", "隣接の敵を攻撃して吹き飛ばす");
         put("quick.dp.empty_desc", "Future DP action slot", "将来の拡張スロット");
@@ -741,8 +748,8 @@ public final class Localization {
         put("quick.item.ranged_meta", "Qty %d / Range %d", "残数 %d ／ 射程 %dマス");
         put("quick.item.ranged_qty", "Qty %d", "残数 %d");
         put("quick.item.other_meta", "Qty %d / Self", "残数 %d ／ 自分に使用");
-        put("quick.hint", "D-pad: Item  X/Y: DP Skill  A: Use  Release L1: Cancel",
-                "十字: アイテム  X/Y: DPスキル  A: 使用  L1離す: キャンセル");
+        put("quick.hint", "D-pad Item ・ X/Y Skill ・ A Use ・ Release Cancel",
+                "十字 アイテム ・ X/Y スキル ・ A 使う ・ L1離す キャンセル");
         put("msg.no_recent", "No recently used items.", "最近使ったアイテムがない。");
         put("msg.no_recent_item", "That item is no longer carried.",
                 "そのアイテムはもう持っていない。");

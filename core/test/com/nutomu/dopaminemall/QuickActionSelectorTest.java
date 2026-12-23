@@ -287,4 +287,136 @@ public class QuickActionSelectorTest {
             }
         }
     }
+
+    @Test
+    public void beltLayoutFitsInside1280x720WithAdjacentAreasAndNoOverlap() {
+        MallOverlayRenderer.QuickActionLayout lay =
+                MallOverlayRenderer.computeQuickActionLayout(640f, 360f);
+
+        // パネル全体が1280×720画面内に収まること
+        assertTrue(lay.panelX >= 0f);
+        assertTrue(lay.panelY >= 0f);
+        assertTrue(lay.panelX + lay.panelW <= 1280f);
+        assertTrue(lay.panelY + lay.panelH <= 720f);
+
+        // 左アイテム＋右スキル＋下詳細帯が隙間なく隣接配置されていること
+        assertEquals(lay.panelX, lay.leftX, 0.01f);
+        assertEquals(lay.leftX + lay.leftW, lay.rightX, 0.01f);
+        assertEquals(lay.panelX + lay.panelW, lay.rightX + lay.rightW, 0.01f);
+        assertEquals(lay.bottomY + lay.bottomH, lay.leftY, 0.01f);
+        assertEquals(lay.bottomY + lay.bottomH, lay.rightY, 0.01f);
+        assertEquals(lay.panelW, lay.bottomW, 0.01f);
+
+        // 十字4スロットが左エリア内かつ相互に重ならないこと
+        for (int i = 0; i < QuickActionSelector.SLOT_COUNT; i++) {
+            assertTrue("slot " + i + " left bound", lay.slotX[i] > lay.leftX);
+            assertTrue("slot " + i + " right bound", lay.slotX[i] + lay.slotW[i] < lay.rightX);
+            assertTrue("slot " + i + " bottom bound", lay.slotY[i] > lay.leftY);
+            assertTrue("slot " + i + " top bound", lay.slotY[i] + lay.slotH[i] < lay.leftY + lay.leftH);
+            for (int j = i + 1; j < QuickActionSelector.SLOT_COUNT; j++) {
+                boolean overlapX = lay.slotX[i] < lay.slotX[j] + lay.slotW[j]
+                        && lay.slotX[i] + lay.slotW[i] > lay.slotX[j];
+                boolean overlapY = lay.slotY[i] < lay.slotY[j] + lay.slotH[j]
+                        && lay.slotY[i] + lay.slotH[i] > lay.slotY[j];
+                assertFalse("スロット " + i + " と " + j + " が重ならないこと", overlapX && overlapY);
+            }
+        }
+        // 左右スロットは中央空白を詰めて横幅を十分確保していること
+        assertTrue(lay.slotW[QuickActionSelector.DIR_LEFT] > lay.slotW[QuickActionSelector.DIR_UP]);
+        assertTrue(lay.slotW[QuickActionSelector.DIR_RIGHT] > lay.slotW[QuickActionSelector.DIR_DOWN]);
+
+        // 右エリアのスキル縦リスト枠が右エリア内に収まること
+        assertTrue(lay.skillBoxX > lay.rightX);
+        assertTrue(lay.skillBoxX + lay.skillBoxW < lay.rightX + lay.rightW);
+        assertTrue(lay.skillBoxY > lay.rightY);
+        assertTrue(lay.skillBoxY + lay.skillBoxH < lay.rightY + lay.rightH);
+
+        // 下帯の左詳細・中央説明・右A決定ボタンが下帯内に重なりなく収まること
+        assertTrue(lay.detailLeftX >= lay.bottomX);
+        assertTrue(lay.detailLeftX + lay.detailLeftW < lay.detailMidX);
+        assertTrue(lay.detailMidX + lay.detailMidW < lay.confirmCx - lay.confirmR);
+        assertTrue(lay.confirmCx + lay.confirmR < lay.bottomX + lay.bottomW);
+    }
+
+    @Test
+    public void itemAndSkillBeltIndicesFollowUnselectedEmptyCenterAndOneWayCycle() {
+        // アイテム帯：未選択時はアンカー(-1)を空にして奥へ 0, 1 を並べる
+        int[] empty = MallOverlayRenderer.buildItemBeltIndices(0, 0, false);
+        assertEquals(-1, empty[0]);
+        assertEquals(-1, empty[1]);
+        assertEquals(-1, empty[2]);
+
+        int[] unsel1 = MallOverlayRenderer.buildItemBeltIndices(1, 0, false);
+        assertEquals(-1, unsel1[0]);
+        assertEquals(0, unsel1[1]);
+        assertEquals(-1, unsel1[2]);
+
+        int[] unsel3 = MallOverlayRenderer.buildItemBeltIndices(3, 0, false);
+        assertEquals(-1, unsel3[0]);
+        assertEquals(0, unsel3[1]);
+        assertEquals(1, unsel3[2]);
+
+        // アイテム帯：選択時はアンカーに sel、奥へ一方向巡回（重複なし）
+        int[] sel1 = MallOverlayRenderer.buildItemBeltIndices(1, 0, true);
+        assertEquals(0, sel1[0]);
+        assertEquals(-1, sel1[1]);
+        assertEquals(-1, sel1[2]);
+
+        int[] sel2 = MallOverlayRenderer.buildItemBeltIndices(2, 1, true);
+        assertEquals(1, sel2[0]);
+        assertEquals(0, sel2[1]);
+        assertEquals(-1, sel2[2]);
+
+        int[] sel3 = MallOverlayRenderer.buildItemBeltIndices(3, 2, true);
+        assertEquals(2, sel3[0]);
+        assertEquals(0, sel3[1]);
+        assertEquals(1, sel3[2]);
+
+        // スキル縦リスト：未選択時は中央(-1)空き、上に先頭(0)、下に末尾(n-1)
+        int[] skUnsel = MallOverlayRenderer.buildSkillBeltIndices(2, -1, false);
+        assertEquals(0, skUnsel[0]);
+        assertEquals(-1, skUnsel[1]);
+        assertEquals(1, skUnsel[2]);
+
+        // スキル縦リスト：選択時は [prev, sel, next]
+        int[] skSel = MallOverlayRenderer.buildSkillBeltIndices(3, 0, true);
+        assertEquals(2, skSel[0]);
+        assertEquals(0, skSel[1]);
+        assertEquals(1, skSel[2]);
+    }
+
+    @Test
+    public void confirmBlinkAlphaAndSkillLabelUnification() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        assertEquals("スキル", Localization.t("quick.area.skill"));
+        assertEquals("スキル", Localization.t("quick.mode.dp"));
+        assertEquals("スキル", Localization.t("skills.title"));
+        assertEquals("アイテム", Localization.t("quick.area.item"));
+        assertEquals("投擲", MallOverlayRenderer.quickActionSlotGroupLabel(QuickActionSelector.DIR_RIGHT));
+
+        // 点滅アルファは [0.62, 1.00] の範囲で脈動すること
+        for (int i = 0; i < 20; i++) {
+            float a = MallOverlayRenderer.quickConfirmBlinkAlpha(i * 0.13f);
+            assertTrue("blink alpha lower bound: " + a, a >= 0.619f);
+            assertTrue("blink alpha upper bound: " + a, a <= 1.001f);
+        }
+        assertEquals(0f, MallOverlayRenderer.quickBeltEaseOut(0f), 0.001f);
+        assertEquals(1f, MallOverlayRenderer.quickBeltEaseOut(1f), 0.001f);
+        assertEquals(0.25f, MallOverlayRenderer.quickBeltEaseOut(0.5f), 0.001f);
+    }
+
+    @Test
+    public void slotRepresentativeItemLabelFormatting() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        assertEquals("—", MallOverlayRenderer.formatQuickActionSlotItemLabel(null));
+
+        Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
+        assertEquals(Item.Kind.UMBRELLA.label(),
+                MallOverlayRenderer.formatQuickActionSlotItemLabel(umbrella));
+
+        Item enhanced = new Item(Item.Kind.UMBRELLA, 0, 0);
+        enhanced.enhanceLevel = 2;
+        assertEquals(Item.Kind.UMBRELLA.label() + Item.formatEnhanceTag(2),
+                MallOverlayRenderer.formatQuickActionSlotItemLabel(enhanced));
+    }
 }
