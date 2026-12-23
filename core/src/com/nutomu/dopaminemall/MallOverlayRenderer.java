@@ -618,6 +618,20 @@ final class MallOverlayRenderer {
         return storyExiting;
     }
 
+    /** ストーリー描画のフェード状態・前回スナップショットを即座に初期化する（死亡・リスタート用、Issue #349）。 */
+    void resetStoryState() {
+        storyEvent = null;
+        storyLineIndex = -1;
+        prevStoryEvent = null;
+        prevStoryLineIndex = -1;
+        storyEntering = false;
+        storyExiting = false;
+        storyEnterElapsed = 0f;
+        storyExitElapsed = 0f;
+        storyLineElapsed = 0f;
+        storyTotalElapsed = 0f;
+    }
+
     /** ミニマップ静的レイヤーのテクスチャキャッシュ（Issue #305）。 */
     private Pixmap minimapPixmap;
     private Texture minimapTexture;
