@@ -203,41 +203,43 @@ public final class QuickActionSelector {
     }
 
     /**
-     * 指定スロットに属するアイテム一覧を返す（Issue #261 / #330）。
+     * 十字スロットに対応する {@link Item.Category} を返す（Issue #330 / #333 で持ち物詳細と分類を一元化）。
+     * 上=武器、右=遠距離、下=消耗品、左=ガジェット。無効スロットは {@code null}。
+     */
+    public static Item.Category categoryForSlot(int slot) {
+        switch (slot) {
+            case DIR_UP:
+                return Item.Category.WEAPON;
+            case DIR_RIGHT:
+                return Item.Category.RANGED;
+            case DIR_DOWN:
+                return Item.Category.CONSUMABLE;
+            case DIR_LEFT:
+                return Item.Category.GADGET;
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * 指定スロットに属するアイテム一覧を返す（Issue #261 / #330 / #333）。
      * 上=武器（装備中除く）、右=遠距離、下=消耗品（防具は対象外）、左=ガジェット。
      */
     public static List<Item> itemsForSlot(int slot, List<Item> inventory, Item equippedWeapon) {
         List<Item> result = new ArrayList<Item>();
-        if (inventory == null) {
+        Item.Category targetCategory = categoryForSlot(slot);
+        if (targetCategory == null || inventory == null) {
             return result;
         }
         for (int i = 0; i < inventory.size(); i++) {
             Item it = inventory.get(i);
-            if (it == null) {
+            if (it == null || it.kind.category() != targetCategory) {
                 continue;
             }
-            switch (slot) {
-                case DIR_UP:
-                    if (it.kind.type == Item.Type.WEAPON && it != equippedWeapon) {
-                        result.add(it);
-                    }
-                    break;
-                case DIR_RIGHT:
-                    if (it.kind.type == Item.Type.ARROW) {
-                        result.add(it);
-                    }
-                    break;
-                case DIR_DOWN:
-                    if (it.kind.type == Item.Type.CONSUMABLE) {
-                        result.add(it);
-                    }
-                    break;
-                case DIR_LEFT:
-                    // ガジェット（杖等）：将来アイテム追加時にここへ分類する
-                    break;
-                default:
-                    break;
+            if (targetCategory == Item.Category.WEAPON && it == equippedWeapon) {
+                continue;
             }
+            result.add(it);
         }
         return result;
     }
@@ -281,10 +283,10 @@ public final class QuickActionSelector {
      * </ul>
      */
     public static boolean isItemUsable(Item item, Item equippedWeapon, boolean hasAdjacentTarget) {
-        if (item == null || item.kind.type == Item.Type.ARMOR) {
+        if (item == null || item.kind.category() == Item.Category.ARMOR) {
             return false;
         }
-        if (item.kind.type == Item.Type.WEAPON) {
+        if (item.kind.category() == Item.Category.WEAPON) {
             return hasAdjacentTarget;
         }
         if (item.kind == Item.Kind.POLISHING_AGENT) {

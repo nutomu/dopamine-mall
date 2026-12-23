@@ -22,9 +22,9 @@ import java.util.Random;
  * - 研磨剤：消耗品。装備中の武器を+1強化する（1つの武器につき最大+3）。
  * 武器・防具は1つずつ装備できる。
  *
- * レアリティ値システム（2026-12-13決定、仮計算式）：
- * - アイテム種ごとにレアリティ値 R（0〜100）を持つ。区分ラベル
- *   （コモン／レア／エピック／レジェンダリー）は表示用のみ。
+ * レアリティ値システム（2026-12-13決定、Issue #333で表示廃止）：
+ * - アイテム種ごとに内部レアリティ値 R（0〜100）を持つ。
+ *   R数値・ランク名はプレイヤーに表示せず、内部の効果計算・出現制御・図鑑ソートにのみ使用する。
  * - 効果は R からの一次式で算出する（下の *FromRarity メソッド群）。
  *   既存アイテムには現行効果と同等になる R を割り当てた。
  * - 割合ダメージ（花火系）：最大HPの (10 + R×0.4)% ダメージ、防御無視。
@@ -76,6 +76,29 @@ public class Item {
     /** アイテムの系統。 */
     public enum Type {
         CONSUMABLE, WEAPON, ARMOR, ARROW
+    }
+
+    /**
+     * プレイヤー向けのアイテムカテゴリ（持ち物詳細・クイックアクション共通、Issue #330 / #333）。
+     * 防具（{@link #ARMOR}）は持ち物詳細では表示するが、クイックアクションの対象外。
+     */
+    public enum Category {
+        WEAPON("quick.cat.weapon"),
+        RANGED("quick.cat.ranged"),
+        CONSUMABLE("quick.cat.consumable"),
+        GADGET("quick.cat.gadget"),
+        ARMOR("quick.cat.armor");
+
+        private final String labelKey;
+
+        Category(String labelKey) {
+            this.labelKey = labelKey;
+        }
+
+        /** ローカライズ済みのカテゴリ名（武器／遠距離／消耗品／ガジェット／防具）。 */
+        public String label() {
+            return Localization.t(labelKey);
+        }
     }
 
     /** アイテムの種類。 */
@@ -205,9 +228,8 @@ public class Item {
         public final int defenseBonus;
         /** 出始める階（階層別ドロップ用。1なら1Fから出る）。 */
         public final int minFloor;
-        /** レアリティ値 R（0〜100。2026-12-13決定）。
-         * 効果・ドロップ率・フロア出現上限はすべて R から算出する。
-         * 区分ラベル（コモン等）は表示用のみ。 */
+        /** 内部レアリティ値 R（0〜100。2026-12-13決定、Issue #333で非表示化）。
+         * 効果・ドロップ率・フロア出現上限・図鑑ソートは R から算出する（プレイヤーには表示しない）。 */
         public final int rarity;
         /** 割合ダメージアイテムかどうか（花火系）。 */
         public final boolean percentDamageItem;
@@ -315,18 +337,20 @@ public class Item {
             return this == ONIGIRI || this == HAMBURGER || this == SWEETS;
         }
 
-        /** レアリティ区分ラベル（表示用のみ。2026-12-13決定）。 */
-        public String rarityLabel() {
-            if (rarity >= 80) {
-                return Localization.t("rarity.legendary");
+        /** 持ち物詳細・クイックアクション共通のアイテムカテゴリを返す（Issue #333）。 */
+        public Category category() {
+            switch (type) {
+                case WEAPON:
+                    return Category.WEAPON;
+                case ARROW:
+                    return Category.RANGED;
+                case CONSUMABLE:
+                    return Category.CONSUMABLE;
+                case ARMOR:
+                    return Category.ARMOR;
+                default:
+                    return Category.CONSUMABLE;
             }
-            if (rarity >= 50) {
-                return Localization.t("rarity.epic");
-            }
-            if (rarity >= 25) {
-                return Localization.t("rarity.rare");
-            }
-            return Localization.t("rarity.common");
         }
 
         /** 割合ダメージ（最大HPに対する%。花火系のみ）。割合 = 10 + R×0.4。 */
