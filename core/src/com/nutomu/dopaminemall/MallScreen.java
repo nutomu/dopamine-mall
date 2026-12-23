@@ -226,8 +226,8 @@ public class MallScreen implements Screen, InputProcessor {
     /** 歩行アニメーション1サイクルの長さ（秒）。シレン式に静止中も歩行を続け、
      * 静止時と移動時で同じ速度にする（2026-12-11決定、プレビューで0.96秒を選択）。 */
     private static final float WALK_CYCLE = 0.96f;
-    /** 1マスの移動にかける時間（秒）。2026-12-11に0.12秒から半分の速度に変更。 */
-    private static final float MOVE_TIME = 0.40f;
+    /** 1マスの移動にかける時間（秒）。Issue #252 で 0.40秒から 0.34秒へ調整（斜め移動も1マス同時間維持）。 */
+    static final float MOVE_TIME = 0.34f;
     /** 歩行アニメーションの位相（秒）。静止中も常に進む（常時歩行）。
      * キーリピートが補間より速いと補間進捗ではフレームが張り付くため、時間で駆動する。
      * WALK_CYCLEで折り返す。 */
@@ -475,7 +475,7 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean holdWaitRepeating = false;
     private static final float HOLD_WAIT_INITIAL_DELAY = 0.35f;
     /** 連打移動の入力バッファ（Issue #15、2026-12-14）。
-     * 方向キーの連打が描画補間（0.40秒/タイル）より速いと、論理位置だけが
+     * 方向キーの連打が描画補間（MOVE_TIME=0.34秒/タイル）より速いと、論理位置だけが
      * 先行して描画の遅れが蓄積し、追いつき速度で急に飛んで見えた。
      * 描画が大きく遅れている間の方向入力はここに溜め、描画が追いつく
      * ペースで1マスずつ実行する。方向を変える／方向以外のキーを押す／
@@ -4256,7 +4256,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 長押し移動を毎フレーム処理する（ダンジョン内のみ）。
-     * 方向キー押しっぱなし：移動アニメーション（MOVE_TIME=0.40秒）と同じ
+     * 方向キー押しっぱなし：移動アニメーション（MOVE_TIME=0.34秒）と同じ
      * 間隔で1マスずつ進む。アニメーション完了を待ってから次へ進むので
      * 描画が遅れず、がくつかない。壁・敵の前では止まる（攻撃はしない）。
      * B＋方向：瞬間移動ダッシュ（ぶつかるまで一気に進む。押しっぱなし
@@ -10607,6 +10607,17 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** 残り移動ベクトル (dx, dy) に応じた最高移動速度（タイル/秒）を返す（Issue #252）。
+     * 基本は 1/MOVE_TIME タイル/秒、斜めは軸成分が揃うよう最大 √2 倍（1マス同時間維持）、
+     * 遅れが 1.3 マスを超えた分（ダッシュ・滑り等）は現行比率（最大 3 倍）で追いつく。 */
+    static float computeMoveMaxSpeed(float dx, float dy) {
+        float dist = (float) Math.sqrt(dx * dx + dy * dy);
+        float ratio = dist > 0.0001f
+                ? dist / Math.max(Math.abs(dx), Math.abs(dy)) : 1f;
+        float catchUp = 1f + Math.min(2f, Math.max(0f, dist - 1.3f) * 0.8f);
+        return 1f / MOVE_TIME * Math.min(1.414f, ratio) * catchUp;
+    }
+
     /** 描画位置 (rx,ry) と速度 (vx,vy) を目標 (tx,ty) へ滑らかに進め、
      * 結果を smoothOut に入れる。最高速度は基本 1/MOVE_TIME マス/秒で、
      * 滑りなどで遅れが大きいときだけ追いつき速度にする。
@@ -10628,10 +10639,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 遅れ1.3マス（長押し先行発行の上限）までは基本速度のまま、
         // それを超えた分だけ最大3倍まで滑らかに速くする（滑る床などで
         // 遅れが大きい場合も、急に飛ばずに追いつく）。
-        float ratio = dist > 0.0001f
-                ? dist / Math.max(Math.abs(dx), Math.abs(dy)) : 1f;
-        float catchUp = 1f + Math.min(2f, Math.max(0f, dist - 1.3f) * 0.8f);
-        float maxSpeed = 1f / MOVE_TIME * Math.min(1.414f, ratio) * catchUp;
+        float maxSpeed = computeMoveMaxSpeed(dx, dy);
         // 最高速度まで約0.05秒で加速する加速度。制動も同じ加速度で計算する。
         float accel = maxSpeed / 0.05f;
         float desiredVx = 0f;
