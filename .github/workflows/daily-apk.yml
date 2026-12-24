@@ -177,6 +177,53 @@ jobs:
           echo "--- version.txt in assets ---"
           grep -c version.txt html/build/dist/assets/assets.txt || true
 
+      # アセット管理ページ（/dashboard/）はゲームと同じ Pages 成果物に入れる。
+      # 別ワークフローで Pages をデプロイするとゲーム本体を上書きしてしまうため。
+      # 正本（敵・アイテム・スプライト割り当て・SE/BGM・採用台帳）が変わった
+      # ときだけ再生成し、無関係な push ではキャッシュ済みページをそのまま使う。
+      # 画像・音声はゲーム側アセット（../assets/）を参照するので複製しない。
+      - name: Restore asset dashboard cache
+        id: asset-dashboard-cache
+        uses: actions/cache@v4
+        with:
+          path: html/build/dist/dashboard
+          key: >-
+            asset-dashboard-v1-${{ hashFiles(
+            'tools/generate_asset_dashboard.py',
+            'core/src/com/nutomu/dopaminemall/Enemy.java',
+            'core/src/com/nutomu/dopaminemall/EnemySkill.java',
+            'core/src/com/nutomu/dopaminemall/Sprites.java',
+            'core/src/com/nutomu/dopaminemall/Item.java',
+            'core/src/com/nutomu/dopaminemall/Facility.java',
+            'core/src/com/nutomu/dopaminemall/SoundEffects.java',
+            'core/src/com/nutomu/dopaminemall/MusicManager.java',
+            'docs/ADOPTED_ASSETS.md',
+            'android/assets/sprites2d/*.atlas',
+            'android/assets/sprites2d/characters_*.png',
+            'android/assets/sprites2d/world_*.png',
+            'android/assets/sprites2d/tiles_*.png',
+            'android/assets/sprites2d/wall.png',
+            'android/assets/sprites2d/npc_*.png',
+            'android/assets/sprites2d/cart_side.png',
+            'android/assets/splash/**',
+            'android/assets/sounds/*.ogg',
+            'android/assets/music/*.ogg') }}
+
+      - name: Generate asset dashboard
+        if: steps.asset-dashboard-cache.outputs.cache-hit != 'true'
+        run: |
+          python3 tools/generate_asset_dashboard.py \
+            --output html/build/dist/dashboard \
+            --asset-base ../assets/ \
+            --commit "$GITHUB_SHA" \
+            --check
+
+      - name: Check asset dashboard
+        run: |
+          test -f html/build/dist/dashboard/index.html
+          test -f html/build/dist/dashboard/data.json
+          ls -lh html/build/dist/dashboard/
+
       - name: Configure Pages
         # 初回は Pages 自体が未設定のため、公開元を GitHub Actions にする。
         # enablement: true が無いと、Pages 未設定のリポジトリでは
