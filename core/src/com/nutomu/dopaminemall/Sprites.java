@@ -4,6 +4,8 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.glutils.FileTextureData;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.TextureData;
+import com.badlogic.gdx.utils.GdxRuntimeException;
 import com.badlogic.gdx.graphics.g2d.TextureAtlas;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
@@ -213,112 +215,248 @@ public class Sprites {
         return norm.get(name);
     }
 
-    /** 停電フロア用の円形グラデーション暗転マスクを1回だけ生成する（Issue #266）。 */
-    private Texture makeBlackoutMaskTexture() {
-        int size = 128;
-        float half = (size - 1) / 2f;
-        float outer = FloorEvent.BLACKOUT_GRADIENT_OUTER_TILES;
-        float inner = FloorEvent.BLACKOUT_BRIGHT_RADIUS_TILES;
-        float maxDark = FloorEvent.BLACKOUT_MAX_DARKNESS;
-        Pixmap pm = new Pixmap(size, size, Pixmap.Format.RGBA8888);
-        pm.setBlending(Pixmap.Blending.None);
-        for (int py = 0; py < size; py++) {
-            float dy = (py - half) / half;
-            for (int px = 0; px < size; px++) {
-                float dx = (px - half) / half;
-                float distTiles = (float) Math.sqrt(dx * dx + dy * dy) * outer;
-                float a = FloorEvent.computeBlackoutAlpha(distTiles, inner, outer, maxDark);
-                pm.drawPixel(px, py, com.badlogic.gdx.graphics.Color.rgba8888(0.02f, 0.03f, 0.08f, a));
-            }
+    /** プロシージャル生成テクスチャ用の Pixmap ファクトリ（GWT 互換・Issue #357）。 */
+    interface PixmapSupplier {
+        Pixmap create();
+    }
+
+    /**
+     * プロシージャル生成テクスチャを LibGDX の managed テクスチャとして扱うための {@link TextureData}（Issue #357）。
+     * {@link #prepare()} ごとに新しい {@link Pixmap} を生成し、アップロード後に {@link #disposePixmap()} で
+     * 即座に解放することで追加 RAM 常駐をゼロに保ちつつ、Android の GL コンテキスト復帰時に自動再生成・再転送される。
+     */
+    static final class ManagedProceduralTextureData implements TextureData {
+        private final int width;
+        private final int height;
+        private final Pixmap.Format format;
+        private final PixmapSupplier supplier;
+        private Pixmap pixmap;
+        private boolean prepared;
+
+        ManagedProceduralTextureData(int width, int height, Pixmap.Format format, PixmapSupplier supplier) {
+            this.width = width;
+            this.height = height;
+            this.format = format;
+            this.supplier = supplier;
         }
-        Texture t = new Texture(pm);
-        pm.dispose();
-        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
-        all.add(t);
-        return t;
+
+        @Override
+        public TextureDataType getType() {
+            return TextureDataType.Pixmap;
+        }
+
+        @Override
+        public boolean isPrepared() {
+            return prepared;
+        }
+
+        @Override
+        public void prepare() {
+            if (prepared) {
+                throw new GdxRuntimeException("Already prepared");
+            }
+            pixmap = supplier.create();
+            prepared = true;
+        }
+
+        @Override
+        public Pixmap consumePixmap() {
+            if (!prepared) {
+                throw new GdxRuntimeException("Call prepare() before calling consumePixmap()");
+            }
+            prepared = false;
+            Pixmap result = pixmap;
+            pixmap = null;
+            return result;
+        }
+
+        @Override
+        public boolean disposePixmap() {
+            return true;
+        }
+
+        @Override
+        public void consumeCustomData(int target) {
+            throw new GdxRuntimeException("This TextureData implementation does not upload data itself");
+        }
+
+        @Override
+        public int getWidth() {
+            return width;
+        }
+
+        @Override
+        public int getHeight() {
+            return height;
+        }
+
+        @Override
+        public Pixmap.Format getFormat() {
+            return format;
+        }
+
+        @Override
+        public boolean useMipMaps() {
+            return false;
+        }
+
+        @Override
+        public boolean isManaged() {
+            return true;
+        }
     }
 
-    /** 停電フロア用のマスク外縁（画面四隅）を埋める 1x1 暗転テクスチャを生成する（Issue #266）。 */
-    private Texture makeBlackoutSolidTexture() {
-        Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        pm.setBlending(Pixmap.Blending.None);
-        pm.drawPixel(0, 0, com.badlogic.gdx.graphics.Color.rgba8888(
-                0.02f, 0.03f, 0.08f, FloorEvent.BLACKOUT_MAX_DARKNESS));
-        Texture t = new Texture(pm);
-        pm.dispose();
-        all.add(t);
-        return t;
-    }
-
-    /** 視覚ガイド等の単色矩形描画を SpriteBatch へ統合するための 1x1 白テクスチャを生成する（Issue #312）。 */
-    private Texture makeWhitePixelTexture() {
-        Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-        pm.setBlending(Pixmap.Blending.None);
-        pm.drawPixel(0, 0, com.badlogic.gdx.graphics.Color.rgba8888(1f, 1f, 1f, 1f));
-        Texture t = new Texture(pm);
-        pm.dispose();
-        all.add(t);
-        return t;
-    }
-
-    /** 足元の影テクスチャを作る（黒い楕円が中心から外へ薄くなる）。 */
-    private Texture makeShadowTexture() {
-        int w = 64;
-        int h = 32;
-        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
-        for (int py = 0; py < h; py++) {
-            for (int px = 0; px < w; px++) {
-                float nx = (px - w / 2f) / (w / 2f);
-                float ny = (py - h / 2f) / (h / 2f);
-                float d = nx * nx + ny * ny;
-                float a = 0f;
-                if (d < 1f) {
-                    float fall = 1f - d;
-                    a = fall * fall * 0.4f;
+    /** 停電フロア用の円形グラデーション暗転マスクの managed TextureData を生成する（Issue #266 / #357）。 */
+    static TextureData createBlackoutMaskTextureData() {
+        final int size = 128;
+        return new ManagedProceduralTextureData(size, size, Pixmap.Format.RGBA8888, new PixmapSupplier() {
+            @Override
+            public Pixmap create() {
+                float half = (size - 1) / 2f;
+                float outer = FloorEvent.BLACKOUT_GRADIENT_OUTER_TILES;
+                float inner = FloorEvent.BLACKOUT_BRIGHT_RADIUS_TILES;
+                float maxDark = FloorEvent.BLACKOUT_MAX_DARKNESS;
+                Pixmap pm = new Pixmap(size, size, Pixmap.Format.RGBA8888);
+                pm.setBlending(Pixmap.Blending.None);
+                for (int py = 0; py < size; py++) {
+                    float dy = (py - half) / half;
+                    for (int px = 0; px < size; px++) {
+                        float dx = (px - half) / half;
+                        float distTiles = (float) Math.sqrt(dx * dx + dy * dy) * outer;
+                        float a = FloorEvent.computeBlackoutAlpha(distTiles, inner, outer, maxDark);
+                        pm.drawPixel(px, py, com.badlogic.gdx.graphics.Color.rgba8888(0.02f, 0.03f, 0.08f, a));
+                    }
                 }
-                pm.drawPixel(px, py, com.badlogic.gdx.graphics.Color.rgba8888(0f, 0f, 0f, a));
+                return pm;
             }
-        }
-        Texture t = new Texture(pm);
-        pm.dispose();
+        });
+    }
+
+    /** 停電フロア用の円形グラデーション暗転マスクを1回だけ生成する（Issue #266 / #357）。 */
+    private Texture makeBlackoutMaskTexture() {
+        Texture t = new Texture(createBlackoutMaskTextureData());
         t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         all.add(t);
         return t;
+    }
+
+    /** 停電フロア用のマスク外縁（画面四隅）1x1 暗転の managed TextureData を生成する（Issue #266 / #357）。 */
+    static TextureData createBlackoutSolidTextureData() {
+        return new ManagedProceduralTextureData(1, 1, Pixmap.Format.RGBA8888, new PixmapSupplier() {
+            @Override
+            public Pixmap create() {
+                Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+                pm.setBlending(Pixmap.Blending.None);
+                pm.drawPixel(0, 0, com.badlogic.gdx.graphics.Color.rgba8888(
+                        0.02f, 0.03f, 0.08f, FloorEvent.BLACKOUT_MAX_DARKNESS));
+                return pm;
+            }
+        });
+    }
+
+    /** 停電フロア用のマスク外縁（画面四隅）を埋める 1x1 暗転テクスチャを生成する（Issue #266 / #357）。 */
+    private Texture makeBlackoutSolidTexture() {
+        Texture t = new Texture(createBlackoutSolidTextureData());
+        all.add(t);
+        return t;
+    }
+
+    /** 視覚ガイド等の単色矩形描画用 1x1 白の managed TextureData を生成する（Issue #312 / #357）。 */
+    static TextureData createWhitePixelTextureData() {
+        return new ManagedProceduralTextureData(1, 1, Pixmap.Format.RGBA8888, new PixmapSupplier() {
+            @Override
+            public Pixmap create() {
+                Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+                pm.setBlending(Pixmap.Blending.None);
+                pm.drawPixel(0, 0, com.badlogic.gdx.graphics.Color.rgba8888(1f, 1f, 1f, 1f));
+                return pm;
+            }
+        });
+    }
+
+    /** 視覚ガイド等の単色矩形描画を SpriteBatch へ統合するための 1x1 白テクスチャを生成する（Issue #312 / #357）。 */
+    private Texture makeWhitePixelTexture() {
+        Texture t = new Texture(createWhitePixelTextureData());
+        all.add(t);
+        return t;
+    }
+
+    /** 足元の影テクスチャの managed TextureData を生成する（Issue #357）。 */
+    static TextureData createShadowTextureData() {
+        final int w = 64;
+        final int h = 32;
+        return new ManagedProceduralTextureData(w, h, Pixmap.Format.RGBA8888, new PixmapSupplier() {
+            @Override
+            public Pixmap create() {
+                Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+                for (int py = 0; py < h; py++) {
+                    for (int px = 0; px < w; px++) {
+                        float nx = (px - w / 2f) / (w / 2f);
+                        float ny = (py - h / 2f) / (h / 2f);
+                        float d = nx * nx + ny * ny;
+                        float a = 0f;
+                        if (d < 1f) {
+                            float fall = 1f - d;
+                            a = fall * fall * 0.4f;
+                        }
+                        pm.drawPixel(px, py, com.badlogic.gdx.graphics.Color.rgba8888(0f, 0f, 0f, a));
+                    }
+                }
+                return pm;
+            }
+        });
+    }
+
+    /** 足元の影テクスチャを作る（黒い楕円が中心から外へ薄くなる。Issue #357 で managed 化）。 */
+    private Texture makeShadowTexture() {
+        Texture t = new Texture(createShadowTextureData());
+        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        all.add(t);
+        return t;
+    }
+
+    /** 壁際の床の影アトラス（256x64）の managed TextureData を生成する（Issue #357）。 */
+    static TextureData createFloorShadowAtlasTextureData() {
+        final int w = 256;
+        final int h = 64;
+        final int grad = 24;
+        final float maxA = 0.35f;
+        return new ManagedProceduralTextureData(w, h, Pixmap.Format.RGBA8888, new PixmapSupplier() {
+            @Override
+            public Pixmap create() {
+                Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+                for (int py = 0; py < h; py++) {
+                    for (int px = 0; px < w; px++) {
+                        int dir = px / 64;
+                        int lx = px % 64;
+                        float d;
+                        if (dir == 0) {
+                            d = 1f - py / (float) grad;
+                        } else if (dir == 1) {
+                            d = 1f - (64 - 1 - lx) / (float) grad;
+                        } else if (dir == 2) {
+                            d = 1f - (64 - 1 - py) / (float) grad;
+                        } else {
+                            d = 1f - lx / (float) grad;
+                        }
+                        float a = 0f;
+                        if (d > 0f) {
+                            a = d * maxA;
+                        }
+                        pm.drawPixel(px, py, com.badlogic.gdx.graphics.Color.rgba8888(0f, 0f, 0f, a));
+                    }
+                }
+                return pm;
+            }
+        });
     }
 
     /** 壁際の床の影アトラスを作る（256x64。左から0=北、1=東、2=南、3=西の
      * 64x64グラデーション。壁に面する辺が最も濃く、内側へ向かって薄くなる）。
      * 4方向を1枚にまとめることで、影の描画でテクスチャが切り替わらず、
-     * バッチが1回で済む（2026-11-30、第2段階：床のオートタイル＋高速化）。 */
+     * バッチが1回で済む（2026-11-30、第2段階：床のオートタイル＋高速化。Issue #357 で managed 化）。 */
     private Texture makeFloorShadowAtlas() {
-        int w = 256;
-        int h = 64;
-        int grad = 24;
-        float maxA = 0.35f;
-        Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
-        for (int py = 0; py < h; py++) {
-            for (int px = 0; px < w; px++) {
-                int dir = px / 64;
-                int lx = px % 64;
-                float d;
-                if (dir == 0) {
-                    d = 1f - py / (float) grad;
-                } else if (dir == 1) {
-                    d = 1f - (64 - 1 - lx) / (float) grad;
-                } else if (dir == 2) {
-                    d = 1f - (64 - 1 - py) / (float) grad;
-                } else {
-                    d = 1f - lx / (float) grad;
-                }
-                float a = 0f;
-                if (d > 0f) {
-                    a = d * maxA;
-                }
-                pm.drawPixel(px, py, com.badlogic.gdx.graphics.Color.rgba8888(0f, 0f, 0f, a));
-            }
-        }
-        Texture t = new Texture(pm);
-        pm.dispose();
+        Texture t = new Texture(createFloorShadowAtlasTextureData());
         t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         all.add(t);
         return t;
