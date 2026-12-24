@@ -1480,11 +1480,61 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 状態異常を主人公に付ける。ログと下部2行ボックス（状態色）へ通知する（Issue #147 / #176）。 */
     private void applyStatusToPlayer(StatusEffect.Kind kind, int duration) {
-        playerStatus.apply(kind, duration, false);
-        String msg = Localization.t("msg.status_applied_player", kind.label());
+        applyStatusToPlayer(kind, duration,
+                Localization.t("msg.status_applied_player", kind.label()));
+    }
+
+    /** 状態異常を主人公に付け、指定メッセージを状態色付きで通知しイベント記録する（Issue #147 / #176 / #396）。 */
+    private void applyStatusToPlayer(StatusEffect.Kind kind, int duration, String msg) {
+        String shown = applyPlayerStatusWithNotification(
+                playerStatus, kind, duration, msg,
+                notificationBanner, messageLog, floorNumber, recentEvents);
+        if (shown != null) {
+            message = shown;
+        }
+    }
+
+    /**
+     * 主人公へ状態異常を付与し、状態アクセントカラー付き通知と
+     * {@code status_applied_player} イベント記録を共通実行する（Issue #147 / #176 / #396）。
+     *
+     * @return バナー表示が更新された場合は {@code msg}、抑制された場合は {@code null}
+     */
+    static String applyPlayerStatusWithNotification(
+            StatusEffect.Holder status,
+            StatusEffect.Kind kind,
+            int duration,
+            String msg,
+            NotificationBanner banner,
+            MessageLog log,
+            int floorNumber,
+            List<String> recentEvents) {
+        status.apply(kind, duration, false);
         float[] accent = NotificationBanner.statusBorderColor(kind);
-        setMessage(msg, accent[0], accent[1], accent[2]);
-        recordEvent("status_applied_player");
+        String shown = null;
+        if (banner.showStatus(msg, accent[0], accent[1], accent[2])) {
+            shown = msg;
+            log.add(floorNumber, msg, accent[0], accent[1], accent[2]);
+        }
+        recentEvents.add("status_applied_player");
+        while (recentEvents.size() > 10) {
+            recentEvents.remove(0);
+        }
+        return shown;
+    }
+
+    /**
+     * 敵がダメージを受けた際の睡眠解除を共通処理する（Issue #396）。
+     * 生存中かつ {@code dealt > 0} で {@link StatusEffect.Kind#SLEEP} が付与されている場合に
+     * 睡眠を解除して {@code true} を返す。
+     */
+    static boolean wakeEnemyFromDamage(Enemy target, int dealt) {
+        if (target != null && target.isAlive() && dealt > 0
+                && target.status.has(StatusEffect.Kind.SLEEP)) {
+            target.status.clear(StatusEffect.Kind.SLEEP);
+            return true;
+        }
+        return false;
     }
 
     /** 攻撃・被弾で主人公の睡眠を解除し、ログと下部2行ボックス（緑）へ通知する（Issue #147 / #176）。 */
@@ -5890,9 +5940,9 @@ public class MallScreen implements Screen, InputProcessor {
             addDopamine(-COMPLAINER_SHOUT_DP_LOSS);
             int loss = Math.round(COMPLAINER_SHOUT_DP_LOSS);
             if (playRng.nextDouble() < COMPLAINER_SHOUT_CONFUSE_CHANCE) {
-                playerStatus.apply(StatusEffect.Kind.CONFUSION,
-                        StatusEffect.Kind.CONFUSION.defaultDuration, false);
-                setMessage(Localization.t("msg.complainer_shout_confuse", e.label(), loss));
+                applyStatusToPlayer(StatusEffect.Kind.CONFUSION,
+                        StatusEffect.Kind.CONFUSION.defaultDuration,
+                        Localization.t("msg.complainer_shout_confuse", e.label(), loss));
             } else {
                 setMessage(Localization.t("msg.complainer_shout", e.label(), loss));
             }
@@ -5950,21 +6000,21 @@ public class MallScreen implements Screen, InputProcessor {
                 trySteal(e);
             }
             if (!gameOver && e.isAlive()) {
-                // 逃げ出した蛇：確率で毒付与（Issue #243）。
+                // 逃げ出した蛇：確率で毒付与（Issue #243 / #396）。
                 if (e.hasSkill(EnemySkill.POISON_BITE)
                         && playRng.nextDouble() < SNAKE_POISON_CHANCE) {
-                    playerStatus.apply(StatusEffect.Kind.POISON,
-                            StatusEffect.Kind.POISON.defaultDuration, false);
-                    setMessage(Localization.t("msg.enemy_status_inflict",
-                            e.label(), StatusEffect.Kind.POISON.label()));
+                    applyStatusToPlayer(StatusEffect.Kind.POISON,
+                            StatusEffect.Kind.POISON.defaultDuration,
+                            Localization.t("msg.enemy_status_inflict",
+                                    e.label(), StatusEffect.Kind.POISON.label()));
                 } else if (e.hasSkill(EnemySkill.POISON_OR_PARALYSIS)
                         && playRng.nextDouble() < REAL_VILLAIN_STATUS_CHANCE) {
-                    // 本物の怪人：確率で毒または麻痺付与（Issue #243）。
+                    // 本物の怪人：確率で毒または麻痺付与（Issue #243 / #396）。
                     StatusEffect.Kind inflicted = playRng.nextBoolean()
                             ? StatusEffect.Kind.POISON : StatusEffect.Kind.PARALYSIS;
-                    playerStatus.apply(inflicted, inflicted.defaultDuration, false);
-                    setMessage(Localization.t("msg.enemy_status_inflict",
-                            e.label(), inflicted.label()));
+                    applyStatusToPlayer(inflicted, inflicted.defaultDuration,
+                            Localization.t("msg.enemy_status_inflict",
+                                    e.label(), inflicted.label()));
                 } else if (e.hasSkill(EnemySkill.HIT_AND_RUN) && e.stuckStage == 0) {
                     // 逃げ出した鳥：攻撃後に1歩離脱する逃走寄り行動（Issue #243）。
                     if (stepFleeingThief(e) && enemyVisible(e)) {
@@ -5996,9 +6046,15 @@ public class MallScreen implements Screen, InputProcessor {
                         monsterHouseMusic = false;
                         updateMusic();
                     }
-                } else if (visible) {
-                    setMessage(Localization.t("msg.distorted_hero_judge",
-                            e.label(), otherTarget.label(), dealt));
+                } else {
+                    if (visible) {
+                        setMessage(Localization.t("msg.distorted_hero_judge",
+                                e.label(), otherTarget.label(), dealt));
+                    }
+                    // 味方誤爆ダメージでも通常攻撃・投擲・地雷と同様に睡眠を解除する（Issue #396）。
+                    if (wakeEnemyFromDamage(otherTarget, dealt) && visible) {
+                        setMessage(Localization.t("msg.status_woke", otherTarget.label()));
+                    }
                 }
                 return false;
             }
