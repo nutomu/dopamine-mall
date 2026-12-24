@@ -755,10 +755,10 @@ public class QuickActionSelectorTest {
     public void executeTemporaryWeaponAttackHandlesConfusionMissCartAndBlockedAction() {
         Item tempWeapon = new Item(Item.Kind.BAT, 0, 0);
 
-        // 1. 現行ゲート維持: 混乱中でも正面（dir=0: dx=0, dy=1）に敵・カートがなければ false で不発
+        // 1a. 非混乱時: 正面（dir=0: dx=0, dy=1）に敵・カートがなければ false で不発
         final int[] beginCalled = { 0 };
         final int[] clearedBlockedCart = { 0 };
-        boolean noTargetResult = MallScreen.executeTemporaryWeaponAttack(tempWeapon, false, 0, true,
+        boolean noTargetNormalResult = MallScreen.executeTemporaryWeaponAttack(tempWeapon, false, 0, false,
                 new MallScreen.TemporaryWeaponActionCallbacks() {
                     @Override public boolean hasEnemyAt(int dx, int dy) { return false; }
                     @Override public boolean hasCartAt(int dx, int dy) { return false; }
@@ -770,9 +770,57 @@ public class QuickActionSelectorTest {
                     @Override public void pushOrDestroyCartAt(int dx, int dy) {}
                     @Override public void onConfusedMiss() {}
                 });
-        assertFalse("正面に対象がなければ混乱中でも不発（現行ゲート維持）", noTargetResult);
+        assertFalse("非混乱時は正面に対象がなければ不発", noTargetNormalResult);
         assertEquals(0, beginCalled[0]);
         assertEquals(0, clearedBlockedCart[0]);
+
+        // 1b. 混乱中（Issue #398）: 正面に敵・カートがなくても発動し、ランダム方向が空なら空振り＋1ターン消費
+        final int[] noFrontMissCalled = { 0 };
+        final int[] noFrontResolvedFacing = { -1 };
+        final int[] noFrontWeaponAttack = { 0 };
+        boolean noFrontConfusedMiss = MallScreen.executeTemporaryWeaponAttack(tempWeapon, false, 0, true,
+                new MallScreen.TemporaryWeaponActionCallbacks() {
+                    @Override public boolean hasEnemyAt(int dx, int dy) { return false; }
+                    @Override public boolean hasCartAt(int dx, int dy) { return false; }
+                    @Override public boolean beginPlayerAction() { beginCalled[0]++; return true; }
+                    @Override public void clearBlockedCartTarget() { clearedBlockedCart[0]++; }
+                    @Override public int nextRandomDirectionIndex() { return 4; }
+                    @Override public void onConfusedDirectionResolved(int f) { noFrontResolvedFacing[0] = f; }
+                    @Override public void attackEnemyWithTemporaryWeapon(Item w, int dx, int dy) { noFrontWeaponAttack[0]++; }
+                    @Override public void pushOrDestroyCartAt(int dx, int dy) {}
+                    @Override public void onConfusedMiss() { noFrontMissCalled[0]++; }
+                });
+        assertTrue("混乱中は正面に対象がなくても発動して空振り＋1ターン消費になる", noFrontConfusedMiss);
+        assertEquals(1, beginCalled[0]);
+        assertEquals(1, clearedBlockedCart[0]);
+        assertEquals(4, noFrontResolvedFacing[0]);
+        assertEquals(0, noFrontWeaponAttack[0]);
+        assertEquals(1, noFrontMissCalled[0]);
+
+        // 1c. 混乱中（Issue #398）: 正面に敵・カートがなくてもランダム方向に敵がいれば一時武器攻撃が当たる
+        final int[] sideAttackDir = { 0, 0 };
+        final int[] sideAttackCount = { 0 };
+        boolean noFrontConfusedHit = MallScreen.executeTemporaryWeaponAttack(tempWeapon, false, 0, true,
+                new MallScreen.TemporaryWeaponActionCallbacks() {
+                    @Override public boolean hasEnemyAt(int dx, int dy) { return dx == 1 && dy == 0; }
+                    @Override public boolean hasCartAt(int dx, int dy) { return false; }
+                    @Override public boolean beginPlayerAction() { return true; }
+                    @Override public void clearBlockedCartTarget() {}
+                    @Override public int nextRandomDirectionIndex() { return 6; } // (1, 0)
+                    @Override public void onConfusedDirectionResolved(int f) {}
+                    @Override public void attackEnemyWithTemporaryWeapon(Item w, int dx, int dy) {
+                        assertSame(tempWeapon, w);
+                        sideAttackCount[0]++;
+                        sideAttackDir[0] = dx;
+                        sideAttackDir[1] = dy;
+                    }
+                    @Override public void pushOrDestroyCartAt(int dx, int dy) {}
+                    @Override public void onConfusedMiss() { org.junit.Assert.fail("ランダム方向に敵がいれば空振りにならない"); }
+                });
+        assertTrue(noFrontConfusedHit);
+        assertEquals(1, sideAttackCount[0]);
+        assertEquals(1, sideAttackDir[0]);
+        assertEquals(0, sideAttackDir[1]);
 
         // 2. beginPlayerAction() 失敗経路でも blockedCartTarget はクリアされ、攻撃・空振りへ進まない
         final int[] blockedAttackCount = { 0 };
@@ -897,5 +945,80 @@ public class QuickActionSelectorTest {
         assertEquals(1, normalCleared[0]);
         assertEquals(1, normalAttack[0]);
         assertEquals(0, normalConfusedNotify[0]);
+    }
+
+    @Test
+    public void confusionTargetAvailabilityAndUsabilityFollowsIssue398() {
+        Item bat = new Item(Item.Kind.BAT, 0, 0);
+
+        // 1. 混乱中（非睡眠・非麻痺）は正面に対象がいなくても一時武器・DPスキルが選択・実行可能になる
+        boolean confusedAdj = MallScreen.resolveTargetAvailabilityForAction(false, true, false);
+        boolean confusedHa = MallScreen.resolveTargetAvailabilityForAction(false, true, false);
+        boolean confusedTackle = MallScreen.resolveTargetAvailabilityForAction(false, true, false);
+        assertTrue(confusedAdj);
+        assertTrue(confusedHa);
+        assertTrue(confusedTackle);
+        assertTrue("混乱中は正面に対象がなくても一時武器が使用可能",
+                QuickActionSelector.isItemUsable(bat, null, confusedAdj));
+        assertTrue("混乱中は正面に対象がなくてもDP十分ならヒットアンドアウェイが使用可能",
+                QuickActionSelector.isDpSkillUsable(
+                        QuickActionSelector.DP_SKILL_HIT_AND_AWAY,
+                        QuickActionSelector.DP_COST_HIT_AND_AWAY,
+                        confusedHa, confusedTackle));
+        assertTrue("混乱中は正面に対象がなくてもDP十分なら体当たりが使用可能",
+                QuickActionSelector.isDpSkillUsable(
+                        QuickActionSelector.DP_SKILL_TACKLE,
+                        QuickActionSelector.DP_COST_TACKLE,
+                        confusedHa, confusedTackle));
+
+        // 2. 混乱中でもDP不足時はDPスキルがグレーアウト・実行不可のまま
+        assertFalse("混乱中でもDP不足時はヒットアンドアウェイ不可",
+                QuickActionSelector.isDpSkillUsable(
+                        QuickActionSelector.DP_SKILL_HIT_AND_AWAY,
+                        QuickActionSelector.DP_COST_HIT_AND_AWAY - 1,
+                        confusedHa, confusedTackle));
+        assertFalse("混乱中でもDP不足時は体当たり不可",
+                QuickActionSelector.isDpSkillUsable(
+                        QuickActionSelector.DP_SKILL_TACKLE,
+                        QuickActionSelector.DP_COST_TACKLE - 1,
+                        confusedHa, confusedTackle));
+
+        // 3. 睡眠・麻痺中（incapacitated=true）は混乱と重複していても対象なし緩和を行わずグレーアウト維持
+        boolean sleepNoTarget = MallScreen.resolveTargetAvailabilityForAction(false, false, true);
+        boolean sleepAndConfusedNoTarget = MallScreen.resolveTargetAvailabilityForAction(false, true, true);
+        assertFalse(sleepNoTarget);
+        assertFalse(sleepAndConfusedNoTarget);
+        assertFalse("睡眠・麻痺中は正面対象なしなら一時武器グレーアウト維持",
+                QuickActionSelector.isItemUsable(bat, null, sleepAndConfusedNoTarget));
+        assertFalse("睡眠・麻痺中は正面対象なしならDPスキルグレーアウト維持",
+                QuickActionSelector.isDpSkillUsable(
+                        QuickActionSelector.DP_SKILL_HIT_AND_AWAY, 100f,
+                        sleepAndConfusedNoTarget, sleepAndConfusedNoTarget));
+        assertFalse("睡眠・麻痺中は正面対象なしなら体当たりグレーアウト維持",
+                QuickActionSelector.isDpSkillUsable(
+                        QuickActionSelector.DP_SKILL_TACKLE, 100f,
+                        sleepAndConfusedNoTarget, sleepAndConfusedNoTarget));
+
+        // 4. 非混乱時は従来どおり正面の対象・遮蔽・ボス部屋境界条件でグレーアウト・実行可否が決まる
+        boolean normalNoTarget = MallScreen.resolveTargetAvailabilityForAction(false, false, false);
+        boolean normalWithTarget = MallScreen.resolveTargetAvailabilityForAction(true, false, false);
+        assertFalse(normalNoTarget);
+        assertTrue(normalWithTarget);
+        assertFalse(QuickActionSelector.isItemUsable(bat, null, normalNoTarget));
+        assertTrue(QuickActionSelector.isItemUsable(bat, null, normalWithTarget));
+        boolean blockedByBossRoom = MallScreen.canHitAndAwayTarget(true, false, false, false, true, true);
+        assertFalse("非混乱時はボス部屋境界跨ぎでヒットアンドアウェイ不可のまま",
+                QuickActionSelector.isDpSkillUsable(
+                        QuickActionSelector.DP_SKILL_HIT_AND_AWAY, 100f,
+                        MallScreen.resolveTargetAvailabilityForAction(blockedByBossRoom, false, false),
+                        normalNoTarget));
+        assertFalse("非混乱時は正面に敵がいなければ体当たり不可のまま",
+                QuickActionSelector.isDpSkillUsable(
+                        QuickActionSelector.DP_SKILL_TACKLE, 100f,
+                        normalNoTarget, normalNoTarget));
+        assertTrue("非混乱時に正面に敵がいれば体当たり可能",
+                QuickActionSelector.isDpSkillUsable(
+                        QuickActionSelector.DP_SKILL_TACKLE, 100f,
+                        normalNoTarget, normalWithTarget));
     }
 }
