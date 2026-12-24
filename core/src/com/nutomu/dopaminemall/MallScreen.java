@@ -491,6 +491,9 @@ public class MallScreen implements Screen, InputProcessor {
     /** バッファ移動を実行した直後の待ち時間。攻撃などで論理位置が
      * 動かなかった場合に、バッファが1フレームごとに流れ出るのを防ぐ。 */
     private float bufferedMoveCooldown = 0f;
+    /** 直近の tryMove() で停止すべき床ギミック（吸着・地雷・スイッチ・落とし穴・
+     * 跳ね上げ・ワープ）が発動したか（Issue #373）。tryMove() 入口で必ず false にリセットする。 */
+    private boolean lastTryMoveGimmickStop = false;
     /** 敵を倒した直後の誤移動防止（2026-12-14、にゅーいち承認）。
      * 方向キーで攻撃して隣の敵を倒したとき、連打の勢いで同じ方向へ
      * 移動してしまう（罠や敵群への突入事故になる）ため、倒した直後の
@@ -1499,6 +1502,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 移動または攻撃できたら true、壁にぶつかるなどで動けなければ false を返す。
      */
     private boolean tryMove(int dx, int dy) {
+        lastTryMoveGimmickStop = false;
         if (gameOver) {
             return false;
         }
@@ -1607,6 +1611,7 @@ public class MallScreen implements Screen, InputProcessor {
         // （地雷で倒れた敵が行動しない、落とし穴で階が変わる、など）。
         int floorBefore = floorNumber;
         boolean gimmickStop = processPlayerGimmickOnEnter(dx, dy);
+        lastTryMoveGimmickStop = gimmickStop;
         if (gameOver || floorNumber != floorBefore) {
             return true;
         }
@@ -1620,7 +1625,9 @@ public class MallScreen implements Screen, InputProcessor {
             // ギミックで止まった場合と吸着床にハマった場合は滑らない。
             if (!gimmickStop && playerStuckStage == 0
                     && floor.slippery[playerX][playerY]) {
-                slideOnSlippery(dx, dy);
+                if (slideOnSlippery(dx, dy)) {
+                    lastTryMoveGimmickStop = true;
+                }
                 afterSlideChecks();
             }
         }
@@ -2288,9 +2295,9 @@ public class MallScreen implements Screen, InputProcessor {
      * 落とし穴との相互作用は実装しない（罠システムが存在しないため後回し）。
      * ダッシュ着地・斜め移動からも同じ方向へ滑る（破綻しないよう共通化）。
      */
-    private void slideOnSlippery(int dx, int dy) {
+    private boolean slideOnSlippery(int dx, int dy) {
         if (!floor.slippery[playerX][playerY] || playerStuckStage > 0) {
-            return;
+            return false;
         }
         setMessage(Localization.t("msg.slippery"));
         sfx.play(SoundEffects.Se.SLIPPERY);
@@ -2314,14 +2321,15 @@ public class MallScreen implements Screen, InputProcessor {
             int floorBefore = floorNumber;
             boolean gimmickStop = processPlayerGimmickOnEnter(dx, dy);
             if (gameOver || floorNumber != floorBefore) {
-                return;
+                return gimmickStop;
             }
             checkBossRoomEntry();
             enemyTurn();
             if (gimmickStop) {
-                break;
+                return true;
             }
         }
+        return false;
     }
 
     /** 滑り終わった後の処理：最終位置でのアイテム拾いと施設チェック。 */
@@ -2412,9 +2420,37 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
+     * プレイヤーが踏んだときに連続移動（滑り・先行入力バッファ等）を止めるべき床ギミック種別か（Issue #373）。
+     * 回転床・回復床・DP床・滑る床は {@code false}、
+     * 吸着床・地雷・スイッチ床・落とし穴・跳ね上げ床・ワープ3種は {@code true}。
+     */
+    static boolean isPlayerGimmickStopKind(Floor.GimmickKind kind) {
+        if (kind == null) {
+            return false;
+        }
+        switch (kind) {
+            case SLIPPERY:
+            case SPIN:
+            case HEAL:
+            case DP:
+                return false;
+            case ADHESIVE:
+            case MINE:
+            case SWITCH:
+            case PITFALL:
+            case LAUNCH:
+            case WARP:
+            case WARP_ONEWAY:
+            case WARP_RANDOM:
+            default:
+                return true;
+        }
+    }
+
+    /**
      * 主人公が新しいタイルに入ったときのギミック処理。
      * 移動・ダッシュ・滑りの各1マスで呼ぶ。滑り／ダッシュの連鎖を
-     * 止めるべきとき（吸着・地雷・ワープ・階移動）は true を返す。
+     * 止めるべきとき（吸着・地雷・スイッチ・ワープ・階移動）は true を返す。
      * 階が変わった場合は呼び出し側が floorNumber の変化で判定する。
      */
     private boolean processPlayerGimmickOnEnter(int dx, int dy) {
@@ -2425,50 +2461,50 @@ public class MallScreen implements Screen, InputProcessor {
         switch (g.kind) {
             case SLIPPERY:
                 // 滑る床は既存の滑り処理（slideOnSlippery）に任せる。
-                return false;
+                break;
             case ADHESIVE:
                 playerStuckStage = 1;
                 setMessage(Localization.t("msg.gimmick_adhesive"));
                 recordEvent("gimmick_adhesive");
                 // ハマった瞬間の罠リアクション（正面アクション）。
                 startHeroAction("trap");
-                return true;
+                break;
             case MINE:
                 explodeMine(g);
-                return true;
+                break;
             case SPIN:
                 // 回転床：向きがランダムに変わる罠（必ず今と違う向き）。
                 playerFacing = (playerFacing + 1
                         + playRng.nextInt(7)) % 8;
                 setMessage(Localization.t("msg.gimmick_spin"));
                 recordEvent("gimmick_spin");
-                return false;
+                break;
             case HEAL:
                 setRecoveryMessage(Localization.t("msg.gimmick_heal"));
                 recordEvent("gimmick_heal");
-                return false;
+                break;
             case DP:
                 setRecoveryMessage(Localization.t("msg.gimmick_dp"));
                 recordEvent("gimmick_dp");
-                return false;
+                break;
             case SWITCH:
                 // スイッチ床（2026-12-14決定）：1回だけ発動し、
                 // 滑り／ダッシュの連鎖は止める。
                 triggerSwitchFloor(g);
-                return true;
+                break;
             case PITFALL:
                 floorNumber = Math.max(1, floorNumber - 1);
                 loadFloor();
                 setMessage(Localization.t("msg.gimmick_pitfall", floorNumber));
                 recordEvent("gimmick_pitfall");
-                return true;
+                break;
             case LAUNCH:
                 floorNumber++;
                 addDopamine(DOPAMINE_PER_FLOOR);
                 loadFloor();
                 setMessage(Localization.t("msg.gimmick_launch", floorNumber));
                 recordEvent("gimmick_launch");
-                return true;
+                break;
             case WARP:
             case WARP_ONEWAY:
             case WARP_RANDOM:
@@ -2483,7 +2519,7 @@ public class MallScreen implements Screen, InputProcessor {
                         || depositNpcs.npcAt(warpDest[0], warpDest[1]) != null) {
                     setMessage(Localization.t("msg.gimmick_warp_blocked"));
                     recordEvent("gimmick_warp_blocked");
-                    return true;
+                    break;
                 }
                 playerX = warpDest[0];
                 playerY = warpDest[1];
@@ -2500,8 +2536,9 @@ public class MallScreen implements Screen, InputProcessor {
                 checkBossRoomEntry();
                 checkMonsterHouseEntry();
                 checkFacilityEntry();
-                return true;
+                break;
         }
+        return isPlayerGimmickStopKind(g.kind);
     }
 
     /**
@@ -4581,10 +4618,99 @@ public class MallScreen implements Screen, InputProcessor {
         }
         bufferedMoves.remove(0);
         bufferedMoveCooldown = MOVE_TIME * 0.8f;
-        // 連打の溜めでも階段のマスで止まる（勢いで素通りしない）。
-        if (!tryMove(dir[0], dir[1]) || enemyAdjacent() || onStairsTile()) {
+        int xBefore = playerX;
+        int yBefore = playerY;
+        int floorBefore = floorNumber;
+        int hpBefore = playerHp;
+        float dopamineBefore = dopamine;
+        boolean bossBefore = bossRoomActivated;
+        boolean storyBefore = storyManager.isShowing();
+        int harmfulStatusBefore = harmfulStatusMask(playerStatus);
+        boolean moved = tryMove(dir[0], dir[1]);
+        // Issue #373：連打の溜めでも階段・敵隣接・フロア変化・座標不変・停止ギミック・
+        // HP減少・異常DP減少・ボス部屋起動・ストーリー遷移・有害状態異常の新規付与で破棄する。
+        if (shouldClearBufferedMovesAfterStep(
+                moved, gameOver, enemyAdjacent(), onStairsTile(),
+                floorBefore, floorNumber,
+                xBefore, yBefore, playerX, playerY,
+                lastTryMoveGimmickStop,
+                hpBefore, playerHp,
+                dopamineBefore, dopamine,
+                bossBefore, bossRoomActivated,
+                storyBefore, storyManager.isShowing(),
+                harmfulStatusBefore, harmfulStatusMask(playerStatus))) {
             bufferedMoves.clear();
         }
+    }
+
+    /**
+     * 保持中の有害状態異常（{@code !kind.beneficial}）をビットマスクで返す（Issue #373）。
+     * 有利な状態異常（倍速）は含めない。
+     */
+    static int harmfulStatusMask(StatusEffect.Holder status) {
+        if (status == null) {
+            return 0;
+        }
+        int mask = 0;
+        StatusEffect.Kind[] kinds = StatusEffect.Kind.values();
+        for (int i = 0; i < kinds.length; i++) {
+            if (!kinds[i].beneficial && status.has(kinds[i])) {
+                mask |= (1 << i);
+            }
+        }
+        return mask;
+    }
+
+    /**
+     * 先行入力バッファ（{@code bufferedMoves}）の1歩実行後に、残りの溜め入力を
+     * 安全のため破棄すべきかを判定する（Issue #373）。
+     * <ul>
+     *   <li>{@code tryMove()} 失敗・ゲームオーバー・敵隣接・階段到達・フロア変化</li>
+     *   <li>座標不変（吸着脱出失敗・行動不能・鈍足スキップ・混乱時の衝突など原因を問わず破棄）</li>
+     *   <li>停止すべき床ギミック発動（{@code gimmickStop}：ワープ・吸着・地雷・スイッチ・落とし穴・跳ね上げ。
+     *       回転床・回復床・DP床・滑る床は {@code gimmickStop == false} で破棄しない）</li>
+     *   <li>HP減少・通常自然減衰を超える異常DP減少・ボス部屋起動変化・ストーリーの非表示→表示遷移
+     *       （{@link #shouldStopDashAfterStep} と共通判定）</li>
+     *   <li>有害状態異常（睡眠・麻痺・混乱・毒・鈍足）の新規付与
+     *       （{@code (harmfulStatusAfter & ~harmfulStatusBefore) != 0}）</li>
+     * </ul>
+     * <p>既知の限界：HP／DPはステップ前後の純減で判定するため、同一ステップ内で回復床・自然回復・DP床・
+     * アイテム取得等が重なった場合、小さい被弾やDP減少が相殺されて破棄されない場合があり得る。</p>
+     */
+    static boolean shouldClearBufferedMovesAfterStep(
+            boolean moved,
+            boolean gameOver,
+            boolean enemyAdjacent,
+            boolean onStairs,
+            int floorBefore, int floorAfter,
+            int xBefore, int yBefore,
+            int xAfter, int yAfter,
+            boolean gimmickStop,
+            int hpBefore, int hpAfter,
+            float dopamineBefore, float dopamineAfter,
+            boolean bossBefore, boolean bossAfter,
+            boolean storyBefore, boolean storyAfter,
+            int harmfulStatusBefore, int harmfulStatusAfter) {
+        if (!moved || gameOver || enemyAdjacent || onStairs) {
+            return true;
+        }
+        if (floorAfter != floorBefore) {
+            return true;
+        }
+        if (xAfter == xBefore && yAfter == yBefore) {
+            return true;
+        }
+        if (gimmickStop) {
+            return true;
+        }
+        if (shouldStopDashAfterStep(
+                hpBefore, hpAfter,
+                dopamineBefore, dopamineAfter,
+                bossBefore, bossAfter,
+                storyBefore, storyAfter)) {
+            return true;
+        }
+        return (harmfulStatusAfter & ~harmfulStatusBefore) != 0;
     }
 
     /** 使った・装備したアイテムの種類を「最近使ったもの」に記録する（新しい順、最大 5 件）。 */
