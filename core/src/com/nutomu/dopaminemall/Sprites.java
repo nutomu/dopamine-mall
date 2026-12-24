@@ -877,6 +877,10 @@ public class Sprites {
                 return "sentai_hero";
             case SENTAI_VILLAIN:
                 return "sentai_villain";
+            case BEAR_MASCOT:
+                return "bear_mascot";
+            case RABBIT_MASCOT:
+                return "rabbit_mascot";
             default:
                 return null;
         }
