@@ -4866,68 +4866,176 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 装備中武器を変えずに、指定武器でその場1回攻撃する（Issue #261 / #359）。 */
-    private boolean attackFacingWithTemporaryWeapon(Item tempWeapon) {
+    /**
+     * 混乱状態に応じた攻撃方向インデックス（0〜7）を解決する（Issue #364）。
+     * 非混乱時は {@code currentFacing} をそのまま返し、混乱時は {@code randomDirIndex} を 0〜7 へ正規化して返す。
+     */
+    static int resolveConfusedDirectionIndex(int currentFacing, boolean confused, int randomDirIndex) {
+        if (!confused) {
+            return currentFacing;
+        }
+        int len = DIR_DXY.length;
+        return ((randomDirIndex % len) + len) % len;
+    }
+
+    /**
+     * クイックアクションの一時武器攻撃における混乱判定・blockedCartTarget クリア・分岐処理を
+     * 単体テスト可能にするコールバック（Issue #364）。
+     */
+    interface TemporaryWeaponActionCallbacks {
+        boolean hasEnemyAt(int dx, int dy);
+        boolean hasCartAt(int dx, int dy);
+        boolean beginPlayerAction();
+        void clearBlockedCartTarget();
+        int nextRandomDirectionIndex();
+        void onConfusedDirectionResolved(int resolvedFacing);
+        void attackEnemyWithTemporaryWeapon(Item tempWeapon, int dx, int dy);
+        void pushOrDestroyCartAt(int dx, int dy);
+        void onConfusedMiss();
+    }
+
+    /**
+     * 一時武器攻撃の入口チェック・混乱方向再解決・分岐（敵攻撃／カート押し／混乱空振り）を実行する（Issue #364）。
+     * 混乱空振り時は一時武器差し替えを行わず、空振りコールバックのみで1ターン消費する。
+     */
+    static boolean executeTemporaryWeaponAttack(Item tempWeapon, boolean gameOver, int currentFacing,
+            boolean confused, TemporaryWeaponActionCallbacks cb) {
         if (gameOver || tempWeapon == null) {
             return false;
         }
-        int dx = DIR_DXY[playerFacing][0];
-        int dy = DIR_DXY[playerFacing][1];
-        int nx = playerX + dx;
-        int ny = playerY + dy;
-        Enemy target = enemyAt(nx, ny);
-        Floor.Cart cart = floor.cartAt(nx, ny);
-        if (target == null && cart == null) {
+        int dx = DIR_DXY[currentFacing][0];
+        int dy = DIR_DXY[currentFacing][1];
+        if (!cb.hasEnemyAt(dx, dy) && !cb.hasCartAt(dx, dy)) {
             return false;
         }
-        if (!beginPlayerAction()) {
+        if (!cb.beginPlayerAction()) {
+            cb.clearBlockedCartTarget();
             return true;
         }
-        if (target != null) {
-            final int attackNx = nx;
-            final int attackNy = ny;
-            final Enemy attackTarget = target;
-            runTemporaryWeaponAttack(tempWeapon, new TemporaryWeaponContext() {
-                @Override
-                public Item getEquippedWeapon() {
-                    return equippedWeapon;
-                }
-
-                @Override
-                public void setEquippedWeapon(Item weapon) {
-                    equippedWeapon = weapon;
-                }
-
-                @Override
-                public void resolveAttackWithoutEndingTurn() {
-                    attackEnemyAt(attackNx, attackNy, attackTarget, false);
-                }
-
-                @Override
-                public boolean isGameOver() {
-                    return gameOver;
-                }
-
-                @Override
-                public void advanceTurnAfterAttack() {
-                    turn++;
-                    enemyTurn();
-                }
-            });
+        cb.clearBlockedCartTarget();
+        if (confused) {
+            int resolvedFacing = resolveConfusedDirectionIndex(currentFacing, true, cb.nextRandomDirectionIndex());
+            dx = DIR_DXY[resolvedFacing][0];
+            dy = DIR_DXY[resolvedFacing][1];
+            cb.onConfusedDirectionResolved(resolvedFacing);
+        }
+        if (cb.hasEnemyAt(dx, dy)) {
+            cb.attackEnemyWithTemporaryWeapon(tempWeapon, dx, dy);
             return true;
         }
-        // 目の前がカートの場合は通常攻撃と同じく押し出し／破壊
-        if (canPushCart(cart, dx, dy) && pushCart(cart, dx, dy)) {
-            attackLungeTimer = ATTACK_LUNGE_TIME;
-            attackDir = playerFacing;
-            sfx.play(SoundEffects.Se.ATTACK);
-            turn++;
-            pendingTurnAction = TURN_ACTION_WALK;
-            enemyTurn();
-        } else {
-            destroyCart(cart, nx, ny);
+        if (cb.hasCartAt(dx, dy)) {
+            cb.pushOrDestroyCartAt(dx, dy);
+            return true;
+        }
+        if (confused) {
+            cb.onConfusedMiss();
+            return true;
         }
         return true;
+    }
+
+    /** 装備中武器を変えずに、指定武器でその場1回攻撃する（Issue #261 / #359 / #364）。 */
+    private boolean attackFacingWithTemporaryWeapon(final Item tempWeapon) {
+        boolean confused = playerStatus.has(StatusEffect.Kind.CONFUSION);
+        return executeTemporaryWeaponAttack(tempWeapon, gameOver, playerFacing, confused,
+                new TemporaryWeaponActionCallbacks() {
+                    @Override
+                    public boolean hasEnemyAt(int dx, int dy) {
+                        return enemyAt(playerX + dx, playerY + dy) != null;
+                    }
+
+                    @Override
+                    public boolean hasCartAt(int dx, int dy) {
+                        return floor.cartAt(playerX + dx, playerY + dy) != null;
+                    }
+
+                    @Override
+                    public boolean beginPlayerAction() {
+                        return MallScreen.this.beginPlayerAction();
+                    }
+
+                    @Override
+                    public void clearBlockedCartTarget() {
+                        blockedCartTarget = null;
+                    }
+
+                    @Override
+                    public int nextRandomDirectionIndex() {
+                        return playRng.nextInt(DIR_DXY.length);
+                    }
+
+                    @Override
+                    public void onConfusedDirectionResolved(int resolvedFacing) {
+                        playerFacing = resolvedFacing;
+                        setMessage(Localization.t("msg.status_confused"));
+                    }
+
+                    @Override
+                    public void attackEnemyWithTemporaryWeapon(Item weapon, int dx, int dy) {
+                        final int attackNx = playerX + dx;
+                        final int attackNy = playerY + dy;
+                        final Enemy attackTarget = enemyAt(attackNx, attackNy);
+                        if (attackTarget == null) {
+                            return;
+                        }
+                        runTemporaryWeaponAttack(weapon, new TemporaryWeaponContext() {
+                            @Override
+                            public Item getEquippedWeapon() {
+                                return equippedWeapon;
+                            }
+
+                            @Override
+                            public void setEquippedWeapon(Item w) {
+                                equippedWeapon = w;
+                            }
+
+                            @Override
+                            public void resolveAttackWithoutEndingTurn() {
+                                attackEnemyAt(attackNx, attackNy, attackTarget, false);
+                            }
+
+                            @Override
+                            public boolean isGameOver() {
+                                return gameOver;
+                            }
+
+                            @Override
+                            public void advanceTurnAfterAttack() {
+                                turn++;
+                                enemyTurn();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void pushOrDestroyCartAt(int dx, int dy) {
+                        int nx = playerX + dx;
+                        int ny = playerY + dy;
+                        Floor.Cart cart = floor.cartAt(nx, ny);
+                        if (cart == null) {
+                            return;
+                        }
+                        // 目の前がカートの場合は通常攻撃と同じく押し出し／破壊
+                        if (canPushCart(cart, dx, dy) && pushCart(cart, dx, dy)) {
+                            attackLungeTimer = ATTACK_LUNGE_TIME;
+                            attackDir = playerFacing;
+                            sfx.play(SoundEffects.Se.ATTACK);
+                            turn++;
+                            pendingTurnAction = TURN_ACTION_WALK;
+                            enemyTurn();
+                        } else {
+                            destroyCart(cart, nx, ny);
+                        }
+                    }
+
+                    @Override
+                    public void onConfusedMiss() {
+                        sfx.playBump();
+                        turn++;
+                        pendingTurnAction = TURN_ACTION_WAIT;
+                        enemyTurn();
+                    }
+                });
     }
 
     /** Q12：L+Y＝武器を切り替える（持ち物の武器を順に装備する）。 */
