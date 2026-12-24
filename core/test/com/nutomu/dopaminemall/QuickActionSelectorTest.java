@@ -639,4 +639,164 @@ public class QuickActionSelectorTest {
         assertFalse(MallScreen.canHitAndAwayTarget(false, true, false, true));
         assertFalse(MallScreen.canHitAndAwayTarget(true, true, true, true));
     }
+
+    @Test
+    public void resolveConfusedDirectionIndexRespectsConfusionState() {
+        // 非混乱時は現在の向きをそのまま返す
+        assertEquals(2, MallScreen.resolveConfusedDirectionIndex(2, false, 6));
+        assertEquals(5, MallScreen.resolveConfusedDirectionIndex(5, false, 0));
+
+        // 混乱時はランダム方向インデックスを 0〜7 へ正規化して返す
+        assertEquals(6, MallScreen.resolveConfusedDirectionIndex(2, true, 6));
+        assertEquals(0, MallScreen.resolveConfusedDirectionIndex(4, true, 8));
+        assertEquals(7, MallScreen.resolveConfusedDirectionIndex(0, true, -1));
+    }
+
+    @Test
+    public void executeTemporaryWeaponAttackHandlesConfusionMissCartAndBlockedAction() {
+        Item tempWeapon = new Item(Item.Kind.BAT, 0, 0);
+
+        // 1. 現行ゲート維持: 混乱中でも正面（dir=0: dx=0, dy=1）に敵・カートがなければ false で不発
+        final int[] beginCalled = { 0 };
+        final int[] clearedBlockedCart = { 0 };
+        boolean noTargetResult = MallScreen.executeTemporaryWeaponAttack(tempWeapon, false, 0, true,
+                new MallScreen.TemporaryWeaponActionCallbacks() {
+                    @Override public boolean hasEnemyAt(int dx, int dy) { return false; }
+                    @Override public boolean hasCartAt(int dx, int dy) { return false; }
+                    @Override public boolean beginPlayerAction() { beginCalled[0]++; return true; }
+                    @Override public void clearBlockedCartTarget() { clearedBlockedCart[0]++; }
+                    @Override public int nextRandomDirectionIndex() { return 4; }
+                    @Override public void onConfusedDirectionResolved(int f) {}
+                    @Override public void attackEnemyWithTemporaryWeapon(Item w, int dx, int dy) {}
+                    @Override public void pushOrDestroyCartAt(int dx, int dy) {}
+                    @Override public void onConfusedMiss() {}
+                });
+        assertFalse("正面に対象がなければ混乱中でも不発（現行ゲート維持）", noTargetResult);
+        assertEquals(0, beginCalled[0]);
+        assertEquals(0, clearedBlockedCart[0]);
+
+        // 2. beginPlayerAction() 失敗経路でも blockedCartTarget はクリアされ、攻撃・空振りへ進まない
+        final int[] blockedAttackCount = { 0 };
+        final int[] blockedMissCount = { 0 };
+        clearedBlockedCart[0] = 0;
+        boolean blockedResult = MallScreen.executeTemporaryWeaponAttack(tempWeapon, false, 0, true,
+                new MallScreen.TemporaryWeaponActionCallbacks() {
+                    @Override public boolean hasEnemyAt(int dx, int dy) { return dx == 0 && dy == 1; }
+                    @Override public boolean hasCartAt(int dx, int dy) { return false; }
+                    @Override public boolean beginPlayerAction() { return false; }
+                    @Override public void clearBlockedCartTarget() { clearedBlockedCart[0]++; }
+                    @Override public int nextRandomDirectionIndex() { return 4; }
+                    @Override public void onConfusedDirectionResolved(int f) {}
+                    @Override public void attackEnemyWithTemporaryWeapon(Item w, int dx, int dy) { blockedAttackCount[0]++; }
+                    @Override public void pushOrDestroyCartAt(int dx, int dy) {}
+                    @Override public void onConfusedMiss() { blockedMissCount[0]++; }
+                });
+        assertTrue(blockedResult);
+        assertEquals("beginPlayerAction()失敗経路でもblockedCartTargetをクリア", 1, clearedBlockedCart[0]);
+        assertEquals(0, blockedAttackCount[0]);
+        assertEquals(0, blockedMissCount[0]);
+
+        // 3. 混乱で逸れた先（dir=4: dx=0, dy=-1）が空 → 一時武器差し替えなしで空振り（1ターン消費）
+        final int[] missCleared = { 0 };
+        final int[] missResolvedFacing = { -1 };
+        final int[] missWeaponAttack = { 0 };
+        final int[] missCartPush = { 0 };
+        final int[] missCalled = { 0 };
+        boolean confusedMissResult = MallScreen.executeTemporaryWeaponAttack(tempWeapon, false, 0, true,
+                new MallScreen.TemporaryWeaponActionCallbacks() {
+                    @Override public boolean hasEnemyAt(int dx, int dy) { return dx == 0 && dy == 1; }
+                    @Override public boolean hasCartAt(int dx, int dy) { return false; }
+                    @Override public boolean beginPlayerAction() { return true; }
+                    @Override public void clearBlockedCartTarget() { missCleared[0]++; }
+                    @Override public int nextRandomDirectionIndex() { return 4; } // (0, -1)
+                    @Override public void onConfusedDirectionResolved(int f) { missResolvedFacing[0] = f; }
+                    @Override public void attackEnemyWithTemporaryWeapon(Item w, int dx, int dy) { missWeaponAttack[0]++; }
+                    @Override public void pushOrDestroyCartAt(int dx, int dy) { missCartPush[0]++; }
+                    @Override public void onConfusedMiss() { missCalled[0]++; }
+                });
+        assertTrue(confusedMissResult);
+        assertEquals(1, missCleared[0]);
+        assertEquals(4, missResolvedFacing[0]);
+        assertEquals("混乱空振り時は一時武器差し替えを行わない", 0, missWeaponAttack[0]);
+        assertEquals(0, missCartPush[0]);
+        assertEquals(1, missCalled[0]);
+
+        // 4. 混乱で逸れた先（dir=6: dx=1, dy=0）にカートあり → 新方向 (1, 0) でカート押し／破壊
+        final int[] cartDir = { 0, 0 };
+        final int[] cartPushCount = { 0 };
+        final int[] cartWeaponCount = { 0 };
+        boolean confusedCartResult = MallScreen.executeTemporaryWeaponAttack(tempWeapon, false, 0, true,
+                new MallScreen.TemporaryWeaponActionCallbacks() {
+                    @Override public boolean hasEnemyAt(int dx, int dy) { return dx == 0 && dy == 1; }
+                    @Override public boolean hasCartAt(int dx, int dy) { return dx == 1 && dy == 0; }
+                    @Override public boolean beginPlayerAction() { return true; }
+                    @Override public void clearBlockedCartTarget() {}
+                    @Override public int nextRandomDirectionIndex() { return 6; } // (1, 0)
+                    @Override public void onConfusedDirectionResolved(int f) {}
+                    @Override public void attackEnemyWithTemporaryWeapon(Item w, int dx, int dy) { cartWeaponCount[0]++; }
+                    @Override public void pushOrDestroyCartAt(int dx, int dy) {
+                        cartPushCount[0]++;
+                        cartDir[0] = dx;
+                        cartDir[1] = dy;
+                    }
+                    @Override public void onConfusedMiss() { org.junit.Assert.fail("カートがあれば空振りにならない"); }
+                });
+        assertTrue(confusedCartResult);
+        assertEquals(0, cartWeaponCount[0]);
+        assertEquals(1, cartPushCount[0]);
+        assertEquals(1, cartDir[0]);
+        assertEquals(0, cartDir[1]);
+
+        // 5. 混乱で逸れた先（dir=2: dx=-1, dy=0）に敵あり → 新方向 (-1, 0) で一時武器攻撃
+        final int[] enemyDir = { 0, 0 };
+        final int[] enemyWeaponCount = { 0 };
+        boolean confusedEnemyResult = MallScreen.executeTemporaryWeaponAttack(tempWeapon, false, 0, true,
+                new MallScreen.TemporaryWeaponActionCallbacks() {
+                    @Override public boolean hasEnemyAt(int dx, int dy) {
+                        return (dx == 0 && dy == 1) || (dx == -1 && dy == 0);
+                    }
+                    @Override public boolean hasCartAt(int dx, int dy) { return false; }
+                    @Override public boolean beginPlayerAction() { return true; }
+                    @Override public void clearBlockedCartTarget() {}
+                    @Override public int nextRandomDirectionIndex() { return 2; } // (-1, 0)
+                    @Override public void onConfusedDirectionResolved(int f) {}
+                    @Override public void attackEnemyWithTemporaryWeapon(Item w, int dx, int dy) {
+                        assertSame(tempWeapon, w);
+                        enemyWeaponCount[0]++;
+                        enemyDir[0] = dx;
+                        enemyDir[1] = dy;
+                    }
+                    @Override public void pushOrDestroyCartAt(int dx, int dy) {}
+                    @Override public void onConfusedMiss() { org.junit.Assert.fail("敵がいれば空振りにならない"); }
+                });
+        assertTrue(confusedEnemyResult);
+        assertEquals(1, enemyWeaponCount[0]);
+        assertEquals(-1, enemyDir[0]);
+        assertEquals(0, enemyDir[1]);
+
+        // 6. 非混乱時は正面（dir=0: dx=0, dy=1）の敵をそのまま一時武器攻撃し、混乱通知は呼ばれない
+        final int[] normalCleared = { 0 };
+        final int[] normalAttack = { 0 };
+        final int[] normalConfusedNotify = { 0 };
+        boolean normalResult = MallScreen.executeTemporaryWeaponAttack(tempWeapon, false, 0, false,
+                new MallScreen.TemporaryWeaponActionCallbacks() {
+                    @Override public boolean hasEnemyAt(int dx, int dy) { return dx == 0 && dy == 1; }
+                    @Override public boolean hasCartAt(int dx, int dy) { return false; }
+                    @Override public boolean beginPlayerAction() { return true; }
+                    @Override public void clearBlockedCartTarget() { normalCleared[0]++; }
+                    @Override public int nextRandomDirectionIndex() { return 4; }
+                    @Override public void onConfusedDirectionResolved(int f) { normalConfusedNotify[0]++; }
+                    @Override public void attackEnemyWithTemporaryWeapon(Item w, int dx, int dy) {
+                        normalAttack[0]++;
+                        assertEquals(0, dx);
+                        assertEquals(1, dy);
+                    }
+                    @Override public void pushOrDestroyCartAt(int dx, int dy) {}
+                    @Override public void onConfusedMiss() {}
+                });
+        assertTrue(normalResult);
+        assertEquals(1, normalCleared[0]);
+        assertEquals(1, normalAttack[0]);
+        assertEquals(0, normalConfusedNotify[0]);
+    }
 }
