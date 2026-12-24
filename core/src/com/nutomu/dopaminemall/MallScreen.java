@@ -1497,6 +1497,43 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
+     * tryMove() における預かりNPC接触の扱い（Issue #377）。
+     */
+    enum NpcBumpAction {
+        /** 事前チェックでターン・鈍足トグル・吸着脱出を消費せずにメニューを開く。 */
+        OPEN_MENU_NO_TURN,
+        /** 混乱中のランダム移動先がNPC：リロール防止のためメニューを開かず衝突SE＋1ターン消費（Issue #83）。 */
+        CONFUSED_BUMP_CONSUME_TURN,
+        /** 事前チェックを行わず beginPlayerAction() へ進む（行動不能・混乱・敵優先・NPCなし）。 */
+        DEFER_TO_BEGIN_ACTION
+    }
+
+    /**
+     * 方向キー移動で預かりNPCへ接触する際の事前チェック方針を判定する（Issue #377）。
+     * 非行動不能・非混乱時は、鈍足のトグル状態や吸着床（stuckStage > 0）にかかわらず
+     * beginPlayerAction() より前でメニューを開く（Aボタン会話 openNpcMenuInFront() と一貫）。
+     */
+    static NpcBumpAction resolvePreCheckNpcBump(
+            StatusEffect.Holder status, boolean enemyAtTarget, boolean npcAtTarget) {
+        if (!npcAtTarget || enemyAtTarget) {
+            return NpcBumpAction.DEFER_TO_BEGIN_ACTION;
+        }
+        if (status.incapacitated() || status.has(StatusEffect.Kind.CONFUSION)) {
+            return NpcBumpAction.DEFER_TO_BEGIN_ACTION;
+        }
+        return NpcBumpAction.OPEN_MENU_NO_TURN;
+    }
+
+    /**
+     * beginPlayerAction() 通過後に預かりNPCへ接触した場合の扱いを判定する（Issue #377）。
+     * 非混乱時は事前チェックで処理済みのため、通常は混乱中のランダム移動先がNPCだった場合のみ到達する。
+     * 混乱中は壁・カート（Issue #83）と同様にメニューを開かず衝突扱い＋1ターン消費とし、リロールを防ぐ。
+     */
+    static NpcBumpAction resolvePostActionNpcBump(boolean confused) {
+        return confused ? NpcBumpAction.CONFUSED_BUMP_CONSUME_TURN : NpcBumpAction.OPEN_MENU_NO_TURN;
+    }
+
+    /**
      * 移動を試みる。移動先に敵がいたらぶつかり攻撃をする。
      * プレイヤーの行動のあと、敵が1回ずつ行動する（ターン制）。
      * 移動または攻撃できたら true、壁にぶつかるなどで動けなければ false を返す。
@@ -1510,7 +1547,19 @@ public class MallScreen implements Screen, InputProcessor {
         if (!playerStatus.incapacitated() && !playerStatus.has(StatusEffect.Kind.CONFUSION)) {
             int preNx = playerX + dx;
             int preNy = playerY + dy;
-            if (enemyAt(preNx, preNy) == null) {
+            boolean hasPreEnemy = enemyAt(preNx, preNy) != null;
+            DepositNpc.FloorNpc preNpc = hasPreEnemy ? null : depositNpcs.npcAt(preNx, preNy);
+            if (resolvePreCheckNpcBump(playerStatus, hasPreEnemy, preNpc != null)
+                    == NpcBumpAction.OPEN_MENU_NO_TURN) {
+                // 預かりNPC（Issue #151 / #377）：非行動不能・非混乱時は beginPlayerAction() より前に拾い、
+                // ターン非消費・鈍足トグル非消費でメニューを開く（Aボタン会話 openNpcMenuInFront() と一貫）。
+                // 吸着床の脱出判定より前のため、吸着中も脱出判定なしでメニューが開く現行線引きを維持する。
+                blockedCartTarget = null;
+                playerFacing = directionOf(dx, dy);
+                openNpcMenu(preNpc);
+                return false;
+            }
+            if (!hasPreEnemy) {
                 Floor.Cart preCart = floor.cartAt(preNx, preNy);
                 if (preCart != null) {
                     // にゅーいち決定（2026-12-20、Issue #249）：方向キー単独ではカートを押さない（攻撃で押す）。
@@ -1539,7 +1588,7 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         // 混乱：ランダムな方向に動く（2026-12-13決定）。
-        // 混乱中は移動先が壁・押せないカートでも1ターン消費する（Issue #83。
+        // 混乱中は移動先が壁・押せないカート・預かりNPCでも1ターン消費する（Issue #83 / #377。
         // ターン非消費だと方向キーを押し直して移動方向を再抽選できてしまう）。
         boolean confused = playerStatus.has(StatusEffect.Kind.CONFUSION);
         if (confused) {
@@ -1556,9 +1605,21 @@ public class MallScreen implements Screen, InputProcessor {
             attackEnemyAt(nx, ny, target);
             return true;
         }
-        // 預かりNPC（Issue #151）：ぶつかると話しかけてメニューを開く（ターン消費なし）。
+        // 預かりNPC衝突処理（Issue #151 / #377）：
+        // 非行動不能・非混乱時は上の事前チェックで処理済み、睡眠・麻痺・鈍足スキップ時は
+        // beginPlayerAction() で早期リターンするため、ここへ到達するのは実質「混乱中のランダム移動先が
+        // 預かりNPCだった場合」のみ。混乱中は壁・カート（Issue #83）と同様にメニューを開かず
+        // 衝突SE＋1ターン消費とし、メニューを閉じて方向キーを押し直すリロールを防ぐ。
+        // メッセージは混乱時に既に msg.status_confused が出ているため、新規文言を足さずそのまま残す。
         DepositNpc.FloorNpc bumpedNpc = depositNpcs.npcAt(nx, ny);
         if (bumpedNpc != null) {
+            if (resolvePostActionNpcBump(confused) == NpcBumpAction.CONFUSED_BUMP_CONSUME_TURN) {
+                sfx.playBump();
+                turn++;
+                pendingTurnAction = TURN_ACTION_WAIT;
+                enemyTurn();
+                return true;
+            }
             openNpcMenu(bumpedNpc);
             return false;
         }
