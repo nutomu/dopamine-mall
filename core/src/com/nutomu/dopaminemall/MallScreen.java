@@ -3214,12 +3214,19 @@ public class MallScreen implements Screen, InputProcessor {
         int ny = playerY + dy * 2;
         Enemy target = enemyAt(nx, ny);
         if (!playerStatus.incapacitated()) {
+            boolean midWalkable = floor.isWalkable(midX, midY);
+            boolean midHasEnemy = enemyAt(midX, midY) != null;
+            boolean midHasCart = floor.cartAt(midX, midY) != null;
+            boolean midHasNpc = depositNpcs != null && depositNpcs.npcAt(midX, midY) != null;
+            boolean blockedByBossBoundary = isBlockedByBossRoomBoundary(
+                    floor, playerX, playerY, nx, ny);
+            boolean hasTarget = target != null;
             if (!confused && !canHitAndAwayTarget(
-                    floor.isWalkable(midX, midY),
-                    enemyAt(midX, midY) != null,
-                    floor.cartAt(midX, midY) != null,
-                    target != null)) {
-                setMessage(Localization.t("msg.no_enemy_ahead"));
+                    midWalkable, midHasEnemy, midHasCart, midHasNpc,
+                    blockedByBossBoundary, hasTarget)) {
+                setMessage(Localization.t(resolveHitAndAwayBlockedMessageKey(
+                        midWalkable, midHasEnemy, midHasCart, midHasNpc,
+                        blockedByBossBoundary, hasTarget)));
                 return false;
             }
             if (dopamine < DOPAMINE_COST_HIT_AND_AWAY) {
@@ -3230,7 +3237,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (!beginPlayerAction()) {
             return true;
         }
-        // 混乱中はランダム方向へ攻撃を試み、成立時のみDP消費、対象なし／中間遮蔽時は空振り＋1ターン消費（Issue #133）。
+        // 混乱中はランダム方向へ攻撃を試み、成立時のみDP消費、対象なし／中間遮蔽／ボス部屋境界時は空振り＋1ターン消費（Issue #133 / #382）。
         if (confused) {
             int[] d = DIR_DXY[playRng.nextInt(DIR_DXY.length)];
             dx = d[0];
@@ -3246,6 +3253,8 @@ public class MallScreen implements Screen, InputProcessor {
                     floor.isWalkable(midX, midY),
                     enemyAt(midX, midY) != null,
                     floor.cartAt(midX, midY) != null,
+                    depositNpcs != null && depositNpcs.npcAt(midX, midY) != null,
+                    isBlockedByBossRoomBoundary(floor, playerX, playerY, nx, ny),
                     target != null)) {
                 sfx.playBump();
                 turn++;
@@ -4968,15 +4977,46 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * ヒットアンドアウェイ（2マス先攻撃）の射程・遮蔽条件の共通判定（Issue #363）。
-     * 1マス先が歩行可能かつ敵・カートで遮蔽されておらず、2マス先に敵がいる場合のみ {@code true}。
+     * ボス部屋外（入口タイル含む）からボス部屋内への攻撃・境界跨ぎかどうかを判定する（Issue #382）。
+     * 起動状態によらず一貫して遮断し、部屋内からの発動およびボス部屋なしフロアは {@code false}。
      */
-    static boolean canHitAndAwayTarget(boolean midWalkable, boolean midHasEnemy,
-            boolean midHasCart, boolean targetHasEnemy) {
-        return midWalkable && !midHasEnemy && !midHasCart && targetHasEnemy;
+    static boolean isBlockedByBossRoomBoundary(Floor floor, int fromX, int fromY,
+            int toX, int toY) {
+        return floor != null
+                && floor.hasBossRoom
+                && !floor.isInBossRoom(fromX, fromY)
+                && floor.isInBossRoom(toX, toY);
     }
 
-    /** ヒットアンドアウェイの射程（2マス先、1マス先は障害物・敵なし）に敵がいるか（Issue #261 / #363）。 */
+    /**
+     * ヒットアンドアウェイ（2マス先攻撃）の射程・遮蔽・ボス部屋境界条件の共通判定（Issue #363 / #382）。
+     * 1マス先が歩行可能かつ敵・カート・預かりNPCで遮蔽されておらず、
+     * ボス部屋外から部屋内への境界跨ぎでなく、2マス先に敵がいる場合のみ {@code true}。
+     */
+    static boolean canHitAndAwayTarget(boolean midWalkable, boolean midHasEnemy,
+            boolean midHasCart, boolean midHasNpc, boolean blockedByBossRoomBoundary,
+            boolean targetHasEnemy) {
+        return midWalkable && !midHasEnemy && !midHasCart && !midHasNpc
+                && !blockedByBossRoomBoundary && targetHasEnemy;
+    }
+
+    /**
+     * ヒットアンドアウェイ通常ルートの事前チェックで弾かれた際の表示メッセージキーを返す（Issue #382）。
+     * 2マス先に敵がおり、1マス先の遮蔽はないがボス部屋外→部屋内の境界跨ぎで弾かれた場合のみ
+     * 専用文言 {@code msg.hit_and_away_boss_room_boundary} を返し、
+     * 預かりNPC遮蔽や対象なし等では既存の {@code msg.no_enemy_ahead} を返す。
+     */
+    static String resolveHitAndAwayBlockedMessageKey(boolean midWalkable, boolean midHasEnemy,
+            boolean midHasCart, boolean midHasNpc, boolean blockedByBossRoomBoundary,
+            boolean targetHasEnemy) {
+        if (midWalkable && !midHasEnemy && !midHasCart && !midHasNpc
+                && blockedByBossRoomBoundary && targetHasEnemy) {
+            return "msg.hit_and_away_boss_room_boundary";
+        }
+        return "msg.no_enemy_ahead";
+    }
+
+    /** ヒットアンドアウェイの射程（2マス先、1マス先は障害物・敵・NPCなし、ボス部屋境界跨ぎなし）に敵がいるか（Issue #261 / #363 / #382）。 */
     private boolean hasHitAndAwayTarget() {
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
@@ -4988,6 +5028,8 @@ public class MallScreen implements Screen, InputProcessor {
                 floor.isWalkable(midX, midY),
                 enemyAt(midX, midY) != null,
                 floor.cartAt(midX, midY) != null,
+                depositNpcs != null && depositNpcs.npcAt(midX, midY) != null,
+                isBlockedByBossRoomBoundary(floor, playerX, playerY, tx, ty),
                 enemyAt(tx, ty) != null);
     }
 

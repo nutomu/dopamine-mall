@@ -618,26 +618,125 @@ public class QuickActionSelectorTest {
         assertFalse(openDeadSel.isLockedUntilRelease());
     }
 
+    private static Floor makeHitAndAwayTestFloor(boolean withBossRoom) {
+        Floor f = new Floor(FloorType.TENANT, 18, 14);
+        for (int x = 0; x < f.w; x++) {
+            for (int y = 0; y < f.h; y++) {
+                f.tiles[x][y] = (x == 0 || y == 0 || x == f.w - 1 || y == f.h - 1)
+                        ? Floor.Tile.WALL
+                        : Floor.Tile.FLOOR;
+            }
+        }
+        if (withBossRoom) {
+            f.hasBossRoom = true;
+            f.bossRoomX0 = 5;
+            f.bossRoomY0 = 3;
+            f.bossRoomX1 = 13;
+            f.bossRoomY1 = 9;
+            for (int x = 4; x <= 14; x++) {
+                f.tiles[x][2] = Floor.Tile.WALL;
+                f.tiles[x][10] = Floor.Tile.WALL;
+            }
+            for (int y = 2; y <= 10; y++) {
+                f.tiles[4][y] = Floor.Tile.WALL;
+                f.tiles[14][y] = Floor.Tile.WALL;
+            }
+            f.tiles[7][2] = Floor.Tile.FLOOR;
+            f.bossDoorX = 7;
+            f.bossDoorY = 2;
+        }
+        return f;
+    }
+
     @Test
     public void canHitAndAwayTargetChecksMidEnemyWallCartAndTargetPresence() {
-        // 1マス先が空（歩行可能・敵なし・カートなし）＋2マス先に敵 → true
-        assertTrue(MallScreen.canHitAndAwayTarget(true, false, false, true));
+        // 1マス先が空（歩行可能・敵なし・カートなし・預かりNPCなし・ボス部屋境界なし）＋2マス先に敵 → true
+        assertTrue(MallScreen.canHitAndAwayTarget(true, false, false, false, false, true));
 
         // 1マス先に敵（敵2体並び・巨大ボス隣接）かつ2マス先に敵 → false
-        assertFalse(MallScreen.canHitAndAwayTarget(true, true, false, true));
+        assertFalse(MallScreen.canHitAndAwayTarget(true, true, false, false, false, true));
 
         // 1マス先が壁（歩行不可）かつ2マス先に敵 → false
-        assertFalse(MallScreen.canHitAndAwayTarget(false, false, false, true));
+        assertFalse(MallScreen.canHitAndAwayTarget(false, false, false, false, false, true));
 
         // 1マス先がカートかつ2マス先に敵 → false
-        assertFalse(MallScreen.canHitAndAwayTarget(true, false, true, true));
+        assertFalse(MallScreen.canHitAndAwayTarget(true, false, true, false, false, true));
+
+        // 1マス先が預かりNPCかつ2マス先に敵 → false（Issue #382）
+        assertFalse(MallScreen.canHitAndAwayTarget(true, false, false, true, false, true));
+
+        // ボス部屋外→部屋内の境界跨ぎ → false（Issue #382）
+        assertFalse(MallScreen.canHitAndAwayTarget(true, false, false, false, true, true));
 
         // 2マス先に敵なし（1マス先が空）→ false
-        assertFalse(MallScreen.canHitAndAwayTarget(true, false, false, false));
+        assertFalse(MallScreen.canHitAndAwayTarget(true, false, false, false, false, false));
 
-        // 複合遮蔽（壁＋敵、敵＋カート等）→ false
-        assertFalse(MallScreen.canHitAndAwayTarget(false, true, false, true));
-        assertFalse(MallScreen.canHitAndAwayTarget(true, true, true, true));
+        // 複合遮蔽（壁＋敵、敵＋カート＋NPC等）→ false
+        assertFalse(MallScreen.canHitAndAwayTarget(false, true, false, false, false, true));
+        assertFalse(MallScreen.canHitAndAwayTarget(true, true, true, true, true, true));
+    }
+
+    @Test
+    public void hitAndAwayBossRoomBoundaryBlocksOutsideToInsideAndAllowsInsideAndNoBossFloor() {
+        Floor bossFloor = makeHitAndAwayTestFloor(true);
+
+        // 部屋外（入口の1マス外: 7,1）→ 部屋内（7,3）：入口タイル(7,2)は歩行可能だが境界跨ぎで不可
+        assertTrue(bossFloor.isWalkable(7, 2));
+        assertTrue(MallScreen.isBlockedByBossRoomBoundary(bossFloor, 7, 1, 7, 3));
+        assertFalse(MallScreen.canHitAndAwayTarget(
+                bossFloor.isWalkable(7, 2), false, false, false,
+                MallScreen.isBlockedByBossRoomBoundary(bossFloor, 7, 1, 7, 3), true));
+
+        // 部屋外（入口タイル上: 7,2）→ 部屋内（7,4）：境界跨ぎで不可
+        assertTrue(bossFloor.isWalkable(7, 3));
+        assertTrue(MallScreen.isBlockedByBossRoomBoundary(bossFloor, 7, 2, 7, 4));
+        assertFalse(MallScreen.canHitAndAwayTarget(
+                bossFloor.isWalkable(7, 3), false, false, false,
+                MallScreen.isBlockedByBossRoomBoundary(bossFloor, 7, 2, 7, 4), true));
+
+        // 部屋内（7,3）→ 部屋内（7,5）：通常どおり可
+        assertFalse(MallScreen.isBlockedByBossRoomBoundary(bossFloor, 7, 3, 7, 5));
+        assertTrue(MallScreen.canHitAndAwayTarget(
+                bossFloor.isWalkable(7, 4), false, false, false,
+                MallScreen.isBlockedByBossRoomBoundary(bossFloor, 7, 3, 7, 5), true));
+
+        // ボス部屋なしフロア：影響なし（同座標でも可）
+        Floor normalFloor = makeHitAndAwayTestFloor(false);
+        assertFalse(MallScreen.isBlockedByBossRoomBoundary(normalFloor, 7, 1, 7, 3));
+        assertTrue(MallScreen.canHitAndAwayTarget(
+                normalFloor.isWalkable(7, 2), false, false, false,
+                MallScreen.isBlockedByBossRoomBoundary(normalFloor, 7, 1, 7, 3), true));
+        assertFalse(MallScreen.isBlockedByBossRoomBoundary(normalFloor, 7, 2, 7, 4));
+        assertTrue(MallScreen.canHitAndAwayTarget(
+                normalFloor.isWalkable(7, 3), false, false, false,
+                MallScreen.isBlockedByBossRoomBoundary(normalFloor, 7, 2, 7, 4), true));
+    }
+
+    @Test
+    public void resolveHitAndAwayBlockedMessageKeyDistinguishesBossRoomBoundary() {
+        // 遮蔽なし＋2マス先に敵あり＋ボス部屋境界跨ぎ → 専用文言
+        String key = MallScreen.resolveHitAndAwayBlockedMessageKey(
+                true, false, false, false, true, true);
+        assertEquals("msg.hit_and_away_boss_room_boundary", key);
+        assertTrue(Localization.t(key).contains("ボス部屋"));
+
+        // 1マス先が預かりNPC遮蔽 → 既存文言（境界跨ぎの有無によらず）
+        assertEquals("msg.no_enemy_ahead", MallScreen.resolveHitAndAwayBlockedMessageKey(
+                true, false, false, true, false, true));
+        assertEquals("msg.no_enemy_ahead", MallScreen.resolveHitAndAwayBlockedMessageKey(
+                true, false, false, true, true, true));
+
+        // 1マス先が壁・敵・カート遮蔽または対象なし → 既存文言
+        assertEquals("msg.no_enemy_ahead", MallScreen.resolveHitAndAwayBlockedMessageKey(
+                false, false, false, false, true, true));
+        assertEquals("msg.no_enemy_ahead", MallScreen.resolveHitAndAwayBlockedMessageKey(
+                true, true, false, false, true, true));
+        assertEquals("msg.no_enemy_ahead", MallScreen.resolveHitAndAwayBlockedMessageKey(
+                true, false, true, false, true, true));
+        assertEquals("msg.no_enemy_ahead", MallScreen.resolveHitAndAwayBlockedMessageKey(
+                true, false, false, false, true, false));
+        assertEquals("msg.no_enemy_ahead", MallScreen.resolveHitAndAwayBlockedMessageKey(
+                true, false, false, false, false, false));
     }
 
     @Test

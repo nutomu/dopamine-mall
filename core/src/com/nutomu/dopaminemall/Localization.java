@@ -794,6 +794,8 @@ public final class Localization {
         put("msg.throw_cart", "The %s hit the shopping cart.", "%sはショッピングカートに当たった。");
         put("msg.throw_boss_room_boundary", "The %s stopped at the boss room entrance.",
                 "%sはボス部屋の入口で止まった。");
+        put("msg.hit_and_away_boss_room_boundary", "Can't reach inside the boss room from outside.",
+                "ボス部屋の外からは届かない。");
         // 床ギミックとボス部屋（2026-12-13決定）のメッセージ。
         put("msg.boss_room_enter", "The boss room! %s is waiting inside!",
                 "ボス部屋だ！%sが待ち構えている！");
