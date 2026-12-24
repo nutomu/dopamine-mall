@@ -16,5 +16,10 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v3
+      - name: Check asset dashboard generator
+        run: |
+          python3 -m unittest tools.test_generate_asset_dashboard
+          python3 tools/generate_asset_dashboard.py \
+            --output /tmp/asset-dashboard --check
       - name: Run core tests and compile Desktop/HTML
         run: ./gradlew :core:test :desktop:compileJava :html:compileJava --console=plain
