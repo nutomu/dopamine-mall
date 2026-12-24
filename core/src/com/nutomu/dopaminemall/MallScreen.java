@@ -3577,6 +3577,8 @@ public class MallScreen implements Screen, InputProcessor {
             items.add(item);
             return;
         }
+        // ボス部屋外（入口タイル含む）からのドロップが近傍探索でボス部屋内へはみ出さないようにする（Issue #379）。
+        boolean originInBossRoom = floor.isInBossRoom(x, y);
         for (int dy = -1; dy <= 1; dy++) {
             for (int dx = -1; dx <= 1; dx++) {
                 if (dx == 0 && dy == 0) {
@@ -3585,6 +3587,9 @@ public class MallScreen implements Screen, InputProcessor {
                 int nx = x + dx;
                 int ny = y + dy;
                 if (!floor.isWalkable(nx, ny)) {
+                    continue;
+                }
+                if (!originInBossRoom && floor.isInBossRoom(nx, ny)) {
                     continue;
                 }
                 if (GimmickLogic.enemyAt(enemies, nx, ny) != null
@@ -5427,6 +5432,12 @@ public class MallScreen implements Screen, InputProcessor {
         if (res.stopReason == ProjectileAndCartLogic.ThrowStopReason.CART) {
             if (!res.hitAny) {
                 setMessage(Localization.t("msg.throw_cart", throwKind.label()));
+            }
+            return true;
+        }
+        if (res.stopReason == ProjectileAndCartLogic.ThrowStopReason.BOSS_ROOM_BOUNDARY) {
+            if (!res.hitAny) {
+                setMessage(Localization.t("msg.throw_boss_room_boundary", throwKind.label()));
             }
             return true;
         }
