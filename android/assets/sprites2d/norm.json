@@ -11567,6 +11567,1158 @@
   "x": 0,
   "y": 0
  },
+ "sentai_hero_d0_f0": {
+  "area": 9826,
+  "h": 199,
+  "scale": 1.026,
+  "w": 91,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_hero_d0_f1": {
+  "area": 9946,
+  "h": 200,
+  "scale": 1.026,
+  "w": 82,
+  "x": 9,
+  "y": 4
+ },
+ "sentai_hero_d0_f2": {
+  "area": 9868,
+  "h": 200,
+  "scale": 1.026,
+  "w": 94,
+  "x": 6,
+  "y": 4
+ },
+ "sentai_hero_d0_f3": {
+  "area": 9630,
+  "h": 201,
+  "scale": 1.026,
+  "w": 112,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_hero_d0_f4": {
+  "area": 10069,
+  "h": 201,
+  "scale": 1.026,
+  "w": 122,
+  "x": 8,
+  "y": 4
+ },
+ "sentai_hero_d0_f5": {
+  "area": 9799,
+  "h": 200,
+  "scale": 1.026,
+  "w": 122,
+  "x": 9,
+  "y": 4
+ },
+ "sentai_hero_d0_f6": {
+  "area": 9636,
+  "h": 200,
+  "scale": 1.026,
+  "w": 106,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_hero_d0_f7": {
+  "area": 10189,
+  "h": 200,
+  "scale": 1.026,
+  "w": 88,
+  "x": 7,
+  "y": 4
+ },
+ "sentai_hero_d0_idle": {
+  "area": 10394,
+  "h": 201,
+  "scale": 1.021,
+  "w": 85,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d1_f0": {
+  "area": 9993,
+  "h": 200,
+  "scale": 1.026,
+  "w": 116,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_hero_d1_f1": {
+  "area": 9806,
+  "h": 200,
+  "scale": 1.026,
+  "w": 98,
+  "x": 8,
+  "y": 4
+ },
+ "sentai_hero_d1_f2": {
+  "area": 10015,
+  "h": 200,
+  "scale": 1.026,
+  "w": 86,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d1_f3": {
+  "area": 9886,
+  "h": 200,
+  "scale": 1.026,
+  "w": 101,
+  "x": 9,
+  "y": 4
+ },
+ "sentai_hero_d1_f4": {
+  "area": 9882,
+  "h": 200,
+  "scale": 1.026,
+  "w": 96,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_hero_d1_f5": {
+  "area": 10034,
+  "h": 200,
+  "scale": 1.026,
+  "w": 82,
+  "x": -1,
+  "y": 4
+ },
+ "sentai_hero_d1_f6": {
+  "area": 10360,
+  "h": 201,
+  "scale": 1.026,
+  "w": 99,
+  "x": 7,
+  "y": 4
+ },
+ "sentai_hero_d1_f7": {
+  "area": 10349,
+  "h": 200,
+  "scale": 1.026,
+  "w": 122,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_hero_d1_idle": {
+  "area": 10226,
+  "h": 201,
+  "scale": 1.021,
+  "w": 86,
+  "x": 2,
+  "y": 4
+ },
+ "sentai_hero_d2_f0": {
+  "area": 8367,
+  "h": 200,
+  "scale": 1.026,
+  "w": 62,
+  "x": 2,
+  "y": 4
+ },
+ "sentai_hero_d2_f1": {
+  "area": 7723,
+  "h": 200,
+  "scale": 1.026,
+  "w": 60,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d2_f2": {
+  "area": 8184,
+  "h": 200,
+  "scale": 1.026,
+  "w": 64,
+  "x": 6,
+  "y": 4
+ },
+ "sentai_hero_d2_f3": {
+  "area": 8268,
+  "h": 199,
+  "scale": 1.026,
+  "w": 82,
+  "x": 7,
+  "y": 4
+ },
+ "sentai_hero_d2_f4": {
+  "area": 8170,
+  "h": 201,
+  "scale": 1.026,
+  "w": 66,
+  "x": 0,
+  "y": 4
+ },
+ "sentai_hero_d2_f5": {
+  "area": 7706,
+  "h": 200,
+  "scale": 1.026,
+  "w": 60,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d2_f6": {
+  "area": 9177,
+  "h": 200,
+  "scale": 1.026,
+  "w": 71,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d2_f7": {
+  "area": 9280,
+  "h": 199,
+  "scale": 1.026,
+  "w": 78,
+  "x": 6,
+  "y": 4
+ },
+ "sentai_hero_d2_idle": {
+  "area": 8367,
+  "h": 201,
+  "scale": 1.021,
+  "w": 59,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_hero_d3_f0": {
+  "area": 9236,
+  "h": 201,
+  "scale": 1.026,
+  "w": 77,
+  "x": 6,
+  "y": 4
+ },
+ "sentai_hero_d3_f1": {
+  "area": 9032,
+  "h": 200,
+  "scale": 1.026,
+  "w": 64,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_hero_d3_f2": {
+  "area": 8985,
+  "h": 200,
+  "scale": 1.026,
+  "w": 73,
+  "x": 8,
+  "y": 4
+ },
+ "sentai_hero_d3_f3": {
+  "area": 8795,
+  "h": 200,
+  "scale": 1.026,
+  "w": 87,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_hero_d3_f4": {
+  "area": 8829,
+  "h": 200,
+  "scale": 1.026,
+  "w": 69,
+  "x": 2,
+  "y": 4
+ },
+ "sentai_hero_d3_f5": {
+  "area": 8564,
+  "h": 200,
+  "scale": 1.026,
+  "w": 67,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_hero_d3_f6": {
+  "area": 9287,
+  "h": 199,
+  "scale": 1.026,
+  "w": 80,
+  "x": 7,
+  "y": 4
+ },
+ "sentai_hero_d3_f7": {
+  "area": 9788,
+  "h": 200,
+  "scale": 1.026,
+  "w": 88,
+  "x": 8,
+  "y": 4
+ },
+ "sentai_hero_d3_idle": {
+  "area": 10640,
+  "h": 201,
+  "scale": 1.021,
+  "w": 87,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d4_f0": {
+  "area": 9365,
+  "h": 199,
+  "scale": 1.026,
+  "w": 88,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d4_f1": {
+  "area": 9559,
+  "h": 200,
+  "scale": 1.026,
+  "w": 86,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d4_f2": {
+  "area": 9785,
+  "h": 200,
+  "scale": 1.026,
+  "w": 76,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d4_f3": {
+  "area": 9183,
+  "h": 200,
+  "scale": 1.026,
+  "w": 74,
+  "x": 2,
+  "y": 4
+ },
+ "sentai_hero_d4_f4": {
+  "area": 9082,
+  "h": 200,
+  "scale": 1.026,
+  "w": 80,
+  "x": 0,
+  "y": 4
+ },
+ "sentai_hero_d4_f5": {
+  "area": 9048,
+  "h": 200,
+  "scale": 1.026,
+  "w": 82,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d4_f6": {
+  "area": 9358,
+  "h": 199,
+  "scale": 1.026,
+  "w": 73,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d4_f7": {
+  "area": 9424,
+  "h": 200,
+  "scale": 1.026,
+  "w": 78,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d4_idle": {
+  "area": 10581,
+  "h": 201,
+  "scale": 1.021,
+  "w": 89,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_hero_d5_f0": {
+  "area": 8366,
+  "h": 200,
+  "scale": 1.026,
+  "w": 66,
+  "x": 0,
+  "y": 4
+ },
+ "sentai_hero_d5_f1": {
+  "area": 9292,
+  "h": 199,
+  "scale": 1.026,
+  "w": 84,
+  "x": 0,
+  "y": 4
+ },
+ "sentai_hero_d5_f2": {
+  "area": 9265,
+  "h": 201,
+  "scale": 1.026,
+  "w": 83,
+  "x": 1,
+  "y": 4
+ },
+ "sentai_hero_d5_f3": {
+  "area": 8053,
+  "h": 201,
+  "scale": 1.026,
+  "w": 60,
+  "x": 0,
+  "y": 4
+ },
+ "sentai_hero_d5_f4": {
+  "area": 8219,
+  "h": 200,
+  "scale": 1.026,
+  "w": 59,
+  "x": 1,
+  "y": 4
+ },
+ "sentai_hero_d5_f5": {
+  "area": 8448,
+  "h": 200,
+  "scale": 1.026,
+  "w": 84,
+  "x": -2,
+  "y": 4
+ },
+ "sentai_hero_d5_f6": {
+  "area": 8194,
+  "h": 201,
+  "scale": 1.026,
+  "w": 78,
+  "x": 7,
+  "y": 4
+ },
+ "sentai_hero_d5_f7": {
+  "area": 7508,
+  "h": 200,
+  "scale": 1.026,
+  "w": 60,
+  "x": 2,
+  "y": 4
+ },
+ "sentai_hero_d5_idle": {
+  "area": 10526,
+  "h": 201,
+  "scale": 1.021,
+  "w": 87,
+  "x": 6,
+  "y": 4
+ },
+ "sentai_hero_d6_f0": {
+  "area": 9271,
+  "h": 200,
+  "scale": 1.026,
+  "w": 79,
+  "x": 1,
+  "y": 4
+ },
+ "sentai_hero_d6_f1": {
+  "area": 8076,
+  "h": 201,
+  "scale": 1.026,
+  "w": 59,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_hero_d6_f2": {
+  "area": 8054,
+  "h": 200,
+  "scale": 1.026,
+  "w": 58,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_hero_d6_f3": {
+  "area": 8049,
+  "h": 200,
+  "scale": 1.026,
+  "w": 77,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_hero_d6_f4": {
+  "area": 7684,
+  "h": 200,
+  "scale": 1.026,
+  "w": 59,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_hero_d6_f5": {
+  "area": 9163,
+  "h": 200,
+  "scale": 1.026,
+  "w": 72,
+  "x": 2,
+  "y": 4
+ },
+ "sentai_hero_d6_f6": {
+  "area": 8702,
+  "h": 199,
+  "scale": 1.026,
+  "w": 69,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_hero_d6_f7": {
+  "area": 8063,
+  "h": 200,
+  "scale": 1.026,
+  "w": 59,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_hero_d6_idle": {
+  "area": 8371,
+  "h": 201,
+  "scale": 1.021,
+  "w": 59,
+  "x": 2,
+  "y": 4
+ },
+ "sentai_hero_d7_f0": {
+  "area": 9778,
+  "h": 199,
+  "scale": 1.026,
+  "w": 79,
+  "x": 6,
+  "y": 4
+ },
+ "sentai_hero_d7_f1": {
+  "area": 9961,
+  "h": 199,
+  "scale": 1.026,
+  "w": 83,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_hero_d7_f2": {
+  "area": 9656,
+  "h": 199,
+  "scale": 1.026,
+  "w": 92,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_hero_d7_f3": {
+  "area": 9528,
+  "h": 200,
+  "scale": 1.026,
+  "w": 97,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_hero_d7_f4": {
+  "area": 9580,
+  "h": 200,
+  "scale": 1.026,
+  "w": 90,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_hero_d7_f5": {
+  "area": 9892,
+  "h": 200,
+  "scale": 1.026,
+  "w": 85,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_hero_d7_f6": {
+  "area": 9717,
+  "h": 200,
+  "scale": 1.026,
+  "w": 77,
+  "x": 7,
+  "y": 4
+ },
+ "sentai_hero_d7_f7": {
+  "area": 9684,
+  "h": 199,
+  "scale": 1.026,
+  "w": 86,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_hero_d7_idle": {
+  "area": 10237,
+  "h": 201,
+  "scale": 1.018,
+  "w": 86,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_villain_d0_f0": {
+  "area": 13108,
+  "h": 200,
+  "scale": 1.026,
+  "w": 106,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_villain_d0_f1": {
+  "area": 13245,
+  "h": 200,
+  "scale": 1.026,
+  "w": 106,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_villain_d0_f2": {
+  "area": 13542,
+  "h": 200,
+  "scale": 1.026,
+  "w": 110,
+  "x": 0,
+  "y": 4
+ },
+ "sentai_villain_d0_f3": {
+  "area": 13432,
+  "h": 200,
+  "scale": 1.026,
+  "w": 112,
+  "x": -1,
+  "y": 4
+ },
+ "sentai_villain_d0_f4": {
+  "area": 13281,
+  "h": 199,
+  "scale": 1.026,
+  "w": 113,
+  "x": -2,
+  "y": 4
+ },
+ "sentai_villain_d0_f5": {
+  "area": 13322,
+  "h": 199,
+  "scale": 1.026,
+  "w": 111,
+  "x": -2,
+  "y": 4
+ },
+ "sentai_villain_d0_f6": {
+  "area": 13682,
+  "h": 200,
+  "scale": 1.026,
+  "w": 108,
+  "x": 0,
+  "y": 4
+ },
+ "sentai_villain_d0_f7": {
+  "area": 13238,
+  "h": 200,
+  "scale": 1.026,
+  "w": 106,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_villain_d0_idle": {
+  "area": 13303,
+  "h": 201,
+  "scale": 1.021,
+  "w": 106,
+  "x": 6,
+  "y": 4
+ },
+ "sentai_villain_d1_f0": {
+  "area": 12945,
+  "h": 200,
+  "scale": 1.026,
+  "w": 107,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_villain_d1_f1": {
+  "area": 12725,
+  "h": 200,
+  "scale": 1.026,
+  "w": 104,
+  "x": 6,
+  "y": 4
+ },
+ "sentai_villain_d1_f2": {
+  "area": 12775,
+  "h": 200,
+  "scale": 1.026,
+  "w": 103,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_villain_d1_f3": {
+  "area": 12927,
+  "h": 200,
+  "scale": 1.026,
+  "w": 107,
+  "x": -1,
+  "y": 4
+ },
+ "sentai_villain_d1_f4": {
+  "area": 13095,
+  "h": 200,
+  "scale": 1.026,
+  "w": 112,
+  "x": -2,
+  "y": 4
+ },
+ "sentai_villain_d1_f5": {
+  "area": 12960,
+  "h": 200,
+  "scale": 1.026,
+  "w": 113,
+  "x": -3,
+  "y": 4
+ },
+ "sentai_villain_d1_f6": {
+  "area": 12903,
+  "h": 199,
+  "scale": 1.026,
+  "w": 110,
+  "x": -3,
+  "y": 4
+ },
+ "sentai_villain_d1_f7": {
+  "area": 13015,
+  "h": 199,
+  "scale": 1.026,
+  "w": 106,
+  "x": 0,
+  "y": 4
+ },
+ "sentai_villain_d1_idle": {
+  "area": 13132,
+  "h": 201,
+  "scale": 1.021,
+  "w": 102,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_villain_d2_f0": {
+  "area": 11476,
+  "h": 199,
+  "scale": 1.026,
+  "w": 106,
+  "x": -4,
+  "y": 4
+ },
+ "sentai_villain_d2_f1": {
+  "area": 11125,
+  "h": 199,
+  "scale": 1.026,
+  "w": 99,
+  "x": -6,
+  "y": 4
+ },
+ "sentai_villain_d2_f2": {
+  "area": 10731,
+  "h": 200,
+  "scale": 1.026,
+  "w": 91,
+  "x": -6,
+  "y": 4
+ },
+ "sentai_villain_d2_f3": {
+  "area": 10811,
+  "h": 200,
+  "scale": 1.026,
+  "w": 86,
+  "x": -2,
+  "y": 4
+ },
+ "sentai_villain_d2_f4": {
+  "area": 11082,
+  "h": 200,
+  "scale": 1.026,
+  "w": 88,
+  "x": 2,
+  "y": 4
+ },
+ "sentai_villain_d2_f5": {
+  "area": 11241,
+  "h": 200,
+  "scale": 1.026,
+  "w": 86,
+  "x": -2,
+  "y": 4
+ },
+ "sentai_villain_d2_f6": {
+  "area": 11131,
+  "h": 199,
+  "scale": 1.026,
+  "w": 92,
+  "x": -5,
+  "y": 4
+ },
+ "sentai_villain_d2_f7": {
+  "area": 11588,
+  "h": 200,
+  "scale": 1.026,
+  "w": 101,
+  "x": -5,
+  "y": 4
+ },
+ "sentai_villain_d2_idle": {
+  "area": 10233,
+  "h": 201,
+  "scale": 1.021,
+  "w": 85,
+  "x": -6,
+  "y": 4
+ },
+ "sentai_villain_d3_f0": {
+  "area": 10704,
+  "h": 200,
+  "scale": 1.026,
+  "w": 96,
+  "x": -2,
+  "y": 4
+ },
+ "sentai_villain_d3_f1": {
+  "area": 11139,
+  "h": 200,
+  "scale": 1.026,
+  "w": 102,
+  "x": -3,
+  "y": 4
+ },
+ "sentai_villain_d3_f2": {
+  "area": 10847,
+  "h": 200,
+  "scale": 1.026,
+  "w": 109,
+  "x": -6,
+  "y": 4
+ },
+ "sentai_villain_d3_f3": {
+  "area": 10281,
+  "h": 200,
+  "scale": 1.026,
+  "w": 107,
+  "x": -6,
+  "y": 4
+ },
+ "sentai_villain_d3_f4": {
+  "area": 11454,
+  "h": 200,
+  "scale": 1.026,
+  "w": 102,
+  "x": -5,
+  "y": 4
+ },
+ "sentai_villain_d3_f5": {
+  "area": 12027,
+  "h": 200,
+  "scale": 1.026,
+  "w": 101,
+  "x": -2,
+  "y": 4
+ },
+ "sentai_villain_d3_f6": {
+  "area": 11340,
+  "h": 200,
+  "scale": 1.026,
+  "w": 109,
+  "x": -6,
+  "y": 4
+ },
+ "sentai_villain_d3_f7": {
+  "area": 10329,
+  "h": 199,
+  "scale": 1.026,
+  "w": 106,
+  "x": -7,
+  "y": 4
+ },
+ "sentai_villain_d3_idle": {
+  "area": 12636,
+  "h": 201,
+  "scale": 1.021,
+  "w": 101,
+  "x": 9,
+  "y": 4
+ },
+ "sentai_villain_d4_f0": {
+  "area": 12762,
+  "h": 200,
+  "scale": 1.026,
+  "w": 101,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_villain_d4_f1": {
+  "area": 12768,
+  "h": 200,
+  "scale": 1.026,
+  "w": 104,
+  "x": 1,
+  "y": 4
+ },
+ "sentai_villain_d4_f2": {
+  "area": 12900,
+  "h": 199,
+  "scale": 1.026,
+  "w": 103,
+  "x": 2,
+  "y": 4
+ },
+ "sentai_villain_d4_f3": {
+  "area": 12725,
+  "h": 200,
+  "scale": 1.026,
+  "w": 100,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_villain_d4_f4": {
+  "area": 12772,
+  "h": 200,
+  "scale": 1.026,
+  "w": 101,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_villain_d4_f5": {
+  "area": 12782,
+  "h": 200,
+  "scale": 1.026,
+  "w": 102,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_villain_d4_f6": {
+  "area": 12955,
+  "h": 199,
+  "scale": 1.026,
+  "w": 101,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_villain_d4_f7": {
+  "area": 12758,
+  "h": 200,
+  "scale": 1.026,
+  "w": 100,
+  "x": 3,
+  "y": 4
+ },
+ "sentai_villain_d4_idle": {
+  "area": 13481,
+  "h": 201,
+  "scale": 1.021,
+  "w": 100,
+  "x": 4,
+  "y": 4
+ },
+ "sentai_villain_d5_f0": {
+  "area": 11297,
+  "h": 199,
+  "scale": 1.026,
+  "w": 107,
+  "x": 14,
+  "y": 4
+ },
+ "sentai_villain_d5_f1": {
+  "area": 11176,
+  "h": 201,
+  "scale": 1.026,
+  "w": 104,
+  "x": 14,
+  "y": 4
+ },
+ "sentai_villain_d5_f2": {
+  "area": 11469,
+  "h": 199,
+  "scale": 1.026,
+  "w": 97,
+  "x": 9,
+  "y": 4
+ },
+ "sentai_villain_d5_f3": {
+  "area": 12314,
+  "h": 200,
+  "scale": 1.026,
+  "w": 108,
+  "x": 9,
+  "y": 4
+ },
+ "sentai_villain_d5_f4": {
+  "area": 11729,
+  "h": 200,
+  "scale": 1.026,
+  "w": 108,
+  "x": 14,
+  "y": 4
+ },
+ "sentai_villain_d5_f5": {
+  "area": 11330,
+  "h": 199,
+  "scale": 1.026,
+  "w": 105,
+  "x": 14,
+  "y": 4
+ },
+ "sentai_villain_d5_f6": {
+  "area": 11239,
+  "h": 200,
+  "scale": 1.026,
+  "w": 98,
+  "x": 11,
+  "y": 4
+ },
+ "sentai_villain_d5_f7": {
+  "area": 11406,
+  "h": 199,
+  "scale": 1.026,
+  "w": 101,
+  "x": 11,
+  "y": 4
+ },
+ "sentai_villain_d5_idle": {
+  "area": 12779,
+  "h": 201,
+  "scale": 1.018,
+  "w": 100,
+  "x": -2,
+  "y": 4
+ },
+ "sentai_villain_d6_f0": {
+  "area": 10685,
+  "h": 200,
+  "scale": 1.026,
+  "w": 86,
+  "x": -6,
+  "y": 4
+ },
+ "sentai_villain_d6_f1": {
+  "area": 10594,
+  "h": 200,
+  "scale": 1.026,
+  "w": 84,
+  "x": -6,
+  "y": 4
+ },
+ "sentai_villain_d6_f2": {
+  "area": 10156,
+  "h": 200,
+  "scale": 1.026,
+  "w": 86,
+  "x": -4,
+  "y": 4
+ },
+ "sentai_villain_d6_f3": {
+  "area": 10385,
+  "h": 200,
+  "scale": 1.026,
+  "w": 89,
+  "x": -3,
+  "y": 4
+ },
+ "sentai_villain_d6_f4": {
+  "area": 10494,
+  "h": 199,
+  "scale": 1.026,
+  "w": 101,
+  "x": -5,
+  "y": 4
+ },
+ "sentai_villain_d6_f5": {
+  "area": 10481,
+  "h": 200,
+  "scale": 1.026,
+  "w": 103,
+  "x": -1,
+  "y": 4
+ },
+ "sentai_villain_d6_f6": {
+  "area": 10149,
+  "h": 200,
+  "scale": 1.026,
+  "w": 96,
+  "x": 1,
+  "y": 4
+ },
+ "sentai_villain_d6_f7": {
+  "area": 9920,
+  "h": 200,
+  "scale": 1.026,
+  "w": 88,
+  "x": -4,
+  "y": 4
+ },
+ "sentai_villain_d6_idle": {
+  "area": 10212,
+  "h": 201,
+  "scale": 1.021,
+  "w": 84,
+  "x": 12,
+  "y": 4
+ },
+ "sentai_villain_d7_f0": {
+  "area": 13431,
+  "h": 200,
+  "scale": 1.026,
+  "w": 107,
+  "x": 6,
+  "y": 4
+ },
+ "sentai_villain_d7_f1": {
+  "area": 12964,
+  "h": 200,
+  "scale": 1.026,
+  "w": 109,
+  "x": 8,
+  "y": 4
+ },
+ "sentai_villain_d7_f2": {
+  "area": 12757,
+  "h": 200,
+  "scale": 1.026,
+  "w": 112,
+  "x": 11,
+  "y": 4
+ },
+ "sentai_villain_d7_f3": {
+  "area": 12547,
+  "h": 200,
+  "scale": 1.026,
+  "w": 112,
+  "x": 11,
+  "y": 4
+ },
+ "sentai_villain_d7_f4": {
+  "area": 12266,
+  "h": 199,
+  "scale": 1.026,
+  "w": 113,
+  "x": 10,
+  "y": 4
+ },
+ "sentai_villain_d7_f5": {
+  "area": 12513,
+  "h": 199,
+  "scale": 1.026,
+  "w": 108,
+  "x": 7,
+  "y": 4
+ },
+ "sentai_villain_d7_f6": {
+  "area": 12814,
+  "h": 199,
+  "scale": 1.026,
+  "w": 102,
+  "x": 5,
+  "y": 4
+ },
+ "sentai_villain_d7_f7": {
+  "area": 13099,
+  "h": 199,
+  "scale": 1.026,
+  "w": 101,
+  "x": 6,
+  "y": 4
+ },
+ "sentai_villain_d7_idle": {
+  "area": 13114,
+  "h": 201,
+  "scale": 1.018,
+  "w": 102,
+  "x": 4,
+  "y": 4
+ },
  "shift_leader_d0_f0": {
   "area": 8933,
   "h": 201,
