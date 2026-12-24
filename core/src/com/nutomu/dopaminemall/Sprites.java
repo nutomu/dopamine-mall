@@ -873,6 +873,10 @@ public class Sprites {
                 return "assistant_manager";
             case MANAGER:
                 return "manager";
+            case SENTAI_HERO:
+                return "sentai_hero";
+            case SENTAI_VILLAIN:
+                return "sentai_villain";
             default:
                 return null;
         }

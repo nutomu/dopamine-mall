@@ -46,6 +46,8 @@ CHIBI_ENEMY_KEYS = [
     "shift_leader",
     "assistant_manager",
     "manager",
+    "sentai_hero",
+    "sentai_villain",
 ]
 
 LEGACY_DIR_ENEMY_KEYS = [
