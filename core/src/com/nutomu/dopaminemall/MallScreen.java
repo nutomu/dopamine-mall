@@ -4156,6 +4156,7 @@ public class MallScreen implements Screen, InputProcessor {
      *   施設の入口案内が出たとき
      * - アイテムのあるマス（拾って止まる）
      * - 敵が隣接したとき（通り過ぎて殴られ続けないため）
+     * - HP減少・通常自然減衰を超えるDP減少・ボス部屋起動・ストーリー発火（非表示→表示）
      * - 滑る床で滑った後／階段・エスカレーターのマス（乗って止まる）
      * - ゲームオーバー
      * 描画位置は到着地点へ即座に合わせる（瞬間移動なので滑らせない）。
@@ -4202,11 +4203,24 @@ public class MallScreen implements Screen, InputProcessor {
             int floorBefore = floorNumber;
             int prevX = playerX;
             int prevY = playerY;
+            int hpBefore = playerHp;
+            float dopamineBefore = dopamine;
+            boolean bossBefore = bossRoomActivated;
+            boolean storyBefore = storyManager.isShowing();
             if (!tryDashStep(dx, dy)) {
                 break;
             }
             moved = true;
             if (gameOver || floorNumber != floorBefore) {
+                break;
+            }
+            // Issue #365：遠距離被弾・毒・DP0%歩行ダメージ・異常なDP減少・ボス部屋起動・
+            // ストーリー発火（非表示→表示の遷移）を検知したら即座にダッシュを停止する。
+            if (shouldStopDashAfterStep(
+                    hpBefore, playerHp,
+                    dopamineBefore, dopamine,
+                    bossBefore, bossRoomActivated,
+                    storyBefore, storyManager.isShowing())) {
                 break;
             }
             // ダッシュ中に状態異常（睡眠・麻痺・鈍足・混乱）を受けたらその場で停止する。
@@ -4270,6 +4284,36 @@ public class MallScreen implements Screen, InputProcessor {
             e.vy = 0f;
         }
         return moved;
+    }
+
+    /**
+     * ダッシュ1ステップ後に安全のため即座に停止すべき危険・イベント変化が起きたかを判定する（Issue #365）。
+     * <ul>
+     *   <li>HP減少（遠距離被弾・毒・DP0%歩行ダメージ等）</li>
+     *   <li>通常1ターン自然減衰を超える異常なDP減少（歪みクレーマーの遠距離叫び等）</li>
+     *   <li>ボス部屋起動状態の変化（{@code bossAfter != bossBefore}）</li>
+     *   <li>ストーリー表示の非表示→表示への遷移（{@code !storyBefore && storyAfter}；開始前から表示中なら止めない）</li>
+     * </ul>
+     * <p>既知の限界：HP／DPはステップ前後の純減で判定するため、同一ステップ内で回復床・自然回復・DP床・
+     * アイテム取得等が重なった場合、小さい被弾やDP減少が相殺されて停止しない場合があり得る。
+     * また、滑る床（{@code slideOnSlippery()}）の内部ループは本判定の範囲外。</p>
+     */
+    static boolean shouldStopDashAfterStep(
+            int hpBefore, int hpAfter,
+            float dopamineBefore, float dopamineAfter,
+            boolean bossBefore, boolean bossAfter,
+            boolean storyBefore, boolean storyAfter) {
+        if (hpAfter < hpBefore) {
+            return true;
+        }
+        if (dopamineBefore - dopamineAfter
+                > GameRules.dopamineDecayPerTurn(dopamineBefore) + 0.01f) {
+            return true;
+        }
+        if (bossAfter != bossBefore) {
+            return true;
+        }
+        return !storyBefore && storyAfter;
     }
 
     /** プレイヤーの周囲8マスに敵がいるか。 */
