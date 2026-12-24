@@ -14,7 +14,11 @@ The page is a *view*, never a second master:
 
 Images and audio are referenced from the game assets that GitHub Pages
 already serves (``../assets/...`` relative to ``/dashboard/``), so the
-generated page duplicates no binary files.  In CI the page is only
+generated page duplicates no binary files.  The GWT preloader renames
+served files with a content hash (``splash/hero-<hash>.png``), so CI
+passes ``--assets-txt`` (the dist ``assets/assets.txt``) and logical
+paths are resolved through it; without it, plain names are used for
+local previews.  In CI the page is only
 regenerated when one of those master inputs changes (see the cache key in
 ``.github/workflows/daily-apk.yml``).
 """
@@ -35,6 +39,26 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent.parent
 CORE = ROOT / "core/src/com/nutomu/dopaminemall"
 ASSETS = ROOT / "android/assets"
+
+# Logical asset path -> served file name, from the GWT dist assets.txt.
+# Empty for local previews, where plain file names are correct.
+ASSET_URL_MAP: dict[str, str] = {}
+REFERENCED_ASSETS: set[str] = set()
+
+
+def load_asset_url_map(assets_txt: Path) -> dict[str, str]:
+    """Parse GWT preloader assets.txt lines: type:logical:served:size:mime:1."""
+    mapping = {}
+    for line in read(assets_txt).splitlines():
+        parts = line.split(":")
+        if len(parts) >= 3 and parts[0] in ("i", "t", "b", "a"):
+            mapping[parts[1]] = parts[2]
+    return mapping
+
+
+def asset_url(asset_base: str, logical_path: str) -> str:
+    REFERENCED_ASSETS.add(logical_path)
+    return asset_base + ASSET_URL_MAP.get(logical_path, logical_path)
 
 
 def read(path: Path) -> str:
@@ -509,7 +533,7 @@ def sprite_html(name: str, asset_base: str, max_w: int = 112,
         w, h = max(1, round(region.w * scale)), max(1, round(region.h * scale))
         style = (
             f"width:{w}px;height:{h}px;"
-            f"background-image:url('{asset_base}sprites2d/{region.page}');"
+            f"background-image:url('{asset_url(asset_base, 'sprites2d/' + region.page)}');"
             f"background-size:{round(region.page_w * scale)}px "
             f"{round(region.page_h * scale)}px;"
             f"background-position:{-round(region.x * scale)}px "
@@ -517,7 +541,7 @@ def sprite_html(name: str, asset_base: str, max_w: int = 112,
         return f'<span class="sprite" role="img" aria-label="{title}" style="{style}"></span>'
     if (ASSETS / "sprites2d" / f"{name}.png").exists():
         return (f'<img class="sprite-img" alt="{title}" loading="lazy" '
-                f'src="{asset_base}sprites2d/{esc(name)}.png">')
+                f'src="{esc(asset_url(asset_base, "sprites2d/" + name + ".png"))}">')
     return f'<span class="sprite-missing">{title}<br>画像なし</span>'
 
 
@@ -671,7 +695,7 @@ def enemy_card(enemy: Enemy, skills: dict[str, Skill], asset_base: str,
                     else "スプラッシュ未組み込み",
                     "ok" if enemy.splash else "warn"))
     splash_img = (f'<img class="splash" alt="{esc(enemy.name)} スプラッシュアート" '
-                  f'loading="lazy" src="{asset_base}{esc(enemy.splash)}">'
+                  f'loading="lazy" src="{esc(asset_url(asset_base, enemy.splash))}">'
                   if enemy.splash else "")
     skill_rows = "".join(
         f"<dt>{esc(skills[s].name)}</dt><dd>{esc(skills[s].description)}"
@@ -760,7 +784,7 @@ def build_html(asset_base: str, commit: str, generated_at: str) -> tuple[str, di
     hero_card = f"""<article class="card" data-tier="主人公" data-search="主人公 hero">
  <div class="thumb">{sprite_html('hero_d0_idle', asset_base, label='主人公')}
  <img class="splash" alt="主人公スプラッシュアート" loading="lazy"
- src="{asset_base}splash/hero.png"></div>
+ src="{esc(asset_url(asset_base, 'splash/hero.png'))}"></div>
  <h3>主人公</h3><div class="en">HERO</div>
  <div class="tags">{tag('専用歩行', 'ok')}{tag('スプラッシュ組み込み済み', 'ok')}</div>
  <dl><dt>歩行</dt><dd>8方向×8フレーム＋idle</dd>
@@ -771,7 +795,7 @@ def build_html(asset_base: str, commit: str, generated_at: str) -> tuple[str, di
  data-search="{esc(name)} {key}">
  <div class="thumb">{sprite_html(key, asset_base, label=name)}
  <img class="splash" alt="{esc(name)}スプラッシュアート" loading="lazy"
- src="{asset_base}splash/{key}.png"></div>
+ src="{esc(asset_url(asset_base, 'splash/' + key + '.png'))}"></div>
  <h3>{esc(name)}</h3><div class="en">{key}</div>
  <div class="tags">{tag('NPC')}{tag('スプラッシュ組み込み済み', 'ok')}</div></article>"""
 
@@ -799,12 +823,12 @@ def build_html(asset_base: str, commit: str, generated_at: str) -> tuple[str, di
     se_rows = "".join(
         f"<tr><td>{esc(s['key'])}</td><td>{esc(s['file'])}</td>"
         f"<td>{s['volume']:.2f}</td><td>"
-        + (f'<audio controls preload="none" src="{asset_base}{esc(s["file"])}"></audio>'
+        + (f'<audio controls preload="none" src="{esc(asset_url(asset_base, s["file"]))}"></audio>'
            if s["exists"] else '<span class="tag warn">ファイルなし</span>')
         + "</td></tr>" for s in ses)
     bgm_rows = "".join(
         f"<tr><td>{esc(b['label'])}</td><td>{esc(b['file'])}</td><td>"
-        + (f'<audio controls preload="none" src="{asset_base}{esc(b["file"])}"></audio>'
+        + (f'<audio controls preload="none" src="{esc(asset_url(asset_base, b["file"]))}"></audio>'
            if b["exists"] else '<span class="tag warn">ファイルなし</span>')
         + "</td></tr>" for b in bgms)
 
@@ -914,6 +938,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="directory to write index.html / data.json into")
     parser.add_argument("--asset-base", default="../assets/",
                         help="URL prefix for game assets, relative to the page")
+    parser.add_argument("--assets-txt", type=Path, default=None,
+                        help="GWT dist assets.txt; resolves hashed served names")
     parser.add_argument("--commit", default="local")
     parser.add_argument("--generated-at", default=None)
     parser.add_argument("--check", action="store_true",
@@ -921,6 +947,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     generated_at = args.generated_at or datetime.now(
         ZoneInfo("Asia/Tokyo")).strftime("%Y-%m-%d %H:%M JST")
+    if args.assets_txt:
+        ASSET_URL_MAP.update(load_asset_url_map(args.assets_txt))
     page, summary = build_html(args.asset_base, args.commit, generated_at)
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "index.html").write_text(page, encoding="utf-8")
@@ -937,6 +965,10 @@ def main(argv: list[str] | None = None) -> int:
         missing = [x["file"] for x in ses + bgms if not x["exists"]]
         if missing:
             problems.append(f"missing audio files: {missing}")
+        if args.assets_txt:
+            unresolved = sorted(REFERENCED_ASSETS - ASSET_URL_MAP.keys())
+            if unresolved:
+                problems.append(f"assets not served by Pages dist: {unresolved}")
         if problems:
             print("CHECK FAILED: " + "; ".join(problems), file=sys.stderr)
             return 1
