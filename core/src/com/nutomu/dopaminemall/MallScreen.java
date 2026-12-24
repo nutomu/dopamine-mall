@@ -5108,11 +5108,25 @@ public class MallScreen implements Screen, InputProcessor {
         return "playing";
     }
 
-    /** 向いている隣接1マス先に攻撃対象（敵またはカート）がいるか（Issue #261）。 */
+    /**
+     * クイックアクション・Xメニュースキルタブにおける対象有無チェックの実効値を返す（Issue #398）。
+     * 混乱中（かつ睡眠・麻痺でない）場合は正面の対象有無にかかわらず {@code true} とし、
+     * 非混乱時および睡眠・麻痺中は従来どおり {@code hasTarget} をそのまま返す。
+     */
+    static boolean resolveTargetAvailabilityForAction(
+            boolean hasTarget, boolean confused, boolean incapacitated) {
+        return hasTarget || (confused && !incapacitated);
+    }
+
+    /** 向いている隣接1マス先に攻撃対象（敵またはカート）がいるか（Issue #261 / #398）。 */
     private boolean hasAdjacentAttackTarget() {
         int nx = playerX + DIR_DXY[playerFacing][0];
         int ny = playerY + DIR_DXY[playerFacing][1];
-        return enemyAt(nx, ny) != null || floor.cartAt(nx, ny) != null;
+        boolean hasTarget = enemyAt(nx, ny) != null || floor.cartAt(nx, ny) != null;
+        return resolveTargetAvailabilityForAction(
+                hasTarget,
+                playerStatus.has(StatusEffect.Kind.CONFUSION),
+                playerStatus.incapacitated());
     }
 
     /**
@@ -5171,7 +5185,7 @@ public class MallScreen implements Screen, InputProcessor {
         return "msg.no_enemy_ahead";
     }
 
-    /** ヒットアンドアウェイの射程（2マス先、1マス先は障害物・敵・NPCなし、ボス部屋境界跨ぎなし）に敵がいるか（Issue #261 / #363 / #382）。 */
+    /** ヒットアンドアウェイの射程（2マス先、1マス先は障害物・敵・NPCなし、ボス部屋境界跨ぎなし）に敵がいるか（Issue #261 / #363 / #382 / #398）。 */
     private boolean hasHitAndAwayTarget() {
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
@@ -5179,20 +5193,28 @@ public class MallScreen implements Screen, InputProcessor {
         int midY = playerY + dy;
         int tx = playerX + dx * 2;
         int ty = playerY + dy * 2;
-        return canHitAndAwayTarget(
+        boolean hasTarget = canHitAndAwayTarget(
                 floor.isWalkable(midX, midY),
                 enemyAt(midX, midY) != null,
                 floor.cartAt(midX, midY) != null,
                 depositNpcs != null && depositNpcs.npcAt(midX, midY) != null,
                 isBlockedByBossRoomBoundary(floor, playerX, playerY, tx, ty),
                 enemyAt(tx, ty) != null);
+        return resolveTargetAvailabilityForAction(
+                hasTarget,
+                playerStatus.has(StatusEffect.Kind.CONFUSION),
+                playerStatus.incapacitated());
     }
 
-    /** 体当たりの射程（隣接1マス先）に敵がいるか（Issue #261）。 */
+    /** 体当たりの射程（隣接1マス先）に敵がいるか（Issue #261 / #398）。 */
     private boolean hasTackleTarget() {
         int nx = playerX + DIR_DXY[playerFacing][0];
         int ny = playerY + DIR_DXY[playerFacing][1];
-        return enemyAt(nx, ny) != null;
+        boolean hasTarget = enemyAt(nx, ny) != null;
+        return resolveTargetAvailabilityForAction(
+                hasTarget,
+                playerStatus.has(StatusEffect.Kind.CONFUSION),
+                playerStatus.incapacitated());
     }
 
     /** DPスキルを実行する共通ヘルパー（クイックアクション／Xメニュー「スキル」タブ共通。Issue #330）。 */
@@ -5339,7 +5361,8 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * 一時武器攻撃の入口チェック・混乱方向再解決・分岐（敵攻撃／カート押し／混乱空振り）を実行する（Issue #364）。
+     * 一時武器攻撃の入口チェック・混乱方向再解決・分岐（敵攻撃／カート押し／混乱空振り）を実行する（Issue #364 / #398）。
+     * 非混乱時のみ正面対象有無で事前判定し、混乱中は正面に対象がいなくてもランダム方向へ攻撃または空振り（1ターン消費）へ進む。
      * 混乱空振り時は一時武器差し替えを行わず、空振りコールバックのみで1ターン消費する。
      */
     static boolean executeTemporaryWeaponAttack(Item tempWeapon, boolean gameOver, int currentFacing,
@@ -5349,7 +5372,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         int dx = DIR_DXY[currentFacing][0];
         int dy = DIR_DXY[currentFacing][1];
-        if (!cb.hasEnemyAt(dx, dy) && !cb.hasCartAt(dx, dy)) {
+        if (!confused && !cb.hasEnemyAt(dx, dy) && !cb.hasCartAt(dx, dy)) {
             return false;
         }
         if (!cb.beginPlayerAction()) {
