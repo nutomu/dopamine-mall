@@ -170,4 +170,52 @@ public class ThiefFleeLogicTest {
         thief.stolenItems.clear();
         assertFalse(ThiefFleeLogic.shouldResumeFleeing(thief, f, 2, 2, MallScreen.SIGHT));
     }
+
+    @Test
+    public void adhesiveEscapeAttemptsForNormalAndFleeingEnemies() {
+        // 未吸着（stuckStage == 0）は距離・逃走状態にかかわらず脱出判定なし
+        assertFalse(MallScreen.shouldAttemptAdhesiveEscape(0, 1, false));
+        assertFalse(MallScreen.shouldAttemptAdhesiveEscape(0, 2, false));
+        assertFalse(MallScreen.shouldAttemptAdhesiveEscape(0, 1, true));
+        assertFalse(MallScreen.shouldAttemptAdhesiveEscape(0, 2, true));
+
+        // 通常敵（非逃走）：隣接時は攻撃可能なので脱出判定なし、非隣接時は判定あり
+        for (int stage = 1; stage <= 4; stage++) {
+            assertFalse("Normal adjacent enemy should not attempt escape at stage " + stage,
+                    MallScreen.shouldAttemptAdhesiveEscape(stage, 1, false));
+            assertTrue("Normal non-adjacent enemy should attempt escape at stage " + stage,
+                    MallScreen.shouldAttemptAdhesiveEscape(stage, 2, false));
+            assertTrue("Normal distant enemy should attempt escape at stage " + stage,
+                    MallScreen.shouldAttemptAdhesiveEscape(stage, 5, false));
+        }
+
+        // 逃走中の盗み敵：隣接時・非隣接時ともに脱出判定あり（Issue #375）
+        for (int stage = 1; stage <= 4; stage++) {
+            assertTrue("Fleeing adjacent thief should attempt escape at stage " + stage,
+                    MallScreen.shouldAttemptAdhesiveEscape(stage, 1, true));
+            assertTrue("Fleeing non-adjacent thief should attempt escape at stage " + stage,
+                    MallScreen.shouldAttemptAdhesiveEscape(stage, 2, true));
+            assertTrue("Fleeing distant thief should attempt escape at stage " + stage,
+                    MallScreen.shouldAttemptAdhesiveEscape(stage, 5, true));
+        }
+    }
+
+    @Test
+    public void stuckAdjacentThiefResumingFleeingBecomesEligibleForAdhesiveEscape() {
+        Floor f = makeOpenFloor(15, 15);
+        Enemy thief = makeThiefWithLoot(3, 2);
+        thief.stopFleeing();
+        thief.stuckStage = 1;
+
+        int dist = thief.distanceTo(2, 2);
+        assertEquals(1, dist);
+        // 再逃走判定を先に走らせることで、隣接＆吸着中の盗品所持盗み敵がそのターンから
+        // 脱出判定対象になることを確認する（Issue #375）
+        assertTrue(ThiefFleeLogic.shouldResumeFleeing(thief, f, 2, 2, MallScreen.SIGHT));
+        thief.startFleeing();
+        assertTrue(thief.isFleeingThief());
+        assertEquals("startFleeing should not increment fleeTurns", 0, thief.fleeTurns);
+        assertTrue(MallScreen.shouldAttemptAdhesiveEscape(
+                thief.stuckStage, dist, thief.isFleeingThief()));
+    }
 }

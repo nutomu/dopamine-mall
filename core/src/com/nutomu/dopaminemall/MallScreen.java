@@ -2401,6 +2401,17 @@ public class MallScreen implements Screen, InputProcessor {
         return false;
     }
 
+    /**
+     * 吸着床にハマっている敵が、このターンに脱出判定を行うべきか（Issue #375）。
+     * 通常敵は主人公に隣接していれば近接攻撃できるため非隣接時（{@code distanceToPlayer > 1}）のみ判定するが、
+     * 逃走中の盗み敵は隣接していても攻撃せず逃走ターン（{@code fleeingThiefTurn}）へ入るため、
+     * 距離にかかわらず脱出判定を行う。
+     */
+    static boolean shouldAttemptAdhesiveEscape(int stuckStage, int distanceToPlayer,
+                                               boolean fleeingThief) {
+        return stuckStage > 0 && (distanceToPlayer > 1 || fleeingThief);
+    }
+
     /** 吸着床から抜ける判定（敵）。主人公と共通の確率。 */
     private boolean tryEscapeAdhesiveEnemy(Enemy e) {
         if (playRng.nextDouble() < Floor.adhesiveEscapeChance(e.stuckStage)) {
@@ -5498,19 +5509,26 @@ public class MallScreen implements Screen, InputProcessor {
             if (e.status.incapacitated()) {
                 continue;
             }
-            // 吸着床（2026-12-13決定）：ハマっている敵は移動できない。
-            // 主人公に隣接していれば攻撃はできるので、その場合は判定なし。
-            // 隣接していない場合は抜ける判定をして、抜けられなければ
-            // このターンは行動できない。
-            if (e.stuckStage > 0
-                    && e.distanceTo(playerX, playerY) > 1
-                    && !tryEscapeAdhesiveEnemy(e)) {
-                continue;
-            }
+            // 再逃走判定は必ず吸着床の脱出判定より先に行うこと（Issue #375）。
+            // 吸着床上で主人公と隣接した盗品所持中の盗み敵を先に逃走モードへ入れておかないと、
+            // 隣接時の脱出判定がスキップされて fleeingThiefTurn() で移動不可のまま永久停止し
+            // fleeTurns だけ加算される不具合が再発する。
+            // 脱出失敗時は continue で fleeingThiefTurn() へ進まず fleeTurns も増えない
+            // （fleeing フラグのみ立って次ターン以降も脱出判定対象になる）。
             if (ThiefFleeLogic.shouldResumeFleeing(e, floor, playerX, playerY, SIGHT)) {
                 // ワープ後に通常行動へ戻っていた盗品所持中の盗み敵は、
                 // 主人公を視認したら再び逃走モードへ入る（Issue #180）。
                 e.startFleeing();
+            }
+            // 吸着床（2026-12-13決定）：ハマっている敵は移動できない。
+            // 通常敵は主人公に隣接していれば攻撃できるので非隣接時のみ脱出判定する。
+            // 逃走中の盗み敵は隣接していても攻撃せず逃走するため、隣接時でも脱出判定を行い、
+            // 抜けられなければこのターンは行動せず（fleeTurns も増やさない）、
+            // 抜けられれば同ターンに fleeingThiefTurn() へ進む（Issue #375）。
+            if (shouldAttemptAdhesiveEscape(
+                    e.stuckStage, e.distanceTo(playerX, playerY), e.isFleeingThief())
+                    && !tryEscapeAdhesiveEnemy(e)) {
+                continue;
             }
             if (e.isFleeingThief()) {
                 fleeingThiefTurn(e);
