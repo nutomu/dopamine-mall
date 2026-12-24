@@ -662,11 +662,13 @@ function show(id){tabs.forEach(b=>b.classList.toggle('active',b.dataset.tab===id
 sections.forEach(s=>s.classList.toggle('active',s.id===id));location.hash=id;}
 tabs.forEach(b=>b.onclick=()=>show(b.dataset.tab));
 if(location.hash&&document.querySelector(location.hash))show(location.hash.slice(1));
-const q=document.getElementById('enemy-search'),tier=document.getElementById('enemy-tier');
-function filterEnemies(){const word=(q.value||'').toLowerCase(),t=tier.value;
+const q=document.getElementById('enemy-search'),tier=document.getElementById('enemy-tier'),
+status=document.getElementById('enemy-status');
+function filterEnemies(){const word=(q.value||'').toLowerCase(),t=tier.value,s=status.value;
 document.querySelectorAll('#characters .card[data-search]').forEach(c=>{
-c.style.display=(!word||c.dataset.search.includes(word))&&(!t||c.dataset.tier===t)?'':'none';});}
-q.oninput=filterEnemies;tier.onchange=filterEnemies;
+c.style.display=(!word||c.dataset.search.includes(word))&&(!t||c.dataset.tier===t)
+&&(!s||(c.dataset.status||'').split(' ').includes(s))?'':'none';});}
+q.oninput=filterEnemies;tier.onchange=filterEnemies;status.onchange=filterEnemies;
 """
 
 
@@ -688,7 +690,8 @@ def enemy_card(enemy: Enemy, skills: dict[str, Skill], asset_base: str,
     elif enemy.spawn_weight == 0 and not enemy.boss_floor:
         tags.append(tag("通常出現なし", "warn"))
     if not in_lineup:
-        tags.append(tag("確定ラインアップ外", "warn"))
+        tags.append(tag("確定ラインアップ外・出現する" if enemy.spawn_weight > 0
+                        else "確定ラインアップ外・出現なし", "warn"))
     tags.append(tag(enemy.sprite_kind,
                     "ok" if enemy.sprite_kind == "専用歩行" else "warn"))
     tags.append(tag("スプラッシュ組み込み済み" if enemy.splash
@@ -702,12 +705,30 @@ def enemy_card(enemy: Enemy, skills: dict[str, Skill], asset_base: str,
         f"（コスト{skills[s].cost:.0%}）</dd>"
         for s in enemy.skills if s in skills)
     search = f"{enemy.name} {enemy.english} {enemy.key}".lower()
+    status = ["sprite-dedicated" if enemy.sprite_kind == "専用歩行"
+              else "sprite-temp" if enemy.sprite_kind == "仮絵・流用"
+              else "sprite-old"]
+    status.append("splash-ok" if enemy.splash else "splash-missing")
+    if not in_lineup:
+        status.append("lineup-out")
+    if enemy.boss_floor:
+        status.append("boss")
+    if enemy.boss_floor and enemy.spawn_weight > 0:
+        spawn = f"モブ {floors}（重み {enemy.spawn_weight:g}）／ボス {enemy.boss_floor}F"
+    elif enemy.boss_floor:
+        spawn = f"ボス {enemy.boss_floor}F のみ"
+    elif enemy.key in ("GUARD_YOUNG", "GUARD_OLD"):
+        spawn = f"{floors}（特別抽選）"
+    elif enemy.spawn_weight == 0:
+        spawn = "出現なし"
+    else:
+        spawn = f"{floors}（重み {enemy.spawn_weight:g}）"
     return f"""<article class="card" data-tier="{esc(tier_of(enemy))}"
- data-search="{esc(search)}">
+ data-search="{esc(search)}" data-status="{' '.join(status)}">
  <div class="thumb">{sprite_html(enemy.sprite_name, asset_base, label=enemy.name)}{splash_img}</div>
  <h3>{esc(enemy.name)}</h3><div class="en">{esc(enemy.english)} / {esc(enemy.key)}</div>
  <div class="tags">{''.join(tags)}</div>
- <dl><dt>出現</dt><dd>{floors}（{'特別抽選' if enemy.key in ('GUARD_YOUNG', 'GUARD_OLD') else f'重み {enemy.spawn_weight:g}'}）</dd>
+ <dl><dt>出現</dt><dd>{spawn}</dd>
  <dt>代表値</dt><dd>{floor}F：HP {hp} / 攻撃 {atk} / 防御 {dfn}</dd>
  <dt>体重</dt><dd>{enemy.weight_kg}kg</dd>{skill_rows}</dl>
  <div class="bar"><i class="hp" style="width:{enemy.hp_ratio * 100:.0f}%"></i>
@@ -910,7 +931,13 @@ Sprites.java とアトラス、SE・BGM 割り当ては SoundEffects.java / Musi
 <div class="toolbar"><input id="enemy-search" type="search" placeholder="名前で検索">
 <select id="enemy-tier"><option value="">全階層</option><option>主人公</option>
 <option>下層</option><option>中層</option><option>上層</option><option>天界</option>
-<option>NPC</option></select></div>
+<option>NPC</option></select>
+<select id="enemy-status"><option value="">全状態</option>
+<option value="splash-missing">スプラッシュ未組み込み</option>
+<option value="sprite-old">旧絵</option><option value="sprite-temp">仮絵・流用</option>
+<option value="sprite-dedicated">専用歩行</option>
+<option value="lineup-out">確定ラインアップ外</option>
+<option value="boss">ボス</option></select></div>
 <div class="grid">{hero_card}{enemy_cards}{npc_cards}</div>
 </section>
 <section class="tab" id="items"><div class="grid">{item_cards}</div></section>
