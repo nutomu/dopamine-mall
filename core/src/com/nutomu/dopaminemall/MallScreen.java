@@ -4769,7 +4769,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (mode == QuickActionSelector.Mode.DP_SKILL) {
             boolean ok = executeDpSkill(quickActionSelector.selectedDpSkill());
             if (ok) {
-                quickActionSelector.markActivated();
+                markQuickActionActivatedIfAlive(quickActionSelector, gameOver);
             }
             return ok;
         }
@@ -4782,7 +4782,7 @@ public class MallScreen implements Screen, InputProcessor {
             // 装備変更せずその場で1回攻撃（Issue #261 / #330）
             boolean ok = attackFacingWithTemporaryWeapon(sel);
             if (ok) {
-                quickActionSelector.markActivated();
+                markQuickActionActivatedIfAlive(quickActionSelector, gameOver);
             }
             return ok;
         }
@@ -4792,25 +4792,69 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (sel.kind.type == Item.Type.ARROW) {
             if (!beginPlayerAction()) {
-                quickActionSelector.markActivated();
+                markQuickActionActivatedIfAlive(quickActionSelector, gameOver);
                 return true;
             }
             if (throwDartAt(invIdx, true)) {
                 turn++;
                 enemyTurn();
-                quickActionSelector.markActivated();
+                markQuickActionActivatedIfAlive(quickActionSelector, gameOver);
                 return true;
             }
             return false;
         }
         boolean ok = useItem(invIdx);
         if (ok) {
-            quickActionSelector.markActivated();
+            markQuickActionActivatedIfAlive(quickActionSelector, gameOver);
         }
         return ok;
     }
 
-    /** 装備中武器を変えずに、指定武器でその場1回攻撃する（Issue #261）。 */
+    /**
+     * クイックアクション発動完了時の再入ロック設定（Issue #359）。
+     * 発動ターン中にゲームオーバーへ遷移した場合は、{@code triggerGameOver()} で
+     * 解除された {@code lockedUntilRelease} を再セットしない。
+     */
+    static void markQuickActionActivatedIfAlive(QuickActionSelector selector, boolean gameOver) {
+        if (selector == null) {
+            return;
+        }
+        if (gameOver) {
+            selector.reset();
+        } else {
+            selector.markActivated();
+        }
+    }
+
+    /**
+     * 一時武器攻撃の装備差し替え・復元とターン進行の順序をテスト可能にするコールバック（Issue #359）。
+     */
+    interface TemporaryWeaponContext {
+        Item getEquippedWeapon();
+        void setEquippedWeapon(Item weapon);
+        void resolveAttackWithoutEndingTurn();
+        boolean isGameOver();
+        void advanceTurnAfterAttack();
+    }
+
+    /**
+     * 一時武器へ差し替えて攻撃だけ解決し、本来の装備武器を復元してからターンを進める（Issue #359）。
+     * 攻撃解決中にゲームオーバーになった場合は敵ターンを実行しない。
+     */
+    static void runTemporaryWeaponAttack(Item tempWeapon, TemporaryWeaponContext ctx) {
+        Item prevWeapon = ctx.getEquippedWeapon();
+        ctx.setEquippedWeapon(tempWeapon);
+        try {
+            ctx.resolveAttackWithoutEndingTurn();
+        } finally {
+            ctx.setEquippedWeapon(prevWeapon);
+        }
+        if (!ctx.isGameOver()) {
+            ctx.advanceTurnAfterAttack();
+        }
+    }
+
+    /** 装備中武器を変えずに、指定武器でその場1回攻撃する（Issue #261 / #359）。 */
     private boolean attackFacingWithTemporaryWeapon(Item tempWeapon) {
         if (gameOver || tempWeapon == null) {
             return false;
@@ -4828,13 +4872,36 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (target != null) {
-            Item prevWeapon = equippedWeapon;
-            equippedWeapon = tempWeapon;
-            try {
-                attackEnemyAt(nx, ny, target, true);
-            } finally {
-                equippedWeapon = prevWeapon;
-            }
+            final int attackNx = nx;
+            final int attackNy = ny;
+            final Enemy attackTarget = target;
+            runTemporaryWeaponAttack(tempWeapon, new TemporaryWeaponContext() {
+                @Override
+                public Item getEquippedWeapon() {
+                    return equippedWeapon;
+                }
+
+                @Override
+                public void setEquippedWeapon(Item weapon) {
+                    equippedWeapon = weapon;
+                }
+
+                @Override
+                public void resolveAttackWithoutEndingTurn() {
+                    attackEnemyAt(attackNx, attackNy, attackTarget, false);
+                }
+
+                @Override
+                public boolean isGameOver() {
+                    return gameOver;
+                }
+
+                @Override
+                public void advanceTurnAfterAttack() {
+                    turn++;
+                    enemyTurn();
+                }
+            });
             return true;
         }
         // 目の前がカートの場合は通常攻撃と同じく押し出し／破壊
