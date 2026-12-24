@@ -3105,10 +3105,11 @@ public class MallScreen implements Screen, InputProcessor {
         int ny = playerY + dy * 2;
         Enemy target = enemyAt(nx, ny);
         if (!playerStatus.incapacitated()) {
-            if (!confused && (target == null
-                    || !floor.isWalkable(midX, midY)
-                    || enemyAt(midX, midY) != null
-                    || floor.cartAt(midX, midY) != null)) {
+            if (!confused && !canHitAndAwayTarget(
+                    floor.isWalkable(midX, midY),
+                    enemyAt(midX, midY) != null,
+                    floor.cartAt(midX, midY) != null,
+                    target != null)) {
                 setMessage(Localization.t("msg.no_enemy_ahead"));
                 return false;
             }
@@ -3132,10 +3133,11 @@ public class MallScreen implements Screen, InputProcessor {
             ny = playerY + dy * 2;
             target = enemyAt(nx, ny);
             setMessage(Localization.t("msg.status_confused"));
-            if (target == null
-                    || !floor.isWalkable(midX, midY)
-                    || enemyAt(midX, midY) != null
-                    || floor.cartAt(midX, midY) != null) {
+            if (!canHitAndAwayTarget(
+                    floor.isWalkable(midX, midY),
+                    enemyAt(midX, midY) != null,
+                    floor.cartAt(midX, midY) != null,
+                    target != null)) {
                 sfx.playBump();
                 turn++;
                 pendingTurnAction = TURN_ACTION_WAIT;
@@ -4718,7 +4720,16 @@ public class MallScreen implements Screen, InputProcessor {
         return enemyAt(nx, ny) != null || floor.cartAt(nx, ny) != null;
     }
 
-    /** ヒットアンドアウェイの射程（2マス先、1マス先は障害物なし）に敵がいるか（Issue #261）。 */
+    /**
+     * ヒットアンドアウェイ（2マス先攻撃）の射程・遮蔽条件の共通判定（Issue #363）。
+     * 1マス先が歩行可能かつ敵・カートで遮蔽されておらず、2マス先に敵がいる場合のみ {@code true}。
+     */
+    static boolean canHitAndAwayTarget(boolean midWalkable, boolean midHasEnemy,
+            boolean midHasCart, boolean targetHasEnemy) {
+        return midWalkable && !midHasEnemy && !midHasCart && targetHasEnemy;
+    }
+
+    /** ヒットアンドアウェイの射程（2マス先、1マス先は障害物・敵なし）に敵がいるか（Issue #261 / #363）。 */
     private boolean hasHitAndAwayTarget() {
         int dx = DIR_DXY[playerFacing][0];
         int dy = DIR_DXY[playerFacing][1];
@@ -4726,10 +4737,11 @@ public class MallScreen implements Screen, InputProcessor {
         int midY = playerY + dy;
         int tx = playerX + dx * 2;
         int ty = playerY + dy * 2;
-        if (!floor.isWalkable(midX, midY) || floor.cartAt(midX, midY) != null) {
-            return false;
-        }
-        return enemyAt(tx, ty) != null;
+        return canHitAndAwayTarget(
+                floor.isWalkable(midX, midY),
+                enemyAt(midX, midY) != null,
+                floor.cartAt(midX, midY) != null,
+                enemyAt(tx, ty) != null);
     }
 
     /** 体当たりの射程（隣接1マス先）に敵がいるか（Issue #261）。 */
