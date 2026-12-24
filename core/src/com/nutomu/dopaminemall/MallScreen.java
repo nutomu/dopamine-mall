@@ -1683,9 +1683,10 @@ public class MallScreen implements Screen, InputProcessor {
             checkFacilityEntry();
             // 滑る床：乗ったタイルが滑る床なら、入力した方向に滑り続ける
             // （2026-12-08実装）。滑った先でもアイテム・施設をチェックする。
-            // ギミックで止まった場合と吸着床にハマった場合は滑らない。
-            if (!gimmickStop && playerStuckStage == 0
-                    && floor.slippery[playerX][playerY]) {
+            // ギミックで止まった場合・吸着床・ストーリー会話表示中・行動不能時は滑らない（Issue #390）。
+            if (!gimmickStop && canContinueSlipperySlide(
+                    gameOver, playerStuckStage, floor.slippery[playerX][playerY],
+                    storyManager.isShowing(), playerStatus.incapacitated())) {
                 if (slideOnSlippery(dx, dy)) {
                     lastTryMoveGimmickStop = true;
                 }
@@ -2357,13 +2358,16 @@ public class MallScreen implements Screen, InputProcessor {
      * ダッシュ着地・斜め移動からも同じ方向へ滑る（破綻しないよう共通化）。
      */
     private boolean slideOnSlippery(int dx, int dy) {
-        if (!floor.slippery[playerX][playerY] || playerStuckStage > 0) {
+        if (!canContinueSlipperySlide(gameOver, playerStuckStage,
+                floor.slippery[playerX][playerY],
+                storyManager.isShowing(), playerStatus.incapacitated())) {
             return false;
         }
         setMessage(Localization.t("msg.slippery"));
         sfx.play(SoundEffects.Se.SLIPPERY);
-        while (!gameOver && playerStuckStage == 0
-                && floor.slippery[playerX][playerY]) {
+        while (canContinueSlipperySlide(gameOver, playerStuckStage,
+                floor.slippery[playerX][playerY],
+                storyManager.isShowing(), playerStatus.incapacitated())) {
             int nx = playerX + dx;
             int ny = playerY + dy;
             if (enemyAt(nx, ny) != null || depositNpcs.npcAt(nx, ny) != null
@@ -2385,12 +2389,49 @@ public class MallScreen implements Screen, InputProcessor {
                 return gimmickStop;
             }
             checkBossRoomEntry();
+            if (shouldStopSlipperySlideBeforeEnemyTurn(storyManager.isShowing())) {
+                return gimmickStop;
+            }
             enemyTurn();
             if (gimmickStop) {
                 return true;
             }
+            if (shouldStopSlipperySlideAfterEnemyTurn(
+                    gameOver, playerStatus.incapacitated(), storyManager.isShowing())) {
+                break;
+            }
         }
         return false;
+    }
+
+    /**
+     * 滑る床の連続滑走を開始・継続してよいか判定する（Issue #390）。
+     * ゲームオーバー・吸着床拘束・非滑走タイルに加え、ストーリー会話表示中や
+     * 睡眠／麻痺などの行動不能時は滑走を開始・継続しない。
+     */
+    static boolean canContinueSlipperySlide(
+            boolean gameOver, int playerStuckStage, boolean onSlipperyTile,
+            boolean storyShowing, boolean playerIncapacitated) {
+        return !gameOver && playerStuckStage == 0 && onSlipperyTile
+                && !storyShowing && !playerIncapacitated;
+    }
+
+    /**
+     * 滑走ステップ内の {@code checkBossRoomEntry()} 直後に {@code enemyTurn()} を
+     * 実行せず滑走を停止すべきか判定する（Issue #390）。
+     * ボス戦前会話が発火した直後に敵が先制行動しないよう止める。
+     */
+    static boolean shouldStopSlipperySlideBeforeEnemyTurn(boolean storyShowing) {
+        return storyShowing;
+    }
+
+    /**
+     * 滑走ステップ内の {@code enemyTurn()} 後に滑走を停止すべきか判定する（Issue #390）。
+     * 敵ターンで死亡・睡眠／麻痺などの行動不能・ストーリー表示が起きた場合は即停止する。
+     */
+    static boolean shouldStopSlipperySlideAfterEnemyTurn(
+            boolean gameOver, boolean playerIncapacitated, boolean storyShowing) {
+        return gameOver || playerIncapacitated || storyShowing;
     }
 
     /** 滑り終わった後の処理：最終位置でのアイテム拾いと施設チェック。 */
@@ -4250,9 +4291,10 @@ public class MallScreen implements Screen, InputProcessor {
             checkMonsterHouseEntry();
             checkFacilityEntry();
             // 滑る床：ダッシュの着地が滑る床なら、ダッシュ方向に滑り続ける
-            // （2026-12-08実装）。
-            if (!gimmickStop && playerStuckStage == 0
-                    && floor.slippery[playerX][playerY]) {
+            // （2026-12-08実装）。会話表示中や行動不能時は滑らない（Issue #390）。
+            if (!gimmickStop && canContinueSlipperySlide(
+                    gameOver, playerStuckStage, floor.slippery[playerX][playerY],
+                    storyManager.isShowing(), playerStatus.incapacitated())) {
                 slideOnSlippery(dx, dy);
                 afterSlideChecks();
             }
