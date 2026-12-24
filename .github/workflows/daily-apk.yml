@@ -177,7 +177,7 @@ jobs:
           echo "--- version.txt in assets ---"
           grep -c version.txt html/build/dist/assets/assets.txt || true
 
-      # アセット管理ページ（/dashboard/）はゲームと同じ Pages 成果物に入れる。
+      # アセット台帳（/dashboard/）はゲームと同じ Pages 成果物に入れる。
       # 別ワークフローで Pages をデプロイするとゲーム本体を上書きしてしまうため。
       # 正本（敵・アイテム・スプライト割り当て・SE/BGM・採用台帳）が変わった
       # ときだけ再生成し、無関係な push ではキャッシュ済みページをそのまま使う。

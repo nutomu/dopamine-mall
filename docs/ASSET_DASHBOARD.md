@@ -1,4 +1,4 @@
-# アセット管理ページ（GitHub Pages 自動生成）
+# アセット台帳（GitHub Pages 自動生成）
 
 表示先: https://nutomu.github.io/dopamine-mall/dashboard/
 

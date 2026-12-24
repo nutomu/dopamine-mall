@@ -4,7 +4,7 @@
 
 運用: 採用済みはこのリポジトリを正本とする。未採用候補・試用課題・作業中ファイルはダッシュボード／ローカルで管理し、ここには載せない。採用が決まったら、実ファイルのコミットと合わせてこの台帳へ追記する。
 
-表示: この台帳とソースコードのマスタデータから、アセット管理ページ（https://nutomu.github.io/dopamine-mall/dashboard/）を GitHub Actions で自動生成する。仕組みは docs/ASSET_DASHBOARD.md 参照。
+表示: この台帳とソースコードのマスタデータから、アセット台帳（https://nutomu.github.io/dopamine-mall/dashboard/）を GitHub Actions で自動生成する。仕組みは docs/ASSET_DASHBOARD.md 参照。
 
 ## 敵ラインアップ（確定）
 

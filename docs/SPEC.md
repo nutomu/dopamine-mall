@@ -8,7 +8,7 @@
 
 - 操作の詳細: [CONTROLS.md](../CONTROLS.md)
 - 採用済みアセット台帳: [ADOPTED_ASSETS.md](ADOPTED_ASSETS.md)
-- アセット管理ページ: https://nutomu.github.io/dopamine-mall/dashboard/
+- アセット台帳: https://nutomu.github.io/dopamine-mall/dashboard/
   （[ASSET_DASHBOARD.md](ASSET_DASHBOARD.md)）
 - 敵・アイテム・スキルの数値の正本はソースコード
   （`Enemy.java` / `Item.java` / `EnemySkill.java` 等）

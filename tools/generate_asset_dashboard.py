@@ -894,9 +894,9 @@ def build_html(asset_base: str, commit: str, generated_at: str) -> tuple[str, di
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>ドパミン・モール アセット管理</title><style>{CSS}</style></head>
+<title>ドパミン・モール アセット台帳</title><style>{CSS}</style></head>
 <body>
-<header><h1>ドパミン・モール<span class="sub">アセット管理（自動生成）</span></h1>
+<header><h1>ドパミン・モール<span class="sub">アセット台帳（自動生成）</span></h1>
 <p class="meta">正本はソースコードと採用台帳。このページは push 時に自動生成される表示用ビューで、
 未採用候補は載せていません。生成 {esc(generated_at)} / commit {esc(commit[:12])} /
 <a href="../" style="color:var(--accent2)">Web版ゲーム</a></p>
