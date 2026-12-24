@@ -872,12 +872,12 @@ public final class Localization {
         put("story.speaker.hero", "Nami Kido", "城戸 波深");
         put("story.speaker.part_timer", "Tanaka", "田中");
         put("story.speaker.shift_leader", "Shift Leader", "リーダー");
-        put("story.speaker.employee", "Executive Candidate", "幹部候補");
+        put("story.speaker.employee", "Elite Employee", "エリート社員");
         put("story.speaker.assistant_manager", "Assistant Manager", "副店長");
         put("story.speaker.manager", "Manager", "店長");
         put("story.speaker.mad_part_timer", "Tanaka", "田中");
         put("story.speaker.mad_shift_leader", "Shift Leader", "リーダー");
-        put("story.speaker.mad_employee", "Executive Candidate", "幹部候補");
+        put("story.speaker.mad_employee", "Elite Employee", "エリート社員");
         put("story.speaker.mad_assistant_manager", "Assistant Manager", "副店長");
         put("story.speaker.mad_manager", "Manager", "店長");
         put("story.speaker.angel", "Angel", "天使");
@@ -920,9 +920,9 @@ public final class Localization {
                 "Is everyone judging by appearances? I'm not rampaging... Ahh, this is fun.",
                 "みんな見た目で判断してるのか？暴れてないって。。。あぁ、楽しい");
 
-        // 29F 幹部候補社員
+        // 29F エリート社員
         put("story.pre_boss_employee.title", "29F BOSS: EXECUTIVE CANDIDATE",
-                "29F ボス：幹部候補社員");
+                "29F ボス：エリート社員");
         put("story.pre_boss_employee.line1",
                 "Are you the one inciting this commotion? Cease this foolishness at once.",
                 "君がこの騒ぎを扇動しているのか？直ちに馬鹿げたことをやめたまえ");
@@ -930,7 +930,7 @@ public final class Localization {
                 "(These people have it completely wrong...)",
                 "（こいつら、完全に勘違いしている。。。）");
         put("story.boss_employee.title", "EXECUTIVE CANDIDATE DEFEATED",
-                "幹部候補社員 撃破");
+                "エリート社員 撃破");
         put("story.boss_employee.line1",
                 "Yeehawww, that felt good.",
                 "ひゃっはーーー、気持ちいい");
@@ -998,7 +998,7 @@ public final class Localization {
                 "Something's definitely wrong here. It's like another world. Now we're getting somewhere!",
                 "やっぱりおかしい。異世界みたいじゃん。盛り上がってきたね！");
 
-        // 69F 狂乱社員（幹部候補）
+        // 69F 狂乱社員（エリート社員）
         put("story.pre_boss_mad_employee.title", "69F BOSS: MAD EMPLOYEE",
                 "69F ボス：狂乱社員");
         put("story.pre_boss_mad_employee.line1",
