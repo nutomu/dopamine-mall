@@ -6632,14 +6632,14 @@ public class MallScreen implements Screen, InputProcessor {
         // そのキーを通常通り処理する。Fの2回目はキャンセルだけ（改めて予約しない）。
         if (faceReserved) {
             faceReserved = false;
-            if (isDirectionKey(keycode) && !titleScreen && !gameOver
-                    && !spriteDebug && !debugMenu && !showInventory && !showSkills && !showLog
-                    && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showEncyclopedia && !showSettings) {
+            boolean gameplayBlocked = isGameplayInputBlocked();
+            boolean quickOpen = quickActionSelector.isOpen();
+            if (canConsumeFaceReserveDirection(isDirectionKey(keycode), gameplayBlocked, quickOpen)) {
                 int[] d = directionDelta(keycode);
                 changeFacing(d[0], d[1]);
                 return true;
             }
-            if (keycode == Input.Keys.F) {
+            if (keycode == Input.Keys.F && !gameplayBlocked && !quickOpen) {
                 recordLastAction("face_reserve_cancel", true);
                 return true;
             }
@@ -8626,6 +8626,10 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
+        // クイックアクション展開中は画面タップが背後のダンジョン移動・施設起動へ貫通しないように消費する（Issue #348）。
+        if (shouldBlockDungeonTouchForQuickAction(quickActionSelector.isOpen())) {
+            return true;
+        }
         // タップした方向へ1マス進む（斜めは横方向を優先）
         Vector3 v = new Vector3(screenX, screenY, 0);
         viewport.unproject(v);
@@ -8725,13 +8729,83 @@ public class MallScreen implements Screen, InputProcessor {
         return next;
     }
 
+    /** クイックアクション展開中にダンジョンタップ移動・施設起動への貫通を遮断すべきか（Issue #348）。 */
+    static boolean shouldBlockDungeonTouchForQuickAction(boolean quickActionOpen) {
+        return quickActionOpen;
+    }
+
+    /** Fキー方向転換予約の直後に押した方向キーで向き変更を実行してよいか（Issue #348）。 */
+    static boolean canConsumeFaceReserveDirection(
+            boolean isDirectionKey, boolean gameplayInputBlocked, boolean quickActionOpen) {
+        return isDirectionKey && !gameplayInputBlocked && !quickActionOpen;
+    }
+
+    /** マウスホイール入力の振り分け先モーダル（Issue #348）。 */
+    enum WheelScrollTarget {
+        NONE,
+        ENCYCLOPEDIA,
+        LOG,
+        NPC_MENU
+    }
+
+    /** マウスホイール入力を受け取るべき最前面モーダルを判定する（Issue #348）。 */
+    static WheelScrollTarget resolveWheelScrollTarget(
+            boolean showPauseMenu,
+            boolean showSettings,
+            boolean showHelp,
+            boolean storyActiveOrExiting,
+            boolean spriteDebug,
+            boolean debugMenu,
+            boolean showEncyclopedia,
+            boolean titleScreen,
+            boolean gameOver,
+            boolean showSkills,
+            boolean showLog,
+            boolean showInventory,
+            boolean showNpcMenu,
+            boolean showShopMenu,
+            boolean showStairsConfirm,
+            boolean quickActionOpen) {
+        if (showPauseMenu || showSettings || showHelp
+                || storyActiveOrExiting || spriteDebug || debugMenu || quickActionOpen) {
+            return WheelScrollTarget.NONE;
+        }
+        if (showEncyclopedia) {
+            return WheelScrollTarget.ENCYCLOPEDIA;
+        }
+        if (titleScreen || gameOver || showSkills) {
+            return WheelScrollTarget.NONE;
+        }
+        if (showLog) {
+            return WheelScrollTarget.LOG;
+        }
+        if (showInventory) {
+            return WheelScrollTarget.NONE;
+        }
+        if (showNpcMenu) {
+            return WheelScrollTarget.NPC_MENU;
+        }
+        if (showShopMenu || showStairsConfirm) {
+            return WheelScrollTarget.NONE;
+        }
+        return WheelScrollTarget.NONE;
+    }
+
     @Override
     public boolean scrolled(float amountX, float amountY) {
         int dir = wheelScrollDirection(amountY);
         if (dir == 0) {
             return false;
         }
-        if (showLog) {
+        WheelScrollTarget target = resolveWheelScrollTarget(
+                showPauseMenu, showSettings, showHelp,
+                storyManager.isShowing()
+                        || (overlayRenderer != null && overlayRenderer.isStoryExiting()),
+                spriteDebug, debugMenu, showEncyclopedia,
+                titleScreen, gameOver, showSkills, showLog,
+                showInventory, showNpcMenu, showShopMenu, showStairsConfirm,
+                quickActionSelector.isOpen());
+        if (target == WheelScrollTarget.LOG) {
             int delta = dir * 3;
             int next = MessageLog.clampScrollTop(logScrollTop + delta,
                     messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
@@ -8742,7 +8816,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        if (showEncyclopedia) {
+        if (target == WheelScrollTarget.ENCYCLOPEDIA) {
             int size = encyclopediaTab == 0
                     ? Enemy.Kind.values().length
                     : Encyclopedia.Title.values().length;
@@ -8754,7 +8828,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        if (showNpcMenu) {
+        if (target == WheelScrollTarget.NPC_MENU) {
             if (activeNpc != null && activeNpc.returning) {
                 return true;
             }
