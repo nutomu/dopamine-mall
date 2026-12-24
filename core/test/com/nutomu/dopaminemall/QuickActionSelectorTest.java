@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -418,5 +419,202 @@ public class QuickActionSelectorTest {
         enhanced.enhanceLevel = 2;
         assertEquals(Item.Kind.UMBRELLA.label() + Item.formatEnhanceTag(2),
                 MallOverlayRenderer.formatQuickActionSlotItemLabel(enhanced));
+    }
+
+    @Test
+    public void temporaryWeaponAttackRestoresEquippedWeaponBeforeEnemyTurn() {
+        // ケース1: 本来の武器装備中 → 攻撃解決中のみ一時武器、敵ターン開始時は本来の武器へ復元済み
+        final Item prevWeapon = new Item(Item.Kind.BAT, 0, 0);
+        prevWeapon.enhanceLevel = 2;
+        final Item tempWeapon = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        tempWeapon.enhanceLevel = 3;
+
+        final Item[] currentEquipped = { prevWeapon };
+        final Item[] weaponDuringAttack = { null };
+        final Item[] weaponDuringEnemyTurn = { null };
+        final int[] turnAdvanced = { 0 };
+
+        MallScreen.runTemporaryWeaponAttack(tempWeapon, new MallScreen.TemporaryWeaponContext() {
+            @Override
+            public Item getEquippedWeapon() {
+                return currentEquipped[0];
+            }
+
+            @Override
+            public void setEquippedWeapon(Item weapon) {
+                currentEquipped[0] = weapon;
+            }
+
+            @Override
+            public void resolveAttackWithoutEndingTurn() {
+                weaponDuringAttack[0] = currentEquipped[0];
+            }
+
+            @Override
+            public boolean isGameOver() {
+                return false;
+            }
+
+            @Override
+            public void advanceTurnAfterAttack() {
+                turnAdvanced[0]++;
+                weaponDuringEnemyTurn[0] = currentEquipped[0];
+                // 割引店員の劣化スロット判定が未装備の一時武器ではなく本来の装備武器を対象にすること
+                int slot = Item.selectDegradeSlot(currentEquipped[0], null, -1, new Random(0));
+                assertEquals(0, slot);
+                Item degradeTarget = currentEquipped[0];
+                assertSame(prevWeapon, degradeTarget);
+                degradeTarget.enhanceLevel = Item.clampEnhance(degradeTarget.enhanceLevel - 1);
+            }
+        });
+
+        assertSame(tempWeapon, weaponDuringAttack[0]);
+        assertSame(prevWeapon, weaponDuringEnemyTurn[0]);
+        assertSame(prevWeapon, currentEquipped[0]);
+        assertEquals(1, turnAdvanced[0]);
+        assertEquals("本来の装備武器のみ劣化する", 1, prevWeapon.enhanceLevel);
+        assertEquals("未装備の一時武器は劣化しない", 3, tempWeapon.enhanceLevel);
+
+        // ケース2: 素手状態 → 敵ターン開始時は null に復元済みで割引シール対象なし
+        final Item[] bareEquipped = { null };
+        final Item[] bareDuringAttack = { null };
+        final Item[] bareDuringEnemyTurn = { tempWeapon };
+        final int[] bareSlot = { 99 };
+
+        MallScreen.runTemporaryWeaponAttack(tempWeapon, new MallScreen.TemporaryWeaponContext() {
+            @Override
+            public Item getEquippedWeapon() {
+                return bareEquipped[0];
+            }
+
+            @Override
+            public void setEquippedWeapon(Item weapon) {
+                bareEquipped[0] = weapon;
+            }
+
+            @Override
+            public void resolveAttackWithoutEndingTurn() {
+                bareDuringAttack[0] = bareEquipped[0];
+            }
+
+            @Override
+            public boolean isGameOver() {
+                return false;
+            }
+
+            @Override
+            public void advanceTurnAfterAttack() {
+                bareDuringEnemyTurn[0] = bareEquipped[0];
+                bareSlot[0] = Item.selectDegradeSlot(bareEquipped[0], null, -1, new Random(0));
+            }
+        });
+
+        assertSame(tempWeapon, bareDuringAttack[0]);
+        assertNull(bareDuringEnemyTurn[0]);
+        assertNull(bareEquipped[0]);
+        assertEquals("素手状態では割引シール対象スロットなし", -1, bareSlot[0]);
+        assertEquals("未装備の一時武器は劣化しない", 3, tempWeapon.enhanceLevel);
+    }
+
+    @Test
+    public void temporaryWeaponAttackSkipsEnemyTurnOnGameOverAndRestoresOnException() {
+        final Item prevWeapon = new Item(Item.Kind.BAT, 0, 0);
+        final Item tempWeapon = new Item(Item.Kind.FRYING_PAN, 0, 0);
+
+        // 攻撃解決中にゲームオーバーになった場合：装備は復元され、敵ターンは実行されない
+        final Item[] equipped = { prevWeapon };
+        final boolean[] dead = { false };
+        final int[] turnAdvanced = { 0 };
+
+        MallScreen.runTemporaryWeaponAttack(tempWeapon, new MallScreen.TemporaryWeaponContext() {
+            @Override
+            public Item getEquippedWeapon() {
+                return equipped[0];
+            }
+
+            @Override
+            public void setEquippedWeapon(Item weapon) {
+                equipped[0] = weapon;
+            }
+
+            @Override
+            public void resolveAttackWithoutEndingTurn() {
+                dead[0] = true;
+            }
+
+            @Override
+            public boolean isGameOver() {
+                return dead[0];
+            }
+
+            @Override
+            public void advanceTurnAfterAttack() {
+                turnAdvanced[0]++;
+            }
+        });
+
+        assertSame(prevWeapon, equipped[0]);
+        assertEquals("ゲームオーバー時は敵ターンを実行しない", 0, turnAdvanced[0]);
+
+        // 攻撃解決中に例外が発生しても finally で本来の武器へ復元されること
+        boolean caught = false;
+        try {
+            MallScreen.runTemporaryWeaponAttack(tempWeapon, new MallScreen.TemporaryWeaponContext() {
+                @Override
+                public Item getEquippedWeapon() {
+                    return equipped[0];
+                }
+
+                @Override
+                public void setEquippedWeapon(Item weapon) {
+                    equipped[0] = weapon;
+                }
+
+                @Override
+                public void resolveAttackWithoutEndingTurn() {
+                    throw new IllegalStateException("boom");
+                }
+
+                @Override
+                public boolean isGameOver() {
+                    return false;
+                }
+
+                @Override
+                public void advanceTurnAfterAttack() {
+                    turnAdvanced[0]++;
+                }
+            });
+        } catch (IllegalStateException expected) {
+            caught = true;
+        }
+        assertTrue(caught);
+        assertSame(prevWeapon, equipped[0]);
+        assertEquals(0, turnAdvanced[0]);
+    }
+
+    @Test
+    public void markQuickActionActivatedIfAliveDoesNotRelockOnGameOver() {
+        // 生存時は閉じて再入ロックが掛かる
+        QuickActionSelector aliveSel = new QuickActionSelector();
+        assertTrue(aliveSel.open());
+        MallScreen.markQuickActionActivatedIfAlive(aliveSel, false);
+        assertFalse(aliveSel.isOpen());
+        assertTrue(aliveSel.isLockedUntilRelease());
+
+        // 敵ターン中の triggerGameOver() で reset() された後に呼ばれても lockedUntilRelease が残らない
+        QuickActionSelector deadSel = new QuickActionSelector();
+        assertTrue(deadSel.open());
+        deadSel.reset();
+        MallScreen.markQuickActionActivatedIfAlive(deadSel, true);
+        assertFalse(deadSel.isOpen());
+        assertFalse(deadSel.isLockedUntilRelease());
+
+        // reset() 前に gameOver=true で呼ばれた場合でも開いたまま・ロック残存にならない
+        QuickActionSelector openDeadSel = new QuickActionSelector();
+        assertTrue(openDeadSel.open());
+        MallScreen.markQuickActionActivatedIfAlive(openDeadSel, true);
+        assertFalse(openDeadSel.isOpen());
+        assertFalse(openDeadSel.isLockedUntilRelease());
     }
 }
