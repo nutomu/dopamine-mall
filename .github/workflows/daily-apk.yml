@@ -182,6 +182,7 @@ jobs:
       # 正本（敵・アイテム・スプライト割り当て・SE/BGM・採用台帳）が変わった
       # ときだけ再生成し、無関係な push ではキャッシュ済みページをそのまま使う。
       # 画像・音声はゲーム側アセット（../assets/）を参照するので複製しない。
+      # GWT が配信ファイル名へハッシュを付けるため、assets.txt で実名へ解決する。
       - name: Restore asset dashboard cache
         id: asset-dashboard-cache
         uses: actions/cache@v4
@@ -202,6 +203,7 @@ jobs:
             'android/assets/sprites2d/characters_*.png',
             'android/assets/sprites2d/world_*.png',
             'android/assets/sprites2d/tiles_*.png',
+            'android/assets/sprites2d/tiles.png',
             'android/assets/sprites2d/wall.png',
             'android/assets/sprites2d/npc_*.png',
             'android/assets/sprites2d/cart_side.png',
@@ -215,6 +217,7 @@ jobs:
           python3 tools/generate_asset_dashboard.py \
             --output html/build/dist/dashboard \
             --asset-base ../assets/ \
+            --assets-txt html/build/dist/assets/assets.txt \
             --commit "$GITHUB_SHA" \
             --check
 
