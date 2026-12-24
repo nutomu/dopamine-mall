@@ -1,5 +1,8 @@
 package com.nutomu.dopaminemall;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -146,5 +149,92 @@ public class HasteEnemyTurnTickTest {
         boolean nextToggle = MallScreen.nextPlayerHasteToggle(false, true);
         assertFalse(nextToggle);
         assertTrue(MallScreen.shouldExecuteEnemyTurn(false, nextToggle));
+    }
+
+    @Test
+    public void skippedEnemyTurnUnderHasteTicksPlayerHealFloorOnlyNotEnemyHealOrTemporarySlippery() {
+        Floor floor = new Floor(FloorType.TENANT, 10, 10);
+        floor.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.HEAL, 2, 2));
+        floor.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.HEAL, 4, 2));
+        floor.markEnemySlippery(6, 2, 2);
+
+        Enemy enemy = new Enemy(Enemy.Kind.PART_TIMER, 4, 2, 100, 10, 5);
+        enemy.hp = 50;
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        enemies.add(enemy);
+
+        MallScreen.FloorGimmickTickResult res = MallScreen.tickFloorGimmicksOnce(
+                floor, 2, 2, 60, 100, enemies, false);
+
+        int expectedPlayerHeal = GimmickLogic.healFloorAmount(
+                100, MallScreen.HEAL_FLOOR_FRACTION_PER_TURN);
+        assertEquals(expectedPlayerHeal, res.playerHeal);
+        assertEquals(0f, res.playerDpGain, 0.0001f);
+        // スキップ回では敵の回復床回復・一時滑る床カウントダウンは進まない
+        assertEquals(0, res.enemiesHealed);
+        assertEquals(50, enemy.hp);
+        assertEquals(0, res.expiredSlipperyTiles);
+        assertTrue(floor.slippery[6][2]);
+        assertEquals(2, floor.slipperyRemainingTurns[6][2]);
+    }
+
+    @Test
+    public void skippedEnemyTurnUnderHasteTicksPlayerDpFloorOnly() {
+        Floor floor = new Floor(FloorType.TENANT, 10, 10);
+        floor.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.DP, 2, 2));
+        floor.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.HEAL, 4, 2));
+        floor.markEnemySlippery(6, 2, 1);
+
+        Enemy enemy = new Enemy(Enemy.Kind.PART_TIMER, 4, 2, 100, 10, 5);
+        enemy.hp = 50;
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        enemies.add(enemy);
+
+        MallScreen.FloorGimmickTickResult res = MallScreen.tickFloorGimmicksOnce(
+                floor, 2, 2, 80, 100, enemies, false);
+
+        assertEquals(0, res.playerHeal);
+        assertEquals(MallScreen.DP_FLOOR_PER_TURN, res.playerDpGain, 0.0001f);
+        assertEquals(0, res.enemiesHealed);
+        assertEquals(50, enemy.hp);
+        assertEquals(0, res.expiredSlipperyTiles);
+        assertTrue(floor.slippery[6][2]);
+        assertEquals(1, floor.slipperyRemainingTurns[6][2]);
+    }
+
+    @Test
+    public void executedEnemyTurnTicksPlayerAndEnemyHealFloorAndTemporarySlippery() {
+        Floor floor = new Floor(FloorType.TENANT, 10, 10);
+        floor.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.HEAL, 2, 2));
+        floor.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.HEAL, 4, 2));
+        floor.markEnemySlippery(6, 2, 2);
+
+        Enemy enemy = new Enemy(Enemy.Kind.PART_TIMER, 4, 2, 100, 10, 5);
+        enemy.hp = 50;
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        enemies.add(enemy);
+
+        int expectedHeal = GimmickLogic.healFloorAmount(
+                100, MallScreen.HEAL_FLOOR_FRACTION_PER_TURN);
+
+        // 1回目の敵ターン実行回：主人公回復・敵回復・一時滑る床カウントダウン（2 -> 1）
+        MallScreen.FloorGimmickTickResult first = MallScreen.tickFloorGimmicksOnce(
+                floor, 2, 2, 60, 100, enemies, true);
+        assertEquals(expectedHeal, first.playerHeal);
+        assertEquals(1, first.enemiesHealed);
+        assertEquals(50 + expectedHeal, enemy.hp);
+        assertEquals(0, first.expiredSlipperyTiles);
+        assertTrue(floor.slippery[6][2]);
+        assertEquals(1, floor.slipperyRemainingTurns[6][2]);
+
+        // 2回目の敵ターン実行回：敵再回復・一時滑る床カウントダウン（1 -> 0 で解除）
+        MallScreen.FloorGimmickTickResult second = MallScreen.tickFloorGimmicksOnce(
+                floor, 2, 2, 60 + expectedHeal, 100, enemies, true);
+        assertEquals(expectedHeal, second.playerHeal);
+        assertEquals(1, second.enemiesHealed);
+        assertEquals(50 + expectedHeal * 2, enemy.hp);
+        assertEquals(1, second.expiredSlipperyTiles);
+        assertFalse(floor.slippery[6][2]);
+        assertEquals(0, floor.slipperyRemainingTurns[6][2]);
     }
 }
