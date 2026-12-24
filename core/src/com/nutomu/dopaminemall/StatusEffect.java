@@ -74,8 +74,12 @@ public final class StatusEffect {
             int d = boss ? Math.max(1, duration / 2) : Math.max(1, duration);
             if (kind == Kind.HASTE) {
                 remaining[Kind.SLOW.ordinal()] = 0;
+                speedToggle = false;
             } else if (kind == Kind.SLOW) {
                 remaining[Kind.HASTE.ordinal()] = 0;
+                if (!has(Kind.SLOW)) {
+                    speedToggle = false;
+                }
             }
             remaining[kind.ordinal()] = Math.max(remaining[kind.ordinal()], d);
         }
@@ -93,6 +97,9 @@ public final class StatusEffect {
         /** その状態異常を消す（睡眠が攻撃で解ける等）。 */
         public void clear(Kind kind) {
             remaining[kind.ordinal()] = 0;
+            if (kind == Kind.SLOW) {
+                speedToggle = false;
+            }
         }
 
         /** 全ての状態異常を消す（リスタート時等）。 */
@@ -148,6 +155,9 @@ public final class StatusEffect {
                     remaining[i]--;
                     if (remaining[i] == 0) {
                         expired.add(kind);
+                        if (kind == Kind.SLOW) {
+                            speedToggle = false;
+                        }
                     }
                 }
             }
