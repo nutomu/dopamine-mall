@@ -492,4 +492,141 @@ public class ProjectileAndCartLogicTest {
         assertEquals(5f, wallAnim.renderX(), 0.01f);
         assertEquals(3f, wallAnim.renderY(), 0.01f);
     }
+    private static Floor makeBossRoomTestFloor() {
+        Floor f = makeOpenFloor(18, 14);
+        f.hasBossRoom = true;
+        f.bossRoomX0 = 5;
+        f.bossRoomY0 = 3;
+        f.bossRoomX1 = 13;
+        f.bossRoomY1 = 9;
+        // 外周壁を張り、北辺 (7, 2) に入口ドアを1マス開ける
+        for (int x = 4; x <= 14; x++) {
+            f.tiles[x][2] = Floor.Tile.WALL;
+            f.tiles[x][10] = Floor.Tile.WALL;
+        }
+        for (int y = 2; y <= 10; y++) {
+            f.tiles[4][y] = Floor.Tile.WALL;
+            f.tiles[14][y] = Floor.Tile.WALL;
+        }
+        f.tiles[7][2] = Floor.Tile.FLOOR;
+        f.bossDoorX = 7;
+        f.bossDoorY = 2;
+        return f;
+    }
+
+    @Test
+    public void simulateThrowBlocksAtBossRoomBoundaryFromOutsideForAllThrowTypes() {
+        Floor f = makeBossRoomTestFloor();
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        Enemy boss = new Enemy(Enemy.Kind.MANAGER, 11, 6, 10, Enemy.BossRank.MAJOR);
+        enemies.add(boss);
+
+        Item.Kind[] kinds = new Item.Kind[]{
+                Item.Kind.DARTS,
+                Item.Kind.BOWLING_BALL,
+                Item.Kind.GOLF_BALL,
+                Item.Kind.FIREWORK,
+                Item.Kind.CRACKER,
+                Item.Kind.BEAR_SPRAY
+        };
+        for (Item.Kind kind : kinds) {
+            final int[] hitCount = new int[]{0};
+            // 入口タイル（部屋外: 7, 2）から斜め右下 (1, 1) で奥のボス (11, 6) へ投擲
+            ProjectileAndCartLogic.ThrowResult fromDoor = ProjectileAndCartLogic.simulateThrow(
+                    f, kind, 7, 2, 1, 1, enemies, new Random(1L),
+                    new ProjectileAndCartLogic.ThrowHitHandler() {
+                        @Override
+                        public void onHit(Enemy target, int x, int y) {
+                            hitCount[0]++;
+                        }
+                    }, null);
+            assertEquals("kind=" + kind, ProjectileAndCartLogic.ThrowStopReason.BOSS_ROOM_BOUNDARY, fromDoor.stopReason);
+            assertFalse("kind=" + kind, fromDoor.hitAny);
+            assertEquals("kind=" + kind, 0, hitCount[0]);
+            assertEquals(7, fromDoor.dropX);
+            assertEquals(2, fromDoor.dropY);
+            assertFalse(f.isInBossRoom(fromDoor.dropX, fromDoor.dropY));
+            assertEquals(8, fromDoor.stopX);
+            assertEquals(3, fromDoor.stopY);
+
+            ProjectileAndCartLogic.ThrowAnim anim = new ProjectileAndCartLogic.ThrowAnim(kind, fromDoor, false);
+            assertTrue(anim.isWallOrCartImpact());
+
+            // 入口のさらに1マス手前（部屋外: 7, 1）から真下 (0, 1) に投げた場合も入口手前 (7, 2) で停止
+            ProjectileAndCartLogic.ThrowResult fromCorridor = ProjectileAndCartLogic.simulateThrow(
+                    f, kind, 7, 1, 0, 1, enemies, new Random(1L), null, null);
+            assertEquals("kind=" + kind, ProjectileAndCartLogic.ThrowStopReason.BOSS_ROOM_BOUNDARY, fromCorridor.stopReason);
+            assertFalse("kind=" + kind, fromCorridor.hitAny);
+            assertEquals(7, fromCorridor.dropX);
+            assertEquals(2, fromCorridor.dropY);
+            assertFalse(f.isInBossRoom(fromCorridor.dropX, fromCorridor.dropY));
+        }
+
+        // 専用メッセージキーが日英で解決できること
+        assertTrue(Localization.t("msg.throw_boss_room_boundary", Item.Kind.DARTS.label()).contains("入口"));
+    }
+
+    @Test
+    public void simulateThrowInsideBossRoomReachesBossAndNoBossRoomUnaffected() {
+        Floor bossFloor = makeBossRoomTestFloor();
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        Enemy boss = new Enemy(Enemy.Kind.MANAGER, 11, 6, 10, Enemy.BossRank.MAJOR);
+        enemies.add(boss);
+
+        // 部屋内 (8, 3) からの投擲は通常どおりボスへ命中する
+        final int[] hits = new int[]{0};
+        ProjectileAndCartLogic.ThrowResult insideRes = ProjectileAndCartLogic.simulateThrow(
+                bossFloor, Item.Kind.DARTS, 8, 3, 1, 1, enemies, new Random(1L),
+                new ProjectileAndCartLogic.ThrowHitHandler() {
+                    @Override
+                    public void onHit(Enemy target, int x, int y) {
+                        hits[0]++;
+                    }
+                }, null);
+        assertEquals(ProjectileAndCartLogic.ThrowStopReason.HIT_STOP, insideRes.stopReason);
+        assertTrue(insideRes.hitAny);
+        assertEquals(1, hits[0]);
+        assertEquals(11, insideRes.stopX);
+        assertEquals(6, insideRes.stopY);
+
+        // ボス部屋のないフロアでは同じ座標配置でも影響なく命中する
+        Floor normalFloor = makeOpenFloor(18, 14);
+        normalFloor.hasBossRoom = false;
+        ProjectileAndCartLogic.ThrowResult normalRes = ProjectileAndCartLogic.simulateThrow(
+                normalFloor, Item.Kind.DARTS, 7, 2, 1, 1, enemies, new Random(1L), null, null);
+        assertEquals(ProjectileAndCartLogic.ThrowStopReason.HIT_STOP, normalRes.stopReason);
+        assertTrue(normalRes.hitAny);
+        assertEquals(11, normalRes.stopX);
+        assertEquals(6, normalRes.stopY);
+    }
+
+    @Test
+    public void placeItemAtOrNearDoesNotSpillIntoBossRoomWhenEntranceOccupied() {
+        Floor f = makeBossRoomTestFloor();
+        List<Enemy> enemies = new ArrayList<Enemy>();
+        List<Item> items = new ArrayList<Item>();
+        // 入口マス (7, 2) に既にアイテムがある状態
+        items.add(new Item(Item.Kind.MEDAL, 7, 2));
+
+        // 部屋外の空きマス (6, 1)〜(8, 1) がある場合は部屋外へずれ、ボス部屋内 (6..8, 3) には入らない
+        Item dropped1 = new Item(Item.Kind.DARTS, 7, 2);
+        MallScreen.placeItemAtOrNear(dropped1, 7, 2, f, enemies, items, null);
+        assertFalse("drop must not spill into boss room", f.isInBossRoom(dropped1.x, dropped1.y));
+
+        // 入口周囲の部屋外マス (6,1), (7,1), (8,1) もすべて塞がっている場合はボス部屋内へ逃げず入口マスへ重なる
+        Floor tight = makeBossRoomTestFloor();
+        tight.tiles[6][1] = Floor.Tile.WALL;
+        tight.tiles[7][1] = Floor.Tile.WALL;
+        tight.tiles[8][1] = Floor.Tile.WALL;
+        List<Item> tightItems = new ArrayList<Item>();
+        tightItems.add(new Item(Item.Kind.MEDAL, 7, 2));
+
+        Item dropped2 = new Item(Item.Kind.DARTS, 7, 2);
+        MallScreen.placeItemAtOrNear(dropped2, 7, 2, tight, enemies, tightItems, null);
+        assertEquals(7, dropped2.x);
+        assertEquals(2, dropped2.y);
+        assertFalse("drop must stay outside boss room even when outside neighbors are blocked",
+                tight.isInBossRoom(dropped2.x, dropped2.y));
+    }
 }
+

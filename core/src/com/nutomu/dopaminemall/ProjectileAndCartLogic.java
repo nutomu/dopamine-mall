@@ -16,6 +16,8 @@ final class ProjectileAndCartLogic {
     enum ThrowStopReason {
         WALL,
         CART,
+        /** ボス部屋の外から部屋内へ入る投擲が境界で遮断された（Issue #379）。 */
+        BOSS_ROOM_BOUNDARY,
         HIT_STOP,
         RANGE_END
     }
@@ -126,7 +128,9 @@ final class ProjectileAndCartLogic {
         }
 
         boolean isWallOrCartImpact() {
-            return stopReason == ThrowStopReason.WALL || stopReason == ThrowStopReason.CART;
+            return stopReason == ThrowStopReason.WALL
+                    || stopReason == ThrowStopReason.CART
+                    || stopReason == ThrowStopReason.BOSS_ROOM_BOUNDARY;
         }
 
         void update(float delta) {
@@ -520,6 +524,8 @@ final class ProjectileAndCartLogic {
      * 遠隔投擲・転がる系アイテムの軌道と衝突をシミュレートする（2026-12-15決定・Issue #112・Issue #284）。
      * <ul>
      *   <li>壁・歩行不可タイルで停止（{@link ThrowStopReason#WALL}）。{@code dropX/dropY} は手前の歩行可能マス。</li>
+     *   <li>ボス部屋外（入口タイル含む）から開始した投擲がボス部屋内へ入ろうとした場合、
+     *       起動状態・投擲種別を問わず境界手前で停止する（{@link ThrowStopReason#BOSS_ROOM_BOUNDARY}、Issue #379）。</li>
      *   <li>転がる系（{@code kind.rolling}）はショッピングカートに当たって停止（{@link ThrowStopReason#CART}）。
      *       投擲系はカート越しに通過する。</li>
      *   <li>貫通系（{@code kind.piercing}）は同じ敵に1回だけ当たり、そのまま飛び続ける。</li>
@@ -547,6 +553,8 @@ final class ProjectileAndCartLogic {
         boolean hitAny = false;
         int spinCount = 0;
         boolean specialSingle = isSingleTargetSpecialThrow(kind);
+        // ボス部屋外（入口タイル含む）からの投擲は、起動状態によらず部屋内へ入る境界手前で遮断する（Issue #379）。
+        boolean startedOutsideBossRoom = floor.hasBossRoom && !floor.isInBossRoom(startX, startY);
 
         for (int step = 1; step <= maxSteps; step++) {
             int prevX = x;
@@ -555,6 +563,12 @@ final class ProjectileAndCartLogic {
             y += dy;
             if (!floor.isWalkable(x, y)) {
                 return new ThrowResult(ThrowStopReason.WALL, hitAny, x, y, spinCount,
+                        prevX, prevY,
+                        trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
+                        trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
+            }
+            if (startedOutsideBossRoom && floor.isInBossRoom(x, y)) {
+                return new ThrowResult(ThrowStopReason.BOSS_ROOM_BOUNDARY, hitAny, x, y, spinCount,
                         prevX, prevY,
                         trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
                         trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
