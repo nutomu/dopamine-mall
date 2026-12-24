@@ -5031,6 +5031,22 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
+     * 歪みクレーマーの叫び（DP_DRAIN_SHOUT）が発動可能な位置関係か判定する（Issue #243 / #395）。
+     * 射程内・視界内であり、ボス部屋境界をまたがず、壁・障害物で射線が遮られていない場合のみ {@code true}。
+     */
+    static boolean canComplainerShout(Floor floor, int enemyX, int enemyY,
+            int targetX, int targetY, int dist, boolean enemyVisible) {
+        if (floor == null || !enemyVisible || dist > COMPLAINER_SHOUT_RANGE) {
+            return false;
+        }
+        if (floor.hasBossRoom
+                && floor.isInBossRoom(enemyX, enemyY) != floor.isInBossRoom(targetX, targetY)) {
+            return false;
+        }
+        return GimmickLogic.hasLineOfSight(floor, enemyX, enemyY, targetX, targetY);
+    }
+
+    /**
      * ヒットアンドアウェイ（2マス先攻撃）の射程・遮蔽・ボス部屋境界条件の共通判定（Issue #363 / #382）。
      * 1マス先が歩行可能かつ敵・カート・預かりNPCで遮蔽されておらず、
      * ボス部屋外から部屋内への境界跨ぎでなく、2マス先に敵がいる場合のみ {@code true}。
@@ -5866,9 +5882,9 @@ public class MallScreen implements Screen, InputProcessor {
             throwMedal(e);
             return false;
         }
-        // 歪みクレーマー：近距離の視界内で叫び、DP減少と確率で混乱を付与する（Issue #243）。
+        // 歪みクレーマー：近距離の視界内・射線内で叫び、DP減少と確率で混乱を付与する（Issue #243 / #395）。
         if (allowAttack && e.hasSkill(EnemySkill.DP_DRAIN_SHOUT)
-                && dist <= COMPLAINER_SHOUT_RANGE && enemyVisible(e)
+                && canComplainerShout(floor, e.x, e.y, playerX, playerY, dist, enemyVisible(e))
                 && playRng.nextDouble() < COMPLAINER_SHOUT_CHANCE) {
             e.facing = directionOf(playerX - e.x, playerY - e.y);
             addDopamine(-COMPLAINER_SHOUT_DP_LOSS);

@@ -628,5 +628,99 @@ public class ProjectileAndCartLogicTest {
         assertFalse("drop must stay outside boss room even when outside neighbors are blocked",
                 tight.isInBossRoom(dropped2.x, dropped2.y));
     }
-}
 
+    @Test
+    public void complainerShoutBlockedByWallAndBossRoomBoundaryButAllowsClearLineOfSight() {
+        // 1. 壁越し叫びが届かない（探索済み・射程内でも壁で遮断）
+        Floor wallFloor = makeOpenFloor(12, 10);
+        wallFloor.tiles[5][5] = Floor.Tile.WALL;
+        assertFalse("壁越しの叫びは遮断されること",
+                MallScreen.canComplainerShout(wallFloor, 4, 5, 6, 5, 2, true));
+        assertFalse("壁越しの斜め叫び（中間壁あり）も遮断されること",
+                MallScreen.canComplainerShout(wallFloor, 4, 4, 6, 6, 2, true));
+
+        // 2. ボス部屋境界をまたぐ叫びが届かない（外→内・内→外とも遮断）
+        Floor bossFloor = makeBossRoomTestFloor();
+        // 入口タイル (7, 2)［外］→ ボス部屋内 (7, 3)［内］（距離1・直線・視界内）
+        assertFalse("ボス部屋入口外から部屋内への叫びは遮断されること",
+                MallScreen.canComplainerShout(bossFloor, 7, 2, 7, 3, 1, true));
+        // 廊下 (7, 1)［外］→ ボス部屋内 (7, 3)［内］（距離2）
+        assertFalse("ボス部屋外廊下から部屋内への叫びは遮断されること",
+                MallScreen.canComplainerShout(bossFloor, 7, 1, 7, 3, 2, true));
+        // ボス部屋内 (7, 3)［内］→ 入口タイル (7, 2)［外］
+        assertFalse("ボス部屋内から部屋外への叫びも遮断されること",
+                MallScreen.canComplainerShout(bossFloor, 7, 3, 7, 2, 1, true));
+
+        // 3. 射線が通る通常ケース（通常フロア・ボス部屋内同士）は従来どおり届く
+        Floor clearFloor = makeOpenFloor(12, 10);
+        assertTrue("通常フロアで射線が通る場合は届くこと",
+                MallScreen.canComplainerShout(clearFloor, 4, 5, 7, 5, 3, true));
+        assertTrue("ボス部屋内同士で射線が通る場合は届くこと",
+                MallScreen.canComplainerShout(bossFloor, 6, 5, 9, 5, 3, true));
+        // 射程外・未視界は従来どおり false
+        assertFalse("射程外は届かないこと",
+                MallScreen.canComplainerShout(clearFloor, 4, 5, 8, 5, 4, true));
+        assertFalse("未視界は届かないこと",
+                MallScreen.canComplainerShout(clearFloor, 4, 5, 6, 5, 2, false));
+    }
+
+    @Test
+    public void enemyMedalThrowBlockedAtBossRoomBoundaryButAllowsInsideAndNormalFloor() {
+        Floor bossFloor = makeBossRoomTestFloor();
+        int range = Item.Kind.MEDAL.throwRange;
+        List<Enemy> enemies = new ArrayList<Enemy>();
+
+        // ボス部屋外（廊下 7, 1 / 入口 7, 2）→ 部屋内 (7, 4) のメダル投げは遮断
+        Enemy outsideClerk = new Enemy(Enemy.Kind.ARCADE_CLERK, 7, 1, 10);
+        enemies.add(outsideClerk);
+        assertFalse("ボス部屋外から部屋内への canThrowStraightTo は false",
+                ProjectileAndCartLogic.canThrowStraightTo(
+                        bossFloor, 7, 1, 7, 4, 2, range, enemies, outsideClerk));
+        assertFalse("ボス部屋入口タイルから部屋内への canThrowStraightTo は false",
+                ProjectileAndCartLogic.canThrowStraightTo(
+                        bossFloor, 7, 2, 7, 4, 2, range, enemies, outsideClerk));
+
+        ProjectileAndCartLogic.ThrowResult fromOutside = ProjectileAndCartLogic.simulateEnemyThrow(
+                bossFloor, Item.Kind.MEDAL, outsideClerk, 7, 4, 0, 1, enemies, new Random(1L));
+        assertEquals(ProjectileAndCartLogic.ThrowStopReason.BOSS_ROOM_BOUNDARY, fromOutside.stopReason);
+        assertFalse(fromOutside.hitAny);
+        assertEquals(7, fromOutside.dropX);
+        assertEquals(2, fromOutside.dropY);
+        assertFalse("ドロップ先がボス部屋内に入らないこと",
+                bossFloor.isInBossRoom(fromOutside.dropX, fromOutside.dropY));
+
+        // ボス部屋内 (7, 4) → 部屋外 (7, 1) も遮断
+        Enemy insideClerk = new Enemy(Enemy.Kind.ARCADE_CLERK, 7, 4, 10);
+        List<Enemy> insideEnemies = new ArrayList<Enemy>();
+        insideEnemies.add(insideClerk);
+        assertFalse("ボス部屋内から部屋外への canThrowStraightTo は false",
+                ProjectileAndCartLogic.canThrowStraightTo(
+                        bossFloor, 7, 4, 7, 1, 2, range, insideEnemies, insideClerk));
+        ProjectileAndCartLogic.ThrowResult fromInside = ProjectileAndCartLogic.simulateEnemyThrow(
+                bossFloor, Item.Kind.MEDAL, insideClerk, 7, 1, 0, -1, insideEnemies, new Random(1L));
+        assertEquals(ProjectileAndCartLogic.ThrowStopReason.BOSS_ROOM_BOUNDARY, fromInside.stopReason);
+        assertFalse(fromInside.hitAny);
+        assertEquals(7, fromInside.dropX);
+        assertEquals(3, fromInside.dropY);
+        assertTrue(bossFloor.isInBossRoom(fromInside.dropX, fromInside.dropY));
+
+        // 射線が通る通常ケース（ボス部屋内同士 & ボス部屋なしフロア）は従来どおり命中
+        assertTrue("ボス部屋内同士で射線が通る場合は canThrowStraightTo が true",
+                ProjectileAndCartLogic.canThrowStraightTo(
+                        bossFloor, 7, 4, 7, 7, 2, range, insideEnemies, insideClerk));
+        ProjectileAndCartLogic.ThrowResult insideHit = ProjectileAndCartLogic.simulateEnemyThrow(
+                bossFloor, Item.Kind.MEDAL, insideClerk, 7, 7, 0, 1, insideEnemies, new Random(1L));
+        assertEquals(ProjectileAndCartLogic.ThrowStopReason.HIT_STOP, insideHit.stopReason);
+        assertTrue(insideHit.hitAny);
+
+        Floor normalFloor = makeOpenFloor(18, 14);
+        normalFloor.hasBossRoom = false;
+        assertTrue("通常フロアで射線が通る場合は canThrowStraightTo が true",
+                ProjectileAndCartLogic.canThrowStraightTo(
+                        normalFloor, 7, 1, 7, 4, 2, range, enemies, outsideClerk));
+        ProjectileAndCartLogic.ThrowResult normalHit = ProjectileAndCartLogic.simulateEnemyThrow(
+                normalFloor, Item.Kind.MEDAL, outsideClerk, 7, 4, 0, 1, enemies, new Random(1L));
+        assertEquals(ProjectileAndCartLogic.ThrowStopReason.HIT_STOP, normalHit.stopReason);
+        assertTrue(normalHit.hitAny);
+    }
+}

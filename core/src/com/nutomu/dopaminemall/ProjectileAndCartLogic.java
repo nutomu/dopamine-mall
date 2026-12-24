@@ -474,12 +474,17 @@ final class ProjectileAndCartLogic {
         if (dist < minRange || dist > maxRange) {
             return false;
         }
+        // ボス部屋境界（外→内・内→外とも）をまたぐ遠距離投擲を遮断する（Issue #395）。
+        boolean startInBossRoom = floor.hasBossRoom && floor.isInBossRoom(startX, startY);
         int x = startX;
         int y = startY;
         for (int step = 1; step <= dist; step++) {
             x += dir[0];
             y += dir[1];
             if (!floor.isWalkable(x, y)) {
+                return false;
+            }
+            if (floor.hasBossRoom && floor.isInBossRoom(x, y) != startInBossRoom) {
                 return false;
             }
             if (step < dist && enemies != null) {
@@ -666,6 +671,8 @@ final class ProjectileAndCartLogic {
         int[] rawHitY = new int[1];
         int hitLen = 0;
         int spinCount = 0;
+        // ボス部屋境界（外→内・内→外とも）をまたぐ投擲は境界手前で遮断する（Issue #395）。
+        boolean startInBossRoom = floor.hasBossRoom && floor.isInBossRoom(startX, startY);
 
         for (int step = 1; step <= maxSteps; step++) {
             int prevX = x;
@@ -674,6 +681,12 @@ final class ProjectileAndCartLogic {
             y += dy;
             if (!floor.isWalkable(x, y)) {
                 return new ThrowResult(ThrowStopReason.WALL, false, x, y, spinCount,
+                        prevX, prevY,
+                        trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
+                        trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
+            }
+            if (floor.hasBossRoom && floor.isInBossRoom(x, y) != startInBossRoom) {
+                return new ThrowResult(ThrowStopReason.BOSS_ROOM_BOUNDARY, false, x, y, spinCount,
                         prevX, prevY,
                         trimArray(rawPathX, pathLen), trimArray(rawPathY, pathLen),
                         trimArray(rawHitX, hitLen), trimArray(rawHitY, hitLen));
