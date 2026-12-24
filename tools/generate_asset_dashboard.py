@@ -659,7 +659,9 @@ def enemy_card(enemy: Enemy, skills: dict[str, Skill], asset_base: str,
     tags = [tag(tier_of(enemy)), tag(enemy.category)]
     if enemy.boss_floor:
         tags.append(tag(f"{enemy.boss_floor}F {enemy.boss_rank}", "boss"))
-    if enemy.spawn_weight == 0 and not enemy.boss_floor:
+    if enemy.key in ("GUARD_YOUNG", "GUARD_OLD"):
+        tags.append(tag("警備員・特別抽選"))
+    elif enemy.spawn_weight == 0 and not enemy.boss_floor:
         tags.append(tag("通常出現なし", "warn"))
     if not in_lineup:
         tags.append(tag("確定ラインアップ外", "warn"))
@@ -681,7 +683,7 @@ def enemy_card(enemy: Enemy, skills: dict[str, Skill], asset_base: str,
  <div class="thumb">{sprite_html(enemy.sprite_name, asset_base, label=enemy.name)}{splash_img}</div>
  <h3>{esc(enemy.name)}</h3><div class="en">{esc(enemy.english)} / {esc(enemy.key)}</div>
  <div class="tags">{''.join(tags)}</div>
- <dl><dt>出現</dt><dd>{floors}（重み {enemy.spawn_weight:g}）</dd>
+ <dl><dt>出現</dt><dd>{floors}（{'特別抽選' if enemy.key in ('GUARD_YOUNG', 'GUARD_OLD') else f'重み {enemy.spawn_weight:g}'}）</dd>
  <dt>代表値</dt><dd>{floor}F：HP {hp} / 攻撃 {atk} / 防御 {dfn}</dd>
  <dt>体重</dt><dd>{enemy.weight_kg}kg</dd>{skill_rows}</dl>
  <div class="bar"><i class="hp" style="width:{enemy.hp_ratio * 100:.0f}%"></i>
