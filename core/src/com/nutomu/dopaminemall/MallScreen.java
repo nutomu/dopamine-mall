@@ -5595,14 +5595,14 @@ public class MallScreen implements Screen, InputProcessor {
         if (gameOver) {
             return;
         }
-        // 倍速（2026-12-13決定）：主人公が2回行動できるよう、
-        // 敵ターンを隔回で省略する（ターン終了処理は毎回行う）。
-        if (playerStatus.has(StatusEffect.Kind.HASTE)) {
-            playerHasteToggle = !playerHasteToggle;
-            if (!playerHasteToggle) {
-                onPlayerTurnEnd();
-                return;
-            }
+        // 倍速（2026-12-13決定・Issue #388修正）：主人公が2回行動できるよう、
+        // 敵ターンを隔回で省略する。スキップ回は主人公側のターン終了処理のみ進め、
+        // 敵の状態異常持続・毒ダメージ・フロア滞在ターン・敵リスポーンは敵ターン実行時のみ進める。
+        boolean playerHasHaste = playerStatus.has(StatusEffect.Kind.HASTE);
+        playerHasteToggle = nextPlayerHasteToggle(playerHasHaste, playerHasteToggle);
+        if (!shouldExecuteEnemyTurn(playerHasHaste, playerHasteToggle)) {
+            onPlayerTurnEnd(false);
+            return;
         }
         checkBossRoomEntry();
         List<Enemy> acting = new ArrayList<Enemy>(enemies);
@@ -5672,7 +5672,7 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             }
         }
-        onPlayerTurnEnd();
+        onPlayerTurnEnd(true);
     }
 
     /** 符号（-1／0／1）。巨大ボスの突進方向などに使う。 */
@@ -6055,68 +6055,178 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * 状態異常のターン経過（2026-12-13決定）。
-     * 毒はターンごとに最大HPの2%（最低1）ダメージ。持続が切れたら
-     * メッセージを出す。主人公・敵共通の仕組み（StatusEffect.Holder）。
+     * 主人公の倍速（HASTE）トグルを1行動ぶん進める（Issue #388）。
+     * 非倍速時は常に false へリセットし、倍速時はトグルを反転する。
      */
-    private void tickStatusEffects() {
-        // 敵の毒と持続経過。
+    static boolean nextPlayerHasteToggle(boolean playerHasHaste, boolean currentToggle) {
+        return playerHasHaste && !currentToggle;
+    }
+
+    /**
+     * 更新後の倍速トグルから、この行動で敵ターンを実行するかを判定する（Issue #388）。
+     * 非倍速時は常に true、倍速時は nextToggle が true の回だけ敵ターンを実行する。
+     */
+    static boolean shouldExecuteEnemyTurn(boolean playerHasHaste, boolean nextToggle) {
+        return !playerHasHaste || nextToggle;
+    }
+
+    /**
+     * 敵ターン実行有無に応じたフロア滞在ターン更新（Issue #388）。
+     * 敵ターンがスキップされた倍速行動では turnsOnFloor を進めない。
+     */
+    static int advanceTurnsOnFloor(int turnsOnFloor, boolean enemyTurnExecuted) {
+        return enemyTurnExecuted ? turnsOnFloor + 1 : turnsOnFloor;
+    }
+
+    /**
+     * 敵1体の状態異常ターン経過（毒ダメージ＋持続減算）結果（Issue #388）。
+     */
+    static final class EnemyStatusTickResult {
+        final int poisonDamage;
+        final boolean defeatedByPoison;
+        final List<StatusEffect.Kind> expired;
+
+        EnemyStatusTickResult(int poisonDamage, boolean defeatedByPoison,
+                List<StatusEffect.Kind> expired) {
+            this.poisonDamage = poisonDamage;
+            this.defeatedByPoison = defeatedByPoison;
+            this.expired = expired;
+        }
+    }
+
+    /**
+     * 敵1体の毒ダメージと状態異常持続を1ターン分進める（Issue #388）。
+     */
+    static EnemyStatusTickResult tickEnemyStatusOnce(Enemy e) {
+        int damage = 0;
+        if (e.status.has(StatusEffect.Kind.POISON)) {
+            damage = StatusEffect.poisonDamage(e.maxHp);
+            e.hp -= damage;
+            if (!e.isAlive()) {
+                return new EnemyStatusTickResult(damage, true,
+                        java.util.Collections.<StatusEffect.Kind>emptyList());
+            }
+        }
+        return new EnemyStatusTickResult(damage, false, e.status.tick());
+    }
+
+    /**
+     * 主人公の1行動分の状態異常ターン経過結果（Issue #388）。
+     */
+    static final class PlayerStatusTickResult {
+        final int poisonDamage;
+        final int nextHp;
+        final boolean fatalPoison;
+        final List<StatusEffect.Kind> expired;
+        final boolean nextHasteToggle;
+
+        PlayerStatusTickResult(int poisonDamage, int nextHp, boolean fatalPoison,
+                List<StatusEffect.Kind> expired, boolean nextHasteToggle) {
+            this.poisonDamage = poisonDamage;
+            this.nextHp = nextHp;
+            this.fatalPoison = fatalPoison;
+            this.expired = expired;
+            this.nextHasteToggle = nextHasteToggle;
+        }
+    }
+
+    /**
+     * 主人公の毒ダメージ・状態異常持続・倍速解除時のトグルリセットを1行動分進める（Issue #388）。
+     */
+    static PlayerStatusTickResult tickPlayerStatusOnce(
+            StatusEffect.Holder status, int currentHp, int maxHp, boolean currentHasteToggle) {
+        int damage = 0;
+        int hp = currentHp;
+        if (status.has(StatusEffect.Kind.POISON)) {
+            damage = StatusEffect.poisonDamage(maxHp);
+            hp -= damage;
+            if (hp <= 0) {
+                return new PlayerStatusTickResult(damage, hp, true,
+                        java.util.Collections.<StatusEffect.Kind>emptyList(),
+                        currentHasteToggle);
+            }
+        }
+        List<StatusEffect.Kind> expired = status.tick();
+        boolean nextToggle = currentHasteToggle;
+        for (int i = 0; i < expired.size(); i++) {
+            if (expired.get(i) == StatusEffect.Kind.HASTE) {
+                nextToggle = false;
+                break;
+            }
+        }
+        return new PlayerStatusTickResult(damage, hp, false, expired, nextToggle);
+    }
+
+    /**
+     * 敵側の状態異常ターン経過（2026-12-13決定・Issue #388分離）。
+     * 敵ターンが実際に実行されたターンでのみ呼ばれる。
+     */
+    private void tickEnemyStatusEffects() {
         for (Enemy e : new ArrayList<Enemy>(enemies)) {
             if (!enemies.contains(e)) {
                 continue;
             }
             boolean visible = enemyVisible(e);
-            if (e.status.has(StatusEffect.Kind.POISON)) {
-                int damage = StatusEffect.poisonDamage(e.maxHp);
-                e.hp -= damage;
-                if (visible) {
-                    setMessage(Localization.t("msg.status_poison", e.label(), damage));
-                }
-                if (!e.isAlive()) {
-                    onEnemyDefeated(e, damage);
-                    continue;
-                }
+            EnemyStatusTickResult result = tickEnemyStatusOnce(e);
+            if (result.poisonDamage > 0 && visible) {
+                setMessage(Localization.t("msg.status_poison", e.label(), result.poisonDamage));
             }
-            for (StatusEffect.Kind expired : e.status.tick()) {
+            if (result.defeatedByPoison) {
+                onEnemyDefeated(e, result.poisonDamage);
+                continue;
+            }
+            for (StatusEffect.Kind expired : result.expired) {
                 if (visible) {
                     setMessage(Localization.t("msg.status_expired_enemy",
                             e.label(), expired.label()));
                 }
             }
         }
-        // 主人公の毒と持続経過。
-        if (playerStatus.has(StatusEffect.Kind.POISON)) {
-            int damage = StatusEffect.poisonDamage(playerMaxHp());
-            playerHp -= damage;
-            setMessage(Localization.t("msg.status_poison_player", damage));
-            if (playerHp <= 0) {
-                triggerGameOver();
-                playGameOverSeIfNeeded();
-                return;
-            }
+    }
+
+    /**
+     * 主人公側の状態異常ターン経過（2026-12-13決定・Issue #388分離）。
+     * 毒はターンごとに最大HPの2%（最低1）ダメージ。倍速解除時は playerHasteToggle もリセットする。
+     */
+    private void tickPlayerStatusEffects() {
+        PlayerStatusTickResult result = tickPlayerStatusOnce(
+                playerStatus, playerHp, playerMaxHp(), playerHasteToggle);
+        playerHp = result.nextHp;
+        playerHasteToggle = result.nextHasteToggle;
+        if (result.poisonDamage > 0) {
+            setMessage(Localization.t("msg.status_poison_player", result.poisonDamage));
         }
-        for (StatusEffect.Kind expired : playerStatus.tick()) {
+        if (result.fatalPoison) {
+            triggerGameOver();
+            playGameOverSeIfNeeded();
+            return;
+        }
+        for (StatusEffect.Kind expired : result.expired) {
             setRecoveryMessage(Localization.t("msg.status_expired", expired.label()));
         }
     }
 
     /**
-     * プレイヤーの1ターン分のドーパミン・自然回復処理（2026-12-13決定）。
-     * enemyTurn の最後に1回だけ呼ばれる（全てのターン消費行動が
-     * enemyTurn を通るため）。
+     * プレイヤーの1ターン分のドーパミン・自然回復処理（2026-12-13決定・Issue #388分離）。
+     * enemyTurn の最後に1回だけ呼ばれる（全てのターン消費行動が enemyTurn を通るため）。
+     * - 敵ターン実行時（enemyTurnExecuted == true）のみ、フロア滞在ターン加算・敵リスポーン・敵側状態異常を進める。
+     * - 主人公側の状態異常・回復/DP床・ドーパミン減衰・HP自然回復は毎行動ごとに進める。
      * - ドーパミンは毎ターン減る。0%になると警告を出す。
      * - HP自然回復は歩行・待機のときだけ緩やかに進む（ドーパミン0%では停止）。
      * - ドーパミン0%で歩行するとHPが減る（シレン準拠。攻撃力ペナルティなし）。
      */
-    private void onPlayerTurnEnd() {
+    private void onPlayerTurnEnd(boolean enemyTurnExecuted) {
         int action = pendingTurnAction;
         pendingTurnAction = TURN_ACTION_OTHER;
         if (gameOver) {
             return;
         }
-        turnsOnFloor++;
-        maybeRespawnEnemy();
-        tickStatusEffects();
+        if (enemyTurnExecuted) {
+            turnsOnFloor = advanceTurnsOnFloor(turnsOnFloor, true);
+            maybeRespawnEnemy();
+            tickEnemyStatusEffects();
+        }
+        tickPlayerStatusEffects();
         if (gameOver) {
             return;
         }
