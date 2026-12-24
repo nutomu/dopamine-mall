@@ -8,6 +8,8 @@ import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.TextureData;
+import com.badlogic.gdx.graphics.glutils.PixmapTextureData;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
@@ -3420,7 +3422,16 @@ final class MallOverlayRenderer {
         return dirty;
     }
 
-    /** ミニマップ静的レイヤーのキャッシュテクスチャを返し、差分があるときのみ GPU へ再転送する（Issue #305）。 */
+    /**
+     * ミニマップ静的キャッシュ用の managed {@link TextureData} を生成する（Issue #357）。
+     * {@code disposePixmap = false} により差分更新用の常駐 {@code minimapPixmap} を保持しつつ、
+     * Android の GL コンテキスト復帰時に最新の探索済み地形が自動再アップロードされるようにする。
+     */
+    static TextureData createMinimapTextureData(Pixmap pixmap) {
+        return new PixmapTextureData(pixmap, null, false, false, true);
+    }
+
+    /** ミニマップ静的レイヤーのキャッシュテクスチャを返し、差分があるときのみ GPU へ再転送する（Issue #305 / #357）。 */
     private Texture ensureMinimapStaticTexture(Floor floor, boolean fullOverlay) {
         boolean recreate = (minimapTexture == null || minimapPixmap == null
                 || minimapTileRgbaCache == null
@@ -3433,12 +3444,14 @@ final class MallOverlayRenderer {
             minimapPixmap = new Pixmap(floor.w, floor.h, Pixmap.Format.RGBA8888);
             minimapPixmap.setBlending(Pixmap.Blending.None);
             syncMinimapRgbaBuffer(floor, fullOverlay, minimapTileRgbaCache, minimapPixmap, true);
-            minimapTexture = new Texture(minimapPixmap);
+            minimapTexture = new Texture(createMinimapTextureData(minimapPixmap));
             minimapTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
             return minimapTexture;
         }
         if (syncMinimapRgbaBuffer(floor, fullOverlay, minimapTileRgbaCache, minimapPixmap, false)) {
-            minimapTexture.draw(minimapPixmap, 0, 0);
+            // managed Texture への Texture#draw(Pixmap, int, int) は LibGDX が GdxRuntimeException を投げるため、
+            // 同一の PixmapTextureData で load() を呼んで最新 Pixmap を既存 GL ハンドルへ再転送する（Issue #357）。
+            minimapTexture.load(minimapTexture.getTextureData());
         }
         return minimapTexture;
     }
