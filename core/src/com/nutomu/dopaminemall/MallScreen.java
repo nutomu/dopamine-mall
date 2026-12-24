@@ -3041,23 +3041,70 @@ public class MallScreen implements Screen, InputProcessor {
                 floor, playerX, playerY, enemies, depositNpcs, playRng);
     }
 
-    /** 回復床・DP床のターン経過（2026-12-13決定）。
-     * 乗って待機するとターンごとに回復する。回復床は通常の自然回復
-     * （歩行・待機で最大HPの0.2%/ターン）に上乗せされる形で、
-     * 実質の自然回復割合が増える。onPlayerTurnEnd から呼ぶ。 */
-    private void tickFloorGimmicks() {
+    /** 1行動分の床ギミック経過結果（Issue #397 テスト用）。 */
+    static final class FloorGimmickTickResult {
+        final int playerHeal;
+        final float playerDpGain;
+        final int enemiesHealed;
+        final int expiredSlipperyTiles;
+
+        FloorGimmickTickResult(int playerHeal, float playerDpGain,
+                               int enemiesHealed, int expiredSlipperyTiles) {
+            this.playerHeal = playerHeal;
+            this.playerDpGain = playerDpGain;
+            this.enemiesHealed = enemiesHealed;
+            this.expiredSlipperyTiles = expiredSlipperyTiles;
+        }
+    }
+
+    /**
+     * 1行動分の床ギミック（主人公の回復床・DP床、敵の回復床、一時滑る床）を進める（Issue #397）。
+     * - 主人公側の回復床・DP床は毎行動処理する。
+     * - 敵側の回復床回復と一時滑る床のカウントダウンは enemyTurnExecuted == true のときのみ進める。
+     */
+    static FloorGimmickTickResult tickFloorGimmicksOnce(
+            Floor floor, int playerX, int playerY, int playerHp, int playerMaxHp,
+            List<Enemy> enemies, boolean enemyTurnExecuted) {
+        if (floor == null) {
+            return new FloorGimmickTickResult(0, 0f, 0, 0);
+        }
+        int playerHeal = 0;
+        float playerDpGain = 0f;
         Floor.Gimmick pg = floor.gimmickAt(playerX, playerY);
         if (pg != null && pg.kind == Floor.GimmickKind.HEAL
-                && playerHp < playerMaxHp()) {
+                && playerHp < playerMaxHp) {
             int heal = GimmickLogic.healFloorAmount(
-                    playerMaxHp(), HEAL_FLOOR_FRACTION_PER_TURN);
-            playerHp = Math.min(playerMaxHp(), playerHp + heal);
+                    playerMaxHp, HEAL_FLOOR_FRACTION_PER_TURN);
+            playerHeal = Math.min(playerMaxHp, playerHp + heal) - playerHp;
         } else if (pg != null && pg.kind == Floor.GimmickKind.DP) {
-            addDopamine(DP_FLOOR_PER_TURN);
+            playerDpGain = DP_FLOOR_PER_TURN;
         }
-        GimmickLogic.applyHealFloorToEnemies(
-                floor, enemies, HEAL_FLOOR_FRACTION_PER_TURN);
-        floor.tickTemporarySlippery();
+        int enemiesHealed = 0;
+        int expiredSlippery = 0;
+        if (enemyTurnExecuted) {
+            enemiesHealed = GimmickLogic.applyHealFloorToEnemies(
+                    floor, enemies, HEAL_FLOOR_FRACTION_PER_TURN);
+            expiredSlippery = floor.tickTemporarySlippery();
+        }
+        return new FloorGimmickTickResult(
+                playerHeal, playerDpGain, enemiesHealed, expiredSlippery);
+    }
+
+    /** 回復床・DP床・一時滑る床のターン経過（2026-12-13決定、Issue #397）。
+     * 乗って待機するとターンごとに回復する。回復床は通常の自然回復
+     * （歩行・待機で最大HPの0.2%/ターン）に上乗せされる形で、
+     * 実質の自然回復割合が増える。onPlayerTurnEnd から呼ぶ。
+     * 敵の回復床回復と一時滑る床カウントダウンは enemyTurnExecuted == true のときのみ進める。 */
+    private void tickFloorGimmicks(boolean enemyTurnExecuted) {
+        FloorGimmickTickResult res = tickFloorGimmicksOnce(
+                floor, playerX, playerY, playerHp, playerMaxHp(),
+                enemies, enemyTurnExecuted);
+        if (res.playerHeal > 0) {
+            playerHp += res.playerHeal;
+        }
+        if (res.playerDpGain > 0f) {
+            addDopamine(res.playerDpGain);
+        }
     }
 
     /** 攻撃結果に応じた簡潔な効果タグ（2回攻撃・特効・クリティカル）を組み立てる（Issue #199）。 */
@@ -6323,7 +6370,7 @@ public class MallScreen implements Screen, InputProcessor {
     /**
      * プレイヤーの1ターン分のドーパミン・自然回復処理（2026-12-13決定・Issue #388分離）。
      * enemyTurn の最後に1回だけ呼ばれる（全てのターン消費行動が enemyTurn を通るため）。
-     * - 敵ターン実行時（enemyTurnExecuted == true）のみ、フロア滞在ターン加算・敵リスポーン・敵側状態異常を進める。
+     * - 敵ターン実行時（enemyTurnExecuted == true）のみ、フロア滞在ターン加算・敵リスポーン・敵側状態異常・敵の回復床回復・一時滑る床カウントダウンを進める。
      * - 主人公側の状態異常・回復/DP床・ドーパミン減衰・HP自然回復は毎行動ごとに進める。
      * - ドーパミンは毎ターン減る。0%になると警告を出す。
      * - HP自然回復は歩行・待機のときだけ緩やかに進む（ドーパミン0%では停止）。
@@ -6346,7 +6393,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // 回復床・DP床（2026-12-13決定）：乗って待機すると
         // ターンごとに回復する（ドーパミン減少より先に回復分を入れる）。
-        tickFloorGimmicks();
+        tickFloorGimmicks(enemyTurnExecuted);
         float before = dopamine;
         addDopamine(-GameRules.dopamineDecayPerTurn(dopamine));
         if (dopamine <= 0f) {
