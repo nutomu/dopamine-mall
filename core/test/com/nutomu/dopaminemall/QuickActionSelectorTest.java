@@ -617,4 +617,26 @@ public class QuickActionSelectorTest {
         assertFalse(openDeadSel.isOpen());
         assertFalse(openDeadSel.isLockedUntilRelease());
     }
+
+    @Test
+    public void canHitAndAwayTargetChecksMidEnemyWallCartAndTargetPresence() {
+        // 1マス先が空（歩行可能・敵なし・カートなし）＋2マス先に敵 → true
+        assertTrue(MallScreen.canHitAndAwayTarget(true, false, false, true));
+
+        // 1マス先に敵（敵2体並び・巨大ボス隣接）かつ2マス先に敵 → false
+        assertFalse(MallScreen.canHitAndAwayTarget(true, true, false, true));
+
+        // 1マス先が壁（歩行不可）かつ2マス先に敵 → false
+        assertFalse(MallScreen.canHitAndAwayTarget(false, false, false, true));
+
+        // 1マス先がカートかつ2マス先に敵 → false
+        assertFalse(MallScreen.canHitAndAwayTarget(true, false, true, true));
+
+        // 2マス先に敵なし（1マス先が空）→ false
+        assertFalse(MallScreen.canHitAndAwayTarget(true, false, false, false));
+
+        // 複合遮蔽（壁＋敵、敵＋カート等）→ false
+        assertFalse(MallScreen.canHitAndAwayTarget(false, true, false, true));
+        assertFalse(MallScreen.canHitAndAwayTarget(true, true, true, true));
+    }
 }
