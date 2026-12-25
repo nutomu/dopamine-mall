@@ -2702,7 +2702,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 止めるべきとき（吸着・地雷・スイッチ・ワープ・階移動）は true を返す。
      * 階が変わった場合は呼び出し側が floorNumber の変化で判定する。
      */
-    private boolean processPlayerGimmickOnEnter(int dx, int dy) {
+    boolean processPlayerGimmickOnEnter(int dx, int dy) {
         Floor.Gimmick g = floor.gimmickAt(playerX, playerY);
         if (g == null) {
             return false;
@@ -2747,13 +2747,17 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(Localization.t("msg.gimmick_pitfall", floorNumber));
                 recordEvent("gimmick_pitfall");
                 break;
-            case LAUNCH:
+            case LAUNCH: {
+                boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+                encyclopedia.titleStats().onFloorCleared(floorNumber, dopamine);
+                syncAndSaveTitleProgress(titlesBefore);
                 floorNumber++;
                 addDopamine(DOPAMINE_PER_FLOOR);
                 loadFloor();
                 setMessage(Localization.t("msg.gimmick_launch", floorNumber));
                 recordEvent("gimmick_launch");
                 break;
+            }
             case WARP:
             case WARP_ONEWAY:
             case WARP_RANDOM:
@@ -3329,7 +3333,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** 転がる系・投擲打撲系が敵に当たったときのダメージ処理。
      * ダメージはプレイヤー攻撃力×power（防御で軽減される）。
      * 巨大ボスの部位倍率・ボス戦DP・睡眠解除・撃破処理は近接と同じ。 */
-    private void damageEnemyThrown(Enemy target, int x, int y, double power) {
+    private void damageEnemyThrown(Enemy target, int x, int y, double power, boolean isThrowKill) {
         Enemy.Part part = target.partAt(x, y);
         double partMult = Enemy.partDamageMultiplier(part);
         int damage = target.takeDamage(playerAttackEffective() * power, partMult, playRng);
@@ -3354,7 +3358,7 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(Localization.t("msg.status_woke", target.label()));
             }
         } else {
-            onEnemyDefeated(target, damage);
+            onEnemyDefeated(target, damage, isThrowKill);
         }
     }
 
@@ -3375,7 +3379,7 @@ public class MallScreen implements Screen, InputProcessor {
                 new ProjectileAndCartLogic.CartHitHandler() {
                     @Override
                     public void onHit(Enemy target, int x, int y) {
-                        damageEnemyThrown(target, x, y, CART_POWER);
+                        damageEnemyThrown(target, x, y, CART_POWER, false);
                     }
                 },
                 new Runnable() {
@@ -3616,6 +3620,8 @@ public class MallScreen implements Screen, InputProcessor {
                     setMessage(Localization.t("enc.title_unlocked_msg", title.label()));
                 }
             }
+        } else {
+            encyclopedia.saveIfTitleStatsDirty();
         }
     }
 
@@ -3697,6 +3703,7 @@ public class MallScreen implements Screen, InputProcessor {
         flashTimer = 0f;
         closeAllModalsOnScreenReset();
         clearStoryStateOnScreenReset(true);
+        encyclopedia.saveIfTitleStatsDirty();
         setMessage(Localization.t("msg.game_over"));
         recordEvent("game_over");
     }
@@ -3706,6 +3713,10 @@ public class MallScreen implements Screen, InputProcessor {
      * attackEnemyAt と throwDartAt から共通で使う。
      */
     private void onEnemyDefeated(Enemy target, int damage) {
+        onEnemyDefeated(target, damage, false);
+    }
+
+    void onEnemyDefeated(Enemy target, int damage, boolean isThrowKill) {
         sfx.play(SoundEffects.Se.ENEMY_DEFEAT);
         // 敵を倒すとドーパミン回復（2026-12-13決定。ボスは多め）。
         addDopamine(target.isBoss ? DOPAMINE_PER_BOSS_KILL : DOPAMINE_PER_KILL);
@@ -3714,7 +3725,8 @@ public class MallScreen implements Screen, InputProcessor {
         boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
         boolean wasFirstDefeat = encyclopedia.defeatsOf(target.kind) == 0;
         boolean detailUnlocked = encyclopedia.recordDefeat(target.kind, playRng);
-        encyclopedia.titleStats().recordEnemyDefeated(floorNumber, target.isBoss, dopamine, false);
+        encyclopedia.titleStats().recordEnemyDefeated(floorNumber, target.isBoss, dopamine, isThrowKill);
+        encyclopedia.syncTitleUnlocks();
         runRecord.recordEnemyDefeat(target.kind, target.isBoss, wasFirstDefeat);
         encyclopedia.saveToPreferences();
         notifyNewlyUnlockedTitles(titlesBefore);
@@ -5975,7 +5987,7 @@ public class MallScreen implements Screen, InputProcessor {
                     setMessage(Localization.t("msg.status_woke", target.label()));
                 }
             } else {
-                onEnemyDefeated(target, damage);
+                onEnemyDefeated(target, damage, true);
             }
             return;
         }
@@ -5996,7 +6008,7 @@ public class MallScreen implements Screen, InputProcessor {
             applyStatusToEnemy(target, kind.statusKind, kind.statusDuration);
             return;
         }
-        damageEnemyThrown(target, x, y, kind.throwPower);
+        damageEnemyThrown(target, x, y, kind.throwPower, true);
     }
 
     /** Q12：L+X＝その他のアイテムを使う（回復アイテムを 1 つ使う）。 */
@@ -12919,6 +12931,7 @@ public class MallScreen implements Screen, InputProcessor {
     @Override
     public void pause() {
         clearInputStateOnPause();
+        encyclopedia.saveIfTitleStatsDirty();
     }
 
     @Override
@@ -12928,6 +12941,7 @@ public class MallScreen implements Screen, InputProcessor {
     @Override
     public void hide() {
         clearInputStateOnPause();
+        encyclopedia.saveIfTitleStatsDirty();
     }
 
     @Override

@@ -1224,15 +1224,42 @@ public final class Encyclopedia {
             if (Gdx.app == null) {
                 return;
             }
-            Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
-            prefs.putString(KEY_ENTRIES, serializeEntries());
-            prefs.putString(KEY_TITLE, serializeSelectedTitleId());
-            prefs.putString(KEY_TITLE_STATS, serializeTitleStats());
-            prefs.putString(KEY_TITLE_UNLOCKS, serializeUnlockedTitleIds());
-            prefs.flush();
+            saveToPreferences(Gdx.app.getPreferences(PREFS_NAME));
         } catch (Exception ignored) {
             // ストレージ制限のある環境でもゲーム進行を止めない。
         }
+    }
+
+    /** 指定 Preferences へ解放ID同期後に永続保存し、統計の未保存フラグをクリアする（Issue #442）。 */
+    void saveToPreferences(Preferences prefs) {
+        if (prefs == null) {
+            return;
+        }
+        syncTitleUnlocks();
+        prefs.putString(KEY_ENTRIES, serializeEntries());
+        prefs.putString(KEY_TITLE, serializeSelectedTitleId());
+        prefs.putString(KEY_TITLE_STATS, serializeTitleStats());
+        prefs.putString(KEY_TITLE_UNLOCKS, serializeUnlockedTitleIds());
+        prefs.flush();
+        titleStats.clearDirty();
+    }
+
+    /** TitleStats の永続カウンタに未保存の変更がある場合のみ保存する（Issue #442）。 */
+    public boolean saveIfTitleStatsDirty() {
+        if (!titleStats.isDirty()) {
+            return false;
+        }
+        saveToPreferences();
+        return true;
+    }
+
+    /** テスト用：指定 Preferences に対して dirty 時のみ保存する（Issue #442）。 */
+    boolean saveIfTitleStatsDirty(Preferences prefs) {
+        if (!titleStats.isDirty()) {
+            return false;
+        }
+        saveToPreferences(prefs);
+        return true;
     }
 
     private static Enemy.Kind parseKind(String name) {
