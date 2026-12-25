@@ -103,6 +103,10 @@ public final class Localization {
         put("settings.skip_read_story", "Skip Read Story", "既読ストーリーをスキップ");
         put("settings.sound", "Sound", "サウンド");
         put("settings.language", "Language", "言語");
+        put("settings.reduced_effects", "Reduced Effects", "演出軽減");
+        put("settings.reduced_effects_desc",
+                "Softens screen shake & strong flashes (keeps hit cues)",
+                "画面揺れ・強フラッシュを抑える（当たり演出は維持）");
         put("settings.on", "ON", "ON");
         put("settings.off", "OFF", "OFF");
         put("settings.lang_ja", "Japanese", "日本語");

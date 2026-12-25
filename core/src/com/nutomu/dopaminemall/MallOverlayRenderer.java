@@ -337,7 +337,7 @@ final class MallOverlayRenderer {
     static final int PAUSE_CONFIRM_NO = 1;
     static final int PAUSE_CONFIRM_COUNT = 2;
     /** 設定画面の項目行数（ボタンレイアウト / 既読ストーリースキップ / サウンド / 言語。Issue #240）。 */
-    static final int SETTINGS_ROW_COUNT = 4;
+    static final int SETTINGS_ROW_COUNT = 5;
 
     /** ヘルプ画面のセクション定数（Issue #241：デバイス別操作説明＋システム＋フロア）。 */
     static final int HELP_SECTION_GAMEPAD = 0;
@@ -1787,6 +1787,12 @@ final class MallOverlayRenderer {
      */
     void drawSettingsMenu(int selectedIndex, GamepadSettings.Layout gamepadLayout,
                           boolean skipReadStory, boolean muted, boolean japanese) {
+        drawSettingsMenu(selectedIndex, gamepadLayout, skipReadStory, muted, japanese, false);
+    }
+
+    void drawSettingsMenu(int selectedIndex, GamepadSettings.Layout gamepadLayout,
+                          boolean skipReadStory, boolean muted, boolean japanese,
+                          boolean reducedEffects) {
         float[] g = settingsMenuGeometry();
         float x0 = g[0];
         float y0 = g[1];
@@ -1827,6 +1833,7 @@ final class MallOverlayRenderer {
             Localization.t("settings.skip_read_story"),
             Localization.t("settings.sound"),
             Localization.t("settings.language"),
+            Localization.t("settings.reduced_effects"),
         };
         String[] values = {
             safeLayout == GamepadSettings.Layout.XBOX
@@ -1835,6 +1842,7 @@ final class MallOverlayRenderer {
             skipReadStory ? Localization.t("settings.on") : Localization.t("settings.off"),
             muted ? Localization.t("settings.off") : Localization.t("settings.on"),
             japanese ? Localization.t("settings.lang_ja") : Localization.t("settings.lang_en"),
+            reducedEffects ? Localization.t("settings.on") : Localization.t("settings.off"),
         };
 
         batch.setProjectionMatrix(camera.combined);
@@ -1855,11 +1863,13 @@ final class MallOverlayRenderer {
             hudFont.draw(batch, valText, x0 + panelW - MENU_PAD_X - layout.width, rowY);
         }
 
-        String layoutDesc = safeLayout == GamepadSettings.Layout.XBOX
-                ? Localization.t("settings.layout_xbox_desc")
-                : Localization.t("settings.layout_nintendo_desc");
+        String descText = (sel == 4)
+                ? Localization.t("settings.reduced_effects_desc")
+                : (safeLayout == GamepadSettings.Layout.XBOX
+                        ? Localization.t("settings.layout_xbox_desc")
+                        : Localization.t("settings.layout_nintendo_desc"));
         smallFont.setColor(0.88f, 0.92f, 0.98f, 1f);
-        smallFont.draw(batch, layoutDesc, x0 + MENU_PAD_X, descDividerY - 18f);
+        smallFont.draw(batch, descText, x0 + MENU_PAD_X, descDividerY - 18f);
         smallFont.setColor(0.68f, 0.76f, 0.88f, 0.95f);
         smallFont.draw(batch, Localization.t("settings.hint"), x0 + MENU_PAD_X, descDividerY - 46f);
 
