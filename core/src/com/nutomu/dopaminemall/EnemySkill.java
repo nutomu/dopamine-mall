@@ -113,7 +113,42 @@ public enum EnemySkill {
             "Slack Off",
             0.00,
             "高確率で行動をスキップし、主人公を追わずうろつく（弱点のためコスト0%）",
-            "Frequently skips turns and wanders instead of chasing (0% cost weakness)");
+            "Frequently skips turns and wanders instead of chasing (0% cost weakness)"),
+    /** 石化視線（バジリスク：8方向直線上の射程内で麻痺を付与、Issue #387）。 */
+    PETRIFY_GAZE(
+            "石化視線",
+            "Petrify Gaze",
+            0.15,
+            "直線上の射程内（5マス）にいる主人公を睨み、確率で石化（麻痺）させる",
+            "Glares along a clear straight line (5 tiles) to petrify (paralyze) the player"),
+    /** 吸血（チュパカブラ・バンパイア：与ダメージの半分を回復、Issue #387）。 */
+    LIFE_DRAIN(
+            "吸血",
+            "Life Drain",
+            0.10,
+            "攻撃時に与えたダメージの半分（最低1）だけ自身のHPを回復する",
+            "Heals itself for half of melee damage dealt (min 1)"),
+    /** 魅了・蝙蝠化（バンパイア：攻撃時に混乱付与＋蝙蝠化して離脱、Issue #387）。 */
+    CHARM_BAT(
+            "魅了・蝙蝠化",
+            "Charm & Bat Shift",
+            0.15,
+            "攻撃時に確率で主人公を魅了（混乱）させ、蝙蝠の姿で最大2歩離脱する",
+            "Chance on hit to charm (confuse) the player and shift into a bat to retreat up to 2 tiles"),
+    /** 呪符鈍足（キョンシー：攻撃時に確率で鈍足を付与、Issue #387）。 */
+    CURSE_SLOW(
+            "呪符鈍足",
+            "Curse of Slow",
+            0.10,
+            "攻撃時に確率で主人公に鈍足状態を付与する",
+            "Chance to inflict Slow on melee hit"),
+    /** 雷撃（麒麟：8方向直線上の遠距離雷ダメージ＋低確率麻痺、Issue #387）。 */
+    LIGHTNING_BOLT(
+            "雷撃",
+            "Lightning Bolt",
+            0.15,
+            "直線上の射程内（5マス）に雷を落とし、ダメージと低確率で麻痺を与える",
+            "Calls down lightning along a clear straight line (5 tiles), dealing damage with a chance to paralyze");
 
     /** 日本語スキル名。 */
     public final String japaneseName;

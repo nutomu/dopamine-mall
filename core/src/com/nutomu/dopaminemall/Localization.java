@@ -558,6 +558,19 @@ public final class Localization {
                 "%sの叫び声で混乱した！ ドーパミン-%d");
         put("msg.bird_retreat", "%s fluttered away!",
                 "%sは距離を取った！");
+        // 上層（81–89F）敵の固有スキル（Issue #387）。
+        put("msg.petrify_gaze", "%s's petrifying gaze paralyzed you!",
+                "%sの石化視線で麻痺した！");
+        put("msg.enemy_life_drain", "%s drained %d HP!",
+                "%sは吸血してHPを%d回復した！");
+        put("msg.vampire_charm", "%s charmed you into confusion!",
+                "%sに魅了されて混乱した！");
+        put("msg.vampire_bat_shift", "%s shifted into a bat and retreated!",
+                "%sは蝙蝠になって距離を取った！");
+        put("msg.lightning_bolt", "%s struck you with lightning for %d dmg!",
+                "%sの雷撃を受けた！（%dダメージ）");
+        put("msg.lightning_bolt_paralyze", "%s's lightning paralyzed you!",
+                "%sの雷撃で体が麻痺した！");
         put("msg.distorted_hero_judge", "%s judged %s as evil and struck for %d dmg!",
                 "%sは%sを「悪」と断じて攻撃した！（%dダメージ）");
         put("msg.distorted_hero_judge_defeat",

@@ -65,6 +65,18 @@ public class EnemySkillTest {
         expectedNonZeroCosts.put(Enemy.Kind.DISTORTED_COMPLAINER, 0.15);
         expectedNonZeroCosts.put(Enemy.Kind.DISTORTED_DOPAKID_RED, 0.25);
         expectedNonZeroCosts.put(Enemy.Kind.DISTORTED_DOPAKID_BLACK, 0.25);
+        expectedNonZeroCosts.put(Enemy.Kind.KAPPA, 0.10);
+        expectedNonZeroCosts.put(Enemy.Kind.MOTHMAN, 0.35);
+        expectedNonZeroCosts.put(Enemy.Kind.JIANGSHI, 0.10);
+        expectedNonZeroCosts.put(Enemy.Kind.ZOMBIE, 0.10);
+        expectedNonZeroCosts.put(Enemy.Kind.BASILISK, 0.15);
+        expectedNonZeroCosts.put(Enemy.Kind.COCKATRICE, 0.10);
+        expectedNonZeroCosts.put(Enemy.Kind.TENGU, 0.15);
+        expectedNonZeroCosts.put(Enemy.Kind.CHUPACABRA, 0.45);
+        expectedNonZeroCosts.put(Enemy.Kind.LESSER_ANGEL, 0.20);
+        expectedNonZeroCosts.put(Enemy.Kind.VAMPIRE, 0.25);
+        expectedNonZeroCosts.put(Enemy.Kind.CERBERUS, 0.25);
+        expectedNonZeroCosts.put(Enemy.Kind.KIRIN, 0.15);
 
         for (Enemy.Kind kind : Enemy.Kind.values()) {
             double expected = expectedNonZeroCosts.containsKey(kind)

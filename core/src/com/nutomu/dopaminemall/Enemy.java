@@ -229,10 +229,38 @@ public class Enemy {
         DISTORTED_DOPAKID_RED("歪みドパガキ（赤）", "Distorted Dopakid (Red)", 'k', 0.38, 0.62, 0.00, 51, 80, 6.0, 0.92f, 0.22f, 0.30f, 50, EnemySkill.DOUBLE_SPEED),
         /** 歪みドパガキ（黒）：黒紫色、記号 'K'（51〜80階、Issue #340 / 原案再生成3版v2）。髪逆立ち（紙装甲・高火力・倍速、スキルコスト25%）。 */
         DISTORTED_DOPAKID_BLACK("歪みドパガキ（黒）", "Distorted Dopakid (Black)", 'K', 0.38, 0.62, 0.00, 51, 80, 6.0, 0.24f, 0.22f, 0.30f, 50, EnemySkill.DOUBLE_SPEED),
-        /** ツチノコ：緑色、記号 't'（81〜89階）。 */
-        TSUCHINOKO("ツチノコ", "Tsuchinoko", 't', 0.47, 0.51, 0.02, 81, 89, 55.0, 0.3f, 0.8f, 0.3f, 40),
-        /** 雪男：白っぽい水色、記号 'Y'（81〜89階）。やや防御寄り。 */
-        YETI("雪男", "Yeti", 'Y', 0.48, 0.48, 0.04, 81, 89, 45.0, 0.85f, 0.9f, 0.95f, 150),
+        /** ツチノコ：緑色、記号 't'（81〜89F出現除外済み・図鑑／セーブ互換のため定義維持、Issue #387）。 */
+        TSUCHINOKO("ツチノコ", "Tsuchinoko", 't', 0.47, 0.51, 0.02, 81, 89, 0.0, 0.3f, 0.8f, 0.3f, 40),
+        /** 雪男：白っぽい水色、記号 'Y'（81〜89F出現除外済み・図鑑／セーブ互換のため定義維持、Issue #387）。 */
+        YETI("雪男", "Yeti", 'Y', 0.48, 0.48, 0.04, 81, 89, 0.0, 0.85f, 0.9f, 0.95f, 150),
+        // ---- 上層下 81–83F（9種：UMA・怪異中心、Issue #387） ----
+        /** 河童：深緑色、記号 'w'（81–84F）。水辺の滑る床生成（スキルコスト10%）。 */
+        KAPPA("河童", "Kappa", 'w', 0.48, 0.48, 0.04, 81, 84, 11.0, 0.25f, 0.72f, 0.42f, 45, EnemySkill.SLIPPERY_TRAIL),
+        /** モスマン：暗紫色、記号 'O'（81–88F）。霧の奥からの超広範囲索敵＋倍速2歩（スキルコスト35%）。 */
+        MOTHMAN("モスマン", "Mothman", 'O', 0.42, 0.56, 0.02, 81, 88, 6.0, 0.38f, 0.25f, 0.48f, 55, EnemySkill.SUPER_WIDE_CHASE, EnemySkill.DOUBLE_SPEED),
+        /** キョンシー：青緑色、記号 'j'（81–84F）。呪符で鈍足付与（スキルコスト10%）。 */
+        JIANGSHI("キョンシー", "Jiangshi", 'j', 0.50, 0.46, 0.04, 81, 84, 11.0, 0.30f, 0.52f, 0.58f, 65, EnemySkill.CURSE_SLOW),
+        /** ゾンビ：くすんだ緑色、記号 'y'（81–84F）。高HP耐久＋毒付与（スキルコスト10%）。 */
+        ZOMBIE("ゾンビ", "Zombie", 'y', 0.56, 0.40, 0.04, 81, 84, 12.0, 0.48f, 0.58f, 0.35f, 70, EnemySkill.POISON_BITE),
+        /** バジリスク：苔緑色、記号 'R'（81–84F）。直線上の石化視線（スキルコスト15%）。 */
+        BASILISK("バジリスク", "Basilisk", 'R', 0.47, 0.49, 0.04, 81, 84, 10.0, 0.32f, 0.62f, 0.28f, 90, EnemySkill.PETRIFY_GAZE),
+        /** コカトリス：橙褐色、記号 'T'（81–84F）。近接での麻痺・毒付与（スキルコスト10%）。 */
+        COCKATRICE("コカトリス", "Cockatrice", 'T', 0.45, 0.53, 0.02, 81, 84, 10.0, 0.85f, 0.55f, 0.22f, 35, EnemySkill.POISON_OR_PARALYSIS),
+        /** 天狗：鮮赤色、記号 'N'（81–88F）。威圧の叫びでDP減少・混乱（スキルコスト15%）。 */
+        TENGU("天狗", "Tengu", 'N', 0.45, 0.52, 0.03, 81, 88, 6.0, 0.88f, 0.22f, 0.22f, 75, EnemySkill.DP_DRAIN_SHOUT),
+        /** ビッグフット：濃茶色、記号 'U'（81–88F）。純粋な高耐久・超重量級タンク（180kg・スキルコスト0%）。 */
+        BIGFOOT("ビッグフット", "Bigfoot", 'U', 0.54, 0.39, 0.07, 81, 88, 6.0, 0.48f, 0.34f, 0.22f, 180),
+        /** チュパカブラ：紅紫色、記号 'P'（81–88F）。速く小さい吸血＋ヒット＆アウェイ（スキルコスト45%）。 */
+        CHUPACABRA("チュパカブラ", "Chupacabra", 'P', 0.42, 0.58, 0.00, 81, 88, 5.0, 0.65f, 0.25f, 0.38f, 25, EnemySkill.DOUBLE_SPEED, EnemySkill.LIFE_DRAIN, EnemySkill.HIT_AND_RUN),
+        // ---- 上層上 85–88F（4種：天界の住人・高格存在、89Fにも出現、Issue #387） ----
+        /** 下級天使：淡金色、記号 'l'（85–89F）。広範囲索敵＋威光の叫び（スキルコスト20%）。 */
+        LESSER_ANGEL("下級天使", "Lesser Angel", 'l', 0.47, 0.50, 0.03, 85, 89, 20.0, 0.95f, 0.92f, 0.68f, 60, EnemySkill.WIDE_CHASE, EnemySkill.DP_DRAIN_SHOUT),
+        /** バンパイア：深紅色、記号 'I'（85–89F）。格の高い吸血＋魅了・蝙蝠化（スキルコスト25%）。 */
+        VAMPIRE("バンパイア", "Vampire", 'I', 0.48, 0.49, 0.03, 85, 89, 18.0, 0.58f, 0.12f, 0.28f, 65, EnemySkill.LIFE_DRAIN, EnemySkill.CHARM_BAT),
+        /** ケルベロス：暗緋色、記号 'e'（85–89F）。重量級・高火力の倍速番犬（スキルコスト25%）。 */
+        CERBERUS("ケルベロス", "Cerberus", 'e', 0.44, 0.54, 0.02, 85, 89, 18.0, 0.72f, 0.22f, 0.15f, 120, EnemySkill.DOUBLE_SPEED),
+        /** 麒麟：黄金色、記号 'q'（85–89F）。高耐久神獣＋直線雷撃（スキルコスト15%）。 */
+        KIRIN("麒麟", "Kirin", 'q', 0.50, 0.44, 0.06, 85, 89, 16.0, 0.95f, 0.80f, 0.25f, 140, EnemySkill.LIGHTNING_BOLT),
         /** 天使：金色、記号 'A'（90階以上モブ／84F中ボス）。 */
         ANGEL("天使", "Angel", 'A', 0.46, 0.51, 0.03, 90, 9999, 55.0, 1.0f, 0.9f, 0.5f, 70),
         /** 獅子の神：濃い金色、記号 'L'（90階以上）。 */
@@ -391,8 +419,21 @@ public class Enemy {
                 case DISTORTED_HERO:
                 case TSUCHINOKO:
                 case YETI:
+                case KAPPA:
+                case MOTHMAN:
+                case JIANGSHI:
+                case ZOMBIE:
+                case BASILISK:
+                case COCKATRICE:
+                case TENGU:
+                case BIGFOOT:
+                case CHUPACABRA:
                 case GIANT_MASCOT:
                     return Category.ANIMAL_MASCOT;
+                case LESSER_ANGEL:
+                case VAMPIRE:
+                case CERBERUS:
+                case KIRIN:
                 case ANGEL:
                 case LION_GOD:
                 case ARCHANGEL:
@@ -402,9 +443,16 @@ public class Enemy {
             }
         }
 
-        /** ボス専用種かどうか（通常モブとして出現しない種。警備員は特別抽選モブのため除外）。 */
+        /** ラインアップから除外された種かどうか（図鑑・過去セーブ互換のため定義のみ維持、Issue #387）。 */
+        public boolean isExcludedFromSpawn() {
+            return this == TSUCHINOKO || this == YETI;
+        }
+
+        /** ボス専用種かどうか（通常モブとして出現しない種。警備員と出現除外種は除く）。 */
         public boolean isBossOnly() {
-            return spawnWeight <= 0.0 && this != GUARD_YOUNG && this != GUARD_OLD;
+            return spawnWeight <= 0.0
+                    && this != GUARD_YOUNG && this != GUARD_OLD
+                    && !isExcludedFromSpawn();
         }
 
         /** 速い敵か（Issue #9 / #243 / #321）。ボスには付けない
