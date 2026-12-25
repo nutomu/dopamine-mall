@@ -285,6 +285,7 @@ public class MallScreen implements Screen, InputProcessor {
     private static final String PREFS_NAME = "dopamine-mall";
     private static final String PREFS_KEY_MUTED = "muted";
     private static final String PREFS_KEY_MINIMAP_MODE = "minimapMode";
+    private static final String PREFS_KEY_REDUCED_EFFECTS = "reducedEffects";
 
     /** プレイヤーのステータス（M3＋手順4：レベル・経験値）。
      * レベル1で最大HP50・攻撃6・防御0。レベルアップでHP+5（2026-12-14調整。敵の一次関数の伸びに
@@ -859,6 +860,10 @@ public class MallScreen implements Screen, InputProcessor {
 
     private List<Prop> props = new ArrayList<Prop>();
     private List<Particle> particles = new ArrayList<Particle>();
+    /** 固定容量プール＋戦闘代表演出システム（Issue #450 第1段階）。 */
+    final CombatEffectSystem combatEffects = new CombatEffectSystem();
+    /** 演出軽減モード（画面揺れ・強フラッシュ抑制、Issue #450）。 */
+    boolean reducedEffects = false;
     /** アイテム拾得時の演出（Issue #104）。主人公の描画到着まで床に留まり、
      * 到達した瞬間に頭上へ浮き上がりながらフェードアウトする。 */
     private static class PickupEffect {
@@ -961,6 +966,7 @@ public class MallScreen implements Screen, InputProcessor {
         pickupEffects.clear();
         mineExplosions.clear();
         particles.clear();
+        combatEffects.clear();
         bufferedMoveCooldown = 0f;
         showStairsConfirm = false;
         showShopMenu = false;
@@ -981,6 +987,7 @@ public class MallScreen implements Screen, InputProcessor {
         slashTimer = 0f;
         flashTimer = 0f;
         attackFlashTimer = 0f;
+        combatEffects.clear();
         heroAction = null;
         heroActionTimer = 0f;
         enemies = FloorGenerator.spawnEnemies(floor, floorNumber);
@@ -1476,7 +1483,10 @@ public class MallScreen implements Screen, InputProcessor {
     /** カメラをプレイヤーに追従させる（フロアの端でははみ出さない）。描画用の補間位置を使う。 */
     private void followCamera() {
         computeSnappedCameraPosition(tileX(playerRx), tileY(playerRy), floor.w, floor.h, cameraPosBuf);
-        camera.position.set(cameraPosBuf[0], cameraPosBuf[1], 0);
+        camera.position.set(
+                cameraPosBuf[0] + Math.round(combatEffects.shakeOffsetX()),
+                cameraPosBuf[1] + Math.round(combatEffects.shakeOffsetY()),
+                0);
         camera.update();
     }
 
@@ -3280,6 +3290,9 @@ public class MallScreen implements Screen, InputProcessor {
         slashTimer = SLASH_TIME;
         slashX = nx;
         slashY = ny;
+        combatEffects.spawnAttackEffect(nx, ny,
+                Integer.compare(nx, playerX), Integer.compare(ny, playerY),
+                outcome.anyCritical, target.isBoss, outcome.hits.size() >= 2);
         if (target.isAlive()) {
             if (part == Enemy.Part.INVINCIBLE) {
                 setMessage(Localization.t("msg.part_invincible", target.label()));
@@ -3354,6 +3367,9 @@ public class MallScreen implements Screen, InputProcessor {
         attackFlashTimer = 0.2f;
         attackFlashX = x;
         attackFlashY = y;
+        combatEffects.spawnAttackEffect(x, y,
+                Integer.compare(x, playerX), Integer.compare(y, playerY),
+                false, target.isBoss, false);
         if (target.isAlive()) {
             if (part == Enemy.Part.INVINCIBLE) {
                 setMessage(Localization.t("msg.part_invincible", target.label()));
@@ -6267,6 +6283,9 @@ public class MallScreen implements Screen, InputProcessor {
             slashTimer = SLASH_TIME;
             slashX = playerX;
             slashY = playerY;
+            combatEffects.spawnPlayerDamageEffect(playerX, playerY,
+                    sign(playerX - e.centerX()), sign(playerY - e.centerY()),
+                    damage, playerHp, playerMaxHp());
             setMessage(Localization.t("msg.hit_by", e.label(), damage));
             if (armorPreComboMsg[0] != null) {
                 setMessage(armorPreComboMsg[0]);
@@ -6408,6 +6427,9 @@ public class MallScreen implements Screen, InputProcessor {
             slashTimer = SLASH_TIME;
             slashX = playerX;
             slashY = playerY;
+            combatEffects.spawnPlayerDamageEffect(playerX, playerY,
+                    sign(playerX - e.centerX()), sign(playerY - e.centerY()),
+                    damage, playerHp, playerMaxHp());
             setMessage(Localization.t("msg.hit_by", e.label(), damage));
             if (armorPreComboMsg[0] != null) {
                 setMessage(armorPreComboMsg[0]);
@@ -6938,6 +6960,9 @@ public class MallScreen implements Screen, InputProcessor {
         slashTimer = SLASH_TIME;
         slashX = playerX;
         slashY = playerY;
+        combatEffects.spawnPlayerDamageEffect(playerX, playerY,
+                Integer.compare(playerX, clerk.x), Integer.compare(playerY, clerk.y),
+                damage, playerHp, playerMaxHp());
         setMessage(Localization.t("msg.arcade_throw", clerk.label(), damage));
         if (armorPreComboMsg[0] != null) {
             setMessage(armorPreComboMsg[0]);
@@ -7473,23 +7498,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 敵撃破時のパーティクル：倒れた場所に敵の色の点が散って消える。 */
+    /** 敵撃破時のパーティクル：固定容量プールでピクセル破片・煙・解散光を発生させる（Issue #450）。 */
     private void spawnDeathParticles(Enemy e) {
-        for (int i = 0; i < 8; i++) {
-            Particle p = new Particle();
-            p.x = e.centerX() + 0.5f;
-            p.y = e.centerY() + 0.5f;
-            double angle = Math.random() * Math.PI * 2;
-            double speed = 0.8 + Math.random() * 1.9;
-            p.vx = (float) (Math.cos(angle) * speed);
-            p.vy = (float) (Math.sin(angle) * speed);
-            p.maxLife = p.life = 0.4f + (float) Math.random() * 0.3f;
-            p.size = 3f + (float) Math.random() * 3f;
-            p.r = e.kind.r;
-            p.g = e.kind.g;
-            p.b = e.kind.b;
-            particles.add(p);
-        }
+        combatEffects.spawnEnemyDefeatEffect(e.centerX(), e.centerY(),
+                e.kind.r, e.kind.g, e.kind.b, e.isBoss);
     }
 
     /** 地雷爆発時の炎・煙パーティクルを発生させる（Issue #160）。 */
@@ -9046,6 +9058,11 @@ public class MallScreen implements Screen, InputProcessor {
                 sfx.playSelect();
                 recordLastAction("settings_language:" + (Localization.isJapanese() ? "ja" : "en"), true);
                 break;
+            case 4:
+                setReducedEffects(!reducedEffects, true);
+                sfx.playSelect();
+                recordLastAction("settings_reduced_effects:" + reducedEffects, true);
+                break;
             default:
                 break;
         }
@@ -10172,12 +10189,13 @@ public class MallScreen implements Screen, InputProcessor {
         if (!showPauseMenu && !debugMenu && !storyManager.isBrowsing() && delta > 0f && delta <= 0.5f) {
             runPlayTimeSeconds += delta;
         }
-        // 演出のタイマーを進める。
+        // 演出のタイマーを進める（戦闘ヒットストップは視覚演出のみに適用し入力を止めない、Issue #450）。
+        float visualDelta = combatEffects.update(delta);
         if (flashTimer > 0) {
             flashTimer -= delta;
         }
         if (attackFlashTimer > 0) {
-            attackFlashTimer -= delta;
+            attackFlashTimer -= visualDelta;
         }
         if (defeatMoveGuardTimer > 0) {
             defeatMoveGuardTimer -= delta;
@@ -10193,7 +10211,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 1フレーム止まって見える（2026-12-13指摘）。
         updateBufferedMove(delta);
         updateHeldInput(delta);
-        updateAnimation(delta);
+        updateAnimation(delta, visualDelta);
         updateFog(delta);
         // カメラは描画位置（playerRx/playerRy）の更新後に合わせる。
         // render冒頭のfollowCameraだけだと1フレーム前の位置にカメラが残り、
@@ -10273,6 +10291,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         drawCartImpactBatchEffects();
         drawThrowAnimBatchEffects();
+        combatEffects.render(batch, sprites.whitePixel, TILE);
         batch.end();
 
         // 階層別の雰囲気オーバーレイ＋パーティクル（空フレームは ShapeRenderer パス自体をスキップ、Issue #432）
@@ -10355,7 +10374,7 @@ public class MallScreen implements Screen, InputProcessor {
             Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
             shapes.setProjectionMatrix(camera.combined);
             shapes.begin(ShapeRenderer.ShapeType.Filled);
-            shapes.setColor(flashR, flashG, flashB, (flashTimer / 0.18f) * 0.22f);
+            shapes.setColor(flashR, flashG, flashB, (flashTimer / 0.18f) * combatEffects.flashMaxAlpha());
             shapes.rect(camera.position.x - VIEW_W / 2f, camera.position.y - VIEW_H / 2f,
                     VIEW_W, VIEW_H);
             shapes.end();
@@ -10371,7 +10390,8 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (showSettings) {
             overlayRenderer.drawSettingsMenu(selectedSetting, gamepadLayout,
-                    storyManager.isSkipRead(), music.isMuted(), Localization.isJapanese());
+                    storyManager.isSkipRead(), music.isMuted(), Localization.isJapanese(),
+                    reducedEffects);
         }
         if (showHelp) {
             overlayRenderer.drawHelp(isStartMenuOpen(), helpSection, gamepadLayout);
@@ -10653,6 +10673,7 @@ public class MallScreen implements Screen, InputProcessor {
                 minimapMode = savedMinimap;
             }
             gamepadLayout = GamepadSettings.loadLayout();
+            setReducedEffects(prefs.getBoolean(PREFS_KEY_REDUCED_EFFECTS, false), false);
         } catch (Exception e) {
             Gdx.app.log("MallScreen", "Could not load user preferences: " + e.getMessage());
         }
@@ -10675,6 +10696,21 @@ public class MallScreen implements Screen, InputProcessor {
             prefs.flush();
         } catch (Exception e) {
             Gdx.app.log("MallScreen", "Could not save minimap preference: " + e.getMessage());
+        }
+    }
+
+    /** 演出軽減モードを切り替える（Issue #450）。 */
+    void setReducedEffects(boolean enabled, boolean persist) {
+        this.reducedEffects = enabled;
+        this.combatEffects.setReducedEffects(enabled);
+        if (persist && Gdx.app != null) {
+            try {
+                com.badlogic.gdx.Preferences prefs = Gdx.app.getPreferences(PREFS_NAME);
+                prefs.putBoolean(PREFS_KEY_REDUCED_EFFECTS, enabled);
+                prefs.flush();
+            } catch (Exception e) {
+                Gdx.app.log("MallScreen", "Could not save reducedEffects preference: " + e.getMessage());
+            }
         }
     }
 
@@ -10871,6 +10907,7 @@ public class MallScreen implements Screen, InputProcessor {
             opts.add(Localization.t("settings.skip_read_story"));
             opts.add(Localization.t("settings.sound"));
             opts.add(Localization.t("settings.language"));
+            opts.add(Localization.t("settings.reduced_effects"));
             return opts;
         }
         if (showHelp || showLog || spriteDebug) {
@@ -12771,6 +12808,10 @@ public class MallScreen implements Screen, InputProcessor {
      * 押しっぱなしでは目標が先行して伸びるため、最高速度のまま
      * 止まらずに画面が流れ続ける。 */
     private void updateAnimation(float delta) {
+        updateAnimation(delta, delta);
+    }
+
+    private void updateAnimation(float delta, float visualDelta) {
         // フレームの滞留で delta が跳ねても描画位置が跳ばないよう、
         // 補間に使う時間に上限を付ける（Issue #15。ターン制なので
         // ゲーム進行には影響しない）。
@@ -12795,13 +12836,13 @@ public class MallScreen implements Screen, InputProcessor {
             }
         }
         if (attackLungeTimer > 0) {
-            attackLungeTimer -= delta;
+            attackLungeTimer -= visualDelta;
         }
         if (waitHopTimer > 0) {
             waitHopTimer -= delta;
         }
         if (slashTimer > 0) {
-            slashTimer -= delta;
+            slashTimer -= visualDelta;
         }
         if (heroActionTimer > 0) {
             heroActionTimer -= delta;
