@@ -88,14 +88,14 @@ public class RunRecordTest {
     }
 
     @Test
-    public void newTitlesRowRemainsHiddenUntilIssue265Enabled() {
+    public void newTitlesRowShownAfterIssue265Enabled() {
         RunRecord record = new RunRecord();
-        assertFalse(RunRecord.ENABLE_NEW_TITLES_DISPLAY);
+        assertTrue(RunRecord.ENABLE_NEW_TITLES_DISPLAY);
 
         record.recordTitleUnlocked(Encyclopedia.Title.MALL_EXPLORER);
-        assertTrue(record.newlyUnlockedTitlesForDisplay().isEmpty());
-        assertFalse(record.hasRunDiscoveries());
-        assertTrue(MallOverlayRenderer.buildGameOverGainedRows(record).isEmpty());
+        assertEquals(1, record.newlyUnlockedTitlesForDisplay().size());
+        assertTrue(record.hasRunDiscoveries());
+        assertFalse(MallOverlayRenderer.buildGameOverGainedRows(record).isEmpty());
     }
 
     @Test

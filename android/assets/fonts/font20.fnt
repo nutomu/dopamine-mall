@@ -1,7 +1,8 @@
 info face="NotoSansJP" size=20 bold=0 italic=0 charset="" unicode=1 stretchH=100 smooth=1 aa=2 padding=0,0,0,0 spacing=0,0
-common lineHeight=29 base=24 scaleW=1024 scaleH=1024 pages=1 packed=0 alphaChnl=0 redChnl=0 greenChnl=0 blueChnl=0
+common lineHeight=29 base=24 scaleW=1024 scaleH=1024 pages=2 packed=0 alphaChnl=0 redChnl=0 greenChnl=0 blueChnl=0
 page id=0 file="font20.png"
-chars count=1222
+page id=1 file="font20_1.png"
+chars count=1233
 char id=32    x=0    y=0    width=0    height=0    xoffset=0    yoffset=24   xadvance=4    page=0    chnl=0
 char id=33    x=6    y=167  width=3    height=14   xoffset=2    yoffset=10   xadvance=7    page=0    chnl=0
 char id=34    x=294  y=447  width=6    height=6    xoffset=2    yoffset=8    xadvance=10   page=0    chnl=0
@@ -1225,3 +1226,14 @@ char id=38538 x=664 y=800 width=20 height=20 xoffset=0 yoffset=7 xadvance=20 pag
 char id=40165 x=688 y=800 width=20 height=21 xoffset=0 yoffset=7 xadvance=20 page=0 chnl=0
 kernings count=0
 char id=21048 x=853 y=293 width=20 height=20 xoffset=0 yoffset=7 xadvance=20 page=0 chnl=0
+char id=20303 x=0 y=0 width=20 height=18 xoffset=0 yoffset=7 xadvance=20 page=1 chnl=0
+char id=20663 x=26 y=0 width=20 height=18 xoffset=0 yoffset=7 xadvance=20 page=1 chnl=0
+char id=21330 x=52 y=0 width=18 height=18 xoffset=1 yoffset=7 xadvance=20 page=1 chnl=0
+char id=22533 x=78 y=0 width=20 height=18 xoffset=0 yoffset=7 xadvance=20 page=1 chnl=0
+char id=22826 x=104 y=0 width=18 height=18 xoffset=1 yoffset=7 xadvance=20 page=1 chnl=0
+char id=23519 x=130 y=0 width=20 height=18 xoffset=0 yoffset=7 xadvance=20 page=1 chnl=0
+char id=32232 x=156 y=0 width=19 height=18 xoffset=0 yoffset=7 xadvance=20 page=1 chnl=0
+char id=32386 x=182 y=0 width=20 height=18 xoffset=0 yoffset=7 xadvance=20 page=1 chnl=0
+char id=35207 x=208 y=0 width=19 height=17 xoffset=0 yoffset=7 xadvance=20 page=1 chnl=0
+char id=36996 x=234 y=0 width=20 height=18 xoffset=0 yoffset=7 xadvance=20 page=1 chnl=0
+char id=38272 x=260 y=0 width=18 height=17 xoffset=1 yoffset=7 xadvance=20 page=1 chnl=0
