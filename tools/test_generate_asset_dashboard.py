@@ -61,6 +61,12 @@ class AssetDashboardTest(unittest.TestCase):
     def test_sprite_and_page_reference_game_assets(self):
         hero = dashboard.sprite_html("hero_d0_idle", "../assets/")
         self.assertIn("../assets/sprites2d/characters_", hero)
+        # アトラスのページ寸法が読めないと background-size が 0 になり
+        # 歩行・アイテム画像が全て見えなくなる（2026-12-25）。
+        self.assertNotIn("background-size:0px 0px", hero)
+        region = dashboard.atlas_regions()["hero_d0_idle"]
+        self.assertGreater(region.page_w, 0)
+        self.assertGreater(region.page_h, 0)
         page, summary = dashboard.build_html("../assets/", "test", "test")
         self.assertIn('content="noindex, nofollow"', page)
         self.assertIn("../assets/sounds/", page)

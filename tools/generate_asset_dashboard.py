@@ -548,7 +548,13 @@ def parse_atlas_file(path: Path) -> dict[str, Region]:
         elif not line.startswith(" "):
             if line.endswith(".png"):
                 flush()
-                page, current, props = line.strip(), None, {}
+                page, page_w, page_h, current, props = line.strip(), 0, 0, None, {}
+            elif current is None and ":" in line:
+                # Page properties (size/format/filter/repeat) are written
+                # without indentation before the first region.
+                key, _, value = line.partition(":")
+                if key.strip() == "size":
+                    page_w, page_h = (int(v) for v in value.split(","))
             else:
                 flush()
                 current, props = line.strip(), {}
