@@ -59,6 +59,45 @@ final class MallHudRenderer {
     static final float HUD_DIVIDER_A = 0.9f;
     static final float HUD_DIVIDER_HEIGHT = 2f;
 
+    /** 左HUDの Lv・攻撃・防御のラベル色・区切り色・余白（Issue #449）。 */
+    static final float HUD_STAT_LABEL_R = 0.72f;
+    static final float HUD_STAT_LABEL_G = 0.76f;
+    static final float HUD_STAT_LABEL_B = 0.84f;
+    static final float HUD_STAT_LABEL_A = 1.0f;
+    static final float HUD_STAT_SEP_R = 0.55f;
+    static final float HUD_STAT_SEP_G = 0.58f;
+    static final float HUD_STAT_SEP_B = 0.68f;
+    static final float HUD_STAT_SEP_A = 0.85f;
+    static final float HUD_STAT_LABEL_GAP = 6f;
+
+    /**
+     * 左HUDの「攻撃 | 防御」2列レイアウト座標を返す（Issue #449）。
+     * 戻り値: {atkX, sepX, defX, atkMaxW, defMaxW}。
+     * 攻撃側は小数表示（2回攻撃武器）や高レベル桁増えに備えてやや広めに配分する。
+     */
+    static float[] computeHudAtkDefColumns(float lx, float lw) {
+        float atkX = lx;
+        float sepOffset = Math.round(lw * 0.54f);
+        float sepX = lx + sepOffset;
+        float defX = sepX + 10f;
+        float atkMaxW = Math.max(40f, sepX - atkX - 6f);
+        float defMaxW = Math.max(40f, (lx + lw) - defX);
+        return new float[]{atkX, sepX, defX, atkMaxW, defMaxW};
+    }
+
+    /** 左HUDの Lv・攻撃・防御のラベルと数値パーツを分離して返す（Issue #449）。 */
+    static String[] formatHudLevelAndCombatParts(int level, double attackEffective,
+                                                 Item equippedWeapon, int defense) {
+        return new String[]{
+                "Lv",
+                String.valueOf(level),
+                Localization.t("hud.atk"),
+                formatAttackDisplay(attackEffective, equippedWeapon),
+                Localization.t("hud.def"),
+                String.valueOf(defense)
+        };
+    }
+
     /** 左右の闇と下部メッセージ暗転を1枚の関数で統合描画するための調整定数（Issue #294）。 */
     static final float SIDE_DARK_MAX_ALPHA = 0.92f;
     static final float SIDE_DARK_DANGER_RED = 0.55f;
@@ -445,12 +484,38 @@ final class MallHudRenderer {
             }
             y = statusBadgeY[statusBadgeCount - 1] - (STATUS_BADGE_H + 6f);
         }
-        // Lv・攻撃・防御を1行（DP警告色・状態異常色を引き継がないよう白へ戻す）
-        hudFont.setColor(Color.WHITE);
+        // Lv と 攻撃・防御を2行に分けて色分け描画（ラベル淡色・数値白、区切り線付き。Issue #449）
         double atkEffective = s.playerAttackEffective > 0f ? s.playerAttackEffective : s.playerAttack;
-        y = drawWrapped(lx, lw, y, Localization.t("hud.level", s.playerLevel)
-                + " " + Localization.t("hud.atk") + " " + formatAttackDisplay(atkEffective, s.equippedWeapon)
-                + " " + Localization.t("hud.def") + " " + s.playerDefense);
+        String[] statParts = formatHudLevelAndCombatParts(
+                s.playerLevel, atkEffective, s.equippedWeapon, s.playerDefense);
+        // 1行目: Lv <数値>
+        hudFont.setColor(HUD_STAT_LABEL_R, HUD_STAT_LABEL_G, HUD_STAT_LABEL_B, HUD_STAT_LABEL_A);
+        layout.setText(hudFont, statParts[0]);
+        hudFont.draw(batch, statParts[0], lx, y);
+        hudFont.setColor(Color.WHITE);
+        hudFont.draw(batch, statParts[1], lx + layout.width + HUD_STAT_LABEL_GAP, y);
+        y -= lineH;
+        // 2行目: 攻撃 <数値> | 防御 <数値>（固定X配置で桁増え・小数でも位置がぶれない）
+        float[] combatCols = computeHudAtkDefColumns(lx, lw);
+        float atkX = combatCols[0];
+        float sepX = combatCols[1];
+        float defX = combatCols[2];
+        hudFont.setColor(HUD_STAT_LABEL_R, HUD_STAT_LABEL_G, HUD_STAT_LABEL_B, HUD_STAT_LABEL_A);
+        layout.setText(hudFont, statParts[2]);
+        hudFont.draw(batch, statParts[2], atkX, y);
+        hudFont.setColor(Color.WHITE);
+        hudFont.draw(batch, statParts[3], atkX + layout.width + HUD_STAT_LABEL_GAP, y);
+        if (s.whitePixel != null) {
+            batch.setColor(HUD_STAT_SEP_R, HUD_STAT_SEP_G, HUD_STAT_SEP_B, HUD_STAT_SEP_A);
+            batch.draw(s.whitePixel, sepX, y - 14f, 1.5f, 15f);
+            batch.setColor(Color.WHITE);
+        }
+        hudFont.setColor(HUD_STAT_LABEL_R, HUD_STAT_LABEL_G, HUD_STAT_LABEL_B, HUD_STAT_LABEL_A);
+        layout.setText(hudFont, statParts[4]);
+        hudFont.draw(batch, statParts[4], defX, y);
+        hudFont.setColor(Color.WHITE);
+        hudFont.draw(batch, statParts[5], defX + layout.width + HUD_STAT_LABEL_GAP, y);
+        y -= lineH;
         // 武器・防具は最初から2行に分ける（1行だと変な位置で折り返すため。
         // 2026-12-17 にゅーいち指摘）。長い名前は各行で折り返す。
         if (s.equippedWeapon != null && s.equippedWeapon.enhanceLevel < 0) {
