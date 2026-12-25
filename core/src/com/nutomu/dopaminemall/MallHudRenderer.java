@@ -440,6 +440,7 @@ final class MallHudRenderer {
         float y = topY - lineH;
         hudFont.setColor(Color.WHITE);
         // フロア情報：階数・フロア種別／テーマ・ボスマーク
+        hudFont.setColor(UiTheme.TEXT_PRIMARY);
         hudFont.draw(batch, Localization.t("hud.floor", s.floorNumber)
                         + " " + s.floor.type.label(), lx, y);
         y -= lineH;
@@ -447,7 +448,7 @@ final class MallHudRenderer {
         if (s.bossFloor) {
             theme += "  " + Localization.t("hud.boss_floor");
         }
-        hudFont.setColor(Color.LIGHT_GRAY);
+        hudFont.setColor(UiTheme.TEXT_MUTED);
         hudFont.draw(batch, theme, lx, y);
         // フロア情報と区切り線がくっつかないよう余白を広めに取る
         // （2026-12-13、にゅーいちの指摘）。
@@ -455,9 +456,9 @@ final class MallHudRenderer {
         addHudDivider(lx, y, lw);
         y -= 18;
         // HPバー行（バーは shapes で描画済み）
-        hudFont.setColor(0.65f, 1f, 0.7f, 1f);
+        hudFont.setColor(UiTheme.HEAL_TEXT);
         hudFont.draw(batch, "HP", lx, y);
-        hudFont.setColor(Color.WHITE);
+        hudFont.setColor(UiTheme.TEXT_PRIMARY);
         hudFont.draw(batch, s.playerHp + "/" + s.playerMaxHp, barX + barW + 8, y);
         y -= lineH;
         // DPバー行（DP＝ドーパミン。ヘルプで補足）。
@@ -484,15 +485,15 @@ final class MallHudRenderer {
             }
             y = statusBadgeY[statusBadgeCount - 1] - (STATUS_BADGE_H + 6f);
         }
-        // Lv と 攻撃・防御を2行に分けて色分け描画（ラベル淡色・数値白、区切り線付き。Issue #449）
+        // Lv と 攻撃・防御を2行に分けて色分け描画（ラベル淡色・数値白、区切り線付き。Issue #449 / #453）
         double atkEffective = s.playerAttackEffective > 0f ? s.playerAttackEffective : s.playerAttack;
         String[] statParts = formatHudLevelAndCombatParts(
                 s.playerLevel, atkEffective, s.equippedWeapon, s.playerDefense);
         // 1行目: Lv <数値>
-        hudFont.setColor(HUD_STAT_LABEL_R, HUD_STAT_LABEL_G, HUD_STAT_LABEL_B, HUD_STAT_LABEL_A);
+        hudFont.setColor(UiTheme.TEXT_MUTED);
         layout.setText(hudFont, statParts[0]);
         hudFont.draw(batch, statParts[0], lx, y);
-        hudFont.setColor(Color.WHITE);
+        hudFont.setColor(UiTheme.TEXT_PRIMARY);
         hudFont.draw(batch, statParts[1], lx + layout.width + HUD_STAT_LABEL_GAP, y);
         y -= lineH;
         // 2行目: 攻撃 <数値> | 防御 <数値>（固定X配置で桁増え・小数でも位置がぶれない）
@@ -500,28 +501,28 @@ final class MallHudRenderer {
         float atkX = combatCols[0];
         float sepX = combatCols[1];
         float defX = combatCols[2];
-        hudFont.setColor(HUD_STAT_LABEL_R, HUD_STAT_LABEL_G, HUD_STAT_LABEL_B, HUD_STAT_LABEL_A);
+        hudFont.setColor(UiTheme.TEXT_MUTED);
         layout.setText(hudFont, statParts[2]);
         hudFont.draw(batch, statParts[2], atkX, y);
-        hudFont.setColor(Color.WHITE);
+        hudFont.setColor(UiTheme.TEXT_PRIMARY);
         hudFont.draw(batch, statParts[3], atkX + layout.width + HUD_STAT_LABEL_GAP, y);
         if (s.whitePixel != null) {
             batch.setColor(HUD_STAT_SEP_R, HUD_STAT_SEP_G, HUD_STAT_SEP_B, HUD_STAT_SEP_A);
-            batch.draw(s.whitePixel, sepX, y - 14f, 1.5f, 15f);
+            batch.draw(s.whitePixel, sepX, y - 14f, UiTheme.BORDER_HAIRLINE, 15f);
             batch.setColor(Color.WHITE);
         }
-        hudFont.setColor(HUD_STAT_LABEL_R, HUD_STAT_LABEL_G, HUD_STAT_LABEL_B, HUD_STAT_LABEL_A);
+        hudFont.setColor(UiTheme.TEXT_MUTED);
         layout.setText(hudFont, statParts[4]);
         hudFont.draw(batch, statParts[4], defX, y);
-        hudFont.setColor(Color.WHITE);
+        hudFont.setColor(UiTheme.TEXT_PRIMARY);
         hudFont.draw(batch, statParts[5], defX + layout.width + HUD_STAT_LABEL_GAP, y);
         y -= lineH;
         // 武器・防具は最初から2行に分ける（1行だと変な位置で折り返すため。
         // 2026-12-17 にゅーいち指摘）。長い名前は各行で折り返す。
         if (s.equippedWeapon != null && s.equippedWeapon.enhanceLevel < 0) {
-            hudFont.setColor(1f, 0.45f, 0.45f, 1f);
+            hudFont.setColor(UiTheme.DANGER_TEXT);
         } else {
-            hudFont.setColor(Color.WHITE);
+            hudFont.setColor(UiTheme.TEXT_PRIMARY);
         }
         y = drawWrapped(lx, lw, y,
                 Localization.t("hud.wpn") + ":"
@@ -529,22 +530,22 @@ final class MallHudRenderer {
                         ? s.equippedWeapon.kind.label() + Item.formatEnhanceTag(s.equippedWeapon.enhanceLevel)
                         : "-"));
         if (s.equippedArmor != null && s.equippedArmor.enhanceLevel < 0) {
-            hudFont.setColor(1f, 0.45f, 0.45f, 1f);
+            hudFont.setColor(UiTheme.DANGER_TEXT);
         } else {
-            hudFont.setColor(Color.WHITE);
+            hudFont.setColor(UiTheme.TEXT_PRIMARY);
         }
         y = drawWrapped(lx, lw, y,
                 Localization.t("hud.arm") + ":"
                         + (s.equippedArmor != null
                         ? s.equippedArmor.kind.label() + Item.formatEnhanceTag(s.equippedArmor.enhanceLevel)
                         : "-"));
-        hudFont.setColor(Color.WHITE);
+        hudFont.setColor(UiTheme.TEXT_PRIMARY);
         y -= 8;
         addHudDivider(lx, y, lw);
         y -= 16;
         // ターン・所持金（進行情報としてステータスと分ける。Issue #196 で2行化＋円表記）
         // 常時放送欄と左HUDログは廃止し、下部2行メッセージへ移行（Issue #176）。
-        hudFont.setColor(Color.GOLD);
+        hudFont.setColor(UiTheme.GOLD_TEXT);
         hudFont.draw(batch, Localization.t("hud.turn", s.turn), lx, y);
         y -= lineH;
         hudFont.draw(batch, Localization.t("hud.gold",
@@ -560,16 +561,16 @@ final class MallHudRenderer {
             ry = topY - lineH;
         }
         addHudDivider(rx, ry + 14, rw);
-        hudFont.setColor(Color.WHITE);
+        hudFont.setColor(UiTheme.TEXT_PRIMARY);
         hudFont.draw(batch, Localization.t("inv.title", s.inventorySize, MallScreen.MAX_INVENTORY),
                 rx, ry);
         ry -= lineH + 4f;
         // 最近のアイテム4件（新しいものが上。拾った／使用／装備）
-        hudFont.setColor(Color.LIGHT_GRAY);
+        hudFont.setColor(UiTheme.TEXT_MUTED);
         hudFont.draw(batch, Localization.t("hud.recent"), rx, ry);
         ry -= lineH + 2f;
         int shown = Math.min(4, s.recentActivityKinds.size());
-        hudFont.setColor(Color.WHITE);
+        hudFont.setColor(UiTheme.TEXT_PRIMARY);
         for (int i = 0; i < shown; i++) {
             String action = s.recentActivityActions.get(i);
             String key = "picked".equals(action) ? "hud.recent_picked"
@@ -580,13 +581,13 @@ final class MallHudRenderer {
             ry -= 2f;
         }
         if (shown == 0) {
-            hudFont.setColor(Color.LIGHT_GRAY);
+            hudFont.setColor(UiTheme.TEXT_MUTED);
             hudFont.draw(batch, Localization.t("inv.empty"), rx, ry);
             ry -= lineH;
         }
         // 操作ガイド常時表示は廃止し、初見発見性のため START: メニュー のみ右HUD下部に薄く残す（Issue #176）。
         float hintY = Math.min(ry - 14f, bottomY + 26f);
-        hudFont.setColor(0.68f, 0.70f, 0.78f, 0.78f);
+        hudFont.setColor(UiTheme.TEXT_META);
         hudFont.draw(batch, Localization.t("hud.start_menu"), rx, hintY);
         hudFont.setColor(Color.WHITE);
         // 区切り線（B案）：whitePixel で同一 SpriteBatch 内に統合描画し、2回目 ShapeRenderer 切替を削減（Issue #427）
