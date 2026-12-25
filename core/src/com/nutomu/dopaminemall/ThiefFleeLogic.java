@@ -117,7 +117,7 @@ final class ThiefFleeLogic {
      * 2. 主人公から遠い通路タイル（マンハッタン距離 >= 12）
      * 3. 視界外の通常部屋タイル
      * 4. 視界外の通路タイル
-     * 全候補共通で、歩行可能・ボス部屋除外・視界外・主人公から到達可能・占有可を保証する。
+     * 全候補共通で、歩行可能・ボス部屋除外・階段/エスカレーター除外・床ギミック除外・視界外・主人公から到達可能・占有可を保証する。
      */
     static int[] findWarpDestination(Floor floor, int playerX, int playerY,
                                      int sight, Random rng, TilePredicate canOccupy) {
@@ -133,6 +133,13 @@ final class ThiefFleeLogic {
                     continue;
                 }
                 if (floor.isInBossRoom(x, y)) {
+                    continue;
+                }
+                if ((x == floor.escX && y == floor.escY)
+                        || (x == floor.stairX && y == floor.stairY)) {
+                    continue;
+                }
+                if (floor.gimmickAt(x, y) != null) {
                     continue;
                 }
                 if (reach[x][y] <= 0) {
