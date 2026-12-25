@@ -25,14 +25,18 @@ public class PauseHideInputClearTest {
             this.enemies.clear();
             this.floor.gimmicks.clear();
             this.floor.carts.clear();
-            // プレイヤー周囲を歩行可能な床にして移動テストを安定化
+            this.floor.facilities.clear();
+            // プレイヤー周囲を歩行可能な床にして移動テストを安定化（Floor.tiles は [x][y]、Issue #435）
+            this.playerX = Math.max(2, Math.min(this.floor.w - 3, this.playerX));
+            this.playerY = Math.max(2, Math.min(this.floor.h - 3, this.playerY));
             int px = this.playerX;
             int py = this.playerY;
-            if (px + 1 < this.floor.tiles[py].length) {
-                this.floor.tiles[py][px + 1] = Floor.Tile.FLOOR;
+            this.floor.tiles[px][py] = Floor.Tile.FLOOR;
+            if (this.floor.inBounds(px + 1, py)) {
+                this.floor.tiles[px + 1][py] = Floor.Tile.FLOOR;
             }
-            if (px - 1 >= 0) {
-                this.floor.tiles[py][px - 1] = Floor.Tile.FLOOR;
+            if (this.floor.inBounds(px - 1, py)) {
+                this.floor.tiles[px - 1][py] = Floor.Tile.FLOOR;
             }
         }
 
