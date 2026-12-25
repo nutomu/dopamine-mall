@@ -1576,7 +1576,7 @@ Sprites.java とアトラス、SE・BGM 割り当ては SoundEffects.java / Musi
   <div id="anim-status" class="anim-status"></div>
   <div class="anim-controls">
    <div id="anim-dir-pad" class="dir-pad" role="group" aria-label="方向選択"></div>
-   <div id="anim-act-btns" class="act-btns" role="group" aria-label="待機・アクション"></div>
+   <div id="anim-act-btns" class="act-btns" role="group" aria-label="アクション"></div>
   </div>
   <div class="frame-strip-wrap">
    <div id="anim-strip-title" class="frame-strip-title"></div>
