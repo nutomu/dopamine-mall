@@ -617,6 +617,18 @@ def _collect_numbered_frames(prefix: str, regions: dict[str, Region]) -> list[st
     return names
 
 
+def load_sprite_norm() -> dict[str, dict]:
+    """norm.json（内容 bbox・方向倍率）を読む。無ければ空。"""
+    path = ASSETS / "sprites2d" / "norm.json"
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(read(path))
+    except (ValueError, OSError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def collect_character_animations(
         enemies: list[Enemy], asset_base: str) -> dict[str, object]:
     """Collect per-character walk/direction/idle/action atlas frames for dialog."""
@@ -625,7 +637,9 @@ def collect_character_animations(
     page_sizes: list[list[int]] = []
     page_index: dict[str, int] = {}
 
-    def encode(name: str) -> list[int] | None:
+    norm = load_sprite_norm()
+
+    def encode(name: str) -> list | None:
         r = regions.get(name)
         if not r:
             return None
@@ -635,10 +649,14 @@ def collect_character_animations(
             page_index[r.page] = idx
             pages.append(asset_url(asset_base, "sprites2d/" + r.page))
             page_sizes.append([r.page_w, r.page_h])
-        if r.has_transform:
-            return [idx, r.x, r.y, r.w, r.h,
-                    r.orig_w, r.orig_h, r.off_x, r.off_y, r.rotate_deg]
-        return [idx, r.x, r.y, r.w, r.h]
+        # ゲーム内描画（Sprites.drawCharacter）と同じ補正を台帳でも
+        # 行えるよう、norm.json の実測値をフレームへ添える。
+        n = norm.get(name)
+        norm_vals = ([n["x"], n["y"], n["w"], n["h"], n["scale"]]
+                     if n else None)
+        return [idx, r.x, r.y, r.w, r.h,
+                r.orig_w, r.orig_h, r.off_x, r.off_y, r.rotate_deg,
+                norm_vals]
 
     def build_chibi_entry(
             name: str, sub: str, kind: str, chibi_key: str,
@@ -950,13 +968,24 @@ function renderSpriteFrame(container,frame,maxW,maxH,boxW,boxH){
   const pIdx=frame[0],x=frame[1],y=frame[2],w=frame[3],h=frame[4];
   const url=ANIM_DATA.pages[pIdx];
   const ps=ANIM_DATA.pageSizes[pIdx];
-  const scale=Math.min(boxW/Math.max(1,maxW),boxH/Math.max(1,maxH));
-  if(frame.length>5){
-    const ow=frame[5],oh=frame[6],ox=frame[7],oy=frame[8],rot=frame[9];
+  const baseScale=Math.min(boxW/Math.max(1,maxW),boxH/Math.max(1,maxH));
+  const norm=frame.length>10?frame[10]:null;
+  const normScale=norm?norm[4]:1;
+  const scale=baseScale*normScale;
+  // ゲーム内（Sprites.drawCharacter）と同じ補正：内容の横中心と
+  // 足元下端がそろうようずらす。
+  let shiftX=0,shiftY=0;
+  if(norm&&norm[3]>0){
+    shiftX=-(norm[0]+norm[2]/2-w/2)*scale;
+    shiftY=(h-(norm[1]+norm[3]))*scale;
+  }
+  const ow=frame[5],oh=frame[6],ox=frame[7],oy=frame[8],rot=frame[9];
+  if(rot!==0||ox!==0||oy!==0||ow!==w||oh!==h){
     const cw=Math.max(1,Math.round(ow*scale)),ch=Math.max(1,Math.round(oh*scale));
     const canvas=document.createElement('canvas');
     canvas.width=cw;canvas.height=ch;
     canvas.style.width=cw+'px';canvas.style.height=ch+'px';
+    canvas.style.transform=`translate(${shiftX}px,${shiftY}px)`;
     container.appendChild(canvas);
     loadAtlasImage(url,img=>{
       const ctx=canvas.getContext('2d');
@@ -992,6 +1021,7 @@ function renderSpriteFrame(container,frame,maxW,maxH,boxW,boxH){
   sp.style.backgroundImage=`url('${url}')`;
   sp.style.backgroundSize=`${Math.round(ps[0]*scale)}px ${Math.round(ps[1]*scale)}px`;
   sp.style.backgroundPosition=`${-Math.round(x*scale)}px ${-Math.round(y*scale)}px`;
+  sp.style.transform=`translate(${shiftX}px,${shiftY}px)`;
   container.appendChild(sp);
 }
 

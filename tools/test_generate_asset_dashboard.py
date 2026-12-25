@@ -85,6 +85,12 @@ class AssetDashboardTest(unittest.TestCase):
         self.assertTrue(hero["hasIdle"])
         self.assertEqual(len(hero["dirs"]), 8)
         self.assertTrue(all(len(v) == 8 for v in hero["dirs"].values()))
+        # ゲーム内と同じ norm 補正用に実測値がフレームへ添えられている
+        frame = hero["dirs"]["0"][0]
+        self.assertEqual(len(frame), 11)
+        self.assertIsNotNone(frame[10])
+        self.assertEqual(len(frame[10]), 5)
+        self.assertGreater(frame[10][4], 0)
         self.assertEqual([a["key"] for a in hero["actions"]], ["drink", "eat", "trap"])
         self.assertTrue(all(len(a["frames"]) == 8 for a in hero["actions"]))
 
