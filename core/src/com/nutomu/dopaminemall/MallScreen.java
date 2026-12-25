@@ -1124,7 +1124,16 @@ public class MallScreen implements Screen, InputProcessor {
                     || floor.cartAt(x, y) != null) {
                 continue;
             }
-            props.add(new Prop(x, y, kinds[(int) (random.nextDouble() * kinds.length)]));
+            if (LowerMallStyle.isLowerTier(floorNumber)) {
+                // 下層（Issue #454）：入口付近・通路中央を避け、場所の意味に合わせた小物を配置
+                if (!LowerMallStyle.isSuitableLowerPropTile(floor, x, y, tries < 140)) {
+                    continue;
+                }
+                int roll = (int) (random.nextDouble() * 100);
+                props.add(new Prop(x, y, LowerMallStyle.chooseLowerPropKind(floor, x, y, roll)));
+            } else {
+                props.add(new Prop(x, y, kinds[(int) (random.nextDouble() * kinds.length)]));
+            }
         }
         // ショップPhase1（Issue #149）：フードコート部屋には食券機（VENDING表現）を1台配置し、
         // 下層（1〜50F）でも自販機が最低1台は見つかるようにする。
@@ -11344,18 +11353,18 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 地形スプライトをタイルの位置に描く（高さつきの立体物として）。 */
-    private void drawTerrain(Floor.Tile t, float px, float py, float shade) {
+    private void drawTerrain(Floor.Tile t, int x, int y, float px, float py, float shade) {
         switch (t) {
             case WALL:
                 // 壁は drawRenderable から1チップで描く（ここには来ない）
                 break;
             case SHELF:
-                // テナントフロア（ブティック・雑貨店）は本棚、スーパーは商品棚。
+                // 書店は本棚、ブティック・雑貨屋・スーパー・施設は商品棚で使い分け（Issue #454）。
                 // 家具は幅を1タイル（TILE px）に収める。高さは TILE=64 時代の
                 // 値を TILE/64 で拡大したもの（本棚160x139→55、商品棚160x158→63）。
                 // 幅がタイルをはみ出すと壁にめり込んだ不自然な表示になる
                 // （2026-11-30、にゅーいちの指摘：描画を原理に沿って見直し）。
-                if (floor.type == FloorType.TENANT) {
+                if (LowerMallStyle.usesBookshelfForShelfTile(floor, x, y)) {
                     // シオリ新作（2026-12-14）、幅1タイル上限（高さ68px）
                     drawAnchored(sprites.bookshelf, px, py, 68 * TILE / 102f);
                 } else {
@@ -11669,7 +11678,8 @@ public class MallScreen implements Screen, InputProcessor {
         }
         float px = tileX(x);
         float py = tileY(y);
-        TextureRegion floorTex = sprites.floorTexture(floor.type, variant);
+        TextureRegion floorTex = sprites.floorTexture(
+                LowerMallStyle.floorTextureKind(floor, floorNumber, x, y), variant);
         if (floor.isInUnenteredRoom(x, y)) {
             // 未入室の部屋は暗くして中身を見せない（2026-12-13決定）。
             float shade = roomShade(x, y);
@@ -11681,16 +11691,19 @@ public class MallScreen implements Screen, InputProcessor {
         // 到達済みエリアは画面内すべて明るく表示する（未踏の廊下も明るい。
         // 敵・アイテム等の表示は visited で別途制御する）。
         if (t == Floor.Tile.FLOOR) {
-            // フロアタイプごとにわずかに色調を変える
+            // 下層は場所カテゴリごとに床材・色調を差別化（Issue #454）
             // タスク44／Issue #148：ドアのタイルは金色の敷居色で目立たせる
             // （廊下側にあるため未入室の部屋の暗闇表示とは干渉しない）。
             float[] c = floor.doors[x][y]
-                    ? DOOR_FLOOR_TINT : floorTint();
+                    ? DOOR_FLOOR_TINT : LowerMallStyle.floorTint(floor, floorNumber, x, y);
             batch.setColor(c[0], c[1], c[2], 1f);
             batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             batch.setColor(1f, 1f, 1f, 1f);
         } else {
+            float[] c = LowerMallStyle.floorTint(floor, floorNumber, x, y);
+            batch.setColor(c[0], c[1], c[2], 1f);
             batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+            batch.setColor(1f, 1f, 1f, 1f);
         }
     }
 
@@ -11729,6 +11742,28 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 if (isWallOrOutside(x + 1, y)) {
                     batch.draw(white, px + half - edge, bottom, edge, TILE);
+                }
+
+                // 1b. 下層モールの床材境界トリム（通路↔店舗・施設などの床種切替をさりげなく明瞭化、Issue #454）。
+                if (LowerMallStyle.isLowerTier(floorNumber) && !floor.doors[x][y]) {
+                    LowerMallStyle.FloorZone zone = LowerMallStyle.resolveFloorZone(floor, x, y);
+                    batch.setColor(0.18f, 0.16f, 0.14f, 0.22f);
+                    if (y > 0 && floor.tiles[x][y - 1].isWalkable() && !floor.isInUnenteredRoom(x, y - 1)
+                            && LowerMallStyle.resolveFloorZone(floor, x, y - 1) != zone) {
+                        batch.draw(white, left, py + half - 2f, TILE, 2f);
+                    }
+                    if (y + 1 < floor.h && floor.tiles[x][y + 1].isWalkable() && !floor.isInUnenteredRoom(x, y + 1)
+                            && LowerMallStyle.resolveFloorZone(floor, x, y + 1) != zone) {
+                        batch.draw(white, left, bottom, TILE, 2f);
+                    }
+                    if (x > 0 && floor.tiles[x - 1][y].isWalkable() && !floor.isInUnenteredRoom(x - 1, y)
+                            && LowerMallStyle.resolveFloorZone(floor, x - 1, y) != zone) {
+                        batch.draw(white, left, bottom, 2f, TILE);
+                    }
+                    if (x + 1 < floor.w && floor.tiles[x + 1][y].isWalkable() && !floor.isInUnenteredRoom(x + 1, y)
+                            && LowerMallStyle.resolveFloorZone(floor, x + 1, y) != zone) {
+                        batch.draw(white, px + half - 2f, bottom, 2f, TILE);
+                    }
                 }
 
                 // 2. 出入口の目印：金色マット＋敷居バー＋中央ひし形アクセント。
@@ -11772,7 +11807,8 @@ public class MallScreen implements Screen, InputProcessor {
         float px = tileX(x);
         float py = tileY(y);
         batch.setColor(0.65f, 0.85f, 1.0f, 0.45f);
-        batch.draw(sprites.floorTexture(floor.type, variant),
+        batch.draw(sprites.floorTexture(
+                LowerMallStyle.floorTextureKind(floor, floorNumber, x, y), variant),
                 px - TILE / 2f, py - TILE / 2f, TILE, TILE);
         batch.setColor(1f, 1f, 1f, 1f);
     }
@@ -11799,7 +11835,8 @@ public class MallScreen implements Screen, InputProcessor {
                 // スイッチ床の仮描画（2026-12-14決定）：色付き床。
                 // 「？」記号はフォントテクスチャ切替を避けるため別パスでまとめて描く。
                 float[] sc = switchColorRgb(gimmick.switchColor);
-                TextureRegion floorTex = sprites.floorTexture(floor.type, floorVariant(x, y));
+                TextureRegion floorTex = sprites.floorTexture(
+                        LowerMallStyle.floorTextureKind(floor, floorNumber, x, y), floorVariant(x, y));
                 batch.setColor(sc[0], sc[1], sc[2], 0.85f);
                 batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
                 batch.setColor(1f, 1f, 1f, 0.35f);
@@ -12159,7 +12196,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (r.prop != null) {
                     drawProp(r.prop, tileX(r.x), tileY(r.y));
                 } else {
-                    drawTerrain(floor.tiles[r.x][r.y], tileX(r.x), tileY(r.y), r.shade);
+                    drawTerrain(floor.tiles[r.x][r.y], r.x, r.y, tileX(r.x), tileY(r.y), r.shade);
                 }
                 break;
             case Renderable.KIND_ENEMY:
@@ -12233,8 +12270,9 @@ public class MallScreen implements Screen, InputProcessor {
      * 壁は未入室の部屋でも明るく描く（shade は常に1.0）。 */
     private void drawWall(int x, int y, float px, float py) {
         if (floor.tiles[x][y] == Floor.Tile.WALL) {
-            // 壁／床の視認性差（Issue #148）：壁本体をわずかに落ち着いた寒色寄りにして床と分離する。
-            batch.setColor(0.84f, 0.85f, 0.92f, 1f);
+            // 下層は明るい現代モール壁（店構え・通路・機能区画で色調分け）、中層以降は寒色暗めで対比（Issue #148, #454）。
+            float[] wt = LowerMallStyle.wallTint(floor, floorNumber, x, y);
+            batch.setColor(wt[0], wt[1], wt[2], 1f);
             batch.draw(sprites.wallAutoTexture(wallAutoMask(x, y)),
                     px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
             batch.setColor(Color.WHITE);
@@ -12366,11 +12404,41 @@ public class MallScreen implements Screen, InputProcessor {
                 outDecalKind[x][y] = -1;
             }
         }
+        // Issue #454 第1段階：テナント店舗の通路側外壁（南壁・店構え）へ
+        // 入口脇の看板・ショーウィンドウ・ポスターを決定的に先行配置する。
+        // 既存ポリシー（隣接デカール禁止・手前大型家具重複禁止・壁タイルのみ）を厳守。
+        for (int y = 1; y < targetFloor.h - 1; y++) {
+            for (int x = 1; x < targetFloor.w - 1; x++) {
+                if (decoKind[x][y] >= 0) {
+                    continue;
+                }
+                RoomInfo shopRoom = LowerMallStyle.shopFacadeRoomAt(targetFloor, x, y);
+                if (shopRoom == null) {
+                    continue;
+                }
+                Floor.Tile south = targetFloor.tiles[x][y + 1];
+                if (south == Floor.Tile.WALL
+                        || isTallWallFrontFurniture(south)
+                        || targetFloor.isInBossRoom(x, y + 1)) {
+                    continue;
+                }
+                if ((x > 0 && outDecalKind[x - 1][y] >= 0)
+                        || (x < targetFloor.w - 1 && outDecalKind[x + 1][y] >= 0)) {
+                    continue;
+                }
+                boolean nearDoor = (x > 0 && targetFloor.doors[x - 1][y])
+                        || (x < targetFloor.w - 1 && targetFloor.doors[x + 1][y]);
+                if (nearDoor || ((x - shopRoom.x0) % 2 == 1)) {
+                    outDecalKind[x][y] = LowerMallStyle.shopFacadeDecalKind(targetFloor, shopRoom, x, y);
+                }
+            }
+        }
         List<int[]> candidates = new ArrayList<int[]>();
         for (int x = 0; x < targetFloor.w; x++) {
             for (int y = 0; y < targetFloor.h - 1; y++) {
                 if (targetFloor.tiles[x][y] != Floor.Tile.WALL
-                        || decoKind[x][y] >= 0) {
+                        || decoKind[x][y] >= 0
+                        || outDecalKind[x][y] >= 0) {
                     continue;
                 }
                 Floor.Tile south = targetFloor.tiles[x][y + 1];

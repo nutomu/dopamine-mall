@@ -555,6 +555,20 @@ public class Sprites {
         }
     }
 
+    /** 場所カテゴリ別の床テクスチャ種別とバリアント（0/1）から床タイルを返す（Issue #454）。 */
+    public TextureRegion floorTexture(LowerMallStyle.FloorTextureKind kind, int variant) {
+        boolean b = (variant & 1) == 1;
+        switch (kind) {
+            case WOOD:
+                return b ? floorWoodB : floorWoodA;
+            case CARPET:
+                return b ? floorCarpetB : floorCarpetA;
+            case MALL:
+            default:
+                return b ? floorMallB : floorMallA;
+        }
+    }
+
     /** 地形タイルに対応するスプライト（床は floorTexture を使うこと）。 */
     public TextureRegion terrainTexture(Floor.Tile t) {
         switch (t) {
