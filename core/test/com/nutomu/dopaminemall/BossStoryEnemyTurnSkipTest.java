@@ -1,5 +1,7 @@
 package com.nutomu.dopaminemall;
 
+import java.util.Random;
+
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -223,5 +225,203 @@ public class BossStoryEnemyTurnSkipTest {
         assertFalse("skipRead ON の既読撃破後会話は表示されないこと", screen.storyManager.isShowing());
         assertEquals("会話が出ない場合は従来どおり enemyTurn が実行されること",
                 1, screen.enemyTurnExecutedCount);
+    }
+
+    /** トゲ反射（ARMOR_THORNS）100%発動の防具を作って装備するヘルパー。 */
+    private static void equipGuaranteedThornsArmor(EnemyTurnSpyScreen screen) {
+        Item armor = new Item(Item.Kind.JACKET, 0, 0);
+        armor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_THORNS, 100);
+        armor.comboBonusPercent = 100;
+        screen.equippedArmor = armor;
+    }
+
+    /** 乱数依存を排除し、トゲ反射が確実に発動する固定乱数を設定する。 */
+    private static void setDeterministicThornsRng(EnemyTurnSpyScreen screen) {
+        screen.playRng = new Random(0L) {
+            @Override
+            public double nextDouble() {
+                return 0.0;
+            }
+            @Override
+            public float nextFloat() {
+                // ボスのスキル発動判定(nextFloat() < skillChance)を回避するため 0.99f を返す
+                return 0.99f;
+            }
+        };
+    }
+
+    @Test
+    public void shouldStopTurnEndAfterEnemyStatusForStoryMatchesStoryShowingState() {
+        assertTrue("毒撃破で会話が開いた場合はターン終了処理を中断すること",
+                MallScreen.shouldStopTurnEndAfterEnemyStatusForStory(true));
+        assertFalse("会話が開いていない場合はターン終了処理を続行すること",
+                MallScreen.shouldStopTurnEndAfterEnemyStatusForStory(false));
+    }
+
+    @Test
+    public void enemyTurnStopsRemainingEnemiesAndTurnEndWhenArmorThornsDefeatsBoss() {
+        EnemyTurnSpyScreen screen = new EnemyTurnSpyScreen();
+        Enemy boss = setupBossFloor(screen);
+        screen.bossRoomActivated = true;
+        setDeterministicThornsRng(screen);
+
+        // ボスを先頭、後続の雑魚敵を2体目にして両方とも主人公に隣接させる
+        screen.enemies.clear();
+        screen.playerX = boss.x;
+        screen.playerY = boss.y;
+        boss.x = screen.playerX - 1;
+        boss.y = screen.playerY;
+        boss.hp = 1;
+        Enemy trailing = new Enemy(Enemy.Kind.PART_TIMER, screen.playerX + 1, screen.playerY, 9);
+        screen.enemies.add(boss);
+        screen.enemies.add(trailing);
+
+        equipGuaranteedThornsArmor(screen);
+        screen.playerHp = 200;
+        screen.playerStatus.apply(StatusEffect.Kind.POISON, 5, false);
+        screen.dopamine = 50f;
+
+        screen.enemyTurn();
+
+        assertFalse("ボスがトゲ反射で撃破されていること", screen.enemies.contains(boss));
+        assertTrue("ボス撃破後ストーリー会話が表示されること", screen.storyManager.isShowing());
+        assertFalse("ゲームオーバーになっていないこと", screen.gameOver);
+        assertEquals("会話発火時点で onPlayerTurnEnd がスキップされること",
+                0, screen.playerTurnEndCount);
+        assertEquals("後続敵の攻撃も実行されていないこと（trailingの突進タイマー未使用）",
+                0f, trailing.lungeTimer, 0.0001f);
+        assertEquals("主人公の毒残りターンが消費されていないこと",
+                5, screen.playerStatus.remaining(StatusEffect.Kind.POISON));
+        float dpAfterBossDefeat = screen.dopamine;
+        assertTrue("ボス撃破のDP加算のみで減衰していないこと", dpAfterBossDefeat > 50f);
+
+        // 会話終了後にターン状態が止まったままにならず通常どおり再開することを確認
+        screen.storyManager.dismiss();
+        assertFalse(screen.storyManager.isShowing());
+        screen.playerHp = 200;
+        screen.enemyTurn();
+        assertEquals("会話終了後は次の敵ターンと onPlayerTurnEnd が再開すること",
+                1, screen.enemyTurnExecutedCount);
+        assertTrue("会話終了後は後続敵が行動できること", trailing.lungeTimer > 0f);
+        assertEquals("会話終了後は主人公の毒も通常どおり進むこと",
+                4, screen.playerStatus.remaining(StatusEffect.Kind.POISON));
+        assertTrue("会話終了後はDP減衰も再開すること", screen.dopamine < dpAfterBossDefeat);
+    }
+
+    @Test
+    public void enemyTurnContinuesWhenArmorThornsDefeatsBossAndSkipReadSuppressesStory() {
+        EnemyTurnSpyScreen screen = new EnemyTurnSpyScreen();
+        Enemy boss = setupBossFloor(screen);
+        screen.bossRoomActivated = true;
+        setDeterministicThornsRng(screen);
+        // 撃破後会話を既読＋skipRead ON にして会話が出ない状態を作る
+        assertTrue(screen.storyManager.triggerBossDefeated(boss.kind));
+        screen.storyManager.dismiss();
+        screen.storyManager.setSkipRead(true);
+
+        screen.enemies.clear();
+        screen.playerX = boss.x;
+        screen.playerY = boss.y;
+        boss.x = screen.playerX - 1;
+        boss.y = screen.playerY;
+        boss.hp = 1;
+        Enemy trailing = new Enemy(Enemy.Kind.PART_TIMER, screen.playerX + 1, screen.playerY, 9);
+        screen.enemies.add(boss);
+        screen.enemies.add(trailing);
+
+        equipGuaranteedThornsArmor(screen);
+        screen.playerHp = 200;
+        screen.playerStatus.apply(StatusEffect.Kind.POISON, 5, false);
+        screen.dopamine = 50f;
+
+        screen.enemyTurn();
+
+        assertFalse("ボスがトゲ反射で撃破されていること", screen.enemies.contains(boss));
+        assertFalse("skipRead ON なので会話は表示されないこと", screen.storyManager.isShowing());
+        assertTrue("会話が出ない場合は後続敵が従来どおり行動すること", trailing.lungeTimer > 0f);
+        assertEquals("会話が出ない場合は onPlayerTurnEnd(true) が従来どおり実行されること",
+                1, screen.enemyTurnExecutedCount);
+        assertEquals("主人公の毒ターンが従来どおり進むこと",
+                4, screen.playerStatus.remaining(StatusEffect.Kind.POISON));
+    }
+
+    @Test
+    public void onPlayerTurnEndStopsPlayerPoisonAndDpDecayWhenEnemyPoisonDefeatsBoss() {
+        EnemyTurnSpyScreen screen = new EnemyTurnSpyScreen();
+        Enemy boss = setupBossFloor(screen);
+        screen.bossRoomActivated = true;
+
+        // ボス（HP1・毒）と後続敵（毒）を配置し、主人公は毒HP1・DP50の危機状態にする
+        screen.enemies.clear();
+        boss.hp = 1;
+        boss.status.apply(StatusEffect.Kind.POISON, 3, false);
+        Enemy other = new Enemy(Enemy.Kind.PART_TIMER, boss.x + 1, boss.y, 9);
+        other.hp = 50;
+        other.status.apply(StatusEffect.Kind.POISON, 3, false);
+        screen.enemies.add(boss);
+        screen.enemies.add(other);
+
+        screen.playerHp = 1;
+        screen.playerStatus.apply(StatusEffect.Kind.POISON, 5, false);
+        screen.dopamine = 50f;
+
+        screen.onPlayerTurnEnd(true);
+
+        assertFalse("ボスが毒ダメージで撃破されていること", screen.enemies.contains(boss));
+        assertTrue("ボス撃破後ストーリー会話が表示されること", screen.storyManager.isShowing());
+        assertFalse("会話発火直後の主人公毒死でゲームオーバーにならないこと", screen.gameOver);
+        assertTrue("主人公が毒死せず生存していること", screen.playerHp >= 1);
+        assertEquals("主人公の毒残りターンが消費されていないこと",
+                5, screen.playerStatus.remaining(StatusEffect.Kind.POISON));
+        float dpAfterBossDefeat = screen.dopamine;
+        assertTrue("ボス撃破のDP加算のみで減衰していないこと", dpAfterBossDefeat > 50f);
+        assertEquals("後続敵の毒も会話発火時点で止まっていること",
+                3, other.status.remaining(StatusEffect.Kind.POISON));
+
+        // 会話終了後にターン状態が止まったままにならず通常どおり再開することを確認
+        screen.storyManager.dismiss();
+        assertFalse(screen.storyManager.isShowing());
+        screen.playerHp = 50;
+        screen.enemyTurn();
+        assertEquals("会話終了後は主人公の毒が再開すること",
+                4, screen.playerStatus.remaining(StatusEffect.Kind.POISON));
+        assertTrue("会話終了後はDP減衰も再開すること", screen.dopamine < dpAfterBossDefeat);
+    }
+
+    @Test
+    public void onPlayerTurnEndContinuesWhenEnemyPoisonDefeatsBossAndSkipReadSuppressesStory() {
+        EnemyTurnSpyScreen screen = new EnemyTurnSpyScreen();
+        Enemy boss = setupBossFloor(screen);
+        screen.bossRoomActivated = true;
+        // 撃破後会話を既読＋skipRead ON にして会話が出ない状態を作る
+        assertTrue(screen.storyManager.triggerBossDefeated(boss.kind));
+        screen.storyManager.dismiss();
+        screen.storyManager.setSkipRead(true);
+
+        screen.enemies.clear();
+        boss.hp = 1;
+        boss.status.apply(StatusEffect.Kind.POISON, 3, false);
+        Enemy other = new Enemy(Enemy.Kind.PART_TIMER, boss.x + 1, boss.y, 9);
+        other.hp = 50;
+        other.status.apply(StatusEffect.Kind.POISON, 3, false);
+        screen.enemies.add(boss);
+        screen.enemies.add(other);
+
+        // レベルアップ回復でHP比較が揺れないよう、十分高いレベルに設定
+        screen.playerLevel = 30;
+        screen.playerHp = 50;
+        screen.playerStatus.apply(StatusEffect.Kind.POISON, 5, false);
+        screen.dopamine = 50f;
+
+        screen.onPlayerTurnEnd(true);
+
+        assertFalse("ボスが毒ダメージで撃破されていること", screen.enemies.contains(boss));
+        assertFalse("skipRead ON なので会話は表示されないこと", screen.storyManager.isShowing());
+        assertEquals("会話が出ない場合は後続敵の毒も従来どおり進むこと",
+                2, other.status.remaining(StatusEffect.Kind.POISON));
+        assertTrue("会話が出ない場合は主人公の毒ダメージも従来どおり入ること",
+                screen.playerHp < 50);
+        assertEquals("主人公の毒残りターンも従来どおり消費されること",
+                4, screen.playerStatus.remaining(StatusEffect.Kind.POISON));
     }
 }
