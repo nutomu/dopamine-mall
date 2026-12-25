@@ -110,6 +110,74 @@ public class UiThemeTest {
         assertTrue("docs/UI_DESIGN.md must exist", designDoc.isFile());
     }
 
+    @Test
+    public void phase2ScreensAndHudUseUiTheme() throws Exception {
+        File overlayFile = locateRepoFile("core/src/com/nutomu/dopaminemall/MallOverlayRenderer.java");
+        String overlaySrc = new String(Files.readAllBytes(overlayFile.toPath()), StandardCharsets.UTF_8);
+
+        // 共通区切り線ヘルパー
+        int divStart = overlaySrc.indexOf("private void drawDivider(");
+        int divEnd = overlaySrc.indexOf("static String formatInventoryRowLabel(", divStart);
+        assertTrue("drawDivider found", divStart >= 0 && divEnd > divStart);
+        assertTrue("drawDivider delegates to UiTheme.drawDivider",
+                overlaySrc.substring(divStart, divEnd).contains("UiTheme.drawDivider("));
+
+        // ポーズ（タイトル復帰確認含む）
+        int pauseStart = overlaySrc.indexOf("void drawPauseMenu(");
+        int pauseEnd = overlaySrc.indexOf("float[] skillsMenuGeometry(", pauseStart);
+        assertTrue("drawPauseMenu found", pauseStart >= 0 && pauseEnd > pauseStart);
+        String pauseMethod = overlaySrc.substring(pauseStart, pauseEnd);
+        assertTrue("drawPauseMenu uses UiTheme.drawPanel", pauseMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawPauseMenu uses UiTheme.drawSelectionRow", pauseMethod.contains("UiTheme.drawSelectionRow("));
+
+        // スキル
+        int skillsStart = overlaySrc.indexOf("void drawSkillsMenu(");
+        int skillsEnd = overlaySrc.indexOf("private void drawDiamondIcon(", skillsStart);
+        assertTrue("drawSkillsMenu found", skillsStart >= 0 && skillsEnd > skillsStart);
+        String skillsMethod = overlaySrc.substring(skillsStart, skillsEnd);
+        assertTrue("drawSkillsMenu uses UiTheme.drawPanel", skillsMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawSkillsMenu uses UiTheme.drawSelectionRow", skillsMethod.contains("UiTheme.drawSelectionRow("));
+
+        // 設定
+        int settingsStart = overlaySrc.indexOf("void drawSettingsMenu(int selectedIndex, GamepadSettings.Layout gamepadLayout,\n"
+                + "                          boolean skipReadStory, boolean muted, boolean japanese,\n"
+                + "                          boolean reducedEffects)");
+        if (settingsStart < 0) {
+            settingsStart = overlaySrc.indexOf("void drawSettingsMenu(");
+        }
+        int settingsEnd = overlaySrc.indexOf("float[] logHistoryGeometry(", settingsStart);
+        assertTrue("drawSettingsMenu found", settingsStart >= 0 && settingsEnd > settingsStart);
+        String settingsMethod = overlaySrc.substring(settingsStart, settingsEnd);
+        assertTrue("drawSettingsMenu uses UiTheme.drawPanel", settingsMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawSettingsMenu uses UiTheme.drawSelectionRow", settingsMethod.contains("UiTheme.drawSelectionRow("));
+
+        // ショップ
+        int shopStart = overlaySrc.indexOf("void drawShopMenu(");
+        int shopEnd = overlaySrc.indexOf("static final int NPC_DEPOSIT_MAX_ROWS", shopStart);
+        assertTrue("drawShopMenu found", shopStart >= 0 && shopEnd > shopStart);
+        String shopMethod = overlaySrc.substring(shopStart, shopEnd);
+        assertTrue("drawShopMenu uses UiTheme.drawPanel", shopMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawShopMenu uses UiTheme.drawSelectionRow", shopMethod.contains("UiTheme.drawSelectionRow("));
+        assertTrue("drawShopMenu uses UiTheme.rowTextColor", shopMethod.contains("UiTheme.rowTextColor("));
+
+        // 階段確認ダイアログ
+        int stairsStart = overlaySrc.indexOf("void drawStairsConfirm(");
+        int stairsEnd = overlaySrc.indexOf("void drawGameOver(", stairsStart);
+        assertTrue("drawStairsConfirm found", stairsStart >= 0 && stairsEnd > stairsStart);
+        String stairsMethod = overlaySrc.substring(stairsStart, stairsEnd);
+        assertTrue("drawStairsConfirm uses UiTheme.drawPanel", stairsMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawStairsConfirm uses UiTheme.drawSelectionRow", stairsMethod.contains("UiTheme.drawSelectionRow("));
+
+        // HUD
+        File hudFile = locateRepoFile("core/src/com/nutomu/dopaminemall/MallHudRenderer.java");
+        String hudSrc = new String(Files.readAllBytes(hudFile.toPath()), StandardCharsets.UTF_8);
+        assertTrue("MallHudRenderer uses UiTheme.TEXT_PRIMARY", hudSrc.contains("UiTheme.TEXT_PRIMARY"));
+        assertTrue("MallHudRenderer uses UiTheme.TEXT_MUTED", hudSrc.contains("UiTheme.TEXT_MUTED"));
+        assertTrue("MallHudRenderer uses UiTheme.DANGER_TEXT", hudSrc.contains("UiTheme.DANGER_TEXT"));
+        assertTrue("MallHudRenderer uses UiTheme.GOLD_TEXT", hudSrc.contains("UiTheme.GOLD_TEXT"));
+        assertTrue("MallHudRenderer uses UiTheme.BORDER_HAIRLINE", hudSrc.contains("UiTheme.BORDER_HAIRLINE"));
+    }
+
     private static File locateRepoFile(String relativePath) {
         File direct = new File(relativePath);
         if (direct.exists()) {
