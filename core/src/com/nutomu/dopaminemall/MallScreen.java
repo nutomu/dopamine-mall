@@ -7552,8 +7552,7 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (showHelp) {
-            if (keycode == Input.Keys.TAB || keycode == Input.Keys.BUTTON_START
-                    || isStartMenuCommonCloseKey(keycode)) {
+            if (isStartKey(keycode) || isStartMenuCommonCloseKey(keycode)) {
                 showHelp = false;
                 sfx.playCancel();
                 recordLastAction("close_help", true);
@@ -7641,7 +7640,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (overlayRenderer != null && overlayRenderer.isStoryExiting()) {
             return true;
         }
-        if (keycode == Input.Keys.TAB) {
+        if (isStartKey(keycode)) {
             TabKeyAction tabAction = resolveTabKeyAction(
                     titleScreen, gameOver, debugMenu, spriteDebug,
                     showStairsConfirm, showShopMenu, showNpcMenu);
@@ -7802,8 +7801,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
                     || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.BUTTON_B
                     || keycode == Input.Keys.M || keycode == Input.Keys.N
-                    || keycode == Input.Keys.SPACE
-                    || keycode == Input.Keys.BUTTON_START) {
+                    || keycode == Input.Keys.SPACE) {
                 if (titleMenuIndex == 0) {
                     startGame();
                 } else if (titleMenuIndex == 1) {
@@ -7953,7 +7951,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (showNpcMenu) {
             if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
-                    || keycode == Input.Keys.I || keycode == Input.Keys.BUTTON_START) {
+                    || keycode == Input.Keys.I) {
                 backOrCloseNpcMenu();
                 recordLastAction("close_npc", true);
                 return true;
@@ -8032,7 +8030,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (showShopMenu) {
             if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
-                    || keycode == Input.Keys.I || keycode == Input.Keys.BUTTON_START) {
+                    || keycode == Input.Keys.I) {
                 showShopMenu = false;
                 sfx.playCancel();
                 recordLastAction("close_shop", true);
@@ -8332,11 +8330,6 @@ public class MallScreen implements Screen, InputProcessor {
                 sfx.playSelect();
                 recordLastAction("open_inventory", true);
                 return true;
-            case Input.Keys.BUTTON_START:
-                openPauseMenu();
-                sfx.playSelect();
-                recordLastAction("open_pause", true);
-                return true;
             default:
                 return false;
         }
@@ -8387,7 +8380,45 @@ public class MallScreen implements Screen, InputProcessor {
         encyclopediaCursor = 0;
     }
 
-    /** Tab キー押下時の遷移先（Issue #346）。 */
+    /** Start ボタン（Web/Desktop の Tab および Android ゲームパッドの BUTTON_START）かを判定する（Issue #426）。 */
+    static boolean isStartKey(int keycode) {
+        return keycode == Input.Keys.TAB || keycode == Input.Keys.BUTTON_START;
+    }
+
+    /** Start キー統一テスト用のモーダル状態設定ヘルパー（Issue #426）。 */
+    void setModalStatesForStartKeyTest(
+            boolean spriteDebug, boolean showStairsConfirm, boolean showShopMenu, boolean showNpcMenu) {
+        this.spriteDebug = spriteDebug;
+        this.showStairsConfirm = showStairsConfirm;
+        this.showShopMenu = showShopMenu;
+        this.showNpcMenu = showNpcMenu;
+    }
+
+    boolean isPauseMenuOpenForTest() {
+        return showPauseMenu;
+    }
+
+    boolean isHelpOpenForTest() {
+        return showHelp;
+    }
+
+    boolean isShopMenuOpenForTest() {
+        return showShopMenu;
+    }
+
+    boolean isNpcMenuOpenForTest() {
+        return showNpcMenu;
+    }
+
+    boolean isStairsConfirmOpenForTest() {
+        return showStairsConfirm;
+    }
+
+    boolean isSpriteDebugOpenForTest() {
+        return spriteDebug;
+    }
+
+    /** Start（Tab / BUTTON_START）押下時の遷移先（Issue #346 / #426）。 */
     enum TabKeyAction {
         /** ダンジョン通常操作中：ポーズメニューを開く。 */
         OPEN_PAUSE,
@@ -8453,7 +8484,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** ポーズ画面のキー入力を処理する（Issue #326）。 */
     private boolean handlePauseMenuKey(int keycode) {
         if (pauseConfirmQuit) {
-            if (keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.TAB) {
+            if (isStartKey(keycode)) {
                 closePauseMenu();
                 sfx.playCancel();
                 recordLastAction("close_pause", true);
@@ -8482,7 +8513,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        if (keycode == Input.Keys.BUTTON_START || keycode == Input.Keys.TAB
+        if (isStartKey(keycode)
                 || keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
                 || keycode == Input.Keys.ESCAPE || keycode == Input.Keys.BACK) {
             closePauseMenu();
@@ -8770,7 +8801,7 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("open_encyclopedia", true);
             return true;
         }
-        if (keycode == Input.Keys.TAB || keycode == Input.Keys.BUTTON_START) {
+        if (isStartKey(keycode)) {
             openPauseMenu();
             sfx.playSelect();
             recordLastAction("open_pause", true);
