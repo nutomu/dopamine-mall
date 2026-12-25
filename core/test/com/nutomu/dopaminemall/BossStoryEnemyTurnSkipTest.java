@@ -36,7 +36,7 @@ public class BossStoryEnemyTurnSkipTest {
         }
     }
 
-    /** 9F（アルバイト 田中ボス階）を初期化してボス参照を返す。 */
+    /** 9F（バイト田中ボス階）を初期化してボス参照を返す。 */
     private static Enemy setupBossFloor(EnemyTurnSpyScreen screen) {
         screen.floorNumber = 9;
         screen.loadFloorWithSeed(20261225L);

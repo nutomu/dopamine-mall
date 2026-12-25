@@ -159,7 +159,7 @@ class AssetDashboardTest(unittest.TestCase):
         self.assertIn('<script id="anim-data" type="application/json">', page)
         self.assertIn('data-anim="hero"', page)
         self.assertIn('data-splash-src="../assets/splash/hero.png"', page)
-        # モブ兼ボス（アルバイト 田中など）はモブ時配分・ボス時配分の2本バーと代表値注記を持つ
+        # モブ兼ボス（バイト田中など）はモブ時配分・ボス時配分の2本バーと代表値注記を持つ
         self.assertIn("モブ時配分", page)
         self.assertIn("ボス時配分", page)
         self.assertIn("9F（ボス時配分）：HP", page)
