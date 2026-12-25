@@ -210,8 +210,8 @@ public class MallScreen implements Screen, InputProcessor {
     int playerX;
     int playerY;
     /** プレイヤーの描画用補間位置（タイル単位）。移動時に目標タイルへ滑らかに寄る。 */
-    private float playerRx;
-    private float playerRy;
+    float playerRx;
+    float playerRy;
     /** プレイヤー描画補間の速度（タイル/秒）。開始・停止・方向転換で
      * 速度が瞬時に切り替わると離散的／揺り戻すように見えるため、
      * 速度自体を連続的に変化させる（2026-12-13、にゅーいちの指摘）。 */
@@ -277,7 +277,7 @@ public class MallScreen implements Screen, InputProcessor {
     private static final long PLAY_RNG_SALT = 0x504C4159524E47L;
     /** ゲーム進行ロジック用のシード付き乱数（描画パーティクル等のフレームレート依存演出には使わない）。 */
     Random playRng = new Random(masterSeed ^ PLAY_RNG_SALT);
-    private int turn = 0;
+    int turn = 0;
     /** ミニマップ表示モード（0: OFF、1: 全体図オーバーレイ、2: 右上角ミニマップ）。 */
     /** ミニマップの表示モード（0=オフ、1=全体図、2=右の闇のコンパクト表示）。
      * Q40：右の闇のミニマップを既定で表示する（Spaceで切り替え）。 */
@@ -458,18 +458,21 @@ public class MallScreen implements Screen, InputProcessor {
     private int selectedItem = 0;
 
     /** 現在押されているキー（keyDown で追加、keyUp で除去。長押し判定用）。 */
-    private java.util.Set<Integer> heldKeys = new java.util.HashSet<Integer>();
+    java.util.Set<Integer> heldKeys = new java.util.HashSet<Integer>();
     /** 瞬間移動ダッシュを既に実行した方向（B＋方向を押しっぱなしにしても
      * 繰り返さない。Bか方向を離す／方向を変えるとリセットする）。 */
     private int dashDoneDx = 0;
     private int dashDoneDy = 0;
+    /** 方向キー押しっぱなし移動の最小発行間隔（秒、Issue #372）。
+     * updateBufferedMove のクールダウンと揃え、remain == 0f でも毎フレーム連射を防ぐ。 */
+    static final float HOLD_MOVE_MIN_INTERVAL = MOVE_TIME * 0.8f;
     /** 方向キー押しっぱなし移動の経過時間と方向（2026-12-13）。
      * 移動アニメーション（MOVE_TIME）と同じ間隔で次の1マスへ進む。 */
-    private float holdMoveTimer = 0f;
-    private int holdMoveDx = 0;
-    private int holdMoveDy = 0;
-    /** 押しっぱなしで壁・敵に当たって止まった方向（離すまで再試行しない）。 */
-    private boolean holdMoveBlocked = false;
+    float holdMoveTimer = 0f;
+    int holdMoveDx = 0;
+    int holdMoveDy = 0;
+    /** 押しっぱなしで壁・敵・状態異常等に当たって止まった方向（離すまで再試行しない）。 */
+    boolean holdMoveBlocked = false;
     /** A＋B押しっぱなし足踏み（Issue #255）の経過時間と、連続待機に入ったか。
      * 押した瞬間の1ターンはkeyDown側で処理するので、ここでは少し置いてから
      * 繰り返し、短い同時押しで2ターン進んでしまう事故を防ぐ。 */
@@ -496,6 +499,10 @@ public class MallScreen implements Screen, InputProcessor {
     /** 直近の tryMove() で停止すべき床ギミック（吸着・地雷・スイッチ・落とし穴・
      * 跳ね上げ・ワープ）が発動したか（Issue #373）。tryMove() 入口で必ず false にリセットする。 */
     private boolean lastTryMoveGimmickStop = false;
+    /** 直前の tryMove() が鈍足（SLOW）のスキップターンで消費されたか（Issue #372）。 */
+    private boolean lastTryMoveSlowSkipped = false;
+    /** 直前の tryMove() でワープ床が発動したか（Issue #372）。 */
+    private boolean lastTryMoveWarped = false;
     /** 敵を倒した直後の誤移動防止（2026-12-14、にゅーいち承認）。
      * 方向キーで攻撃して隣の敵を倒したとき、連打の勢いで同じ方向へ
      * 移動してしまう（罠や敵群への突入事故になる）ため、倒した直後の
@@ -534,7 +541,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** 吸着床にハマっている段階（2026-12-13決定）。0=ハマっていない。
      * 1以上は次に抜けようとする回数（Floor.adhesiveEscapeChance）。
      * 移動だけが制限され、攻撃・アイテム使用はできる。 */
-    private int playerStuckStage = 0;
+    int playerStuckStage = 0;
     /** 押しても動かなかったカートの再押し破壊判定（Issue #24）。 */
     private Floor.Cart blockedCartTarget = null;
     private int blockedCartDx = 0;
@@ -1462,6 +1469,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 行動できない場合は1ターン消費して false を返す。
      */
     private boolean beginPlayerAction() {
+        lastTryMoveSlowSkipped = false;
         if (playerStatus.incapacitated()) {
             setMessage(Localization.t("msg.status_cannot_act"));
             turn++;
@@ -1470,6 +1478,7 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         if (!playerStatus.consumeSpeedTurn()) {
+            lastTryMoveSlowSkipped = true;
             turn++;
             pendingTurnAction = TURN_ACTION_WAIT;
             enemyTurn();
@@ -1597,6 +1606,8 @@ public class MallScreen implements Screen, InputProcessor {
      */
     boolean tryMove(int dx, int dy) {
         lastTryMoveGimmickStop = false;
+        lastTryMoveSlowSkipped = false;
+        lastTryMoveWarped = false;
         if (gameOver) {
             return false;
         }
@@ -2732,6 +2743,7 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 playerX = warpDest[0];
                 playerY = warpDest[1];
+                lastTryMoveWarped = true;
                 playerRx = playerX;
                 playerRy = playerY;
                 playerVx = 0f;
@@ -4802,7 +4814,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 速度を保ったまま画面が流れるようにする（2026-12-13指摘）。
      * 壁・敵・カートに当たったらその方向では止まり、キーを離すか方向を変えるまで
      * 再試行しない（壁ぶつかり音の連打や、押しっぱなしでの誤攻撃・誤押しを防ぐ）。 */
-    private void updateHoldMove(float delta) {
+    void updateHoldMove(float delta) {
         int[] dir = heldDirection();
         if (dir == null) {
             holdMoveTimer = 0f;
@@ -4833,14 +4845,20 @@ public class MallScreen implements Screen, InputProcessor {
             holdMoveBlocked = true;
             return;
         }
+        // Issue #372：睡眠・麻痺・混乱・吸着床ハマり中は長押しを止め、押し直しにする。
+        if (shouldStopHoldMoveBeforeStep(
+                playerStatus.incapacitated(),
+                playerStatus.has(StatusEffect.Kind.CONFUSION),
+                playerStuckStage)) {
+            holdMoveBlocked = true;
+            return;
+        }
         holdMoveTimer += delta;
-        // 目標タイルまで残り0.3マスを切ったら次の一歩を先行発行する。
-        // 発行間隔は描画速度（1/MOVE_TIME マス/秒）で決まるため、
-        // 1マスあたりMOVE_TIMEのペースは保たれる。
-        float remainX = playerX - playerRx;
-        float remainY = playerY - playerRy;
-        float remain = (float) Math.sqrt(remainX * remainX + remainY * remainY);
-        if (remain > 0.3f) {
+        // 目標タイルまで残り0.3マス以下かつ最小間隔を満たしたら次の一歩を発行する。
+        // 鈍足スキップ等で remain == 0f のままでも毎フレーム連射しないよう
+        // HOLD_MOVE_MIN_INTERVAL（MOVE_TIME * 0.8f）で下限ガードする（Issue #372）。
+        float remain = playerRenderLag();
+        if (!canTriggerHoldMoveStep(holdMoveTimer, remain)) {
             return;
         }
         holdMoveTimer = 0f;
@@ -4853,9 +4871,83 @@ public class MallScreen implements Screen, InputProcessor {
             holdMoveBlocked = true;
             return;
         }
-        if (!tryMove(dir[0], dir[1])) {
+        int floorBefore = floorNumber;
+        int xBefore = playerX;
+        int yBefore = playerY;
+        boolean moved = tryMove(dir[0], dir[1]);
+        if (shouldStopHoldMoveAfterStep(
+                moved, gameOver,
+                floorBefore, floorNumber,
+                xBefore, yBefore, playerX, playerY,
+                playerStatus.incapacitated(),
+                playerStatus.has(StatusEffect.Kind.CONFUSION),
+                playerStuckStage,
+                lastTryMoveWarped,
+                lastTryMoveSlowSkipped)) {
             holdMoveBlocked = true;
         }
+    }
+
+    /**
+     * 方向キー長押し移動の次の一歩を発行してよいかを判定する（Issue #372）。
+     * 目標タイルまでの残距離が 0.3 マス以下かつ、最小間隔（{@link #HOLD_MOVE_MIN_INTERVAL}）を
+     * 満たす場合のみ {@code true}。
+     */
+    static boolean canTriggerHoldMoveStep(float holdMoveTimer, float remain) {
+        return holdMoveTimer >= HOLD_MOVE_MIN_INTERVAL && remain <= 0.3f;
+    }
+
+    /**
+     * 方向キー長押し移動の1歩実行前に、安全のため停止すべき状態かを判定する（Issue #372）。
+     * 睡眠・麻痺（行動不能）、混乱、吸着床ハマり中は長押しを止めて押し直しにする。
+     */
+    static boolean shouldStopHoldMoveBeforeStep(
+            boolean incapacitated, boolean confused, int stuckStage) {
+        return incapacitated || confused || stuckStage > 0;
+    }
+
+    /**
+     * 方向キー長押し移動の1歩実行後に、安全のため {@code holdMoveBlocked = true} にして
+     * 押し直しまで停止すべきかを判定する（Issue #372）。
+     * <ul>
+     *   <li>{@code tryMove()} 失敗・ゲームオーバー・フロア変化</li>
+     *   <li>実行後の行動不能（睡眠・麻痺）・混乱・吸着床ハマり</li>
+     *   <li>ワープ発動（{@code warped}）または1マス超の移動（{@code max(|dx|,|dy|) > 1}）</li>
+     *   <li>座標不変（{@code xAfter == xBefore && yAfter == yBefore}）— ただし鈍足スキップ
+     *       （{@code slowSkipped == true}）のみ例外として除外し、最小間隔ガードで継続する</li>
+     * </ul>
+     */
+    static boolean shouldStopHoldMoveAfterStep(
+            boolean moved,
+            boolean gameOver,
+            int floorBefore, int floorAfter,
+            int xBefore, int yBefore,
+            int xAfter, int yAfter,
+            boolean incapacitatedAfter,
+            boolean confusedAfter,
+            int stuckStageAfter,
+            boolean warped,
+            boolean slowSkipped) {
+        if (!moved || gameOver) {
+            return true;
+        }
+        if (floorAfter != floorBefore) {
+            return true;
+        }
+        if (incapacitatedAfter || confusedAfter || stuckStageAfter > 0) {
+            return true;
+        }
+        if (warped) {
+            return true;
+        }
+        int stepDist = Math.max(Math.abs(xAfter - xBefore), Math.abs(yAfter - yBefore));
+        if (stepDist > 1) {
+            return true;
+        }
+        if (xAfter == xBefore && yAfter == yBefore) {
+            return !slowSkipped;
+        }
+        return false;
     }
 
     /** 論理位置と描画位置の距離（タイル）。連打で論理位置だけが
