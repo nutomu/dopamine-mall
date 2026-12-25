@@ -641,7 +641,7 @@ public class MallScreen implements Screen, InputProcessor {
      * エスカレーターの上でAボタンを押すと開く。開いている間は
      * 選択・決定・キャンセル以外の入力を受け付けず、ターンは消費しない。 */
     boolean showStairsConfirm = false;
-    /** ショップメニュー（自販機・フードコート注文機、Issue #149）。 */
+    /** ショップメニュー（自販機・食券機、Issue #149）。 */
     boolean showShopMenu = false;
     private ShopMenu.Kind activeShopKind = ShopMenu.Kind.VENDING;
     private int selectedShopItem = 0;
@@ -1104,7 +1104,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             props.add(new Prop(x, y, kinds[(int) (random.nextDouble() * kinds.length)]));
         }
-        // ショップPhase1（Issue #149）：フードコート部屋には注文機（VENDING表現）を1台配置し、
+        // ショップPhase1（Issue #149）：フードコート部屋には食券機（VENDING表現）を1台配置し、
         // 下層（1〜50F）でも自販機が最低1台は見つかるようにする。
         if (floor.facilities != null) {
             for (FacilityPlacement fp : floor.facilities) {
@@ -1128,7 +1128,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** フードコート施設内の空き床タイルに注文機（自販機スプライト）を1台配置する（Issue #149）。 */
+    /** フードコート施設内の空き床タイルに食券機（自販機スプライト）を1台配置する（Issue #149）。 */
     private void placeShopPropInRoom(FacilityPlacement fp) {
         for (int y = fp.y0; y <= fp.y1; y++) {
             for (int x = fp.x0; x <= fp.x1; x++) {
@@ -1826,7 +1826,7 @@ public class MallScreen implements Screen, InputProcessor {
         loadFloor();
     }
 
-    /** 現在地または向き先に利用可能なショップ（自販機／フードコート注文機）があれば種別を返す（Issue #149）。 */
+    /** 現在地または向き先に利用可能なショップ（自販機／食券機）があれば種別を返す（Issue #149）。 */
     private ShopMenu.Kind activeShopKindAtPlayer() {
         FacilityPlacement fp = facilityAt(playerX, playerY);
         if (fp != null && fp.kind == Facility.FOOD_COURT) {
@@ -8207,7 +8207,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // ショップメニュー（自販機・フードコート注文機、Issue #149）：
+        // ショップメニュー（自販機・食券機、Issue #149）：
         // 持ち物画面と同じ操作（上下／数字キーで選択、A／Enterで購入、B／Esc／Iで閉じる）。
         if (showShopMenu) {
             if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N

@@ -631,9 +631,9 @@ public final class Localization {
                 "次の階へ進みますか?");
         put("stairs.yes", "Yes", "はい");
         put("stairs.no", "No", "いいえ");
-        // ショップPhase1（自販機・フードコート注文機、Issue #149）。
+        // ショップPhase1（自販機・食券機、Issue #149）。
         put("shop.vending_title", "VENDING MACHINE", "自動販売機");
-        put("shop.food_court_title", "FOOD COURT KIOSK", "フードコート注文機");
+        put("shop.food_court_title", "TICKET MACHINE", "食券機");
         put("shop.sale_tag", " [SALE 20% OFF]", " ［タイムセール20%OFF］");
         put("shop.header", "Gold: %s    Bag: %d/%d", "所持金: %s    持ち物: %d/%d");
         put("shop.hint", "Up/Down or 1-5: Select / A,Enter: Buy / B,Esc: Close",
@@ -650,7 +650,7 @@ public final class Localization {
         put("shop.max_carry", "Cannot carry any more!", "これ以上持てない！");
         put("shop.already_full", "HP and DP are already full.", "HPもDPも満タンだ。");
         put("shop.vending_hint", "A vending machine (A/Enter to buy).", "自販機がある（A/Enterで買える）");
-        put("shop.food_court_hint", "Food court kiosk (A/Enter to buy).", "フードコートで食事や買い物ができる（A/Enter）");
+        put("shop.food_court_hint", "Ticket machine (A/Enter to buy).", "食券機がある（A/Enterで買える）");
         // NPC（カスタム屋・転売ヤー、Issue #151 / #198 / #200）。
         put("npc.blacksmith_name", "CUSTOM SHOP", "カスタム屋");
         put("npc.trader_name", "RESELLER", "転売ヤー");

@@ -2328,7 +2328,7 @@ final class MallOverlayRenderer {
     }
 
     /**
-     * ショップPhase1（自販機・フードコート注文機）のメニュー描画（Issue #149）。
+     * ショップPhase1（自販機・食券機）のメニュー描画（Issue #149）。
      * 既存の持ち物一覧パネルと同じ様式（暗背景・黄ハイライト・Fonts.hudFont）を流用する。
      */
     void drawShopMenu(ShopMenu.Kind kind, List<ShopMenu.Entry> entries,
