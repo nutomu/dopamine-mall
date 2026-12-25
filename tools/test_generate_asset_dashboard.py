@@ -24,9 +24,10 @@ class AssetDashboardTest(unittest.TestCase):
         self.assertEqual(by_key["EMPLOYEE"].boss_floor, 29)
         _, lineup = dashboard.parse_ledger()
         missing = [n for n in lineup if n not in {e.name for e in enemies}]
-        # 上層13種はラインアップ確定済みだが Enemy.java へ未実装。
-        self.assertIn("河童", missing)
-        self.assertIn("麒麟", missing)
+        # 上層13種は Issue #387 で本実装済みのため、ラインアップ未実装ギャップは0件。
+        self.assertEqual(missing, [])
+        self.assertIn("KAPPA", by_key)
+        self.assertIn("KIRIN", by_key)
 
     def test_audio_master(self):
         ses, bgms, unused = dashboard.parse_audio()
@@ -226,16 +227,16 @@ class AssetDashboardTest(unittest.TestCase):
 
     def test_skill_master_tab_and_bidirectional_links(self):
         skills = dashboard.parse_skills()
-        self.assertEqual(len(skills), 15)
+        self.assertEqual(len(skills), 20)
         self.assertEqual(skills["DOUBLE_SPEED"].english, "Double Speed")
 
         page, summary = dashboard.build_html("../assets/", "test", "test")
-        self.assertEqual(summary["skills"], 15)
+        self.assertEqual(summary["skills"], 20)
         # 台帳名は当面「アセット台帳」維持
         self.assertIn("<title>ドパミン・モール アセット台帳</title>", page)
         self.assertIn('<button data-tab="skills">スキル一覧</button>', page)
         self.assertIn('<section class="tab" id="skills">', page)
-        # 全15スキルがスキル一覧タブに出力されている
+        # 全20スキルがスキル一覧タブに出力されている
         for key, sk in skills.items():
             self.assertIn(f'<tr id="skill-{key}">', page)
             self.assertIn(sk.name, page)
