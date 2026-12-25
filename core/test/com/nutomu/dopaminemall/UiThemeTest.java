@@ -1,0 +1,124 @@
+package com.nutomu.dopaminemall;
+
+import com.badlogic.gdx.graphics.Color;
+import org.junit.Test;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+import static org.junit.Assert.*;
+
+/**
+ * {@link UiTheme} の共通デザイン定数・優先順位ロジック・代表画面適用の契約テスト（Issue #453 第1段階）。
+ */
+public class UiThemeTest {
+
+    private static void assertValidColor(String name, Color c) {
+        assertNotNull(name + " must not be null", c);
+        assertTrue(name + ".r in [0,1]", c.r >= 0f && c.r <= 1f);
+        assertTrue(name + ".g in [0,1]", c.g >= 0f && c.g <= 1f);
+        assertTrue(name + ".b in [0,1]", c.b >= 0f && c.b <= 1f);
+        assertTrue(name + ".a in [0,1]", c.a >= 0f && c.a <= 1f);
+    }
+
+    @Test
+    public void paletteTokensAreValidAndReadable() {
+        Color[] all = {
+            UiTheme.PANEL_BG, UiTheme.PANEL_BG_OVERLAY, UiTheme.PANEL_SHEEN,
+            UiTheme.BORDER_SUBTLE, UiTheme.DIVIDER, UiTheme.ART_FRAME_BG,
+            UiTheme.TEXT_PRIMARY, UiTheme.TEXT_SECONDARY, UiTheme.TEXT_HEADER_INFO,
+            UiTheme.TEXT_MUTED, UiTheme.TEXT_META, UiTheme.TEXT_DISABLED,
+            UiTheme.SELECT_BG, UiTheme.SELECT_ACCENT, UiTheme.SELECT_TEXT,
+            UiTheme.SELECT_SUB_TEXT, UiTheme.TAB_ACTIVE_BG, UiTheme.TAB_ACTIVE_TEXT,
+            UiTheme.EQUIPPED_TEXT, UiTheme.EQUIPPED_BADGE_BG, UiTheme.EQUIPPED_BADGE_BORDER,
+            UiTheme.WARNING_TEXT, UiTheme.DANGER_TEXT, UiTheme.HEAL_TEXT, UiTheme.GOLD_TEXT
+        };
+        for (int i = 0; i < all.length; i++) {
+            assertValidColor("token#" + i, all[i]);
+        }
+
+        // パネルは明るい下層・暗い上層双方で文字が読める高不透明度の暗色であること
+        assertTrue("PANEL_BG alpha >= 0.85", UiTheme.PANEL_BG.a >= 0.85f);
+        assertTrue("PANEL_BG_OVERLAY alpha >= 0.85", UiTheme.PANEL_BG_OVERLAY.a >= 0.85f);
+        float panelLum = 0.2126f * UiTheme.PANEL_BG.r + 0.7152f * UiTheme.PANEL_BG.g + 0.0722f * UiTheme.PANEL_BG.b;
+        float textLum = 0.2126f * UiTheme.TEXT_PRIMARY.r + 0.7152f * UiTheme.TEXT_PRIMARY.g + 0.0722f * UiTheme.TEXT_PRIMARY.b;
+        assertTrue("Dark panel luminance < 0.15", panelLum < 0.15f);
+        assertTrue("Primary text luminance > 0.9", textLum > 0.9f);
+    }
+
+    @Test
+    public void spacingGridAndFontHierarchyAreConsistent() {
+        assertEquals(4f, UiTheme.SPACE_XS, 0.001f);
+        assertEquals(UiTheme.SPACE_XS * 2f, UiTheme.SPACE_SM, 0.001f);
+        assertEquals(UiTheme.SPACE_SM * 2f, UiTheme.SPACE_MD, 0.001f);
+        assertEquals(UiTheme.SPACE_SM * 3f, UiTheme.SPACE_LG, 0.001f);
+        assertTrue(UiTheme.BORDER_HAIRLINE > 0f);
+        assertTrue(UiTheme.BORDER_THIN > 0f);
+        assertTrue(UiTheme.BADGE_H > 0f);
+
+        assertEquals(3, UiTheme.FontRole.values().length);
+        assertEquals(32, UiTheme.FontRole.HEADING.nominalPx());
+        assertEquals(24, UiTheme.FontRole.BODY.nominalPx());
+        assertEquals(16, UiTheme.FontRole.SUB.nominalPx());
+    }
+
+    @Test
+    public void rowTextColorFollowsUnifiedPriority() {
+        // 優先順: 選択中 > 危険 > 装備中 > 無効 > 通常
+        assertSame(UiTheme.SELECT_TEXT, UiTheme.rowTextColor(true, true, true, true));
+        assertSame(UiTheme.DANGER_TEXT, UiTheme.rowTextColor(false, true, true, true));
+        assertSame(UiTheme.EQUIPPED_TEXT, UiTheme.rowTextColor(false, false, true, true));
+        assertSame(UiTheme.TEXT_DISABLED, UiTheme.rowTextColor(false, false, false, true));
+        assertSame(UiTheme.TEXT_PRIMARY, UiTheme.rowTextColor(false, false, false, false));
+    }
+
+    @Test
+    public void drawHelpersSafelyHandleNullGraphicsObjects() {
+        // OpenGLコンテキスト外のnull呼び出しで例外を出さないこと
+        UiTheme.drawPanel(null, 0f, 0f, 100f, 100f, UiTheme.PANEL_BG);
+        UiTheme.drawPanelBatch(null, null, 0f, 0f, 100f, 100f, UiTheme.PANEL_BG);
+        UiTheme.drawSelectionRow(null, 0f, 0f, 100f, 32f);
+        UiTheme.drawActiveTabHighlight(null, 0f, 0f, 100f, 40f);
+        UiTheme.drawDivider(null, 0f, 100f, 50f);
+        UiTheme.drawVerticalDivider(null, 50f, 0f, 100f);
+        UiTheme.drawEquippedBadge(null, null, null, null, 0f, 0f, 80f, 22f, "装備中");
+    }
+
+    @Test
+    public void representativeScreensUseUiThemeAndDocExists() throws Exception {
+        File overlayFile = locateRepoFile("core/src/com/nutomu/dopaminemall/MallOverlayRenderer.java");
+        String src = new String(Files.readAllBytes(overlayFile.toPath()), StandardCharsets.UTF_8);
+
+        int encStart = src.indexOf("void drawEncyclopedia(");
+        int encEnd = src.indexOf("float[] shopMenuGeometry(", encStart);
+        assertTrue("drawEncyclopedia found", encStart >= 0 && encEnd > encStart);
+        String encMethod = src.substring(encStart, encEnd);
+        assertTrue("drawEncyclopedia uses UiTheme.drawPanel", encMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawEncyclopedia uses UiTheme.drawSelectionRow", encMethod.contains("UiTheme.drawSelectionRow("));
+        assertTrue("drawEncyclopedia uses UiTheme.drawEquippedBadge", encMethod.contains("UiTheme.drawEquippedBadge("));
+
+        int invStart = src.indexOf("void drawInventory(");
+        int invEnd = src.indexOf("void drawShopMenu(", invStart);
+        assertTrue("drawInventory found", invStart >= 0 && invEnd > invStart);
+        String invMethod = src.substring(invStart, invEnd);
+        assertTrue("drawInventory uses UiTheme.drawPanel", invMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawInventory uses UiTheme.drawSelectionRow", invMethod.contains("UiTheme.drawSelectionRow("));
+        assertTrue("drawInventory uses UiTheme.rowTextColor", invMethod.contains("UiTheme.rowTextColor("));
+
+        File designDoc = locateRepoFile("docs/UI_DESIGN.md");
+        assertTrue("docs/UI_DESIGN.md must exist", designDoc.isFile());
+    }
+
+    private static File locateRepoFile(String relativePath) {
+        File direct = new File(relativePath);
+        if (direct.exists()) {
+            return direct;
+        }
+        File parent = new File("..", relativePath);
+        if (parent.exists()) {
+            return parent;
+        }
+        return direct;
+    }
+}
