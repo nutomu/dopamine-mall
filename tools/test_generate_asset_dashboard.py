@@ -100,10 +100,17 @@ class AssetDashboardTest(unittest.TestCase):
         self.assertEqual(len(chars["DOPAKID_MALE"]["dirs"]), 8)
         self.assertEqual(chars["DOPAKID_MALE"]["actions"], [])
 
-        # 旧絵・仮絵の8方向敵（歩行なし・方向切替のみ）
+        # 専用歩行の動物敵
         self.assertIn("ESCAPED_DOG", chars)
-        self.assertFalse(chars["ESCAPED_DOG"]["hasWalk"])
+        self.assertTrue(chars["ESCAPED_DOG"]["hasWalk"])
         self.assertEqual(len(chars["ESCAPED_DOG"]["dirs"]), 8)
+        self.assertIn("ESCAPED_BIRD", chars)
+        self.assertTrue(chars["ESCAPED_BIRD"]["hasWalk"])
+
+        # 旧絵・仮絵の8方向敵（歩行なし・方向切替のみ）
+        self.assertIn("MOUSE_UMA", chars)
+        self.assertFalse(chars["MOUSE_UMA"]["hasWalk"])
+        self.assertEqual(len(chars["MOUSE_UMA"]["dirs"]), 8)
 
         # 正面のみの敵はダイアログ対象外
         self.assertNotIn("TSUCHINOKO", chars)

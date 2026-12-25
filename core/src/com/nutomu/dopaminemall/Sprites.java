@@ -881,6 +881,10 @@ public class Sprites {
                 return "bear_mascot";
             case RABBIT_MASCOT:
                 return "rabbit_mascot";
+            case ESCAPED_DOG:
+                return "escaped_dog";
+            case ESCAPED_BIRD:
+                return "escaped_bird";
             default:
                 return null;
         }

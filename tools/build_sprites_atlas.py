@@ -50,6 +50,8 @@ CHIBI_ENEMY_KEYS = [
     "sentai_villain",
     "bear_mascot",
     "rabbit_mascot",
+    "escaped_dog",
+    "escaped_bird",
 ]
 
 LEGACY_DIR_ENEMY_KEYS = [
