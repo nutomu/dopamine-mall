@@ -767,7 +767,7 @@ public class MallScreen implements Screen, InputProcessor {
      * AlwaysFront層はなし：現状のアセットには屋根の張り出し・樹冠のような
      * 「常にキャラの上に描くべきもの」がなく、壁のはみ出しは壁自身の
      * スプライトに含まれるため。必要になれば別パスで追加する。 */
-    private static class Renderable {
+    static class Renderable {
         static final int KIND_ITEM = 0;
         static final int KIND_WALL = 1;
         static final int KIND_TERRAIN = 2;
@@ -817,7 +817,7 @@ public class MallScreen implements Screen, InputProcessor {
             };
 
     /** 毎フレームの描画対象リスト（フィールドで使い回し、clear() する）。 */
-    private final ArrayList<Renderable> renderables = new ArrayList<Renderable>();
+    final ArrayList<Renderable> renderables = new ArrayList<Renderable>();
     /** Renderable の再利用プール（毎フレームの new を抑える）。 */
     private final ArrayList<Renderable> renderablePool = new ArrayList<Renderable>();
     private int renderablePoolUsed = 0;
@@ -835,6 +835,8 @@ public class MallScreen implements Screen, InputProcessor {
         r.enemy = null;
         r.item = null;
         r.prop = null;
+        r.npc = null;
+        r.cart = null;
         r.shade = 1f;
         return r;
     }
@@ -9769,6 +9771,8 @@ public class MallScreen implements Screen, InputProcessor {
         // (b) オブジェクトパス：カメラ表示範囲内のみ集めてソートして描く（Issue #85）。
         collectRenderables(x0, x1, y0, y1);
         java.util.Collections.sort(renderables, RENDERABLE_ORDER);
+        // (a4) キャラ足元影パス：敵・NPC・主人公の足元影を sprites.shadow 1回のバッチでまとめて描く（Issue #354）。
+        drawRenderableShadows();
         for (int i = 0; i < renderables.size(); i++) {
             drawRenderable(renderables.get(i), bob);
         }
@@ -10699,25 +10703,44 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 飛行中・転がり中の投擲アイテムと命中ヒットスターの描画（SpriteBatch パス、Issue #284）。 */
+    /** 投擲アニメのアイテム描画サイズを返す（Issue #354）。 */
+    static float throwAnimDrawSize(boolean rolling) {
+        return TILE * (rolling ? 0.56f : 0.48f);
+    }
+
+    /** 投擲アニメの足元影幅を返す（Issue #354）。 */
+    static float throwAnimShadowWidth(boolean rolling) {
+        return throwAnimDrawSize(rolling) * 0.72f;
+    }
+
+    /** 飛行中・転がり中の投擲アイテムと命中ヒットスターの描画（SpriteBatch パス、Issue #284 / #354）。 */
     private void drawThrowAnimBatchEffects() {
         if (activeThrowAnims.isEmpty() && throwImpactEffects.isEmpty()) {
             return;
         }
-        for (int i = 0; i < activeThrowAnims.size(); i++) {
-            ProjectileAndCartLogic.ThrowAnim a = activeThrowAnims.get(i);
-            float rx = a.renderX();
-            float ry = a.renderY();
-            float cx = tileX(rx);
-            float groundY = tileY(ry);
-            float size = TILE * (a.kind.rolling ? 0.56f : 0.48f);
-            float lift = TILE * (a.kind.rolling ? 0.10f : 0.26f);
-            sprites.drawShadow(batch, cx, groundY - TILE * 0.18f, size * 0.72f);
-            TextureRegion tex = sprites.itemTexture(a.kind);
-            if (tex != null) {
-                batch.setColor(1f, 1f, 1f, 1f);
-                batch.draw(tex, cx - size / 2f, groundY + lift - size / 2f,
-                        size / 2f, size / 2f, size, size, 1f, 1f, a.rotationDegrees());
+        if (!activeThrowAnims.isEmpty()) {
+            // (1) 全投擲物の影を sprites.shadow でまとめて描き、world.atlas との往復フラッシュを防ぐ（Issue #354）。
+            batch.setColor(1f, 1f, 1f, 1f);
+            for (int i = 0; i < activeThrowAnims.size(); i++) {
+                ProjectileAndCartLogic.ThrowAnim a = activeThrowAnims.get(i);
+                float cx = tileX(a.renderX());
+                float groundY = tileY(a.renderY());
+                sprites.drawShadow(batch, cx, groundY - TILE * 0.18f,
+                        throwAnimShadowWidth(a.kind.rolling));
+            }
+            // (2) 全投擲物のアイテム本体を world.atlas でまとめて描く。
+            batch.setColor(1f, 1f, 1f, 1f);
+            for (int i = 0; i < activeThrowAnims.size(); i++) {
+                ProjectileAndCartLogic.ThrowAnim a = activeThrowAnims.get(i);
+                TextureRegion tex = sprites.itemTexture(a.kind);
+                if (tex != null) {
+                    float cx = tileX(a.renderX());
+                    float groundY = tileY(a.renderY());
+                    float size = throwAnimDrawSize(a.kind.rolling);
+                    float lift = TILE * (a.kind.rolling ? 0.10f : 0.26f);
+                    batch.draw(tex, cx - size / 2f, groundY + lift - size / 2f,
+                            size / 2f, size / 2f, size, size, 1f, 1f, a.rotationDegrees());
+                }
             }
         }
         for (int i = 0; i < throwImpactEffects.size(); i++) {
@@ -11161,7 +11184,7 @@ public class MallScreen implements Screen, InputProcessor {
      * Renderable として1つの再利用リストに集める。描画位置・サイズ・色の
      * 見た目は現行と同一。未踏タイルの小物・アイテム・敵は描かない
      * （現行通り）。プレイヤーは常に描く。 */
-    private void collectRenderables(int x0, int x1, int y0, int y1) {
+    void collectRenderables(int x0, int x1, int y0, int y1) {
         renderables.clear();
         renderablePoolUsed = 0;
         ensureWallDeco();
@@ -11313,6 +11336,44 @@ public class MallScreen implements Screen, InputProcessor {
         p.y = playerY;
         p.id = 0;
         renderables.add(p);
+    }
+
+    /** Renderable 1つに対応する足元影の幅を返す。影を描かない種別は 0f（Issue #354）。 */
+    static float shadowWidthForRenderable(Renderable r) {
+        if (r == null) {
+            return 0f;
+        }
+        switch (r.kind) {
+            case Renderable.KIND_ENEMY:
+                if (r.enemy == null) {
+                    return 0f;
+                }
+                return r.enemy.isGiant() ? TILE * 1.6f
+                        : r.enemy.isBoss ? TILE * 0.875f : TILE * 0.625f;
+            case Renderable.KIND_NPC:
+                return r.npc != null ? TILE * 0.625f : 0f;
+            case Renderable.KIND_PLAYER:
+                return TILE * 0.625f;
+            default:
+                return 0f;
+        }
+    }
+
+    /**
+     * (a4) キャラ足元影パス（Issue #354）：
+     * {@code collectRenderables()} で収集した敵・NPC・主人公の足元影を
+     * {@code sprites.shadow} 1枚でまとめて描画し、キャラ1体ごとのテクスチャ切替フラッシュを削減する。
+     */
+    void drawRenderableShadows() {
+        batch.setColor(1f, 1f, 1f, 1f);
+        for (int i = 0; i < renderables.size(); i++) {
+            Renderable r = renderables.get(i);
+            float shadowW = shadowWidthForRenderable(r);
+            if (shadowW > 0f) {
+                sprites.drawShadow(batch, r.footX, r.footY, shadowW);
+            }
+        }
+        batch.setColor(1f, 1f, 1f, 1f);
     }
 
     /** Renderable 1つを既存の描画メソッドで描く（batch.begin() の中で呼ぶこと）。
@@ -11686,9 +11747,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 通常は1タイル分、ボスは1.4タイル分、巨大ボスは2.2タイル分。
         float height = e.isGiant() ? TILE * 2.2f
                 : e.isBoss ? TILE * 1.4f : TILE;
-        // 影は地面（突進していない位置）に描く
-        sprites.drawShadow(batch, px, py, e.isGiant() ? TILE * 1.6f
-                : e.isBoss ? TILE * 0.875f : TILE * 0.625f);
+        // 足元影は (a4) drawRenderableShadows() で一括描画済み（Issue #354）。
         // 攻撃時の突進：攻撃方向へ素早く出て戻る
         if (e.lungeTimer > 0) {
             float progress = 1f - e.lungeTimer / ATTACK_LUNGE_TIME;
@@ -11717,7 +11776,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         float px = tileX(npc.x);
         float py = tileY(npc.y);
-        sprites.drawShadow(batch, px, py, TILE * 0.625f);
+        // 足元影は (a4) drawRenderableShadows() で一括描画済み（Issue #354）。
         String spriteName = npc.kind == DepositNpc.NpcKind.BLACKSMITH
                 ? "npc_custom_shop" : "npc_reseller";
         try {
@@ -11932,8 +11991,7 @@ public class MallScreen implements Screen, InputProcessor {
     private void drawPlayer(float bob) {
         float px = tileX(playerRx);
         float py = tileY(playerRy);
-        // 影は地面（上下動・突進していない位置）に描く
-        sprites.drawShadow(batch, px, py, TILE * 0.625f);
+        // 足元影は (a4) drawRenderableShadows() で一括描画済み（Issue #354）。
         // 正面アクション再生中は歩行の上下動を止める（足が浮いて見えるため）。
         if (heroActionTimer <= 0) {
             py += bob;
