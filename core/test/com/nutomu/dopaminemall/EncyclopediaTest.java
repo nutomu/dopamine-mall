@@ -278,10 +278,11 @@ public class EncyclopediaTest {
         assertEquals(first.label(), recordOpts.get(0));
         assertEquals("???", recordOpts.get(1));
 
+        // Issue #265: 未解放称号は一覧へ並べず NONE＋解放済みのみ表示（未解放は個数のみ）
         java.util.List<String> titleOpts = enc.menuOptionsForTab(1);
-        assertEquals(Encyclopedia.Title.values().length, titleOpts.size());
+        assertEquals(1, titleOpts.size());
         assertEquals(Encyclopedia.Title.NONE.label(), titleOpts.get(0));
-        assertEquals("???", titleOpts.get(Encyclopedia.Title.MALL_EXPLORER.ordinal()));
+        assertEquals(enc.totalUnlockableTitles(), enc.lockedTitleCount());
 
         boolean[] before = enc.titleUnlockSnapshot();
         Enemy.Kind[] all = Enemy.Kind.values();
@@ -292,8 +293,8 @@ public class EncyclopediaTest {
         java.util.List<Encyclopedia.Title> newly = enc.newlyUnlockedSince(before);
         assertTrue(newly.contains(Encyclopedia.Title.MALL_EXPLORER));
         java.util.List<String> titleOptsAfter = enc.menuOptionsForTab(1);
-        assertEquals(Encyclopedia.Title.MALL_EXPLORER.label(),
-                titleOptsAfter.get(Encyclopedia.Title.MALL_EXPLORER.ordinal()));
+        assertTrue(titleOptsAfter.contains(Encyclopedia.Title.MALL_EXPLORER.label()));
+        assertFalse(titleOptsAfter.contains("???"));
 
         assertEquals(0, Encyclopedia.clampCursorForTab(0, -5));
         assertEquals(Enemy.Kind.values().length - 1, Encyclopedia.clampCursorForTab(0, 999));

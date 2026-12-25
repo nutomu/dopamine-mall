@@ -27,7 +27,7 @@ public final class RunRecord {
      * ゲームオーバー画面で「新たに得た称号」行を表示するフラグ。
      * Issue #265（称号システム拡張）実装後に true へ切り替える。
      */
-    public static final boolean ENABLE_NEW_TITLES_DISPLAY = false;
+    public static final boolean ENABLE_NEW_TITLES_DISPLAY = true;
 
     private final boolean[] discoveredItems = new boolean[Item.Kind.values().length];
     private int runDefeats = 0;
