@@ -4,6 +4,7 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
@@ -47,7 +48,16 @@ final class MallHudRenderer {
         float bottomMessageAlpha;
         /** 下部メッセージ暗転の現在行数（0〜MAX_BOTTOM_LINES、せり上がり補間済み。Issue #294）。 */
         float bottomMessageGradLines;
+        /** 区切り線描画を SpriteBatch へ統合するための 1x1 白テクスチャ（Issue #427）。 */
+        Texture whitePixel;
     }
+
+    /** HUD 区切り線の色・太さ（Issue #427 で ShapeRenderer から whitePixel 描画へ統合）。 */
+    static final float HUD_DIVIDER_R = 0.55f;
+    static final float HUD_DIVIDER_G = 0.53f;
+    static final float HUD_DIVIDER_B = 0.65f;
+    static final float HUD_DIVIDER_A = 0.9f;
+    static final float HUD_DIVIDER_HEIGHT = 2f;
 
     /** 左右の闇と下部メッセージ暗転を1枚の関数で統合描画するための調整定数（Issue #294）。 */
     static final float SIDE_DARK_MAX_ALPHA = 0.92f;
@@ -514,20 +524,23 @@ final class MallHudRenderer {
         hudFont.setColor(0.68f, 0.70f, 0.78f, 0.78f);
         hudFont.draw(batch, Localization.t("hud.start_menu"), rx, hintY);
         hudFont.setColor(Color.WHITE);
+        // 区切り線（B案）：whitePixel で同一 SpriteBatch 内に統合描画し、2回目 ShapeRenderer 切替を削減（Issue #427）
+        drawHudDividers(s.whitePixel);
         batch.end();
+    }
 
-        // 区切り線（B案）
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shapes.setProjectionMatrix(camera.combined);
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.55f, 0.53f, 0.65f, 0.9f);
+    /** 蓄積済みの HUD 区切り線を whitePixel テクスチャで一括描画し、描画カラーを白に戻す。 */
+    private void drawHudDividers(Texture whitePixel) {
+        if (whitePixel == null || hudDividerCount <= 0) {
+            return;
+        }
+        batch.setColor(HUD_DIVIDER_R, HUD_DIVIDER_G, HUD_DIVIDER_B, HUD_DIVIDER_A);
         for (int i = 0; i < hudDividerCount; i++) {
             int idx = i * 3;
-            shapes.rect(hudDividers[idx], hudDividers[idx + 1], hudDividers[idx + 2], 2f);
+            batch.draw(whitePixel, hudDividers[idx], hudDividers[idx + 1],
+                    hudDividers[idx + 2], HUD_DIVIDER_HEIGHT);
         }
-        shapes.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
+        batch.setColor(Color.WHITE);
     }
 
     /**

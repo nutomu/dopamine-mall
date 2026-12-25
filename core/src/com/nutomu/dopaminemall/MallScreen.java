@@ -12230,6 +12230,7 @@ public class MallScreen implements Screen, InputProcessor {
             s.bottomMessageAlpha = 0f;
             s.bottomMessageGradLines = 0f;
         }
+        s.whitePixel = sprites.whitePixel;
         hudRenderer.drawHud(s);
     }
 
