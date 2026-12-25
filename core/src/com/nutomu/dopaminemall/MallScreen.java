@@ -206,9 +206,9 @@ public class MallScreen implements Screen, InputProcessor {
     private final MallDebugRenderer.DebugMenuState debugMenuState = new MallDebugRenderer.DebugMenuState();
     private final MallDebugRenderer.StateOverlayData stateOverlayData = new MallDebugRenderer.StateOverlayData();
 
-    private Floor floor;
-    private int playerX;
-    private int playerY;
+    Floor floor;
+    int playerX;
+    int playerY;
     /** プレイヤーの描画用補間位置（タイル単位）。移動時に目標タイルへ滑らかに寄る。 */
     private float playerRx;
     private float playerRy;
@@ -433,7 +433,7 @@ public class MallScreen implements Screen, InputProcessor {
     private static final float COMPLAINER_SHOUT_DP_LOSS = 8f;
     private static final double COMPLAINER_SHOUT_CONFUSE_CHANCE = 0.40;
 
-    private List<Enemy> enemies = new ArrayList<Enemy>();
+    List<Enemy> enemies = new ArrayList<Enemy>();
     boolean gameOver = false;
     /** HUD 付近に表示する1行メッセージ（攻撃した／されたときなど）。 */
     String message = "";
@@ -528,7 +528,7 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean isBossFloor = false;
     /** ボス部屋（2026-12-13決定）：主人公が入室してボスが動き出したか。
      * 入室前は入口の外が安全な準備空間になるよう、ボスは動かない。 */
-    private boolean bossRoomActivated = false;
+    boolean bossRoomActivated = false;
     /** 吸着床にハマっている段階（2026-12-13決定）。0=ハマっていない。
      * 1以上は次に抜けようとする回数（Floor.adhesiveEscapeChance）。
      * 移動だけが制限され、攻撃・アイテム使用はできる。 */
@@ -1588,7 +1588,7 @@ public class MallScreen implements Screen, InputProcessor {
      * プレイヤーの行動のあと、敵が1回ずつ行動する（ターン制）。
      * 移動または攻撃できたら true、壁にぶつかるなどで動けなければ false を返す。
      */
-    private boolean tryMove(int dx, int dy) {
+    boolean tryMove(int dx, int dy) {
         lastTryMoveGimmickStop = false;
         if (gameOver) {
             return false;
@@ -1727,6 +1727,7 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         checkBossRoomEntry();
+        // ボス戦前会話が表示された場合は enemyTurn() 側で敵ターンをスキップする（Issue #405）。
         enemyTurn();
         if (!gameOver) {
             checkMonsterHouseEntry();
@@ -2476,6 +2477,18 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
+     * ストーリー会話表示中（ボス戦前会話・ボス撃破後会話など）に
+     * そのターンの {@code enemyTurn()} をスキップすべきか判定する（Issue #405）。
+     * 会話表示中は敵の行動・状態異常・DPターン処理を進めず、
+     * 会話終了後に主人公の行動から再開できるようにする。
+     * {@code skipRead} ON 等で会話が開かなかった場合（{@code storyShowing == false}）は
+     * 従来どおり {@code enemyTurn()} を実行する。
+     */
+    static boolean shouldSkipEnemyTurnForStory(boolean storyShowing) {
+        return storyShowing;
+    }
+
+    /**
      * 滑走ステップ内の {@code enemyTurn()} 後に滑走を停止すべきか判定する（Issue #390）。
      * 敵ターンで死亡・睡眠／麻痺などの行動不能・ストーリー表示が起きた場合は即停止する。
      */
@@ -3126,7 +3139,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 指定マスの敵を攻撃する（ぶつかり攻撃と X ボタンの攻撃で共有）。 */
-    private void attackEnemyAt(int nx, int ny, Enemy target) {
+    void attackEnemyAt(int nx, int ny, Enemy target) {
         attackEnemyAt(nx, ny, target, true);
     }
 
@@ -4329,7 +4342,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** ダッシュで 1 マス進む（障害物・敵があれば進まず false を返す。攻撃はしない）。 */
-    private boolean tryDashStep(int dx, int dy) {
+    boolean tryDashStep(int dx, int dy) {
         if (gameOver) {
             return false;
         }
@@ -4383,6 +4396,7 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         checkBossRoomEntry();
+        // ボス戦前会話が表示された場合は enemyTurn() 側で敵ターンをスキップする（Issue #405）。
         enemyTurn();
         if (!gameOver) {
             checkMonsterHouseEntry();
@@ -5769,8 +5783,8 @@ public class MallScreen implements Screen, InputProcessor {
      * - それ以外はランダムな方向に1マスうろつく（壁や他の敵の方向には動かない）。
      * 移動・攻撃した方向を向く。攻撃時は突進アニメーションと斬撃を見せる。
      */
-    private void enemyTurn() {
-        if (gameOver) {
+    void enemyTurn() {
+        if (gameOver || shouldSkipEnemyTurnForStory(storyManager.isShowing())) {
             return;
         }
         // 倍速（2026-12-13決定・Issue #388修正）：主人公が2回行動できるよう、
@@ -6399,7 +6413,7 @@ public class MallScreen implements Screen, InputProcessor {
      * - HP自然回復は歩行・待機のときだけ緩やかに進む（ドーパミン0%では停止）。
      * - ドーパミン0%で歩行するとHPが減る（シレン準拠。攻撃力ペナルティなし）。
      */
-    private void onPlayerTurnEnd(boolean enemyTurnExecuted) {
+    void onPlayerTurnEnd(boolean enemyTurnExecuted) {
         int action = pendingTurnAction;
         pendingTurnAction = TURN_ACTION_OTHER;
         if (gameOver) {
