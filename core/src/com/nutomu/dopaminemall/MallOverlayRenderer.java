@@ -1046,44 +1046,35 @@ final class MallOverlayRenderer {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.03f, 0.04f, 0.08f, 0.92f);
-        shapes.rect(x0, y0 - panelH, panelW, panelH);
-        shapes.setColor(MENU_DIVIDER_COLOR);
-        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
-        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
-        drawDivider(x0, panelW, y0 - ENCYCLOPEDIA_HEADER_H);
+        UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG);
+        UiTheme.drawDivider(shapes, x0, panelW, y0 - ENCYCLOPEDIA_HEADER_H);
         int activeEncTab = (tab == 1) ? 1 : 0;
         float activeTabX = encyclopediaTabX(x0, activeEncTab);
-        shapes.setColor(1f, 0.85f, 0.28f, 0.22f);
-        shapes.rect(activeTabX, y0 - 55f, ENCYCLOPEDIA_TAB_W, 49f);
-        shapes.setColor(1f, 0.88f, 0.35f, 0.95f);
-        shapes.rect(activeTabX, y0 - 56.5f, ENCYCLOPEDIA_TAB_W, 3f);
+        UiTheme.drawActiveTabHighlight(shapes, activeTabX, y0 - 55f, ENCYCLOPEDIA_TAB_W, 49f);
 
         if (tab == 0) {
             // 左右ペイン区切り線
-            shapes.setColor(MENU_DIVIDER_COLOR);
-            shapes.rect(x0 + ENCYCLOPEDIA_LIST_W, y0 - panelH, 1.5f, panelH - ENCYCLOPEDIA_HEADER_H);
+            UiTheme.drawVerticalDivider(shapes, x0 + ENCYCLOPEDIA_LIST_W, y0 - panelH, panelH - ENCYCLOPEDIA_HEADER_H);
             // 立ち絵枠（黒シルエットの視認性を確保する薄スレート背景）
             shapes.setColor(ENCYCLOPEDIA_ART_BG_R, ENCYCLOPEDIA_ART_BG_G,
                     ENCYCLOPEDIA_ART_BG_B, ENCYCLOPEDIA_ART_BG_A);
             shapes.rect(artRect[0], artRect[1], artRect[2], artRect[3]);
-            shapes.setColor(MENU_DIVIDER_COLOR);
-            shapes.rect(artRect[0], artRect[1], artRect[2], 1.5f);
-            shapes.rect(artRect[0], artRect[1] + artRect[3] - 1.5f, artRect[2], 1.5f);
-            shapes.rect(artRect[0], artRect[1], 1.5f, artRect[3]);
-            shapes.rect(artRect[0] + artRect[2] - 1.5f, artRect[1], 1.5f, artRect[3]);
+            shapes.setColor(UiTheme.BORDER_SUBTLE);
+            shapes.rect(artRect[0], artRect[1], artRect[2], UiTheme.BORDER_HAIRLINE);
+            shapes.rect(artRect[0], artRect[1] + artRect[3] - UiTheme.BORDER_HAIRLINE, artRect[2], UiTheme.BORDER_HAIRLINE);
+            shapes.rect(artRect[0], artRect[1], UiTheme.BORDER_HAIRLINE, artRect[3]);
+            shapes.rect(artRect[0] + artRect[2] - UiTheme.BORDER_HAIRLINE, artRect[1], UiTheme.BORDER_HAIRLINE, artRect[3]);
         } else {
-            drawDivider(x0, panelW, y0 - ENCYCLOPEDIA_HEADER_H - TITLE_TABLE_HEADER_H);
-            drawDivider(x0, panelW, titleNoteDividerY);
+            UiTheme.drawDivider(shapes, x0, panelW, y0 - ENCYCLOPEDIA_HEADER_H - TITLE_TABLE_HEADER_H);
+            UiTheme.drawDivider(shapes, x0, panelW, titleNoteDividerY);
         }
 
         if (listSize > 0) {
             float selBaseline = encyclopediaRowBaselineForTab(y0, lineH, tab, visibleRow);
             float selWidth = (tab == 0 ? ENCYCLOPEDIA_LIST_W : panelW) - 24f;
-            shapes.setColor(1f, 0.85f, 0.2f, 0.22f);
-            shapes.rect(x0 + 12f, selBaseline - 23f, selWidth, lineH);
+            UiTheme.drawSelectionRow(shapes, x0 + 12f, selBaseline - 23f, selWidth, lineH);
             drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
-                    MENU_CURSOR_SIZE, Color.YELLOW);
+                    MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -1096,11 +1087,7 @@ final class MallOverlayRenderer {
             String tabLabel = encyclopediaTabLabel(i);
             layout.setText(hudFont, tabLabel);
             float lx = tx + (ENCYCLOPEDIA_TAB_W - layout.width) / 2f;
-            if (i == activeEncTab) {
-                hudFont.setColor(1f, 0.94f, 0.55f, 1f);
-            } else {
-                hudFont.setColor(0.72f, 0.76f, 0.84f, 0.92f);
-            }
+            hudFont.setColor(i == activeEncTab ? UiTheme.TAB_ACTIVE_TEXT : UiTheme.TEXT_MUTED);
             hudFont.draw(batch, tabLabel, lx, tabTextY);
         }
         float textX = x0 + MENU_TEXT_X_OFFSET;
@@ -1122,13 +1109,8 @@ final class MallOverlayRenderer {
                 String rowLabel = truncateToWidth(
                         Encyclopedia.formatListRowLabel(k, st), maxListTextW, listMeasurer);
                 boolean sel = (i == clampedCursor);
-                if (st == Encyclopedia.Stage.UNSEEN) {
-                    hudFont.setColor(sel ? Color.YELLOW : Color.GRAY);
-                } else if (st == Encyclopedia.Stage.MASTERED) {
-                    hudFont.setColor(sel ? Color.YELLOW : Color.CYAN);
-                } else {
-                    hudFont.setColor(sel ? Color.YELLOW : Color.WHITE);
-                }
+                hudFont.setColor(UiTheme.rowTextColor(
+                        sel, false, st == Encyclopedia.Stage.MASTERED, st == Encyclopedia.Stage.UNSEEN));
                 hudFont.draw(batch, rowLabel, textX, rowY);
             }
 
@@ -1209,7 +1191,7 @@ final class MallOverlayRenderer {
             float condW = cols[7];
 
             float headerY = y0 - ENCYCLOPEDIA_HEADER_H - 7f;
-            smallFont.setColor(0.72f, 0.76f, 0.84f, 0.95f);
+            smallFont.setColor(UiTheme.TEXT_MUTED);
             smallFont.draw(batch, Localization.t("enc.title_col_equip"), equipX, headerY);
             smallFont.draw(batch, Localization.t("enc.title_col_name"), nameX, headerY);
             smallFont.draw(batch, Localization.t("enc.title_col_effect"), effectX, headerY);
@@ -1242,54 +1224,32 @@ final class MallOverlayRenderer {
 
                 // 装備列：固定幅のシアン系バッジ（カーソル選択時の黄色と競合せず同時に判別可能）。
                 if (equipped) {
-                    float badgeH = 22f;
                     float badgeY = rowY - 19f;
-                    if (whitePixel != null) {
-                        batch.setColor(0.10f, 0.70f, 0.85f, 0.28f);
-                        batch.draw(whitePixel, equipX, badgeY, equipW, badgeH);
-                        batch.setColor(0.30f, 0.90f, 1.0f, 0.92f);
-                        batch.draw(whitePixel, equipX, badgeY + badgeH - 1.2f, equipW, 1.2f);
-                        batch.draw(whitePixel, equipX, badgeY, equipW, 1.2f);
-                        batch.draw(whitePixel, equipX, badgeY, 1.2f, badgeH);
-                        batch.draw(whitePixel, equipX + equipW - 1.2f, badgeY, 1.2f, badgeH);
-                        batch.setColor(Color.WHITE);
-                    }
-                    String badgeText = truncateToWidth(cells[0], equipW - 8f, smallMeasurer);
-                    layout.setText(smallFont, badgeText);
-                    smallFont.setColor(Color.CYAN);
-                    smallFont.draw(batch, badgeText,
-                            equipX + (equipW - layout.width) * 0.5f,
-                            badgeY + (badgeH + layout.height) * 0.5f);
+                    String badgeText = truncateToWidth(cells[0], equipW - UiTheme.SPACE_SM, smallMeasurer);
+                    UiTheme.drawEquippedBadge(batch, whitePixel, smallFont, layout,
+                            equipX, badgeY, equipW, UiTheme.BADGE_H, badgeText);
                 }
 
                 // 称号名列・効果列・解放条件列（各列ごとに幅省略して後ろの列をずらさない）。
-                hudFont.setColor(sel ? Color.YELLOW : Color.WHITE);
+                hudFont.setColor(sel ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
                 hudFont.draw(batch, truncateToWidth(cells[1], nameW, hudMeasurer), nameX, rowY);
 
-                if (sel) {
-                    smallFont.setColor(Color.YELLOW);
-                } else {
-                    smallFont.setColor(0.88f, 0.92f, 0.98f, 1f);
-                }
+                smallFont.setColor(sel ? UiTheme.SELECT_TEXT : UiTheme.TEXT_SECONDARY);
                 smallFont.draw(batch, truncateToWidth(cells[2], effectW, smallMeasurer), effectX, rowY - 1f);
 
                 if (!inDungeon) {
-                    if (sel) {
-                        smallFont.setColor(1f, 0.95f, 0.65f, 1f);
-                    } else {
-                        smallFont.setColor(Color.LIGHT_GRAY);
-                    }
+                    smallFont.setColor(sel ? UiTheme.SELECT_SUB_TEXT : UiTheme.TEXT_MUTED);
                     smallFont.draw(batch, truncateToWidth(cells[3], condW, smallMeasurer), condX, rowY - 1f);
                 }
             }
             String summary = enc.formatTitleSummary();
-            smallFont.setColor(Color.LIGHT_GRAY);
+            smallFont.setColor(UiTheme.TEXT_MUTED);
             smallFont.draw(batch, summary, x0 + MENU_PAD_X, titleNoteDividerY - 18f);
             if (inDungeon) {
                 boolean pendingChange = enc.selectedTitle() != runTitle;
                 String note = Localization.t("enc.title_next_run_note");
                 layout.setText(smallFont, note);
-                smallFont.setColor(pendingChange ? Color.GOLD : Color.LIGHT_GRAY);
+                smallFont.setColor(pendingChange ? UiTheme.WARNING_TEXT : UiTheme.TEXT_MUTED);
                 smallFont.draw(batch, note,
                         x0 + panelW - MENU_PAD_X - layout.width,
                         titleNoteDividerY - 18f);
@@ -2340,23 +2300,18 @@ final class MallOverlayRenderer {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.03f, 0.04f, 0.08f, 0.90f);
-        shapes.rect(x0, y0 - panelH, panelW, panelH);
-        shapes.setColor(MENU_DIVIDER_COLOR);
-        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
-        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
-        drawDivider(x0, panelW, topDividerY);
-        drawDivider(x0, panelW, descDividerY);
+        UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
+        UiTheme.drawDivider(shapes, x0, panelW, topDividerY);
+        UiTheme.drawDivider(shapes, x0, panelW, descDividerY);
         if (clampedSel >= 0) {
             int selCol = columns == 2 && clampedSel >= itemRows ? 1 : 0;
             int selRow = selCol == 1 ? clampedSel - itemRows : clampedSel;
             float selBaseline = inventoryRowBaseline(y0, lineH, selRow);
             float colStartX = x0 + 12f + selCol * colW;
-            shapes.setColor(1f, 0.85f, 0.2f, 0.22f);
-            shapes.rect(colStartX, selBaseline - 23f, colW - 8f, lineH);
+            UiTheme.drawSelectionRow(shapes, colStartX, selBaseline - 23f, colW - 8f, lineH);
             drawSelectionCursor(x0 + MENU_PAD_X + selCol * colW,
                     selBaseline - hudFont.getCapHeight() * 0.5f,
-                    MENU_CURSOR_SIZE, Color.YELLOW);
+                    MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -2364,7 +2319,7 @@ final class MallOverlayRenderer {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         // 情報階層（ヘッダ）：タイトル＋現在装備
-        hudFont.setColor(Color.YELLOW);
+        hudFont.setColor(UiTheme.SELECT_TEXT);
         hudFont.draw(batch, Localization.t("inv.title", inventory.size(), MallScreen.MAX_INVENTORY),
                 x0 + MENU_PAD_X, y0 - 24f);
         float headerMaxW = panelW - MENU_PAD_X * 2f;
@@ -2379,17 +2334,11 @@ final class MallOverlayRenderer {
                 Localization.t("hud.wpn"), equippedWeapon, headerMaxW, headerMeasurer);
         String armLine = formatEquippedHeaderLine(
                 Localization.t("hud.arm"), equippedArmor, headerMaxW, headerMeasurer);
-        if (equippedWeapon != null && equippedWeapon.enhanceLevel < 0) {
-            smallFont.setColor(Color.SALMON);
-        } else {
-            smallFont.setColor(0.76f, 0.84f, 0.94f, 0.96f);
-        }
+        smallFont.setColor((equippedWeapon != null && equippedWeapon.enhanceLevel < 0)
+                ? UiTheme.DANGER_TEXT : UiTheme.TEXT_HEADER_INFO);
         smallFont.draw(batch, wpnLine, x0 + MENU_PAD_X, y0 - INVENTORY_HEADER_WPN_OFFSET);
-        if (equippedArmor != null && equippedArmor.enhanceLevel < 0) {
-            smallFont.setColor(Color.SALMON);
-        } else {
-            smallFont.setColor(0.76f, 0.84f, 0.94f, 0.96f);
-        }
+        smallFont.setColor((equippedArmor != null && equippedArmor.enhanceLevel < 0)
+                ? UiTheme.DANGER_TEXT : UiTheme.TEXT_HEADER_INFO);
         smallFont.draw(batch, armLine, x0 + MENU_PAD_X, y0 - INVENTORY_HEADER_ARM_OFFSET);
 
         // 選択肢階層（アイテム一覧）：固定X座標で名前・強化・個数・装備マークのみ表示
@@ -2410,19 +2359,11 @@ final class MallOverlayRenderer {
             Item it = inventory.get(i);
             boolean equipped = (it == equippedWeapon || it == equippedArmor);
             String rowText = truncateToWidth(formatInventoryRowLabel(it, equipped), maxColTextW, listMeasurer);
-            if (i == clampedSel) {
-                hudFont.setColor(Color.YELLOW);
-            } else if (it.enhanceLevel < 0) {
-                hudFont.setColor(Color.SALMON);
-            } else if (equipped) {
-                hudFont.setColor(Color.CYAN);
-            } else {
-                hudFont.setColor(Color.WHITE);
-            }
+            hudFont.setColor(UiTheme.rowTextColor(i == clampedSel, it.enhanceLevel < 0, equipped, false));
             hudFont.draw(batch, rowText, textX, rowY);
         }
         if (inventory.isEmpty()) {
-            hudFont.setColor(Color.LIGHT_GRAY);
+            hudFont.setColor(UiTheme.TEXT_MUTED);
             hudFont.draw(batch, Localization.t("inv.empty"),
                     x0 + MENU_TEXT_X_OFFSET, inventoryRowBaseline(y0, lineH, 0));
         }
@@ -2440,13 +2381,9 @@ final class MallOverlayRenderer {
             };
             String effectLine = truncateToWidth(formatInventoryEffectLine(selIt), descMaxW, smallMeasurer);
             String metaLine = truncateToWidth(formatInventoryMetaLine(selIt), descMaxW, smallMeasurer);
-            if (selIt.enhanceLevel < 0) {
-                smallFont.setColor(Color.SALMON);
-            } else {
-                smallFont.setColor(0.95f, 0.97f, 1f, 1f);
-            }
+            smallFont.setColor(selIt.enhanceLevel < 0 ? UiTheme.DANGER_TEXT : UiTheme.TEXT_SECONDARY);
             smallFont.draw(batch, effectLine, x0 + MENU_PAD_X, descDividerY - 16f);
-            smallFont.setColor(0.70f, 0.78f, 0.88f, 0.95f);
+            smallFont.setColor(UiTheme.TEXT_META);
             smallFont.draw(batch, metaLine, x0 + MENU_PAD_X, descDividerY - 42f);
         }
         hudFont.setColor(Color.WHITE);
