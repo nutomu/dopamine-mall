@@ -5,13 +5,13 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * ショップPhase1（自販機・フードコート注文機）の商品ラインナップ・価格計算・
+ * ショップPhase1（自販機・食券機）の商品ラインナップ・価格計算・
  * 購入可否判定（所持金・持ち物上限24個・束管理・満タン判定）を担当する純粋ロジック（Issue #149）。
  * OpenGL 非依存で単体テスト可能。
  */
 public final class ShopMenu {
 
-    /** ショップの種類（Phase1は自販機とフードコート注文機の2種）。 */
+    /** ショップの種類（Phase1は自販機と食券機の2種）。 */
     public enum Kind {
         VENDING("shop.vending_title"),
         FOOD_COURT("shop.food_court_title");
@@ -114,7 +114,7 @@ public final class ShopMenu {
             Entry.item(Item.Kind.BATTERY, 3, 250)
     ));
 
-    /** フードコート注文機のハンバーガー価格（おにぎり R10=180G とスイーツ R20=300G の中間。Issue #290）。 */
+    /** 食券機のハンバーガー価格（おにぎり R10=180G とスイーツ R20=300G の中間。Issue #290）。 */
     public static final int FOOD_COURT_HAMBURGER_PRICE = 240;
 
     private static final List<Entry> FOOD_COURT_ENTRIES = Collections.unmodifiableList(Arrays.asList(

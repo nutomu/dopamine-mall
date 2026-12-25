@@ -1,7 +1,7 @@
 info face="NotoSansJP" size=24 bold=0 italic=0 charset="" unicode=1 stretchH=100 smooth=1 aa=2 padding=0,0,0,0 spacing=0,0
 common lineHeight=35 base=28 scaleW=1024 scaleH=1024 pages=1 packed=0 alphaChnl=0 redChnl=0 greenChnl=0 blueChnl=0
 page id=0 file="font24.png"
-chars count=1221
+chars count=1222
 char id=32    x=0    y=0    width=0    height=0    xoffset=0    yoffset=28   xadvance=5    page=0    chnl=0
 char id=33    x=6    y=171  width=3    height=18   xoffset=2    yoffset=10   xadvance=7    page=0    chnl=0
 char id=34    x=14   y=213  width=7    height=7    xoffset=2    yoffset=8    xadvance=11   page=0    chnl=0
@@ -1224,3 +1224,4 @@ char id=34503 x=660 y=800 width=24 height=23 xoffset=0 yoffset=7 xadvance=24 pag
 char id=38538 x=688 y=800 width=24 height=24 xoffset=0 yoffset=7 xadvance=24 page=0 chnl=0
 char id=40165 x=716 y=800 width=24 height=24 xoffset=0 yoffset=7 xadvance=24 page=0 chnl=0
 kernings count=0
+char id=21048 x=989 y=462 width=24 height=24 xoffset=0 yoffset=7 xadvance=24 page=0 chnl=0

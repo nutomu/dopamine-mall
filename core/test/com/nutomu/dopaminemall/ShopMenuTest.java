@@ -19,7 +19,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Issue #149（ショップPhase1：自販機・フードコート注文機のメニュー式購入・
+ * Issue #149（ショップPhase1：自販機・食券機のメニュー式購入・
  * 所持金／持ち物上限／束管理／タイムセール割引／日本語グリフ収録）の単体テスト。
  */
 public class ShopMenuTest {
@@ -48,7 +48,7 @@ public class ShopMenuTest {
         assertEquals(300, foodCourt.get(0).basePrice);
         assertEquals(240, foodCourt.get(0).effectivePrice(FloorEvent.SALE));
 
-        // Issue #290: フードコート注文機にハンバーガーが含まれ、おにぎり(180G)とスイーツ(300G)の中間価格(240G)
+        // Issue #290: 食券機にハンバーガーが含まれ、おにぎり(180G)とスイーツ(300G)の中間価格(240G)
         ShopMenu.Entry burgerEntry = null;
         for (ShopMenu.Entry e : foodCourt) {
             if (!e.isMealService() && e.itemKind == Item.Kind.HAMBURGER) {
