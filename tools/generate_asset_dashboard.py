@@ -1076,7 +1076,7 @@ function statusText(){
   }
   if(curMode==='idle'){
     const hasOwn=Boolean(curChar.idles&&curChar.idles[String(curDir)]);
-    return `待機（${hasOwn?'idle':'先頭フレーム'}）・${DIR_NAMES[curDir]}`;
+    return `静止絵（idle）・${DIR_NAMES[curDir]}`;
   }
   if(!curChar.hasWalk){
     return `${dirCount}方向静止画（歩行アニメなし）・${DIR_NAMES[curDir]}`;
@@ -1118,7 +1118,7 @@ function rebuildStrip(){
     return;
   }
   const frames=currentFrames();
-  animStripTitle.textContent=curMode==='idle'?'待機フレーム':`フレーム一覧（${frames.length}フレーム・クリックで停止確認）`;
+  animStripTitle.textContent=curMode==='idle'?'静止絵':`フレーム一覧（${frames.length}フレーム・クリックで停止確認）`;
   frames.forEach((f,i)=>{
     const btn=document.createElement('button');
     btn.type='button';btn.className='frame-item';
@@ -1163,9 +1163,9 @@ function updateControls(){
   });
 
   animActBtns.innerHTML='';
-  if(curChar.hasWalk||curChar.hasIdle){
+  if(curChar.hasIdle){
     const idleBtn=document.createElement('button');
-    idleBtn.type='button';idleBtn.textContent='待機';
+    idleBtn.type='button';idleBtn.textContent='静止絵';
     idleBtn.classList.toggle('active',curMode==='idle');
     idleBtn.onclick=()=>{
       curMode='idle';curAction=null;curFrame=0;playing=false;stopTimer();
