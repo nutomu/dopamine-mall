@@ -1163,16 +1163,6 @@ function updateControls(){
   });
 
   animActBtns.innerHTML='';
-  if(curChar.hasIdle){
-    const idleBtn=document.createElement('button');
-    idleBtn.type='button';idleBtn.textContent='静止絵';
-    idleBtn.classList.toggle('active',curMode==='idle');
-    idleBtn.onclick=()=>{
-      curMode='idle';curAction=null;curFrame=0;playing=false;stopTimer();
-      rebuildStrip();updateControls();updateStageAndHighlight();
-    };
-    animActBtns.appendChild(idleBtn);
-  }
   (curChar.actions||[]).forEach(act=>{
     const ab=document.createElement('button');
     ab.type='button';ab.textContent=act.label;
