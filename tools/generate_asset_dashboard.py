@@ -249,6 +249,9 @@ class Enemy:
     boss_rank: str = ""
     sprite_name: str = ""
     sprite_kind: str = ""          # 専用歩行 / 旧絵 / 仮絵・流用
+    chibi_key: str | None = None
+    legacy_base: str = ""
+    has_directions: bool = False
     splash: str | None = None
 
 
@@ -335,12 +338,16 @@ def parse_enemies(skills: dict[str, Skill]) -> list[Enemy]:
         if isinstance(chibi_key, dict):
             chibi_key = chibi_key["boss"] if enemy.boss_floor else chibi_key["mob"]
         if chibi_key:
+            enemy.chibi_key = chibi_key
+            enemy.has_directions = True
             enemy.sprite_name = f"{chibi_key}_d0_idle"
             if not atlas_has(enemy.sprite_name):
                 enemy.sprite_name = f"{chibi_key}_d0_f0"
             enemy.sprite_kind = "専用歩行"
         else:
             base = str(legacy.get(key, legacy.get("__default__", "customer")))
+            enemy.legacy_base = base
+            enemy.has_directions = key in directional
             enemy.sprite_name = f"{base}_0" if key in directional else base
             enemy.sprite_kind = "仮絵・流用" if base in GENERIC_SPRITES else "旧絵"
         enemy.splash = splash_for(enemy)
@@ -474,9 +481,85 @@ class Region:
     y: int
     w: int
     h: int
+    orig_w: int = 0
+    orig_h: int = 0
+    off_x: int = 0
+    off_y: int = 0
+    rotate_deg: int = 0
+
+    def __post_init__(self) -> None:
+        if self.orig_w == 0:
+            self.orig_w = self.w
+        if self.orig_h == 0:
+            self.orig_h = self.h
+
+    @property
+    def has_transform(self) -> bool:
+        return (self.rotate_deg != 0
+                or self.orig_w != self.w or self.orig_h != self.h
+                or self.off_x != 0 or self.off_y != 0)
 
 
 _ATLAS: dict[str, Region] | None = None
+
+
+def _parse_rotate_deg(raw: str) -> int:
+    val = raw.strip().lower()
+    if val in ("", "false", "0"):
+        return 0
+    if val == "true":
+        return 90
+    try:
+        return int(val) % 360
+    except ValueError:
+        return 90
+
+
+def parse_atlas_file(path: Path) -> dict[str, Region]:
+    regions: dict[str, Region] = {}
+    if not path.exists():
+        return regions
+    page, page_w, page_h, current = "", 0, 0, None
+    props: dict[str, str] = {}
+
+    def flush():
+        if current and "xy" in props and "size" in props:
+            x, y = (int(v) for v in props["xy"].split(","))
+            w, h = (int(v) for v in props["size"].split(","))
+            if "orig" in props:
+                orig_w, orig_h = (int(v) for v in props["orig"].split(","))
+            else:
+                orig_w, orig_h = w, h
+            if "offset" in props:
+                off_x, off_y = (int(v) for v in props["offset"].split(","))
+            else:
+                off_x, off_y = 0, 0
+            rot = _parse_rotate_deg(props.get("rotate", "false"))
+            regions.setdefault(
+                current,
+                Region(page, page_w, page_h, x, y, w, h,
+                       orig_w, orig_h, off_x, off_y, rot),
+            )
+
+    for line in read(path).splitlines():
+        if not line.strip():
+            flush()
+            current, props = None, {}
+        elif not line.startswith(" "):
+            if line.endswith(".png"):
+                flush()
+                page, current, props = line.strip(), None, {}
+            else:
+                flush()
+                current, props = line.strip(), {}
+        else:
+            key, _, value = line.strip().partition(":")
+            if key == "size" and current is None:
+                page_w, page_h = (int(v) for v in value.split(","))
+            else:
+                props[key] = value.strip()
+    flush()
+    return regions
 
 
 def atlas_regions() -> dict[str, Region]:
@@ -487,37 +570,154 @@ def atlas_regions() -> dict[str, Region]:
     # Same lookup order as Sprites.cachedRegion: characters, world, tiles.
     for atlas_name in ("characters", "world", "tiles"):
         path = ASSETS / "sprites2d" / f"{atlas_name}.atlas"
-        if not path.exists():
-            continue
-        page, page_w, page_h, current = "", 0, 0, None
-        props: dict[str, str] = {}
-
-        def flush():
-            if current and "xy" in props and "size" in props:
-                x, y = (int(v) for v in props["xy"].split(","))
-                w, h = (int(v) for v in props["size"].split(","))
-                regions.setdefault(current, Region(page, page_w, page_h, x, y, w, h))
-
-        for line in read(path).splitlines():
-            if not line.strip():
-                flush()
-                current, props = None, {}
-            elif not line.startswith(" "):
-                if line.endswith(".png"):
-                    flush()
-                    page, current, props = line.strip(), None, {}
-                else:
-                    flush()
-                    current, props = line.strip(), {}
-            else:
-                key, _, value = line.strip().partition(":")
-                if key == "size" and current is None:
-                    page_w, page_h = (int(v) for v in value.split(","))
-                else:
-                    props[key] = value.strip()
-        flush()
+        for name, region in parse_atlas_file(path).items():
+            regions.setdefault(name, region)
     _ATLAS = regions
     return regions
+
+
+def find_character_atlas_anomalies(
+        atlas_path: Path | None = None) -> list[str]:
+    """Return character-atlas regions that use rotation or trim/offset."""
+    path = atlas_path or (ASSETS / "sprites2d" / "characters.atlas")
+    anomalies: list[str] = []
+    for name, r in parse_atlas_file(path).items():
+        if r.has_transform:
+            reasons = []
+            if r.rotate_deg != 0:
+                reasons.append(f"rotate={r.rotate_deg}")
+            if r.orig_w != r.w or r.orig_h != r.h:
+                reasons.append(f"orig={r.orig_w}x{r.orig_h}!=size={r.w}x{r.h}")
+            if r.off_x != 0 or r.off_y != 0:
+                reasons.append(f"offset={r.off_x},{r.off_y}")
+            anomalies.append(f"{name}({', '.join(reasons)})")
+    return anomalies
+
+
+HERO_ACTIONS: tuple[tuple[str, str], ...] = (
+    ("drink", "飲む"),
+    ("eat", "食べる"),
+    ("trap", "罠"),
+)
+WALK_FRAME_SEC = 0.12
+
+
+def _collect_numbered_frames(prefix: str, regions: dict[str, Region]) -> list[str]:
+    names: list[str] = []
+    i = 0
+    while f"{prefix}{i}" in regions:
+        names.append(f"{prefix}{i}")
+        i += 1
+    return names
+
+
+def collect_character_animations(
+        enemies: list[Enemy], asset_base: str) -> dict[str, object]:
+    """Collect per-character walk/direction/idle/action atlas frames for dialog."""
+    regions = atlas_regions()
+    pages: list[str] = []
+    page_sizes: list[list[int]] = []
+    page_index: dict[str, int] = {}
+
+    def encode(name: str) -> list[int] | None:
+        r = regions.get(name)
+        if not r:
+            return None
+        idx = page_index.get(r.page)
+        if idx is None:
+            idx = len(pages)
+            page_index[r.page] = idx
+            pages.append(asset_url(asset_base, "sprites2d/" + r.page))
+            page_sizes.append([r.page_w, r.page_h])
+        if r.has_transform:
+            return [idx, r.x, r.y, r.w, r.h,
+                    r.orig_w, r.orig_h, r.off_x, r.off_y, r.rotate_deg]
+        return [idx, r.x, r.y, r.w, r.h]
+
+    def build_chibi_entry(
+            name: str, sub: str, kind: str, chibi_key: str,
+            actions_spec: tuple[tuple[str, str], ...] = ()) -> dict[str, object] | None:
+        dirs: dict[str, list[list[int]]] = {}
+        idles: dict[str, list[int]] = {}
+        all_regions: list[Region] = []
+        for d in range(8):
+            fnames = _collect_numbered_frames(f"{chibi_key}_d{d}_f", regions)
+            encoded = [f for n in fnames if (f := encode(n)) is not None]
+            if encoded:
+                dirs[str(d)] = encoded
+                all_regions.extend(regions[n] for n in fnames if n in regions)
+            idle_name = f"{chibi_key}_d{d}_idle"
+            if idle_name in regions:
+                ef = encode(idle_name)
+                if ef is not None:
+                    idles[str(d)] = ef
+                    all_regions.append(regions[idle_name])
+        actions = []
+        for act_key, act_label in actions_spec:
+            fnames = _collect_numbered_frames(
+                f"{chibi_key}_action_{act_key}_f", regions)
+            encoded = [f for n in fnames if (f := encode(n)) is not None]
+            if encoded:
+                actions.append({"key": act_key, "label": act_label, "frames": encoded})
+                all_regions.extend(regions[n] for n in fnames if n in regions)
+        if not dirs:
+            return None
+        max_w = max((r.orig_w for r in all_regions), default=1)
+        max_h = max((r.orig_h for r in all_regions), default=1)
+        has_walk = any(len(v) > 1 for v in dirs.values())
+        return {
+            "name": name,
+            "sub": sub,
+            "kind": kind,
+            "hasWalk": has_walk,
+            "hasIdle": bool(idles),
+            "frameSec": WALK_FRAME_SEC,
+            "maxW": max_w,
+            "maxH": max_h,
+            "dirs": dirs,
+            "idles": idles,
+            "actions": actions,
+        }
+
+    chars: dict[str, dict[str, object]] = {}
+    hero_entry = build_chibi_entry(
+        "主人公", "HERO", "専用歩行", "hero", HERO_ACTIONS)
+    if hero_entry:
+        chars["hero"] = hero_entry
+
+    for enemy in enemies:
+        if enemy.chibi_key:
+            entry = build_chibi_entry(
+                enemy.name, f"{enemy.english} / {enemy.key}",
+                enemy.sprite_kind, enemy.chibi_key)
+            if entry:
+                chars[enemy.key] = entry
+        elif enemy.has_directions and enemy.legacy_base:
+            dirs: dict[str, list[list[int]]] = {}
+            all_regions: list[Region] = []
+            for d in range(8):
+                rname = f"{enemy.legacy_base}_{d}"
+                if rname in regions:
+                    ef = encode(rname)
+                    if ef is not None:
+                        dirs[str(d)] = [ef]
+                        all_regions.append(regions[rname])
+            if len(dirs) >= 2:
+                chars[enemy.key] = {
+                    "name": enemy.name,
+                    "sub": f"{enemy.english} / {enemy.key}",
+                    "kind": f"{enemy.sprite_kind}・{len(dirs)}方向",
+                    "hasWalk": False,
+                    "hasIdle": False,
+                    "frameSec": WALK_FRAME_SEC,
+                    "maxW": max(r.orig_w for r in all_regions),
+                    "maxH": max(r.orig_h for r in all_regions),
+                    "dirs": dirs,
+                    "idles": {},
+                    "actions": [],
+                }
+
+    return {"pages": pages, "pageSizes": page_sizes, "chars": chars}
 
 
 def atlas_has(name: str) -> bool:
@@ -653,7 +853,56 @@ th{color:var(--muted)}audio{height:34px;max-width:230px}
 h2{border-left:5px solid var(--accent);padding-left:10px;margin:26px 0 12px}
 .note{color:var(--muted);font-size:14px}
 .ledger{columns:2;column-gap:28px}.ledger li{break-inside:avoid;font-size:14px}
-@media(max-width:700px){.ledger{columns:1}main{padding:14px 10px 50px}}
+.sprite-btn,.splash-btn{background:none;border:1px solid transparent;border-radius:8px;padding:2px;
+cursor:pointer;display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-end;
+position:relative;color:inherit;transition:border-color .15s,background .15s}
+.sprite-btn:hover,.sprite-btn:focus-visible,.splash-btn:hover,.splash-btn:focus-visible{
+border-color:var(--accent2);background:rgba(57,213,192,.12);outline:none}
+.sprite-hint{font-size:10px;color:var(--accent2);background:rgba(20,16,29,.82);
+border:1px solid rgba(57,213,192,.45);border-radius:999px;padding:0 6px;margin-top:2px;line-height:1.5}
+.splash-btn{max-width:48%;height:134px;justify-content:center}
+.splash-btn img.splash{max-height:128px;max-width:100%;object-fit:contain}
+.bar-group{margin-top:6px}.bar-group+.bar-group{margin-top:6px}
+.bar-group .bar-label strong{color:var(--text);font-weight:600}
+dialog.viewer{background:var(--panel);color:var(--text);border:1px solid var(--line);
+border-radius:16px;padding:0;max-width:min(620px,calc(100vw - 20px));width:100%;
+box-shadow:0 20px 60px rgba(0,0,0,.7)}
+dialog.viewer::backdrop{background:rgba(8,6,14,.78);backdrop-filter:blur(3px)}
+.dlg-inner{padding:16px 18px 18px}
+.dlg-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
+.dlg-head h3{margin:0;font-size:19px}.dlg-sub{color:var(--muted);font-size:12px;margin-top:2px}
+.dlg-close{background:var(--panel2);color:var(--text);border:1px solid var(--line);
+border-radius:8px;width:34px;height:34px;font-size:20px;line-height:1;cursor:pointer;flex:none}
+.dlg-close:hover{border-color:var(--accent);color:var(--accent)}
+.anim-stage{height:220px;display:flex;align-items:flex-end;justify-content:center;
+background:radial-gradient(ellipse at 50% 90%,#3a2c5e 0,#1b142e 72%);
+border:1px solid var(--line);border-radius:12px;padding:12px;overflow:hidden}
+.anim-status{font-size:13px;color:var(--accent2);margin:10px 0 8px;text-align:center;min-height:20px}
+.anim-controls{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:center;margin:8px 0 12px}
+.dir-pad{display:grid;grid-template-columns:repeat(3,minmax(62px,76px));gap:6px}
+.dir-pad button,.act-btns button{background:var(--panel2);color:var(--text);border:1px solid var(--line);
+border-radius:8px;padding:7px 6px;font-size:13px;cursor:pointer;min-height:38px}
+.dir-pad button:hover:not(:disabled),.act-btns button:hover:not(:disabled){border-color:var(--accent2)}
+.dir-pad button.active,.act-btns button.active{background:var(--accent);border-color:var(--accent);
+color:#14101d;font-weight:700}
+.dir-pad button:disabled{opacity:.42;cursor:not-allowed}
+.act-btns{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.frame-strip-wrap{border-top:1px solid var(--line);padding-top:10px;margin-top:8px}
+.frame-strip-title{font-size:12px;color:var(--muted);margin-bottom:6px}
+.frame-strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.frame-item{flex:none;background:var(--panel2);border:2px solid var(--line);border-radius:8px;
+padding:4px 6px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+cursor:pointer;min-width:58px;color:var(--muted);font-size:11px}
+.frame-item.active{border-color:var(--accent);background:rgba(255,95,162,.16);color:var(--text);font-weight:700}
+.frame-item .frame-thumb{height:58px;display:flex;align-items:flex-end;justify-content:center}
+dialog.splash-viewer{max-width:min(820px,calc(100vw - 20px))}
+.splash-stage{display:flex;align-items:center;justify-content:center;
+background:radial-gradient(ellipse at 50% 60%,#3a2c5e 0,#1b142e 75%);
+border:1px solid var(--line);border-radius:12px;padding:12px;min-height:240px}
+.splash-stage img{max-width:100%;max-height:72vh;object-fit:contain;border-radius:6px}
+@media(max-width:700px){.ledger{columns:1}main{padding:14px 10px 50px}
+.dlg-inner{padding:12px}.anim-stage{height:185px}
+.dir-pad{grid-template-columns:repeat(3,minmax(56px,1fr));width:100%;max-width:250px}}
 """
 
 JS = """
@@ -669,6 +918,277 @@ document.querySelectorAll('#characters .card[data-search]').forEach(c=>{
 c.style.display=(!word||c.dataset.search.includes(word))&&(!t||c.dataset.tier===t)
 &&(!s||(c.dataset.status||'').split(' ').includes(s))?'':'none';});}
 q.oninput=filterEnemies;tier.onchange=filterEnemies;status.onchange=filterEnemies;
+
+const animDataEl=document.getElementById('anim-data');
+const ANIM_DATA=animDataEl?JSON.parse(animDataEl.textContent):{pages:[],pageSizes:[],chars:{}};
+const DIR_SHORT=['S','SW','W','NW','N','NE','E','SE'];
+const DIR_NAMES=['S（正面）','SW（南西）','W（西）','NW（北西）','N（背面）','NE（北東）','E（東）','SE（南東）'];
+const DIR_GRID=[3,4,5,2,-1,6,1,0,7];
+const IMG_CACHE={};
+
+function loadAtlasImage(url,cb){
+  let entry=IMG_CACHE[url];
+  if(!entry){
+    const img=new Image();
+    entry={img,loaded:false,cbs:[]};
+    IMG_CACHE[url]=entry;
+    img.onload=()=>{entry.loaded=true;entry.cbs.forEach(fn=>fn(img));entry.cbs=[];};
+    img.src=url;
+  }
+  if(entry.loaded){cb(entry.img);}else{entry.cbs.push(cb);}
+}
+
+function renderSpriteFrame(container,frame,maxW,maxH,boxW,boxH){
+  container.innerHTML='';
+  if(!frame)return;
+  const pIdx=frame[0],x=frame[1],y=frame[2],w=frame[3],h=frame[4];
+  const url=ANIM_DATA.pages[pIdx];
+  const ps=ANIM_DATA.pageSizes[pIdx];
+  const scale=Math.min(boxW/Math.max(1,maxW),boxH/Math.max(1,maxH));
+  if(frame.length>5){
+    const ow=frame[5],oh=frame[6],ox=frame[7],oy=frame[8],rot=frame[9];
+    const cw=Math.max(1,Math.round(ow*scale)),ch=Math.max(1,Math.round(oh*scale));
+    const canvas=document.createElement('canvas');
+    canvas.width=cw;canvas.height=ch;
+    canvas.style.width=cw+'px';canvas.style.height=ch+'px';
+    container.appendChild(canvas);
+    loadAtlasImage(url,img=>{
+      const ctx=canvas.getContext('2d');
+      if(!ctx)return;
+      ctx.clearRect(0,0,cw,ch);
+      ctx.save();
+      ctx.scale(scale,scale);
+      const drawY=oh-oy-h;
+      if(rot===90){
+        ctx.translate(ox,drawY+h);
+        ctx.rotate(-Math.PI/2);
+        ctx.drawImage(img,x,y,h,w,0,0,h,w);
+      }else if(rot===270){
+        ctx.translate(ox+w,drawY);
+        ctx.rotate(Math.PI/2);
+        ctx.drawImage(img,x,y,h,w,0,0,h,w);
+      }else if(rot===180){
+        ctx.translate(ox+w,drawY+h);
+        ctx.rotate(Math.PI);
+        ctx.drawImage(img,x,y,w,h,0,0,w,h);
+      }else{
+        ctx.drawImage(img,x,y,w,h,ox,drawY,w,h);
+      }
+      ctx.restore();
+    });
+    return;
+  }
+  const sp=document.createElement('span');
+  sp.className='sprite';
+  const dw=Math.max(1,Math.round(w*scale)),dh=Math.max(1,Math.round(h*scale));
+  sp.style.width=dw+'px';
+  sp.style.height=dh+'px';
+  sp.style.backgroundImage=`url('${url}')`;
+  sp.style.backgroundSize=`${Math.round(ps[0]*scale)}px ${Math.round(ps[1]*scale)}px`;
+  sp.style.backgroundPosition=`${-Math.round(x*scale)}px ${-Math.round(y*scale)}px`;
+  container.appendChild(sp);
+}
+
+const animDlg=document.getElementById('anim-dialog');
+const animTitle=document.getElementById('anim-title');
+const animSub=document.getElementById('anim-sub');
+const animStage=document.getElementById('anim-stage');
+const animStatus=document.getElementById('anim-status');
+const animDirPad=document.getElementById('anim-dir-pad');
+const animActBtns=document.getElementById('anim-act-btns');
+const animStrip=document.getElementById('anim-strip');
+const animStripTitle=document.getElementById('anim-strip-title');
+
+let curChar=null,curDir=0,curMode='walk',curAction=null,curFrame=0,playing=true,timer=null;
+
+function stopTimer(){if(timer!==null){clearInterval(timer);timer=null;}}
+function startTimer(){
+  stopTimer();
+  if(!curChar||!playing)return;
+  const frames=currentFrames();
+  if(frames.length<=1)return;
+  const ms=Math.max(40,Math.round((curChar.frameSec||0.12)*1000));
+  timer=setInterval(()=>{
+    const list=currentFrames();
+    if(list.length<=1){stopTimer();return;}
+    curFrame=(curFrame+1)%list.length;
+    updateStageAndHighlight();
+  },ms);
+}
+
+function currentFrames(){
+  if(!curChar)return [];
+  if(curMode==='action'&&curAction)return curAction.frames||[];
+  if(curMode==='idle'){
+    const idleF=curChar.idles&&curChar.idles[String(curDir)];
+    if(idleF)return [idleF];
+    const df=curChar.dirs[String(curDir)]||[];
+    return df.length?[df[0]]:[];
+  }
+  return curChar.dirs[String(curDir)]||[];
+}
+
+function statusText(){
+  if(!curChar)return '';
+  const frames=currentFrames();
+  const n=frames.length;
+  const sec=((curChar.frameSec||0.12)*n).toFixed(2);
+  const dirCount=Object.keys(curChar.dirs).length;
+  if(curMode==='action'&&curAction){
+    const state=playing?`${n}フレーム・1サイクル${sec}秒`:'停止中';
+    return `アクション：${curAction.label}（${state}）・正面・フレーム ${curFrame+1}/${n}`;
+  }
+  if(curMode==='idle'){
+    const hasOwn=Boolean(curChar.idles&&curChar.idles[String(curDir)]);
+    return `待機（${hasOwn?'idle':'先頭フレーム'}）・${DIR_NAMES[curDir]}`;
+  }
+  if(!curChar.hasWalk){
+    return `${dirCount}方向静止画（歩行アニメなし）・${DIR_NAMES[curDir]}`;
+  }
+  const state=playing?`1サイクル${sec}秒`:'停止中';
+  return `${dirCount}方向×${n}フレーム歩行（${state}）・${DIR_NAMES[curDir]}・フレーム ${curFrame+1}/${n}`;
+}
+
+function updateStageAndHighlight(){
+  if(!curChar)return;
+  const frames=currentFrames();
+  const idx=frames.length?curFrame%frames.length:0;
+  renderSpriteFrame(animStage,frames[idx],curChar.maxW,curChar.maxH,180,190);
+  animStatus.textContent=statusText();
+  const items=animStrip.querySelectorAll('.frame-item');
+  if(!curChar.hasWalk&&curMode==='walk'){
+    items.forEach(el=>el.classList.toggle('active',Number(el.dataset.dir)===curDir));
+  }else{
+    items.forEach((el,i)=>el.classList.toggle('active',i===idx));
+  }
+}
+
+function rebuildStrip(){
+  animStrip.innerHTML='';
+  if(!curChar)return;
+  if(!curChar.hasWalk&&curMode==='walk'){
+    animStripTitle.textContent='方向一覧（クリックで切り替え）';
+    Object.keys(curChar.dirs).sort((a,b)=>Number(a)-Number(b)).forEach(dk=>{
+      const d=Number(dk),f=curChar.dirs[dk][0];
+      const btn=document.createElement('button');
+      btn.type='button';btn.className='frame-item';btn.dataset.dir=String(d);
+      const th=document.createElement('div');th.className='frame-thumb';
+      renderSpriteFrame(th,f,curChar.maxW,curChar.maxH,46,54);
+      const lb=document.createElement('span');lb.textContent=DIR_SHORT[d];
+      btn.appendChild(th);btn.appendChild(lb);
+      btn.onclick=()=>{curDir=d;updateControls();updateStageAndHighlight();};
+      animStrip.appendChild(btn);
+    });
+    return;
+  }
+  const frames=currentFrames();
+  animStripTitle.textContent=curMode==='idle'?'待機フレーム':`フレーム一覧（${frames.length}フレーム・クリックで停止確認）`;
+  frames.forEach((f,i)=>{
+    const btn=document.createElement('button');
+    btn.type='button';btn.className='frame-item';
+    const th=document.createElement('div');th.className='frame-thumb';
+    renderSpriteFrame(th,f,curChar.maxW,curChar.maxH,46,54);
+    const lb=document.createElement('span');lb.textContent=curMode==='idle'?'idle':`#${i+1}`;
+    btn.appendChild(th);btn.appendChild(lb);
+    btn.onclick=()=>{curFrame=i;playing=false;stopTimer();updateControls();updateStageAndHighlight();};
+    animStrip.appendChild(btn);
+  });
+}
+
+function updateControls(){
+  if(!curChar)return;
+  animDirPad.innerHTML='';
+  DIR_GRID.forEach(d=>{
+    const btn=document.createElement('button');
+    btn.type='button';
+    if(d===-1){
+      const canPlay=curChar.hasWalk||(curMode==='action'&&currentFrames().length>1);
+      btn.textContent=!canPlay?'静止画':(playing?'停止':'再生');
+      btn.disabled=!canPlay;
+      btn.classList.toggle('active',canPlay&&!playing);
+      btn.onclick=()=>{
+        if(curMode==='idle'){curMode='walk';playing=true;rebuildStrip();startTimer();}
+        else{playing=!playing;if(playing)startTimer();else stopTimer();}
+        updateControls();updateStageAndHighlight();
+      };
+    }else{
+      const avail=Boolean(curChar.dirs[String(d)]);
+      btn.textContent=DIR_SHORT[d];
+      btn.disabled=!avail;
+      btn.classList.toggle('active',curMode!=='action'&&curDir===d);
+      btn.onclick=()=>{
+        curDir=d;curMode='walk';curAction=null;curFrame=0;
+        playing=curChar.hasWalk;
+        rebuildStrip();updateControls();updateStageAndHighlight();
+        if(playing)startTimer();else stopTimer();
+      };
+    }
+    animDirPad.appendChild(btn);
+  });
+
+  animActBtns.innerHTML='';
+  if(curChar.hasWalk||curChar.hasIdle){
+    const idleBtn=document.createElement('button');
+    idleBtn.type='button';idleBtn.textContent='待機';
+    idleBtn.classList.toggle('active',curMode==='idle');
+    idleBtn.onclick=()=>{
+      curMode='idle';curAction=null;curFrame=0;playing=false;stopTimer();
+      rebuildStrip();updateControls();updateStageAndHighlight();
+    };
+    animActBtns.appendChild(idleBtn);
+  }
+  (curChar.actions||[]).forEach(act=>{
+    const ab=document.createElement('button');
+    ab.type='button';ab.textContent=act.label;
+    ab.classList.toggle('active',curMode==='action'&&curAction&&curAction.key===act.key);
+    ab.onclick=()=>{
+      curMode='action';curAction=act;curFrame=0;playing=true;
+      rebuildStrip();updateControls();updateStageAndHighlight();startTimer();
+    };
+    animActBtns.appendChild(ab);
+  });
+}
+
+function openAnimDialog(id){
+  const ch=ANIM_DATA.chars[id];
+  if(!ch||!animDlg)return;
+  curChar=ch;
+  curDir=ch.dirs['0']?0:Number(Object.keys(ch.dirs)[0]||0);
+  curMode='walk';curAction=null;curFrame=0;playing=Boolean(ch.hasWalk);
+  animTitle.textContent=ch.name;
+  animSub.textContent=`${ch.sub} / ${ch.kind}`;
+  rebuildStrip();updateControls();updateStageAndHighlight();
+  if(playing)startTimer();else stopTimer();
+  animDlg.showModal();
+}
+
+if(animDlg){
+  animDlg.addEventListener('close',stopTimer);
+  animDlg.addEventListener('click',e=>{if(e.target===animDlg)animDlg.close();});
+  animDlg.querySelector('.dlg-close').onclick=()=>animDlg.close();
+}
+
+const splashDlg=document.getElementById('splash-dialog');
+const splashTitle=document.getElementById('splash-title');
+const splashSub=document.getElementById('splash-sub');
+const splashImgEl=document.getElementById('splash-full-img');
+if(splashDlg){
+  splashDlg.addEventListener('click',e=>{if(e.target===splashDlg)splashDlg.close();});
+  splashDlg.querySelector('.dlg-close').onclick=()=>splashDlg.close();
+}
+
+document.addEventListener('click',e=>{
+  const spBtn=e.target.closest('.sprite-btn[data-anim]');
+  if(spBtn){openAnimDialog(spBtn.dataset.anim);return;}
+  const slBtn=e.target.closest('.splash-btn[data-splash-src]');
+  if(slBtn&&splashDlg){
+    splashTitle.textContent=`${slBtn.dataset.splashName} スプラッシュアート`;
+    splashSub.textContent=slBtn.dataset.splashFile||'';
+    splashImgEl.src=slBtn.dataset.splashSrc;
+    splashImgEl.alt=`${slBtn.dataset.splashName} スプラッシュアート`;
+    splashDlg.showModal();
+  }
+});
 """
 
 
@@ -676,8 +1196,51 @@ def tag(text: str, cls: str = "") -> str:
     return f'<span class="tag {cls}">{esc(text)}</span>'
 
 
+def _budget_bar_html(label: str, hp_r: float, atk_r: float, def_r: float) -> str:
+    return (
+        f'<div class="bar-group">'
+        f'<div class="bar"><i class="hp" style="width:{hp_r * 100:.0f}%"></i>'
+        f'<i class="atk" style="width:{atk_r * 100:.0f}%"></i>'
+        f'<i class="def" style="width:{def_r * 100:.0f}%"></i></div>'
+        f'<div class="bar-label"><strong>{esc(label)}</strong> '
+        f'HP{hp_r:.0%} / 攻撃{atk_r:.0%} / 防御{def_r:.0%}</div></div>'
+    )
+
+
+def _sprite_trigger_html(sprite_markup: str, anim_id: str | None,
+                         anim_chars: dict[str, dict[str, object]],
+                         name: str) -> str:
+    if anim_id and anim_id in anim_chars:
+        has_walk = bool(anim_chars[anim_id].get("hasWalk"))
+        hint = "▶ 歩行確認" if has_walk else "↻ 8方向"
+        return (
+            f'<button type="button" class="sprite-btn" data-anim="{esc(anim_id)}" '
+            f'aria-label="{esc(name)}の歩行スプライトを確認" '
+            f'title="クリックしてアニメーション・方向を確認">'
+            f'{sprite_markup}<span class="sprite-hint">{hint}</span></button>'
+        )
+    return sprite_markup
+
+
+def _splash_trigger_html(asset_base: str, splash_path: str | None, name: str) -> str:
+    if not splash_path:
+        return ""
+    url = asset_url(asset_base, splash_path)
+    return (
+        f'<button type="button" class="splash-btn" '
+        f'data-splash-src="{esc(url)}" data-splash-name="{esc(name)}" '
+        f'data-splash-file="{esc(splash_path)}" '
+        f'aria-label="{esc(name)}のスプラッシュアートを拡大表示" '
+        f'title="クリックしてスプラッシュアートを拡大表示">'
+        f'<img class="splash" alt="{esc(name)} スプラッシュアート" '
+        f'loading="lazy" src="{esc(url)}"></button>'
+    )
+
+
 def enemy_card(enemy: Enemy, skills: dict[str, Skill], asset_base: str,
-               in_lineup: bool) -> str:
+               in_lineup: bool,
+               anim_chars: dict[str, dict[str, object]] | None = None) -> str:
+    anim_chars = anim_chars or {}
     floor, hp, atk, dfn = enemy_stats(enemy, skills)
     floors = (f"{enemy.min_floor}F" if enemy.min_floor == enemy.max_floor
               else f"{enemy.min_floor}–{enemy.max_floor}F"
@@ -692,14 +1255,21 @@ def enemy_card(enemy: Enemy, skills: dict[str, Skill], asset_base: str,
     if not in_lineup:
         tags.append(tag("確定ラインアップ外・出現する" if enemy.spawn_weight > 0
                         else "確定ラインアップ外・出現なし", "warn"))
-    tags.append(tag(enemy.sprite_kind,
+    if enemy.sprite_kind == "専用歩行":
+        sprite_tag_label = "専用歩行"
+    elif enemy.key in anim_chars:
+        sprite_tag_label = f"{enemy.sprite_kind}・8方向"
+    else:
+        sprite_tag_label = f"{enemy.sprite_kind}・正面のみ"
+    tags.append(tag(sprite_tag_label,
                     "ok" if enemy.sprite_kind == "専用歩行" else "warn"))
     tags.append(tag("スプラッシュ組み込み済み" if enemy.splash
                     else "スプラッシュ未組み込み",
                     "ok" if enemy.splash else "warn"))
-    splash_img = (f'<img class="splash" alt="{esc(enemy.name)} スプラッシュアート" '
-                  f'loading="lazy" src="{esc(asset_url(asset_base, enemy.splash))}">'
-                  if enemy.splash else "")
+    sprite_part = _sprite_trigger_html(
+        sprite_html(enemy.sprite_name, asset_base, max_w=108, max_h=110 if enemy.key in anim_chars else 128, label=enemy.name),
+        enemy.key, anim_chars, enemy.name)
+    splash_img = _splash_trigger_html(asset_base, enemy.splash, enemy.name)
     skill_rows = "".join(
         f"<dt>{esc(skills[s].name)}</dt><dd>{esc(skills[s].description)}"
         f"（コスト{skills[s].cost:.0%}）</dd>"
@@ -713,29 +1283,36 @@ def enemy_card(enemy: Enemy, skills: dict[str, Skill], asset_base: str,
         status.append("lineup-out")
     if enemy.boss_floor:
         status.append("boss")
-    if enemy.boss_floor and enemy.spawn_weight > 0:
+    is_dual_role = bool(enemy.boss_floor and enemy.spawn_weight > 0)
+    if is_dual_role:
         spawn = f"モブ {floors}（重み {enemy.spawn_weight:g}）／ボス {enemy.boss_floor}F"
+        rep_val = f"{floor}F（ボス時配分）：HP {hp} / 攻撃 {atk} / 防御 {dfn}"
+        bars_html = (
+            _budget_bar_html("モブ時配分", enemy.hp_ratio, enemy.atk_ratio, enemy.def_ratio)
+            + _budget_bar_html("ボス時配分", 0.63, 0.35, 0.02)
+        )
     elif enemy.boss_floor:
         spawn = f"ボス {enemy.boss_floor}F のみ"
-    elif enemy.key in ("GUARD_YOUNG", "GUARD_OLD"):
-        spawn = f"{floors}（特別抽選）"
-    elif enemy.spawn_weight == 0:
-        spawn = "出現なし"
+        rep_val = f"{floor}F（ボス配分）：HP {hp} / 攻撃 {atk} / 防御 {dfn}"
+        bars_html = _budget_bar_html("ボス配分", enemy.hp_ratio, enemy.atk_ratio, enemy.def_ratio)
     else:
-        spawn = f"{floors}（重み {enemy.spawn_weight:g}）"
+        if enemy.key in ("GUARD_YOUNG", "GUARD_OLD"):
+            spawn = f"{floors}（特別抽選）"
+        elif enemy.spawn_weight == 0:
+            spawn = "出現なし"
+        else:
+            spawn = f"{floors}（重み {enemy.spawn_weight:g}）"
+        rep_val = f"{floor}F：HP {hp} / 攻撃 {atk} / 防御 {dfn}"
+        bars_html = _budget_bar_html("配分", enemy.hp_ratio, enemy.atk_ratio, enemy.def_ratio)
     return f"""<article class="card" data-tier="{esc(tier_of(enemy))}"
  data-search="{esc(search)}" data-status="{' '.join(status)}">
- <div class="thumb">{sprite_html(enemy.sprite_name, asset_base, label=enemy.name)}{splash_img}</div>
+ <div class="thumb">{sprite_part}{splash_img}</div>
  <h3>{esc(enemy.name)}</h3><div class="en">{esc(enemy.english)} / {esc(enemy.key)}</div>
  <div class="tags">{''.join(tags)}</div>
  <dl><dt>出現</dt><dd>{spawn}</dd>
- <dt>代表値</dt><dd>{floor}F：HP {hp} / 攻撃 {atk} / 防御 {dfn}</dd>
+ <dt>代表値</dt><dd>{rep_val}</dd>
  <dt>体重</dt><dd>{enemy.weight_kg}kg</dd>{skill_rows}</dl>
- <div class="bar"><i class="hp" style="width:{enemy.hp_ratio * 100:.0f}%"></i>
- <i class="atk" style="width:{enemy.atk_ratio * 100:.0f}%"></i>
- <i class="def" style="width:{enemy.def_ratio * 100:.0f}%"></i></div>
- <div class="bar-label">配分 HP{enemy.hp_ratio:.0%} / 攻撃{enemy.atk_ratio:.0%}
- / 防御{enemy.def_ratio:.0%}</div></article>"""
+ {bars_html}</article>"""
 
 
 def dungeon_cards(asset_base: str) -> str:
@@ -802,26 +1379,34 @@ def build_html(asset_base: str, commit: str, generated_at: str) -> tuple[str, di
     splash_done = [e for e in enemies if e.splash]
     icon_fallback = [i for i in items if i.icon_fallback]
 
+    anim_payload = collect_character_animations(enemies, asset_base)
+    anim_chars: dict[str, dict[str, object]] = anim_payload["chars"]  # type: ignore[assignment]
+    anim_json = json.dumps(
+        anim_payload, ensure_ascii=False, separators=(",", ":")
+    ).replace("</", "<\/")
+
+    hero_sprite = _sprite_trigger_html(
+        sprite_html("hero_d0_idle", asset_base, max_w=108, max_h=110, label="主人公"),
+        "hero", anim_chars, "主人公")
+    hero_splash = _splash_trigger_html(asset_base, "splash/hero.png", "主人公")
     hero_card = f"""<article class="card" data-tier="主人公" data-search="主人公 hero">
- <div class="thumb">{sprite_html('hero_d0_idle', asset_base, label='主人公')}
- <img class="splash" alt="主人公スプラッシュアート" loading="lazy"
- src="{esc(asset_url(asset_base, 'splash/hero.png'))}"></div>
+ <div class="thumb">{hero_sprite}{hero_splash}</div>
  <h3>主人公</h3><div class="en">HERO</div>
  <div class="tags">{tag('専用歩行', 'ok')}{tag('スプラッシュ組み込み済み', 'ok')}</div>
  <dl><dt>歩行</dt><dd>8方向×8フレーム＋idle</dd>
  <dt>アクション</dt><dd>飲む・食べる・罠（正面）</dd></dl></article>"""
     npc_cards = ""
     for name, key in (("カスタム屋", "npc_custom_shop"), ("転売ヤー", "npc_reseller")):
+        npc_splash = _splash_trigger_html(asset_base, f"splash/{key}.png", name)
         npc_cards += f"""<article class="card" data-tier="NPC"
  data-search="{esc(name)} {key}">
- <div class="thumb">{sprite_html(key, asset_base, label=name)}
- <img class="splash" alt="{esc(name)}スプラッシュアート" loading="lazy"
- src="{esc(asset_url(asset_base, 'splash/' + key + '.png'))}"></div>
+ <div class="thumb">{sprite_html(key, asset_base, label=name)}{npc_splash}</div>
  <h3>{esc(name)}</h3><div class="en">{key}</div>
  <div class="tags">{tag('NPC')}{tag('スプラッシュ組み込み済み', 'ok')}</div></article>"""
 
-    enemy_cards = "".join(enemy_card(e, skills, asset_base, e.name in lineup)
-                          for e in enemies)
+    enemy_cards = "".join(
+        enemy_card(e, skills, asset_base, e.name in lineup, anim_chars)
+        for e in enemies)
     item_cards = ""
     for item in items:
         facts = []
@@ -954,7 +1539,36 @@ Sprites.java とアトラス、SE・BGM 割り当ては SoundEffects.java / Musi
 <section class="tab" id="gaps"><h2>不足・要確認</h2>
 <p class="note">正本同士を突き合わせて自動で出した差分です。意図して残しているものも含みます。</p>
 <table>{gap_rows}</table></section>
-</main><script>{JS}</script></body></html>
+</main>
+<dialog id="anim-dialog" class="viewer" aria-labelledby="anim-title">
+ <div class="dlg-inner">
+  <div class="dlg-head">
+   <div><h3 id="anim-title"></h3><div id="anim-sub" class="dlg-sub"></div></div>
+   <button type="button" class="dlg-close" aria-label="閉じる">×</button>
+  </div>
+  <div id="anim-stage" class="anim-stage"></div>
+  <div id="anim-status" class="anim-status"></div>
+  <div class="anim-controls">
+   <div id="anim-dir-pad" class="dir-pad" role="group" aria-label="方向選択"></div>
+   <div id="anim-act-btns" class="act-btns" role="group" aria-label="待機・アクション"></div>
+  </div>
+  <div class="frame-strip-wrap">
+   <div id="anim-strip-title" class="frame-strip-title"></div>
+   <div id="anim-strip" class="frame-strip"></div>
+  </div>
+ </div>
+</dialog>
+<dialog id="splash-dialog" class="viewer splash-viewer" aria-labelledby="splash-title">
+ <div class="dlg-inner">
+  <div class="dlg-head">
+   <div><h3 id="splash-title"></h3><div id="splash-sub" class="dlg-sub"></div></div>
+   <button type="button" class="dlg-close" aria-label="閉じる">×</button>
+  </div>
+  <div class="splash-stage"><img id="splash-full-img" alt=""></div>
+ </div>
+</dialog>
+<script id="anim-data" type="application/json">{anim_json}</script>
+<script>{JS}</script></body></html>
 """
     return page, summary
 
@@ -992,6 +1606,12 @@ def main(argv: list[str] | None = None) -> int:
         missing = [x["file"] for x in ses + bgms if not x["exists"]]
         if missing:
             problems.append(f"missing audio files: {missing}")
+        atlas_anomalies = find_character_atlas_anomalies()
+        if atlas_anomalies:
+            sample = ", ".join(atlas_anomalies[:5])
+            problems.append(
+                f"character atlas has rotated/trimmed frames "
+                f"({len(atlas_anomalies)}): {sample}")
         if args.assets_txt:
             unresolved = sorted(REFERENCED_ASSETS - ASSET_URL_MAP.keys())
             if unresolved:
