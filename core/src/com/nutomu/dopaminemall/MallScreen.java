@@ -1009,6 +1009,9 @@ public class MallScreen implements Screen, InputProcessor {
             spawnSparkles();
         }
         if (!titleScreen) {
+            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            encyclopedia.titleStats().onFloorEntered(floorNumber, dopamine);
+            syncAndSaveTitleProgress(titlesBefore);
             updateMusic();
             showFloorBanner();
         }
@@ -1226,6 +1229,11 @@ public class MallScreen implements Screen, InputProcessor {
         // 回復したら、現在の段階より上の警告はリセットして再び出せるようにする。
         dopamineLowWarnedStage = Math.min(dopamineLowWarnedStage,
                 dopamineWarningStage());
+        if (!titleScreen) {
+            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            encyclopedia.titleStats().onDopamineChanged(floorNumber, dopamine);
+            syncAndSaveTitleProgress(titlesBefore);
+        }
     }
 
     /** 現在のドーパミン量に対応する低下警告の段階（0〜3）。 */
@@ -1809,6 +1817,9 @@ public class MallScreen implements Screen, InputProcessor {
         Floor.Tile t = floor.tiles[playerX][playerY];
         recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
         sfx.play(SoundEffects.Se.STAIRS);
+        boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+        encyclopedia.titleStats().onFloorCleared(floorNumber, dopamine);
+        syncAndSaveTitleProgress(titlesBefore);
         // フロアを登るとドーパミン回復（2026-12-13決定）。
         addDopamine(DOPAMINE_PER_FLOOR);
         floorNumber++;
@@ -1932,6 +1943,14 @@ public class MallScreen implements Screen, InputProcessor {
             setMessage(Localization.t("shop.bought", entry.label(), Localization.formatCurrency(price)));
             sfx.play(SoundEffects.Se.ITEM_GET);
             recordEvent("shop_buy");
+        }
+        {
+            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            encyclopedia.titleStats().recordVendingOrTicketUse();
+            if (ev == FloorEvent.SALE) {
+                encyclopedia.titleStats().recordTimeSalePurchase();
+            }
+            syncAndSaveTitleProgress(titlesBefore);
         }
         turn++;
         pendingTurnAction = TURN_ACTION_OTHER;
@@ -2245,6 +2264,11 @@ public class MallScreen implements Screen, InputProcessor {
         }
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("custom_shop");
+        {
+            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            encyclopedia.titleStats().recordCustomShopUse();
+            syncAndSaveTitleProgress(titlesBefore);
+        }
         turn++;
         pendingTurnAction = TURN_ACTION_OTHER;
         enemyTurn();
@@ -2355,6 +2379,11 @@ public class MallScreen implements Screen, InputProcessor {
         setMessage(Localization.t(msgKey, DepositNpc.formatItemName(res.order.depositedItem), Localization.formatCurrency(res.feePaid)));
         sfx.playSelect();
         recordEvent("npc_deposit");
+        if (npcKind == DepositNpc.NpcKind.TRADER) {
+            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            encyclopedia.titleStats().recordResellerUse();
+            syncAndSaveTitleProgress(titlesBefore);
+        }
         turn++;
         pendingTurnAction = TURN_ACTION_OTHER;
         enemyTurn();
@@ -2956,6 +2985,9 @@ public class MallScreen implements Screen, InputProcessor {
         // 主人公が周囲にいればダメージ（踏んだ本人も含む）。
         if (!gameOver && GimmickLogic.chebyshev(playerX, playerY, mine.x, mine.y) <= 1) {
             playerHp -= damage;
+            if (damage > 0) {
+                encyclopedia.titleStats().onPlayerDamaged();
+            }
             setMessage(Localization.t("msg.gimmick_mine", damage));
             if (playerHp > 0 && damage > 0) {
                 wakePlayerFromSleep();
@@ -3572,6 +3604,30 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 新規解放された称号をログと下部2行ボックス（金色）で強調通知する（Issue #181 / #176）。 */
+    private void syncAndSaveTitleProgress(boolean[] titlesBefore) {
+        encyclopedia.syncTitleUnlocks();
+        List<Encyclopedia.Title> unlocked = encyclopedia.newlyUnlockedSince(titlesBefore);
+        if (!unlocked.isEmpty()) {
+            encyclopedia.saveToPreferences();
+            for (int i = 0; i < unlocked.size(); i++) {
+                Encyclopedia.Title title = unlocked.get(i);
+                runRecord.recordTitleUnlocked(title);
+                if (!titleScreen) {
+                    setMessage(Localization.t("enc.title_unlocked_msg", title.label()));
+                }
+            }
+        }
+    }
+
+    private void recordTitleGoldGained(int gold) {
+        if (gold <= 0) {
+            return;
+        }
+        boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+        encyclopedia.titleStats().recordGoldGained(floorNumber, gold);
+        syncAndSaveTitleProgress(titlesBefore);
+    }
+
     private void notifyNewlyUnlockedTitles(boolean[] titlesBefore) {
         List<Encyclopedia.Title> unlocked = encyclopedia.newlyUnlockedSince(titlesBefore);
         for (int i = 0; i < unlocked.size(); i++) {
@@ -3658,6 +3714,7 @@ public class MallScreen implements Screen, InputProcessor {
         boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
         boolean wasFirstDefeat = encyclopedia.defeatsOf(target.kind) == 0;
         boolean detailUnlocked = encyclopedia.recordDefeat(target.kind, playRng);
+        encyclopedia.titleStats().recordEnemyDefeated(floorNumber, target.isBoss, dopamine, false);
         runRecord.recordEnemyDefeat(target.kind, target.isBoss, wasFirstDefeat);
         encyclopedia.saveToPreferences();
         notifyNewlyUnlockedTitles(titlesBefore);
@@ -3697,6 +3754,7 @@ public class MallScreen implements Screen, InputProcessor {
         // お金ドロップ（Q38・決定71：Phase 1。Issue #196 で10倍＋円表記。Issue #238 で 74F 狂った副店長に金庫ボーナス追加）。
         int gold = calculateEnemyGoldDrop(target.kind, target.isBoss, floorNumber, playRng.nextInt(3));
         playerGold += gold;
+        recordTitleGoldGained(gold);
         setMessage(Localization.t("msg.gold_gained", Localization.formatCurrency(gold)));
         recordEvent("gold_gained");
 
@@ -6171,6 +6229,9 @@ public class MallScreen implements Screen, InputProcessor {
                     Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng),
                     armorPreComboMsg);
             playerHp -= damage;
+            if (damage > 0) {
+                encyclopedia.titleStats().onPlayerDamaged();
+            }
             if (playerHp > 0 && damage > 0) {
                 wakePlayerFromSleep();
             }
@@ -6269,6 +6330,9 @@ public class MallScreen implements Screen, InputProcessor {
                     Enemy.calcDamage(e.attack, playerDefenseEffective(), playRng),
                     armorPreComboMsg);
             playerHp -= damage;
+            if (damage > 0) {
+                encyclopedia.titleStats().onPlayerDamaged();
+            }
             // 睡眠は攻撃を受けると解ける（2026-12-13決定）。
             if (playerHp > 0 && damage > 0) {
                 wakePlayerFromSleep();
@@ -6667,6 +6731,7 @@ public class MallScreen implements Screen, InputProcessor {
             hpRegenProgress = 0f;
             if (action == TURN_ACTION_WALK) {
                 playerHp -= DOPAMINE_ZERO_WALK_HP_LOSS;
+                encyclopedia.titleStats().onPlayerDamaged();
                 if (playerHp <= 0) {
                     triggerGameOver();
                     playGameOverSeIfNeeded();
@@ -6766,6 +6831,9 @@ public class MallScreen implements Screen, InputProcessor {
                 Enemy.calcDamage(clerk.attack, playerDefenseEffective(), playRng),
                 armorPreComboMsg);
         playerHp -= damage;
+        if (damage > 0) {
+            encyclopedia.titleStats().onPlayerDamaged();
+        }
         if (playerHp > 0 && damage > 0) {
             wakePlayerFromSleep();
         }
@@ -7017,6 +7085,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (ce.rollTrigger(bonus, playRng)) {
                     int gold = ComboEffect.rollGoldDrop(playRng);
                     playerGold += gold;
+                    recordTitleGoldGained(gold);
                     msgOut[0] = Localization.t("msg.combo_gold_drop", Localization.formatCurrency(gold));
                     recordEvent("combo_gold_drop");
                 }
@@ -7517,6 +7586,11 @@ public class MallScreen implements Screen, InputProcessor {
         pendingTurnAction = TURN_ACTION_OTHER;
         gameOver = false;
         gameOverElapsed = 0f;
+        if (goToTitle) {
+            encyclopedia.titleStats().resetRunState();
+        } else {
+            encyclopedia.titleStats().onRunStarted();
+        }
         runRecord.resetRun();
         clearMessage();
         inventory = new ArrayList<Item>();
@@ -8921,7 +8995,7 @@ public class MallScreen implements Screen, InputProcessor {
     private void moveEncyclopediaCursor(int delta) {
         int size = encyclopediaTab == 0
                 ? Enemy.Kind.values().length
-                : Encyclopedia.Title.values().length;
+                : encyclopedia.visibleTitles().size();
         if (size <= 0) {
             encyclopediaCursor = 0;
             return;
@@ -8930,11 +9004,11 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     private void equipEncyclopediaTitle(int index) {
-        Encyclopedia.Title[] titles = Encyclopedia.Title.values();
-        if (index < 0 || index >= titles.length) {
+        List<Encyclopedia.Title> titles = encyclopedia.visibleTitles();
+        if (index < 0 || index >= titles.size()) {
             return;
         }
-        Encyclopedia.Title chosen = titles[index];
+        Encyclopedia.Title chosen = titles.get(index);
         if (encyclopedia.selectTitle(chosen)) {
             encyclopedia.saveToPreferences();
             if (titleScreen) {
@@ -8982,6 +9056,12 @@ public class MallScreen implements Screen, InputProcessor {
         playerGold = runTitle.bonusStartGold;
         playerHp = playerMaxHp();
         dopamine = Math.min(DOPAMINE_MAX, DOPAMINE_INITIAL + runTitle.bonusStartDopamine);
+        {
+            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            encyclopedia.titleStats().onRunStarted();
+            encyclopedia.titleStats().onFloorEntered(floorNumber, dopamine);
+            syncAndSaveTitleProgress(titlesBefore);
+        }
         clearMessage();
         if (floor != null && floor.event == FloorEvent.SALE) {
             setImportantMessage(Localization.t("announce.event_sale", floorNumber));
@@ -9349,20 +9429,19 @@ public class MallScreen implements Screen, InputProcessor {
             }
             int listSize = encyclopediaTab == 0
                     ? Enemy.Kind.values().length
-                    : Encyclopedia.Title.values().length;
+                    : encyclopedia.visibleTitles().size();
+            int maxRows = MallOverlayRenderer.encyclopediaVisibleRowsForTab(encyclopediaTab);
             int windowStart = 0;
-            if (encyclopediaTab == 0 && listSize > MallOverlayRenderer.ENCYCLOPEDIA_VISIBLE_ROWS) {
+            if (listSize > maxRows) {
                 int clamped = Math.max(0, Math.min(encyclopediaCursor, listSize - 1));
                 windowStart = Math.max(0, Math.min(
-                        clamped - MallOverlayRenderer.ENCYCLOPEDIA_VISIBLE_ROWS / 2,
-                        listSize - MallOverlayRenderer.ENCYCLOPEDIA_VISIBLE_ROWS));
+                        clamped - maxRows / 2,
+                        listSize - maxRows));
             }
             if (!MallOverlayRenderer.isInEncyclopediaListColumn(x0, panelW, encyclopediaTab, v.x)) {
                 return true;
             }
-            int visibleCount = encyclopediaTab == 0
-                    ? Math.min(MallOverlayRenderer.ENCYCLOPEDIA_VISIBLE_ROWS, listSize - windowStart)
-                    : listSize;
+            int visibleCount = Math.min(maxRows, Math.max(0, listSize - windowStart));
             for (int r = 0; r < visibleCount; r++) {
                 float baseline = MallOverlayRenderer.encyclopediaRowBaseline(y0, lineH, r);
                 float ry = baseline - 23f;
@@ -9876,7 +9955,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (target == WheelScrollTarget.ENCYCLOPEDIA) {
             int size = encyclopediaTab == 0
                     ? Enemy.Kind.values().length
-                    : Encyclopedia.Title.values().length;
+                    : encyclopedia.visibleTitles().size();
             int next = clampScrollIndex(encyclopediaCursor, dir, size);
             if (next != encyclopediaCursor) {
                 encyclopediaCursor = next;

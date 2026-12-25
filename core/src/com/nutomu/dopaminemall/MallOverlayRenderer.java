@@ -927,6 +927,28 @@ final class MallOverlayRenderer {
      * 図鑑・称号の統合オーバーレイ描画（タブ切替、Issue #150 / #182 / #286）。
      * tab == 0: 図鑑（左一覧・右スプラッシュ＋段階別詳細）、tab == 1: 称号（達成率解放＋装備切替）。
      */
+    /** タブごとの図鑑・称号一覧の表示行数（称号タブは下部サマリー行のため1行余裕を持つ、Issue #265）。 */
+    static int encyclopediaVisibleRowsForTab(int tab) {
+        return tab == 0 ? ENCYCLOPEDIA_VISIBLE_ROWS : Math.max(1, ENCYCLOPEDIA_VISIBLE_ROWS - 1);
+    }
+
+    /** 解放済み称号（＋NONE）の1行表示テキストを組み立てる（Issue #265）。 */
+    static String formatVisibleTitleRow(Encyclopedia.Title t, boolean equipped) {
+        String statusTag = equipped ? Localization.t("enc.equipped") + " " : "";
+        return statusTag + t.label() + "  -  " + t.buffLabel() + " (" + t.conditionLabel() + ")";
+    }
+
+    /** 称号タブに表示される行テキスト一覧（未解放は含めず、末尾に未解放個数サマリーを添えるテスト用ヘルパー）。 */
+    static List<String> buildTitleTabVisibleRows(Encyclopedia enc) {
+        List<Encyclopedia.Title> visible = enc.visibleTitles();
+        List<String> rows = new ArrayList<String>(visible.size());
+        for (int i = 0; i < visible.size(); i++) {
+            Encyclopedia.Title t = visible.get(i);
+            rows.add(formatVisibleTitleRow(t, enc.selectedTitle() == t));
+        }
+        return rows;
+    }
+
     void drawEncyclopedia(Encyclopedia enc, int tab, int cursor, boolean inDungeon,
                           Encyclopedia.Title runTitle, Sprites sprites) {
         float[] g = encyclopediaGeometry();
@@ -937,14 +959,15 @@ final class MallOverlayRenderer {
         float lineH = g[4];
 
         Enemy.Kind[] kinds = Enemy.Kind.values();
-        Encyclopedia.Title[] titles = Encyclopedia.Title.values();
-        int listSize = tab == 0 ? kinds.length : titles.length;
+        List<Encyclopedia.Title> visibleTitles = enc.visibleTitles();
+        int listSize = tab == 0 ? kinds.length : visibleTitles.size();
         int clampedCursor = listSize > 0 ? Math.max(0, Math.min(cursor, listSize - 1)) : 0;
+        int maxRows = encyclopediaVisibleRowsForTab(tab);
         int windowStart = 0;
-        if (tab == 0 && listSize > ENCYCLOPEDIA_VISIBLE_ROWS) {
+        if (listSize > maxRows) {
             windowStart = Math.max(0, Math.min(
-                    clampedCursor - ENCYCLOPEDIA_VISIBLE_ROWS / 2,
-                    listSize - ENCYCLOPEDIA_VISIBLE_ROWS));
+                    clampedCursor - maxRows / 2,
+                    listSize - maxRows));
         }
         int visibleRow = clampedCursor - windowStart;
         BitmapFont hudFont = Fonts.hudFont;
@@ -983,7 +1006,7 @@ final class MallOverlayRenderer {
             shapes.rect(artRect[0], artRect[1] + artRect[3] - 1.5f, artRect[2], 1.5f);
             shapes.rect(artRect[0], artRect[1], 1.5f, artRect[3]);
             shapes.rect(artRect[0] + artRect[2] - 1.5f, artRect[1], 1.5f, artRect[3]);
-        } else if (inDungeon) {
+        } else {
             drawDivider(x0, panelW, titleNoteDividerY);
         }
 
@@ -1106,35 +1129,43 @@ final class MallOverlayRenderer {
                 }
             }
         } else {
-            for (int i = 0; i < titles.length; i++) {
-                float rowY = encyclopediaRowBaseline(y0, lineH, i);
-                Encyclopedia.Title t = titles[i];
-                boolean unlocked = enc.isTitleUnlocked(t);
+            // 称号タブ（Issue #265）：NONE＋解放済み称号のみを一覧表示し、未解放は名前・条件を出さず個数のみフッターへ表示する。
+            final float maxTitleTextW = panelW - MENU_TEXT_X_OFFSET - 20f;
+            TextWidthMeasurer titleMeasurer = new TextWidthMeasurer() {
+                @Override
+                public float measure(String s) {
+                    layout.setText(hudFont, s);
+                    return layout.width;
+                }
+            };
+            int end = Math.min(visibleTitles.size(), windowStart + maxRows);
+            for (int i = windowStart; i < end; i++) {
+                float rowY = encyclopediaRowBaseline(y0, lineH, i - windowStart);
+                Encyclopedia.Title t = visibleTitles.get(i);
                 boolean equipped = enc.selectedTitle() == t;
                 boolean sel = (i == clampedCursor);
-                if (!unlocked) {
-                    // 未解放時は称号名・条件・バフをすべて伏せ、図鑑タブの未発見と揃える（Issue #181）。
-                    hudFont.setColor(sel ? Color.YELLOW : Color.GRAY);
-                    hudFont.draw(batch, "[?] ???", textX, rowY);
+                if (sel) {
+                    hudFont.setColor(Color.YELLOW);
+                } else if (equipped) {
+                    hudFont.setColor(Color.CYAN);
                 } else {
-                    String statusTag = equipped ? Localization.t("enc.equipped") + " " : "";
-                    if (sel) {
-                        hudFont.setColor(Color.YELLOW);
-                    } else if (equipped) {
-                        hudFont.setColor(Color.CYAN);
-                    } else {
-                        hudFont.setColor(Color.WHITE);
-                    }
-                    hudFont.draw(batch, statusTag + t.label()
-                            + "  -  " + t.buffLabel() + " (" + t.conditionLabel() + ")",
-                            textX, rowY);
+                    hudFont.setColor(Color.WHITE);
                 }
+                String rowText = truncateToWidth(formatVisibleTitleRow(t, equipped),
+                        maxTitleTextW, titleMeasurer);
+                hudFont.draw(batch, rowText, textX, rowY);
             }
+            String summary = enc.formatTitleSummary();
+            smallFont.setColor(Color.LIGHT_GRAY);
+            smallFont.draw(batch, summary, x0 + MENU_PAD_X, titleNoteDividerY - 18f);
             if (inDungeon) {
                 boolean pendingChange = enc.selectedTitle() != runTitle;
+                String note = Localization.t("enc.title_next_run_note");
+                layout.setText(smallFont, note);
                 smallFont.setColor(pendingChange ? Color.GOLD : Color.LIGHT_GRAY);
-                smallFont.draw(batch, Localization.t("enc.title_next_run_note"),
-                        x0 + MENU_PAD_X, titleNoteDividerY - 18f);
+                smallFont.draw(batch, note,
+                        x0 + panelW - MENU_PAD_X - layout.width,
+                        titleNoteDividerY - 18f);
             }
         }
         hudFont.setColor(Color.WHITE);
