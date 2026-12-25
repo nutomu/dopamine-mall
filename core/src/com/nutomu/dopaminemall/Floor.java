@@ -291,6 +291,8 @@ public class Floor {
     public int mhX0, mhY0, mhX1, mhY1;
     /** このフロアの施設（Q15決定：毎階1〜2施設をランダムで配置）。 */
     public final List<FacilityPlacement> facilities = new ArrayList<FacilityPlacement>();
+    /** 壁と入口を持つ閉空間（部屋）のメタデータ一覧（Issue #447）。 */
+    public final List<RoomInfo> rooms = new ArrayList<RoomInfo>();
     /** このフロアを生成したシード（再現用。FloorGenerator.generate が設定する）。
      * 敵・アイテムの配置もこのシードから派生する。 */
     public long seed = 0;
@@ -341,6 +343,28 @@ public class Floor {
         }
         int id = roomId[x][y];
         return id >= 0 && !roomEntered[id];
+    }
+
+    /** 指定した roomId の RoomInfo を返す。見つからなければ null（Issue #447）。 */
+    public RoomInfo roomInfoById(int id) {
+        if (id < 0) {
+            return null;
+        }
+        for (int i = 0; i < rooms.size(); i++) {
+            RoomInfo info = rooms.get(i);
+            if (info.roomId == id) {
+                return info;
+            }
+        }
+        return null;
+    }
+
+    /** 指定タイルが属する閉空間（部屋）の RoomInfo を返す。通路・ドア・範囲外は null（Issue #447）。 */
+    public RoomInfo roomInfoAt(int x, int y) {
+        if (!inBounds(x, y)) {
+            return null;
+        }
+        return roomInfoById(roomId[x][y]);
     }
 
     public boolean inBounds(int x, int y) {
