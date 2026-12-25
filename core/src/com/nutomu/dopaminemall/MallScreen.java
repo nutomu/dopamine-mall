@@ -432,6 +432,15 @@ public class MallScreen implements Screen, InputProcessor {
     private static final double COMPLAINER_SHOUT_CHANCE = 0.35;
     private static final float COMPLAINER_SHOUT_DP_LOSS = 8f;
     private static final double COMPLAINER_SHOUT_CONFUSE_CHANCE = 0.40;
+    /** 上層敵（81–89F）固有スキル定数（Issue #387）。 */
+    static final int PETRIFY_GAZE_RANGE = 5;
+    private static final double PETRIFY_GAZE_CHANCE = 0.45;
+    private static final double CURSE_SLOW_CHANCE = 0.35;
+    private static final double VAMPIRE_CHARM_CHANCE = 0.35;
+    static final int LIGHTNING_BOLT_RANGE = 5;
+    private static final double LIGHTNING_BOLT_CHANCE = 0.40;
+    private static final double LIGHTNING_BOLT_PARALYSIS_CHANCE = 0.25;
+    private static final double LIGHTNING_BOLT_ATK_SCALE = 0.75;
 
     List<Enemy> enemies = new ArrayList<Enemy>();
     boolean gameOver = false;
@@ -6306,6 +6315,42 @@ public class MallScreen implements Screen, InputProcessor {
             throwMedal(e);
             return false;
         }
+        // バジリスク：8方向直線上・射程5マス内で遮蔽がないとき石化視線で麻痺を付与する（Issue #387）。
+        if (allowAttack && e.hasSkill(EnemySkill.PETRIFY_GAZE)
+                && ProjectileAndCartLogic.canThrowStraightTo(
+                        floor, e.x, e.y, playerX, playerY, 2, PETRIFY_GAZE_RANGE, enemies, e)
+                && playRng.nextDouble() < PETRIFY_GAZE_CHANCE) {
+            e.facing = directionOf(playerX - e.x, playerY - e.y);
+            applyStatusToPlayer(StatusEffect.Kind.PARALYSIS,
+                    StatusEffect.Kind.PARALYSIS.defaultDuration,
+                    Localization.t("msg.petrify_gaze", e.label()));
+            recordEvent("petrify_gaze");
+            return false;
+        }
+        // 麒麟：8方向直線上・射程5マス内で遮蔽がないとき遠距離雷撃＋低確率麻痺（Issue #387）。
+        if (allowAttack && e.hasSkill(EnemySkill.LIGHTNING_BOLT)
+                && ProjectileAndCartLogic.canThrowStraightTo(
+                        floor, e.x, e.y, playerX, playerY, 2, LIGHTNING_BOLT_RANGE, enemies, e)
+                && playRng.nextDouble() < LIGHTNING_BOLT_CHANCE) {
+            e.facing = directionOf(playerX - e.x, playerY - e.y);
+            int dmg = Enemy.calcDamage(e.attack * LIGHTNING_BOLT_ATK_SCALE,
+                    playerDefenseEffective(), playRng);
+            playerHp -= dmg;
+            if (playerHp > 0 && dmg > 0) {
+                wakePlayerFromSleep();
+            }
+            recordEvent("lightning_bolt");
+            flash(1f, 0.9f, 0.25f);
+            setMessage(Localization.t("msg.lightning_bolt", e.label(), dmg));
+            if (playerHp <= 0) {
+                triggerGameOver();
+            } else if (playRng.nextDouble() < LIGHTNING_BOLT_PARALYSIS_CHANCE) {
+                applyStatusToPlayer(StatusEffect.Kind.PARALYSIS, 2,
+                        Localization.t("msg.lightning_bolt_paralyze", e.label()));
+            }
+            playPlayerDamageSe();
+            return false;
+        }
         // 歪みクレーマー：近距離の視界内・射線内で叫び、DP減少と確率で混乱を付与する（Issue #243 / #395）。
         if (allowAttack && e.hasSkill(EnemySkill.DP_DRAIN_SHOUT)
                 && canComplainerShout(floor, e.x, e.y, playerX, playerY, dist, enemyVisible(e))
@@ -6377,7 +6422,16 @@ public class MallScreen implements Screen, InputProcessor {
                 trySteal(e);
             }
             if (!gameOver && e.isAlive()) {
-                // 逃げ出した蛇：確率で毒付与（Issue #243 / #396）。
+                // 吸血（チュパカブラ・バンパイア）：与ダメージの半分を回復（Issue #387）。
+                if (e.hasSkill(EnemySkill.LIFE_DRAIN) && damage > 0 && e.hp < e.maxHp) {
+                    int heal = Math.min(e.maxHp - e.hp, Math.max(1, damage / 2));
+                    e.hp += heal;
+                    if (enemyVisible(e)) {
+                        setMessage(Localization.t("msg.enemy_life_drain", e.label(), heal));
+                    }
+                    recordEvent("enemy_life_drain");
+                }
+                // 状態異常付与系（毒／毒・麻痺／呪符鈍足）。
                 if (e.hasSkill(EnemySkill.POISON_BITE)
                         && playRng.nextDouble() < SNAKE_POISON_CHANCE) {
                     applyStatusToPlayer(StatusEffect.Kind.POISON,
@@ -6386,14 +6440,42 @@ public class MallScreen implements Screen, InputProcessor {
                                     e.label(), StatusEffect.Kind.POISON.label()));
                 } else if (e.hasSkill(EnemySkill.POISON_OR_PARALYSIS)
                         && playRng.nextDouble() < REAL_VILLAIN_STATUS_CHANCE) {
-                    // 本物の怪人：確率で毒または麻痺付与（Issue #243 / #396）。
+                    // 本物の怪人・コカトリス：確率で毒または麻痺付与（Issue #243 / #387 / #396）。
                     StatusEffect.Kind inflicted = playRng.nextBoolean()
                             ? StatusEffect.Kind.POISON : StatusEffect.Kind.PARALYSIS;
                     applyStatusToPlayer(inflicted, inflicted.defaultDuration,
                             Localization.t("msg.enemy_status_inflict",
                                     e.label(), inflicted.label()));
+                } else if (e.hasSkill(EnemySkill.CURSE_SLOW)
+                        && playRng.nextDouble() < CURSE_SLOW_CHANCE) {
+                    // キョンシー：呪符による鈍足付与（Issue #387）。
+                    applyStatusToPlayer(StatusEffect.Kind.SLOW,
+                            StatusEffect.Kind.SLOW.defaultDuration,
+                            Localization.t("msg.enemy_status_inflict",
+                                    e.label(), StatusEffect.Kind.SLOW.label()));
+                }
+                // バンパイア：確率で魅了（混乱）させ、蝙蝠化して最大2歩離脱（Issue #387）。
+                if (e.hasSkill(EnemySkill.CHARM_BAT)
+                        && playRng.nextDouble() < VAMPIRE_CHARM_CHANCE) {
+                    applyStatusToPlayer(StatusEffect.Kind.CONFUSION,
+                            StatusEffect.Kind.CONFUSION.defaultDuration,
+                            Localization.t("msg.vampire_charm", e.label()));
+                    if (e.stuckStage == 0) {
+                        boolean shifted = false;
+                        for (int step = 0; step < 2; step++) {
+                            if (stepFleeingThief(e)) {
+                                shifted = true;
+                            } else {
+                                break;
+                            }
+                        }
+                        if (shifted && enemyVisible(e)) {
+                            setMessage(Localization.t("msg.vampire_bat_shift", e.label()));
+                        }
+                    }
+                    recordEvent("vampire_charm_bat");
                 } else if (e.hasSkill(EnemySkill.HIT_AND_RUN) && e.stuckStage == 0) {
-                    // 逃げ出した鳥：攻撃後に1歩離脱する逃走寄り行動（Issue #243）。
+                    // 逃げ出した鳥・チュパカブラ：攻撃後に1歩離脱する逃走寄り行動（Issue #243 / #387）。
                     if (stepFleeingThief(e) && enemyVisible(e)) {
                         setMessage(Localization.t("msg.bird_retreat", e.label()));
                     }

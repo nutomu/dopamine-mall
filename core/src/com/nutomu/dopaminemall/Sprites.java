@@ -749,15 +749,30 @@ public class Sprites {
                 return "rabbit";
             case ESCAPED_DOG:
             case MOUSE_UMA:
+            case CHUPACABRA:
+            case CERBERUS:
                 return "dog";
             case ESCAPED_SNAKE:
             case TSUCHINOKO:
+            case KAPPA:
+            case BASILISK:
                 return "tsuchinoko";
             case REAL_VILLAIN:
             case YETI:
+            case BIGFOOT:
                 return "yeti";
+            case MOTHMAN:
+            case COCKATRICE:
+            case TENGU:
+                return "rabbit";
+            case JIANGSHI:
+            case ZOMBIE:
+            case VAMPIRE:
+                return "guard";
+            case LESSER_ANGEL:
             case ANGEL:
                 return "angel";
+            case KIRIN:
             case LION_GOD:
                 return "lion";
             case MANAGER:
@@ -1003,15 +1018,30 @@ public class Sprites {
                 return cachedRegion("rabbit");
             case ESCAPED_DOG:
             case MOUSE_UMA:
+            case CHUPACABRA:
+            case CERBERUS:
                 return cachedRegion("dog");
             case ESCAPED_SNAKE:
             case TSUCHINOKO:
+            case KAPPA:
+            case BASILISK:
                 return cachedRegion("tsuchinoko");
             case REAL_VILLAIN:
             case YETI:
+            case BIGFOOT:
                 return cachedRegion("yeti");
+            case MOTHMAN:
+            case COCKATRICE:
+            case TENGU:
+                return cachedRegion("rabbit");
+            case JIANGSHI:
+            case ZOMBIE:
+            case VAMPIRE:
+                return cachedRegion("guard");
+            case LESSER_ANGEL:
             case ANGEL:
                 return cachedRegion("angel");
+            case KIRIN:
             case LION_GOD:
                 return cachedRegion("lion");
             case MANAGER:
