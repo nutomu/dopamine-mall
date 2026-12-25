@@ -218,4 +218,80 @@ public class ThiefFleeLogicTest {
         assertTrue(MallScreen.shouldAttemptAdhesiveEscape(
                 thief.stuckStage, dist, thief.isFleeingThief()));
     }
+
+    @Test
+    public void warpDestinationExcludesStairsEscalatorAndFloorGimmicks() {
+        Floor f = makeOpenFloor(30, 30);
+        // 遠い通常部屋 (20..23, 20..22) に12マス用意し、安全マス (23, 22) 以外を
+        // 階段・エスカレーター・各種床ギミックで埋める（Issue #412）
+        f.addRoom(20, 20, 23, 22);
+        f.escX = 20;
+        f.escY = 20;
+        f.stairX = 21;
+        f.stairY = 20;
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.MINE, 22, 20));
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.PITFALL, 23, 20));
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.ADHESIVE, 20, 21));
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.LAUNCH, 21, 21));
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.WARP_RANDOM, 22, 21));
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.SWITCH, 23, 21));
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.HEAL, 20, 22));
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.DP, 21, 22));
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.SLIPPERY, 22, 22));
+
+        Random rng = new Random(123L);
+        for (int i = 0; i < 50; i++) {
+            int[] dest = ThiefFleeLogic.findWarpDestination(f, 3, 3, MallScreen.SIGHT, rng,
+                    new ThiefFleeLogic.TilePredicate() {
+                        @Override
+                        public boolean test(int x, int y) {
+                            return true;
+                        }
+                    });
+            assertNotNull(dest);
+            assertEquals("Only safe tile x=23 should be selected", 23, dest[0]);
+            assertEquals("Only safe tile y=22 should be selected", 22, dest[1]);
+        }
+    }
+
+    @Test
+    public void warpDestinationReturnsNullWhenOnlyStairsAndGimmicksExistOutsideSight() {
+        Floor f = makeOpenFloor(20, 20);
+        // 視界外候補を通路3マス (10..12, 2) のみに制限し、すべて階段・エスカレーター・ギミックで埋める
+        f.escX = 10;
+        f.escY = 2;
+        f.stairX = 11;
+        f.stairY = 2;
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.MINE, 12, 2));
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.PITFALL, 13, 2));
+        f.gimmicks.add(new Floor.Gimmick(Floor.GimmickKind.ADHESIVE, 14, 2));
+
+        int[] dest = ThiefFleeLogic.findWarpDestination(f, 2, 2, MallScreen.SIGHT, new Random(99L),
+                new ThiefFleeLogic.TilePredicate() {
+                    @Override
+                    public boolean test(int x, int y) {
+                        return y == 2 && x >= 10 && x <= 14;
+                    }
+                });
+        assertNull("Should not warp onto stairs, escalator, or floor gimmicks", dest);
+    }
+
+    @Test
+    public void warpDestinationAllowsInactiveMineTileConsistentWithGimmickAt() {
+        Floor f = makeOpenFloor(20, 20);
+        Floor.Gimmick disarmedMine = new Floor.Gimmick(Floor.GimmickKind.MINE, 15, 2);
+        disarmedMine.active = false;
+        f.gimmicks.add(disarmedMine);
+
+        int[] dest = ThiefFleeLogic.findWarpDestination(f, 2, 2, MallScreen.SIGHT, new Random(17L),
+                new ThiefFleeLogic.TilePredicate() {
+                    @Override
+                    public boolean test(int x, int y) {
+                        return x == 15 && y == 2;
+                    }
+                });
+        assertNotNull("Disarmed mine (gimmickAt == null) should remain valid", dest);
+        assertEquals(15, dest[0]);
+        assertEquals(2, dest[1]);
+    }
 }
