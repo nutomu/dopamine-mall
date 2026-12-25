@@ -314,6 +314,8 @@ public class MallScreen implements Screen, InputProcessor {
     private int consecutiveWallBumps = 0;
     /** 現在プレイヤーが入っている施設（同一施設内での再通知を防ぐ、Issue #147）。 */
     private FacilityPlacement currentFacility = null;
+    /** 現フロアで初回入室バナーを表示済みの部屋ID（再入室時の重複表示を防ぐ、Issue #447）。 */
+    private final java.util.Set<Integer> announcedRoomIds = new java.util.HashSet<Integer>();
     /** 倍速時の敵ターン省略トグル（隔回で敵が行動しない＝2回行動）。 */
     private boolean playerHasteToggle = false;
     // ---- ドーパミンシステム（2026-12-13決定） ----
@@ -1002,6 +1004,10 @@ public class MallScreen implements Screen, InputProcessor {
         infoDeskAnnounced = false;
         toiletAnnounced = false;
         currentFacility = facilityAt(playerX, playerY);
+        announcedRoomIds.clear();
+        if (floor.inBounds(playerX, playerY) && floor.roomId[playerX][playerY] >= 0) {
+            announcedRoomIds.add(floor.roomId[playerX][playerY]);
+        }
         monsterHouseMusic = false;
         // 前の階の下部バナーが残らないようにする（ログ履歴自体はフロアを跨いで保持。Issue #177）。
         quickActionSelector.reset();
@@ -3950,13 +3956,45 @@ public class MallScreen implements Screen, InputProcessor {
      * 案内所（Q6決定）：階段の方角と距離を教える。トイレは表示のみ
      * （安全地帯は2026-12-13に廃止）。
      */
+    /**
+     * 現在座標で中央部屋名バナーを表示すべきタイトルを返す（Issue #447）。
+     * 入口を持つ閉空間（roomId >= 0、ボス部屋除く）へそのフロアで初めて入ったときのみ
+     * 施設名またはテナント店種名を返し、通路・広い空間・再入室時は null を返す。
+     */
+    static String resolveRoomEntryBannerTitle(Floor floor, int x, int y,
+            java.util.Set<Integer> announcedRoomIds) {
+        if (floor == null || !floor.inBounds(x, y)) {
+            return null;
+        }
+        int rid = floor.roomId[x][y];
+        if (rid < 0) {
+            return null;
+        }
+        if (announcedRoomIds != null && announcedRoomIds.contains(rid)) {
+            return null;
+        }
+        RoomInfo info = floor.roomInfoById(rid);
+        if (info == null) {
+            return null;
+        }
+        String title = info.bannerTitle();
+        if (title == null) {
+            return null;
+        }
+        if (announcedRoomIds != null) {
+            announcedRoomIds.add(rid);
+        }
+        return title;
+    }
+
     private void checkFacilityEntry() {
+        String roomBanner = resolveRoomEntryBannerTitle(floor, playerX, playerY, announcedRoomIds);
+        if (roomBanner != null) {
+            notificationBanner.showCenter(floorNumber + "F", roomBanner);
+        }
         FacilityPlacement fp = facilityAt(playerX, playerY);
         if (fp != currentFacility) {
             currentFacility = fp;
-            if (fp != null) {
-                notificationBanner.showCenter(floorNumber + "F", fp.kind.label());
-            }
         }
         if (fp == null) {
             Prop p = propAt(playerX, playerY);

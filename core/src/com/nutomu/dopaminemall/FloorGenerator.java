@@ -308,6 +308,7 @@ public class FloorGenerator {
             floor.bossRoomY1 = y1 - 1;
             floor.bossDoorX = dx;
             floor.bossDoorY = dy;
+            floor.rooms.add(new RoomInfo(roomId, x0, y0, x1, y1, 1, true));
             Enemy.Kind spawnKind = Enemy.bossKind(floorNumber);
             floor.bossSpawnW = spawnKind == null ? 1 : spawnKind.tileWidth();
             floor.bossSpawnH = spawnKind == null ? 1 : spawnKind.tileHeight();
@@ -643,11 +644,11 @@ public class FloorGenerator {
         return f;
     }
 
-    /** テナント区画を1部屋作る。壁で囲み、通路側に1〜2か所の入口を開け、中に棚を置く。 */
+    /** テナント区画を1部屋作る。壁で囲み、通路側に1〜2か所の入口を開け、RoomInfo を登録する（Issue #447）。 */
     private static void buildRoom(Floor f, int x0, int y0, int x1, int y1, Random random) {
         // 部屋として登録する（未入室の間は暗く表示し、中身を見せない。
         // 2026-12-13決定）。ドアのタイルは後で roomId を -1 に戻す。
-        f.addRoom(x0, y0, x1, y1);
+        int rid = f.addRoom(x0, y0, x1, y1);
         for (int x = x0; x <= x1; x++) {
             f.tiles[x][y0] = Floor.Tile.WALL;
             f.tiles[x][y1] = Floor.Tile.WALL;
@@ -671,8 +672,8 @@ public class FloorGenerator {
         if (x1 < f.w - 2) {
             edges.add(3); // 右辺：右の通路に開く
         }
-        List<int[]> doors = new ArrayList<int[]>();
         int doorCount = 1 + random.nextInt(2);
+        int actualDoors = 0;
         for (int i = 0; i < doorCount; i++) {
             int edge = edges.get(random.nextInt(edges.size()));
             int dx;
@@ -695,30 +696,12 @@ public class FloorGenerator {
             // 入るまで暗いまま）。
             f.roomId[dx][dy] = -1;
             // タスク44：ドアの位置を記録する（描画で目立たせるため）。
-            f.doors[dx][dy] = true;
-            doors.add(new int[]{dx, dy});
+            if (!f.doors[dx][dy]) {
+                f.doors[dx][dy] = true;
+                actualDoors++;
+            }
         }
-        // 棚は1マス独立の島配置にする（横連続で繰り返しに見えるのを防ぐ、Issue #441）。
-        int shelfCount = 1 + random.nextInt(2);
-        for (int i = 0; i < shelfCount; i++) {
-            int sx = x0 + 1 + random.nextInt(x1 - x0 - 1);
-            // 棚は北側の壁際にだけ置く（正面の画像しかないため。南を向いて部屋の中に向く）。
-            int sy = y0 + 1;
-            if (f.tiles[sx][sy] != Floor.Tile.FLOOR || hasHorizontalAdjacentShelf(f, sx, sy)) {
-                continue;
-            }
-            boolean nearDoor = false;
-            for (int[] d : doors) {
-                if (Math.abs(d[0] - sx) + Math.abs(d[1] - sy) <= 1) {
-                    nearDoor = true;
-                    break;
-                }
-            }
-            if (nearDoor) {
-                continue;
-            }
-            f.tiles[sx][sy] = Floor.Tile.SHELF;
-        }
+        f.rooms.add(new RoomInfo(rid, x0, y0, x1, y1, actualDoors, false));
     }
 
     /** 左右に隣接する棚（SHELF）が存在するか（島配置の維持用、Issue #441）。 */
@@ -1170,42 +1153,159 @@ public class FloorGenerator {
             kinds.add(k);
         }
         Collections.shuffle(kinds, random);
+
+        // 既存の閉空間（テナント区画）のうち、ボス部屋等で上書きされていない有効な部屋を収集（Issue #447）。
+        List<RoomInfo> availableTenantRooms = new ArrayList<RoomInfo>();
+        for (int i = 0; i < floor.rooms.size(); i++) {
+            RoomInfo room = floor.rooms.get(i);
+            if (!room.bossRoom && room.hasEntrance() && isIntactEnclosedRoom(floor, room)
+                    && !roomContainsReservedTile(floor, room)) {
+                availableTenantRooms.add(room);
+            }
+        }
+        Collections.shuffle(availableTenantRooms, random);
+
+        int roomCursor = 0;
         for (int i = 0; i < count; i++) {
-            placeFacility(floor, kinds.get(i), random);
+            Facility kind = kinds.get(i);
+            if (roomCursor < availableTenantRooms.size()) {
+                RoomInfo room = availableTenantRooms.get(roomCursor++);
+                assignFacilityToRoom(floor, room, kind, random);
+            } else {
+                placeDedicatedFacilityRoom(floor, kind, random);
+            }
+        }
+
+        // 施設が割り当てられなかった残りのテナント閉空間へ少数4種の店種を割り当てて家具を配置（Issue #447）。
+        TenantShopType[] shopTypes = TenantShopType.values();
+        for (int i = 0; i < floor.rooms.size(); i++) {
+            RoomInfo room = floor.rooms.get(i);
+            if (room.bossRoom || room.facility != null || !room.hasEntrance()
+                    || !isIntactEnclosedRoom(floor, room)) {
+                continue;
+            }
+            TenantShopType shop = shopTypes[random.nextInt(shopTypes.length)];
+            room.shopType = shop;
+            decorateTenantShopInterior(floor, room, shop, random);
         }
     }
 
+    /** 部屋の外周が壁またはドアで閉じられており、内側がすべてこの部屋IDのまま残っているか検証する。 */
+    private static boolean isIntactEnclosedRoom(Floor floor, RoomInfo room) {
+        if (room.x1 - room.x0 < 3 || room.y1 - room.y0 < 3) {
+            return false;
+        }
+        int doorCount = 0;
+        for (int x = room.x0; x <= room.x1; x++) {
+            for (int y = room.y0; y <= room.y1; y++) {
+                if (!floor.inBounds(x, y)) {
+                    return false;
+                }
+                boolean perimeter = (x == room.x0 || x == room.x1 || y == room.y0 || y == room.y1);
+                if (perimeter) {
+                    if (floor.doors[x][y] && floor.tiles[x][y] == Floor.Tile.FLOOR) {
+                        doorCount++;
+                    } else if (floor.tiles[x][y] != Floor.Tile.WALL) {
+                        return false;
+                    }
+                } else {
+                    if (floor.roomId[x][y] != room.roomId || floor.isInBossRoom(x, y)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return doorCount > 0;
+    }
+
+    /** 部屋の内側にスタート・階段・エスカレーターが含まれているか。 */
+    private static boolean roomContainsReservedTile(Floor floor, RoomInfo room) {
+        for (int x = room.x0 + 1; x <= room.x1 - 1; x++) {
+            for (int y = room.y0 + 1; y <= room.y1 - 1; y++) {
+                if ((x == floor.startX && y == floor.startY)
+                        || (x == floor.escX && y == floor.escY)
+                        || (x == floor.stairX && y == floor.stairY)
+                        || floor.isInBossRoom(x, y)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 既存の閉空間（部屋）へ施設を割り当て、内側へ施設家具を配置する。 */
+    private static void assignFacilityToRoom(Floor floor, RoomInfo room, Facility kind, Random random) {
+        room.facility = kind;
+        int ix0 = room.x0 + 1;
+        int iy0 = room.y0 + 1;
+        int ix1 = room.x1 - 1;
+        int iy1 = room.y1 - 1;
+        decorateFacilityInterior(floor, ix0, iy0, ix1, iy1, kind, random);
+        floor.facilities.add(new FacilityPlacement(kind, ix0, iy0, ix1, iy1, room.roomId));
+    }
+
     /**
-     * 施設1つを空いている床の範囲に置く。置ける場所が見つからなければ置かない。
-     * 部屋の広さは幅4〜6・高さ3〜5。範囲内はすべて床で、スタート・階段・
-     * エスカレーターから離れ、既存の施設と重ならないこと。家具は部屋の端に沿って置く
-     * （中央の通路を空ける）。フードコートはテーブルの隣に椅子も置く。
+     * スーパーやイベントなど既存テナント部屋がないフロアで、壁と入口を持つ専用の小部屋を彫って
+     * 施設を配置する（Issue #447）。壁のない開けた空間へは配置しない。
      */
-    private static void placeFacility(Floor floor, Facility kind, Random random) {
-        for (int tries = 0; tries < 80; tries++) {
-            int w = 4 + random.nextInt(3);
-            int h = 3 + random.nextInt(3);
-            int x0 = 1 + random.nextInt(floor.w - 2 - w);
-            int y0 = 1 + random.nextInt(floor.h - 2 - h);
-            int x1 = x0 + w - 1;
-            int y1 = y0 + h - 1;
+    private static void placeDedicatedFacilityRoom(Floor floor, Facility kind, Random random) {
+        for (int tries = 0; tries < 100; tries++) {
+            int iw = 4 + random.nextInt(3); // 内幅 4..6
+            int ih = 3 + random.nextInt(2); // 内高 3..4
+            int ow = iw + 2;
+            int oh = ih + 2;
+            if (floor.w - 2 <= ow || floor.h - 2 <= oh) {
+                return;
+            }
+            // スーパー等の端にも収まりやすくするため、半分は外周壁に接する候補、半分は独立小部屋候補を試す。
+            int ox0;
+            int oy0;
+            boolean attachSouthBorder = (tries % 2 == 0);
+            if (attachSouthBorder) {
+                ox0 = 2 + random.nextInt(Math.max(1, floor.w - 4 - ow + 1));
+                oy0 = floor.h - oh; // 南壁がフロア外周壁 (h-1) と一致
+            } else {
+                ox0 = 2 + random.nextInt(Math.max(1, floor.w - 4 - ow + 1));
+                oy0 = 2 + random.nextInt(Math.max(1, floor.h - 4 - oh + 1));
+            }
+            int ox1 = ox0 + ow - 1;
+            int oy1 = oy0 + oh - 1;
+            if (ox0 < 0 || oy0 < 0 || ox1 >= floor.w || oy1 >= floor.h) {
+                continue;
+            }
+
+            // 部屋本体（外周壁と一致する辺を除く）および外側1マス余裕がすべて床であることを確認。
+            // これにより部屋を彫ってもフロアの連結性を崩さず、入口の外側が必ず通路になる。
             boolean ok = true;
-            for (int x = x0; x <= x1 && ok; x++) {
-                for (int y = y0; y <= y1 && ok; y++) {
-                    if (floor.tiles[x][y] != Floor.Tile.FLOOR || floor.doors[x][y]) {
-                        // ドアのタイルに施設を重ねると家具で入口を塞ぎかねない。
-                        ok = false;
+            for (int x = ox0 - 1; x <= ox1 + 1 && ok; x++) {
+                for (int y = oy0 - 1; y <= oy1 + 1 && ok; y++) {
+                    if (!floor.inBounds(x, y)) {
+                        continue;
                     }
-                    if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= 3) {
-                        ok = false;
+                    boolean onSouthOuterBorder = (attachSouthBorder && y == floor.h - 1
+                            && x >= ox0 && x <= ox1);
+                    if (onSouthOuterBorder) {
+                        continue;
                     }
-                    if ((x == floor.escX && y == floor.escY)
-                            || (x == floor.stairX && y == floor.stairY)) {
-                        ok = false;
+                    if (y == floor.h - 1 || y == 0 || x == 0 || x == floor.w - 1) {
+                        if (x >= ox0 && x <= ox1 && y >= oy0 && y <= oy1) {
+                            ok = false;
+                        }
+                        continue;
                     }
-                    if (floor.isInBossRoom(x, y)
+                    if (floor.tiles[x][y] != Floor.Tile.FLOOR
+                            || floor.doors[x][y]
+                            || floor.roomId[x][y] >= 0
+                            || floor.isInBossRoom(x, y)
                             || (x == floor.bossDoorX && y == floor.bossDoorY)) {
                         ok = false;
+                    }
+                    if (x >= ox0 && x <= ox1 && y >= oy0 && y <= oy1) {
+                        if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= 3
+                                || (x == floor.escX && y == floor.escY)
+                                || (x == floor.stairX && y == floor.stairY)) {
+                            ok = false;
+                        }
                     }
                 }
             }
@@ -1213,7 +1313,7 @@ public class FloorGenerator {
                 continue;
             }
             for (FacilityPlacement p : floor.facilities) {
-                if (x0 <= p.x1 + 1 && x1 >= p.x0 - 1 && y0 <= p.y1 + 1 && y1 >= p.y0 - 1) {
+                if (ox0 <= p.x1 + 2 && ox1 >= p.x0 - 2 && oy0 <= p.y1 + 2 && oy1 >= p.y0 - 2) {
                     ok = false;
                     break;
                 }
@@ -1221,51 +1321,219 @@ public class FloorGenerator {
             if (!ok) {
                 continue;
             }
-            // 家具を置く。向きのある家具（筐体・棚・カウンター）は正面の画像しかないため、
-            // 部屋の北側の辺（y=y0）にだけ置く — 北側に置けば正面が部屋の中を向く。
-            // テーブルは向きが気にならないので、部屋の端ならどこでも置く。
-            // フードコートの椅子はテーブルの北側に置く（南向きに座ってテーブルに向く）。
-            // ゲームセンターが北側の壁に接している場合は壁デカールのみで表現し、
-            // 壁際の行（y0）に筐体オブジェクトを重ねない（Issue #244）。
-            boolean skipNorthFurniture = (kind == Facility.GAME_CENTER
-                    && hasFacilityWallRun(floor, x0, x1, y0 - 1));
-            int furniture = skipNorthFurniture ? 0 : kind.furnitureCount();
-            for (int i = 0; i < furniture; i++) {
-                int fx;
-                int fy;
-                if (kind.furnitureTile == Floor.Tile.TABLE) {
-                    // テーブル：部屋の端に沿ってランダムに。
-                    fx = x0 + random.nextInt(w);
-                    fy = (random.nextBoolean() || h <= 3) ? y0 : y1;
-                    if (random.nextBoolean()) {
-                        fx = random.nextBoolean() ? x0 : x1;
-                        fy = y0 + random.nextInt(h);
-                    }
-                } else {
-                    // 向きのある家具：北側の辺にだけ置く。
-                    fx = x0 + random.nextInt(w);
-                    fy = y0;
-                }
-                if (floor.tiles[fx][fy] != Floor.Tile.FLOOR) {
-                    continue;
-                }
-                if (kind.furnitureTile == Floor.Tile.SHELF
-                        && hasHorizontalAdjacentShelf(floor, fx, fy)) {
-                    continue;
-                }
-                floor.tiles[fx][fy] = kind.furnitureTile;
-                // フードコート：テーブルの北側に椅子を置く。
-                if (kind == Facility.FOOD_COURT) {
-                    int sx = fx;
-                    int sy = fy - 1;
-                    if (sy >= y0 && floor.tiles[sx][sy] == Floor.Tile.FLOOR) {
-                        floor.tiles[sx][sy] = Floor.Tile.SEAT;
-                    }
-                }
+
+            // 閉空間を彫る（壁で囲み、通路側へ入口ドアを1か所開ける）。
+            int rid = floor.addRoom(ox0, oy0, ox1, oy1);
+            for (int x = ox0; x <= ox1; x++) {
+                floor.tiles[x][oy0] = Floor.Tile.WALL;
+                floor.tiles[x][oy1] = Floor.Tile.WALL;
             }
-            floor.facilities.add(new FacilityPlacement(kind, x0, y0, x1, y1));
+            for (int y = oy0; y <= oy1; y++) {
+                floor.tiles[ox0][y] = Floor.Tile.WALL;
+                floor.tiles[ox1][y] = Floor.Tile.WALL;
+            }
+            // ドア候補辺：通路に面している辺から1か所選ぶ。
+            List<Integer> openEdges = new ArrayList<Integer>();
+            if (oy0 > 1) {
+                openEdges.add(0); // 北辺
+            }
+            if (!attachSouthBorder && oy1 < floor.h - 2) {
+                openEdges.add(1); // 南辺
+            }
+            if (ox0 > 1) {
+                openEdges.add(2); // 西辺
+            }
+            if (ox1 < floor.w - 2) {
+                openEdges.add(3); // 東辺
+            }
+            if (openEdges.isEmpty()) {
+                continue;
+            }
+            int edge = openEdges.get(random.nextInt(openEdges.size()));
+            int dx;
+            int dy;
+            if (edge == 0) {
+                dx = ox0 + 1 + random.nextInt(iw);
+                dy = oy0;
+            } else if (edge == 1) {
+                dx = ox0 + 1 + random.nextInt(iw);
+                dy = oy1;
+            } else if (edge == 2) {
+                dx = ox0;
+                dy = oy0 + 1 + random.nextInt(ih);
+            } else {
+                dx = ox1;
+                dy = oy0 + 1 + random.nextInt(ih);
+            }
+            floor.tiles[dx][dy] = Floor.Tile.FLOOR;
+            floor.roomId[dx][dy] = -1;
+            floor.doors[dx][dy] = true;
+
+            RoomInfo room = new RoomInfo(rid, ox0, oy0, ox1, oy1, 1, false);
+            room.facility = kind;
+            floor.rooms.add(room);
+            int ix0 = ox0 + 1;
+            int iy0 = oy0 + 1;
+            int ix1 = ox1 - 1;
+            int iy1 = oy1 - 1;
+            decorateFacilityInterior(floor, ix0, iy0, ix1, iy1, kind, random);
+            floor.facilities.add(new FacilityPlacement(kind, ix0, iy0, ix1, iy1, rid));
             return;
         }
+    }
+
+    /** 指定タイルがドアタイル自体またはドアに上下左右で隣接しているか（入口を塞がないための判定）。 */
+    private static boolean isNearDoor(Floor floor, int x, int y) {
+        if (floor.inBounds(x, y) && floor.doors[x][y]) {
+            return true;
+        }
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        for (int i = 0; i < dirs.length; i++) {
+            int nx = x + dirs[i][0];
+            int ny = y + dirs[i][1];
+            if (floor.inBounds(nx, ny) && floor.doors[nx][ny]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 施設部屋の内側 (x0..x1, y0..y1) に施設種別に応じた家具を配置する（ドア前と棚横連続を避ける）。 */
+    private static void decorateFacilityInterior(Floor floor, int x0, int y0, int x1, int y1,
+            Facility kind, Random random) {
+        if (kind.furnitureTile == null) {
+            return;
+        }
+        int w = x1 - x0 + 1;
+        int h = y1 - y0 + 1;
+        // ゲームセンターが北側の壁に接している場合は壁デカールのみで表現し、
+        // 壁際の行（y0）に筐体オブジェクトを重ねない（Issue #244）。
+        boolean skipNorthFurniture = (kind == Facility.GAME_CENTER
+                && hasFacilityWallRun(floor, x0, x1, y0 - 1));
+        int furniture = skipNorthFurniture ? 0 : kind.furnitureCount();
+        for (int i = 0; i < furniture; i++) {
+            int fx;
+            int fy;
+            if (kind.furnitureTile == Floor.Tile.TABLE) {
+                fx = x0 + random.nextInt(w);
+                fy = (random.nextBoolean() || h <= 3) ? y0 : y1;
+                if (random.nextBoolean()) {
+                    fx = random.nextBoolean() ? x0 : x1;
+                    fy = y0 + random.nextInt(h);
+                }
+            } else {
+                // 向きのある家具（筐体・棚・カウンター）：北側の辺にだけ置く。
+                fx = x0 + random.nextInt(w);
+                fy = y0;
+            }
+            if (floor.tiles[fx][fy] != Floor.Tile.FLOOR || isNearDoor(floor, fx, fy)) {
+                continue;
+            }
+            if ((fx == floor.startX && fy == floor.startY)
+                    || (fx == floor.escX && fy == floor.escY)
+                    || (fx == floor.stairX && fy == floor.stairY)) {
+                continue;
+            }
+            if (kind.furnitureTile == Floor.Tile.SHELF
+                    && hasHorizontalAdjacentShelf(floor, fx, fy)) {
+                continue;
+            }
+            floor.tiles[fx][fy] = kind.furnitureTile;
+            // フードコート：テーブルの北側に椅子を置く。
+            if (kind == Facility.FOOD_COURT) {
+                int sx = fx;
+                int sy = fy - 1;
+                if (sy >= y0 && floor.tiles[sx][sy] == Floor.Tile.FLOOR
+                        && !isNearDoor(floor, sx, sy)
+                        && (sx != floor.startX || sy != floor.startY)
+                        && (sx != floor.escX || sy != floor.escY)
+                        && (sx != floor.stairX || sy != floor.stairY)) {
+                    floor.tiles[sx][sy] = Floor.Tile.SEAT;
+                }
+            }
+        }
+    }
+
+    /** テナント店舗の内側へ店種（4種）に応じた暫定家具を配置する（Issue #447 第1段階）。 */
+    private static void decorateTenantShopInterior(Floor floor, RoomInfo room,
+            TenantShopType shop, Random random) {
+        int ix0 = room.x0 + 1;
+        int iy0 = room.y0 + 1;
+        int ix1 = room.x1 - 1;
+        int iy1 = room.y1 - 1;
+        int iw = ix1 - ix0 + 1;
+        int ih = iy1 - iy0 + 1;
+        if (iw <= 0 || ih <= 0) {
+            return;
+        }
+        switch (shop) {
+            case CAFE: {
+                // カフェ：テーブル＋北側椅子を2〜3組配置
+                int tables = 2 + random.nextInt(2);
+                for (int i = 0; i < tables; i++) {
+                    int tx = ix0 + random.nextInt(iw);
+                    int ty = iy0 + 1 + random.nextInt(Math.max(1, ih - 1));
+                    if (!canPlaceRoomFurniture(floor, tx, ty)) {
+                        continue;
+                    }
+                    floor.tiles[tx][ty] = Floor.Tile.TABLE;
+                    int sy = ty - 1;
+                    if (sy >= iy0 && canPlaceRoomFurniture(floor, tx, sy)) {
+                        floor.tiles[tx][sy] = Floor.Tile.SEAT;
+                    }
+                }
+                break;
+            }
+            case BOUTIQUE: {
+                // ブティック：北壁側にカウンター1＋島配置の棚1
+                placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.COUNTER, 1, random);
+                placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.SHELF, 1, random);
+                break;
+            }
+            case BOOKSTORE: {
+                // 書店：北壁側に島配置の棚1〜2＋室内に展示テーブル1
+                placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.SHELF, 1 + random.nextInt(2), random);
+                int tx = ix0 + random.nextInt(iw);
+                int ty = iy1;
+                if (canPlaceRoomFurniture(floor, tx, ty)) {
+                    floor.tiles[tx][ty] = Floor.Tile.TABLE;
+                }
+                break;
+            }
+            case GENERAL_STORE:
+            default: {
+                // 雑貨屋：北壁側に島配置の棚1〜2
+                placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.SHELF, 1 + random.nextInt(2), random);
+                break;
+            }
+        }
+    }
+
+    private static void placeNorthFurniture(Floor floor, int ix0, int iy0, int iw,
+            Floor.Tile tile, int count, Random random) {
+        for (int i = 0; i < count; i++) {
+            int fx = ix0 + random.nextInt(iw);
+            int fy = iy0;
+            if (!canPlaceRoomFurniture(floor, fx, fy)) {
+                continue;
+            }
+            if (tile == Floor.Tile.SHELF && hasHorizontalAdjacentShelf(floor, fx, fy)) {
+                continue;
+            }
+            floor.tiles[fx][fy] = tile;
+        }
+    }
+
+    private static boolean canPlaceRoomFurniture(Floor floor, int x, int y) {
+        if (!floor.inBounds(x, y) || floor.tiles[x][y] != Floor.Tile.FLOOR) {
+            return false;
+        }
+        if (isNearDoor(floor, x, y)) {
+            return false;
+        }
+        return (x != floor.startX || y != floor.startY)
+                && (x != floor.escX || y != floor.escY)
+                && (x != floor.stairX || y != floor.stairY);
     }
 
     /**
