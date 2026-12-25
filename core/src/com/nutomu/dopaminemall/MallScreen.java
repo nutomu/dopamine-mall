@@ -937,6 +937,9 @@ public class MallScreen implements Screen, InputProcessor {
         moveDist = 0f;
         // 階が変わったら連打の溜めは持ち越さない（Issue #15）。
         bufferedMoves.clear();
+        // 落とし穴・跳ね上げ床等で enemyTurn() を通らず階移動した際に
+        // 直前の歩行種別（TURN_ACTION_WALK）を次フロアへ持ち越さない（Issue #421）。
+        resetPendingTurnAction();
         pickupEffects.clear();
         mineExplosions.clear();
         particles.clear();
@@ -2443,6 +2446,8 @@ public class MallScreen implements Screen, InputProcessor {
             }
             checkBossRoomEntry();
             if (shouldStopSlipperySlideBeforeEnemyTurn(storyManager.isShowing())) {
+                // ボス戦前会話で enemyTurn() を通らず中断した際に TURN_ACTION_WALK を残留させない（Issue #421）。
+                resetPendingTurnAction();
                 return gimmickStop;
             }
             enemyTurn();
@@ -2476,6 +2481,20 @@ public class MallScreen implements Screen, InputProcessor {
      */
     static boolean shouldStopSlipperySlideBeforeEnemyTurn(boolean storyShowing) {
         return storyShowing;
+    }
+
+    /**
+     * 未消化のターン行動種別を {@link #TURN_ACTION_OTHER} へリセットする（Issue #421）。
+     * 階移動や滑る床でのボス戦前会話中断など、{@code enemyTurn()} を通らずに
+     * 早期 return する経路で {@code TURN_ACTION_WALK} が残留するのを防ぐ。
+     */
+    void resetPendingTurnAction() {
+        pendingTurnAction = TURN_ACTION_OTHER;
+    }
+
+    /** テスト用：現在の未消化ターン行動種別が歩行（{@code TURN_ACTION_WALK}）かどうかを返す。 */
+    boolean isPendingTurnActionWalk() {
+        return pendingTurnAction == TURN_ACTION_WALK;
     }
 
     /**
