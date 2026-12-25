@@ -605,6 +605,59 @@ final class MallOverlayRenderer {
         return y0 - 84f - row * lineH;
     }
 
+    /** 称号タブのテーブル列見出し高さ（Issue #446）。 */
+    static final float TITLE_TABLE_HEADER_H = 28f;
+    /** 称号テーブル列間の余白（px、Issue #446）。 */
+    static final float TITLE_COL_GAP = 14f;
+    /** 称号テーブルの固定幅「装備」列幅（px、Issue #446）。 */
+    static final float TITLE_EQUIP_COL_W = 86f;
+
+    /** タブに応じた行ベースラインY座標（称号タブは列見出し分だけ下へオフセット、Issue #446）。 */
+    static float encyclopediaRowBaselineForTab(float y0, float lineH, int tab, int row) {
+        if (tab == 1) {
+            return y0 - 84f - TITLE_TABLE_HEADER_H - row * lineH;
+        }
+        return encyclopediaRowBaseline(y0, lineH, row);
+    }
+
+    /**
+     * 称号一覧テーブルの固定列レイアウトを返す（Issue #446）。
+     * 戻り値: {equipX, equipW, nameX, nameW, effectX, effectW, condX, condW}。
+     * {@code inDungeon == true} の場合は解放条件列を非表示（condX=0, condW=0）とし、3列で横幅を活用する。
+     */
+    static float[] computeTitleTableColumns(float x0, float panelW, boolean inDungeon) {
+        float left = x0 + MENU_TEXT_X_OFFSET;
+        float right = x0 + panelW - MENU_PAD_X;
+        float equipX = left;
+        float equipW = TITLE_EQUIP_COL_W;
+        float nameX = equipX + equipW + TITLE_COL_GAP;
+        float rem = Math.max(60f, right - nameX);
+        if (inDungeon) {
+            float nameW = Math.round((rem - TITLE_COL_GAP) * 0.44f);
+            float effectX = nameX + nameW + TITLE_COL_GAP;
+            float effectW = Math.max(40f, right - effectX);
+            return new float[]{equipX, equipW, nameX, nameW, effectX, effectW, 0f, 0f};
+        }
+        float avail = rem - TITLE_COL_GAP * 2f;
+        float nameW = Math.round(avail * 0.30f);
+        float effectX = nameX + nameW + TITLE_COL_GAP;
+        float effectW = Math.round(avail * 0.33f);
+        float condX = effectX + effectW + TITLE_COL_GAP;
+        float condW = Math.max(40f, right - condX);
+        return new float[]{equipX, equipW, nameX, nameW, effectX, effectW, condX, condW};
+    }
+
+    /** 称号一覧の1行分の各列テキストを返す（inDungeon時は3列、タイトル画面時は4列。Issue #446）。 */
+    static String[] formatTitleTableCells(Encyclopedia.Title t, boolean equipped, boolean inDungeon) {
+        String badge = equipped ? Localization.t("enc.title_badge_equipped") : "";
+        String name = t.label();
+        String effect = t.buffLabel();
+        if (inDungeon) {
+            return new String[]{badge, name, effect};
+        }
+        return new String[]{badge, name, effect, t.conditionLabel()};
+    }
+
     static float shopMenuRowBaseline(float y0, float lineH, int row) {
         return y0 - 108f - row * lineH;
     }
@@ -927,24 +980,37 @@ final class MallOverlayRenderer {
      * 図鑑・称号の統合オーバーレイ描画（タブ切替、Issue #150 / #182 / #286）。
      * tab == 0: 図鑑（左一覧・右スプラッシュ＋段階別詳細）、tab == 1: 称号（達成率解放＋装備切替）。
      */
-    /** タブごとの図鑑・称号一覧の表示行数（称号タブは下部サマリー行のため1行余裕を持つ、Issue #265）。 */
+    /** タブごとの図鑑・称号一覧の表示行数（称号タブは列見出し＋下部サマリーのため2行余裕を持つ、Issue #265 / #446）。 */
     static int encyclopediaVisibleRowsForTab(int tab) {
-        return tab == 0 ? ENCYCLOPEDIA_VISIBLE_ROWS : Math.max(1, ENCYCLOPEDIA_VISIBLE_ROWS - 1);
+        return tab == 0 ? ENCYCLOPEDIA_VISIBLE_ROWS : Math.max(1, ENCYCLOPEDIA_VISIBLE_ROWS - 2);
     }
 
-    /** 解放済み称号（＋NONE）の1行表示テキストを組み立てる（Issue #265）。 */
+    /** 解放済み称号（＋NONE）の1行表示テキストを組み立てる（後方互換ヘルパー、Issue #265）。 */
     static String formatVisibleTitleRow(Encyclopedia.Title t, boolean equipped) {
         String statusTag = equipped ? Localization.t("enc.equipped") + " " : "";
         return statusTag + t.label() + "  -  " + t.buffLabel() + " (" + t.conditionLabel() + ")";
     }
 
-    /** 称号タブに表示される行テキスト一覧（未解放は含めず、末尾に未解放個数サマリーを添えるテスト用ヘルパー）。 */
+    /** 称号タブに表示される行テキスト一覧（タイトル画面相当・全列）。 */
     static List<String> buildTitleTabVisibleRows(Encyclopedia enc) {
+        return buildTitleTabVisibleRows(enc, false);
+    }
+
+    /** 称号タブに表示される行テキスト一覧（inDungeon で解放条件の表示有無を切り替え、Issue #446）。 */
+    static List<String> buildTitleTabVisibleRows(Encyclopedia enc, boolean inDungeon) {
         List<Encyclopedia.Title> visible = enc.visibleTitles();
         List<String> rows = new ArrayList<String>(visible.size());
         for (int i = 0; i < visible.size(); i++) {
             Encyclopedia.Title t = visible.get(i);
-            rows.add(formatVisibleTitleRow(t, enc.selectedTitle() == t));
+            String[] cells = formatTitleTableCells(t, enc.selectedTitle() == t, inDungeon);
+            StringBuilder sb = new StringBuilder();
+            for (int c = 0; c < cells.length; c++) {
+                if (c > 0 && sb.length() > 0 && !cells[c].isEmpty()) {
+                    sb.append(" | ");
+                }
+                sb.append(cells[c]);
+            }
+            rows.add(sb.toString());
         }
         return rows;
     }
@@ -1007,11 +1073,12 @@ final class MallOverlayRenderer {
             shapes.rect(artRect[0], artRect[1], 1.5f, artRect[3]);
             shapes.rect(artRect[0] + artRect[2] - 1.5f, artRect[1], 1.5f, artRect[3]);
         } else {
+            drawDivider(x0, panelW, y0 - ENCYCLOPEDIA_HEADER_H - TITLE_TABLE_HEADER_H);
             drawDivider(x0, panelW, titleNoteDividerY);
         }
 
         if (listSize > 0) {
-            float selBaseline = encyclopediaRowBaseline(y0, lineH, visibleRow);
+            float selBaseline = encyclopediaRowBaselineForTab(y0, lineH, tab, visibleRow);
             float selWidth = (tab == 0 ? ENCYCLOPEDIA_LIST_W : panelW) - 24f;
             shapes.setColor(1f, 0.85f, 0.2f, 0.22f);
             shapes.rect(x0 + 12f, selBaseline - 23f, selWidth, lineH);
@@ -1129,31 +1196,91 @@ final class MallOverlayRenderer {
                 }
             }
         } else {
-            // 称号タブ（Issue #265）：NONE＋解放済み称号のみを一覧表示し、未解放は名前・条件を出さず個数のみフッターへ表示する。
-            final float maxTitleTextW = panelW - MENU_TEXT_X_OFFSET - 20f;
-            TextWidthMeasurer titleMeasurer = new TextWidthMeasurer() {
+            // 称号タブ（Issue #265 / #446）：固定幅テーブル（列見出し・装備列バッジ・選択ハイライト両立）。
+            // ゲーム中（inDungeon == true）は解放条件列を完全非表示にして3列で横幅を活用する。
+            float[] cols = computeTitleTableColumns(x0, panelW, inDungeon);
+            float equipX = cols[0];
+            float equipW = cols[1];
+            float nameX = cols[2];
+            float nameW = cols[3];
+            float effectX = cols[4];
+            float effectW = cols[5];
+            float condX = cols[6];
+            float condW = cols[7];
+
+            float headerY = y0 - ENCYCLOPEDIA_HEADER_H - 7f;
+            smallFont.setColor(0.72f, 0.76f, 0.84f, 0.95f);
+            smallFont.draw(batch, Localization.t("enc.title_col_equip"), equipX, headerY);
+            smallFont.draw(batch, Localization.t("enc.title_col_name"), nameX, headerY);
+            smallFont.draw(batch, Localization.t("enc.title_col_effect"), effectX, headerY);
+            if (!inDungeon) {
+                smallFont.draw(batch, Localization.t("enc.title_col_cond"), condX, headerY);
+            }
+
+            TextWidthMeasurer hudMeasurer = new TextWidthMeasurer() {
                 @Override
                 public float measure(String s) {
                     layout.setText(hudFont, s);
                     return layout.width;
                 }
             };
+            TextWidthMeasurer smallMeasurer = new TextWidthMeasurer() {
+                @Override
+                public float measure(String s) {
+                    layout.setText(smallFont, s);
+                    return layout.width;
+                }
+            };
+            Texture whitePixel = sprites != null ? sprites.whitePixel : null;
             int end = Math.min(visibleTitles.size(), windowStart + maxRows);
             for (int i = windowStart; i < end; i++) {
-                float rowY = encyclopediaRowBaseline(y0, lineH, i - windowStart);
+                float rowY = encyclopediaRowBaselineForTab(y0, lineH, tab, i - windowStart);
                 Encyclopedia.Title t = visibleTitles.get(i);
                 boolean equipped = enc.selectedTitle() == t;
                 boolean sel = (i == clampedCursor);
-                if (sel) {
-                    hudFont.setColor(Color.YELLOW);
-                } else if (equipped) {
-                    hudFont.setColor(Color.CYAN);
-                } else {
-                    hudFont.setColor(Color.WHITE);
+                String[] cells = formatTitleTableCells(t, equipped, inDungeon);
+
+                // 装備列：固定幅のシアン系バッジ（カーソル選択時の黄色と競合せず同時に判別可能）。
+                if (equipped) {
+                    float badgeH = 22f;
+                    float badgeY = rowY - 19f;
+                    if (whitePixel != null) {
+                        batch.setColor(0.10f, 0.70f, 0.85f, 0.28f);
+                        batch.draw(whitePixel, equipX, badgeY, equipW, badgeH);
+                        batch.setColor(0.30f, 0.90f, 1.0f, 0.92f);
+                        batch.draw(whitePixel, equipX, badgeY + badgeH - 1.2f, equipW, 1.2f);
+                        batch.draw(whitePixel, equipX, badgeY, equipW, 1.2f);
+                        batch.draw(whitePixel, equipX, badgeY, 1.2f, badgeH);
+                        batch.draw(whitePixel, equipX + equipW - 1.2f, badgeY, 1.2f, badgeH);
+                        batch.setColor(Color.WHITE);
+                    }
+                    String badgeText = truncateToWidth(cells[0], equipW - 8f, smallMeasurer);
+                    layout.setText(smallFont, badgeText);
+                    smallFont.setColor(Color.CYAN);
+                    smallFont.draw(batch, badgeText,
+                            equipX + (equipW - layout.width) * 0.5f,
+                            badgeY + (badgeH + layout.height) * 0.5f);
                 }
-                String rowText = truncateToWidth(formatVisibleTitleRow(t, equipped),
-                        maxTitleTextW, titleMeasurer);
-                hudFont.draw(batch, rowText, textX, rowY);
+
+                // 称号名列・効果列・解放条件列（各列ごとに幅省略して後ろの列をずらさない）。
+                hudFont.setColor(sel ? Color.YELLOW : Color.WHITE);
+                hudFont.draw(batch, truncateToWidth(cells[1], nameW, hudMeasurer), nameX, rowY);
+
+                if (sel) {
+                    smallFont.setColor(Color.YELLOW);
+                } else {
+                    smallFont.setColor(0.88f, 0.92f, 0.98f, 1f);
+                }
+                smallFont.draw(batch, truncateToWidth(cells[2], effectW, smallMeasurer), effectX, rowY - 1f);
+
+                if (!inDungeon) {
+                    if (sel) {
+                        smallFont.setColor(1f, 0.95f, 0.65f, 1f);
+                    } else {
+                        smallFont.setColor(Color.LIGHT_GRAY);
+                    }
+                    smallFont.draw(batch, truncateToWidth(cells[3], condW, smallMeasurer), condX, rowY - 1f);
+                }
             }
             String summary = enc.formatTitleSummary();
             smallFont.setColor(Color.LIGHT_GRAY);
