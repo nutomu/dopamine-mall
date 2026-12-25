@@ -3639,7 +3639,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (target.isBoss) {
             exp *= 5;
         }
-        // お金ドロップ（Q38・決定71：Phase 1。Issue #196 で10倍＋円表記。Issue #238 で 74F 狂乱副店長に金庫ボーナス追加）。
+        // お金ドロップ（Q38・決定71：Phase 1。Issue #196 で10倍＋円表記。Issue #238 で 74F 狂った副店長に金庫ボーナス追加）。
         int gold = calculateEnemyGoldDrop(target.kind, target.isBoss, floorNumber, playRng.nextInt(3));
         playerGold += gold;
         setMessage(Localization.t("msg.gold_gained", Localization.formatCurrency(gold)));
@@ -3651,10 +3651,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 74F 狂乱副店長（金庫イベント）撃破時の追加通貨ボーナス（Issue #238）。 */
+    /** 74F 狂った副店長（金庫イベント）撃破時の追加通貨ボーナス（Issue #238）。 */
     static final int MAD_ASSISTANT_MANAGER_VAULT_BONUS_GOLD = 10000;
 
-    /** 敵撃破時の獲得通貨量を計算する（74F 狂乱副店長はセリフに合わせた多額ボーナスを加算）。 */
+    /** 敵撃破時の獲得通貨量を計算する（74F 狂った副店長はセリフに合わせた多額ボーナスを加算）。 */
     static int calculateEnemyGoldDrop(Enemy.Kind kind, boolean isBoss, int floorNumber, int rngRoll0To2) {
         int gold = (2 + floorNumber + rngRoll0To2) * 10;
         if (isBoss) {

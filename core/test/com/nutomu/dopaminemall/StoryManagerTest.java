@@ -13,7 +13,7 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * StoryManager（Issue #169 / #238：導入・戦闘前掛け合い・ボス撃破後の表示制御、
- * 1行送り、既読スキップ設定、74F 狂乱副店長通貨ボーナス）の単体テスト。
+ * 1行送り、既読スキップ設定、74F 狂った副店長通貨ボーナス）の単体テスト。
  */
 public class StoryManagerTest {
 

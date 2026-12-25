@@ -894,9 +894,9 @@ public final class Localization {
                 "Bored... Oh, a huge mall. Might as well look around.",
                 "暇だ。。。でかいモールがあったな。適当に回ってみよう");
 
-        // 9F アルバイト 田中
+        // 9F バイト田中
         put("story.pre_boss_part_timer.title", "9F BOSS: PART-TIMER TANAKA",
-                "9F ボス：アルバイト 田中");
+                "9F ボス：バイト田中");
         put("story.pre_boss_part_timer.line1",
                 "Hey, quit rampaging!",
                 "おい、お前たち暴れるな！");
@@ -904,7 +904,7 @@ public final class Localization {
                 "Huh? I'm not rampaging.",
                 "は？別に暴れてないし");
         put("story.boss_part_timer.title", "PART-TIMER TANAKA DEFEATED",
-                "アルバイト 田中 撃破");
+                "バイト田中 撃破");
         put("story.boss_part_timer.line1",
                 "He was probably just doing his job, being responsible and all... Beating him up was kind of fun, though.",
                 "仕事の責任感で止めに来ただけだろうな。。。ぶちのめしたら、ちょっと楽しくなってきた");
@@ -972,24 +972,24 @@ public final class Localization {
                 "Huh? What's that mean? Whatever, let's go.",
                 "は？どういう意味？まぁ、いいや、レッツゴー");
 
-        // 59F 狂乱バイト（田中）
-        put("story.pre_boss_mad_part_timer.title", "59F BOSS: MAD PART-TIMER",
-                "59F ボス：狂乱バイト");
+        // 59F 狂ったバイト田中
+        put("story.pre_boss_mad_part_timer.title", "59F BOSS: MAD PART-TIMER TANAKA",
+                "59F ボス：狂ったバイト田中");
         put("story.pre_boss_mad_part_timer.line1",
                 "Welcome. Welcome. ...Customers who rampage in the store will be asked to leave.",
                 "いらっしゃいませ。いらっしゃいませ。……店内で暴れるお客様は、退店していただきます");
         put("story.pre_boss_mad_part_timer.line2",
                 "Scary? His eyes aren't smiling.",
                 "こわ？目が笑ってないじゃん");
-        put("story.boss_mad_part_timer.title", "MAD PART-TIMER DEFEATED",
-                "狂乱バイト 撃破");
+        put("story.boss_mad_part_timer.title", "MAD PART-TIMER TANAKA DEFEATED",
+                "狂ったバイト田中 撃破");
         put("story.boss_mad_part_timer.line1",
                 "That part-timer I beat up before? He's politer than last time, but something's off.",
                 "前にぶちのめしたバイトか？この前より丁寧だけど、なんだか様子がおかしいな");
 
-        // 64F 狂乱バイトリーダー
+        // 64F 狂ったバイトリーダー
         put("story.pre_boss_mad_shift_leader.title", "64F BOSS: MAD SHIFT LEADER",
-                "64F ボス：狂乱バイトリーダー");
+                "64F ボス：狂ったバイトリーダー");
         put("story.pre_boss_mad_shift_leader.line1",
                 "You're the one who got Tanaka. ...A leader avenges his own.",
                 "田中をやったのはお前か。……部下の仇は、リーダーが取る");
@@ -997,29 +997,29 @@ public final class Localization {
                 "Tanaka? Who?",
                 "田中？誰？");
         put("story.boss_mad_shift_leader.title", "MAD SHIFT LEADER DEFEATED",
-                "狂乱バイトリーダー 撃破");
+                "狂ったバイトリーダー 撃破");
         put("story.boss_mad_shift_leader.line1",
                 "Something's definitely wrong here. It's like another world. Now we're getting somewhere!",
                 "やっぱりおかしい。異世界みたいじゃん。盛り上がってきたね！");
 
-        // 69F 狂乱社員（エリート社員）
-        put("story.pre_boss_mad_employee.title", "69F BOSS: MAD EMPLOYEE",
-                "69F ボス：狂乱社員");
+        // 69F 狂ったエリート社員
+        put("story.pre_boss_mad_employee.title", "69F BOSS: MAD ELITE EMPLOYEE",
+                "69F ボス：狂ったエリート社員");
         put("story.pre_boss_mad_employee.line1",
                 "Don't look down on me, commoner. ...I'll have to teach you your place.",
                 "私を見下すな、凡人。……わからせてやらないといけないな");
         put("story.pre_boss_mad_employee.line2",
                 "Ooh, nice. Let's go.",
                 "おぉ、いいね。やろうぜ");
-        put("story.boss_mad_employee.title", "MAD EMPLOYEE DEFEATED",
-                "狂乱社員 撃破");
+        put("story.boss_mad_employee.title", "MAD ELITE EMPLOYEE DEFEATED",
+                "狂ったエリート社員 撃破");
         put("story.boss_mad_employee.line1",
                 "Things are getting pretty inhuman around here. Can't wait to see what's next.",
                 "だいぶん人間離れしてきたな。この先が楽しみだ");
 
-        // 74F 狂乱副店長
+        // 74F 狂った副店長
         put("story.pre_boss_mad_assistant_manager.title", "74F BOSS: MAD ASSISTANT MANAGER",
-                "74F ボス：狂乱副店長");
+                "74F ボス：狂った副店長");
         put("story.pre_boss_mad_assistant_manager.line1",
                 "Don't touch my money! ...You're after the safe too, aren't you?",
                 "私の金に触るな！……君も、金庫を狙いに来たんだろう");
@@ -1027,14 +1027,14 @@ public final class Localization {
                 "Not really. Well, taking it from a monster is fair game.",
                 "狙ってないけど。まぁ化け物から奪うなら問題ないか");
         put("story.boss_mad_assistant_manager.title", "MAD ASSISTANT MANAGER DEFEATED",
-                "狂乱副店長 撃破");
+                "狂った副店長 撃破");
         put("story.boss_mad_assistant_manager.line1",
                 "That's a lot. What should I buy...",
                 "結構あるね。何買おうかな。。。");
 
-        // 79F 狂乱店長
+        // 79F 狂った店長
         put("story.pre_boss_mad_manager.title", "79F BOSS: MAD MANAGER",
-                "79F ボス：狂乱店長");
+                "79F ボス：狂った店長");
         put("story.pre_boss_mad_manager.line1",
                 "NO ONE... SHALL... PASS...",
                 "ナンピトモ、ココヲ、トオシテハ、ナラン");
@@ -1042,7 +1042,7 @@ public final class Localization {
                 "Manager...? The one who told me to run?",
                 "店長……？あの時、逃げろって言ってた人？");
         put("story.boss_mad_manager.title", "MAD MANAGER DEFEATED",
-                "狂乱店長 撃破");
+                "狂った店長 撃破");
         put("story.boss_mad_manager.line1",
                 "The manager was trying to keep me away from all this madness. Well, I'm going anyway.",
                 "店長は、この狂った状況から遠ざけようとしてくれたんだね。まぁ、言われても行くけど");
