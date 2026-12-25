@@ -12277,11 +12277,86 @@ public class MallScreen implements Screen, InputProcessor {
         viewport.update(width, height, true);
     }
 
-    @Override
-    public void pause() {
+    /** ホールド移動の経過・方向・停止ロックをリセットする（Issue #351）。 */
+    void resetHoldMove() {
+        holdMoveTimer = 0f;
+        holdMoveDx = 0;
+        holdMoveDy = 0;
+        holdMoveBlocked = false;
+    }
+
+    /**
+     * pause() / hide() 共通の入力状態クリア（Issue #37 / #351）。
+     * フォーカス喪失中に keyUp() を取りこぼしても、復帰後にクイックアクションUIが
+     * 開きっぱなし／再入ロック残りのままになったり、ホールド・予約・ダッシュ状態から
+     * 意図しない1歩や向き変更が発生したりしないようにする。
+     */
+    void clearInputStateOnPause() {
         heldKeys.clear();
         bufferedMoves.clear();
         lastDirectionKey = -1;
+        quickActionSelector.reset();
+        faceReserved = false;
+        dashDoneDx = 0;
+        dashDoneDy = 0;
+        dashLastDx = 0;
+        dashLastDy = 0;
+        dashBumpShown = false;
+        resetHoldMove();
+        resetHoldWait();
+    }
+
+    /** Issue #351 テスト用：pause() / hide() でクリアすべき入力状態が残っていないか確認する。 */
+    boolean hasAnyPauseClearableInputState() {
+        return !heldKeys.isEmpty()
+                || !bufferedMoves.isEmpty()
+                || lastDirectionKey != -1
+                || quickActionSelector.isOpen()
+                || quickActionSelector.isLockedUntilRelease()
+                || faceReserved
+                || dashDoneDx != 0
+                || dashDoneDy != 0
+                || dashLastDx != 0
+                || dashLastDy != 0
+                || dashBumpShown
+                || holdMoveTimer != 0f
+                || holdMoveDx != 0
+                || holdMoveDy != 0
+                || holdMoveBlocked
+                || holdWaitTimer != 0f
+                || holdWaitRepeating
+                || holdWaitBlocked;
+    }
+
+    /** Issue #351 テスト用：ホールド系入力の1フレーム更新を呼び出す。 */
+    void tickHeldInputForTest(float delta) {
+        updateHeldInput(delta);
+    }
+
+    /** Issue #351 テスト用：ホールド・ダッシュ系に非初期状態を一括設定する。 */
+    void seedHoldAndDashInputStateForTest() {
+        heldKeys.add(Integer.valueOf(Input.Keys.RIGHT));
+        heldKeys.add(Integer.valueOf(Input.Keys.SHIFT_LEFT));
+        bufferedMoves.add(new int[] { 1, 0 });
+        lastDirectionKey = Input.Keys.RIGHT;
+        faceReserved = true;
+        dashDoneDx = 1;
+        dashDoneDy = 0;
+        dashLastDx = 1;
+        dashLastDy = 0;
+        dashBumpShown = true;
+        holdMoveTimer = 0.25f;
+        holdMoveDx = 1;
+        holdMoveDy = 0;
+        holdMoveBlocked = true;
+        holdWaitTimer = 0.5f;
+        holdWaitRepeating = true;
+        holdWaitBlocked = true;
+    }
+
+    @Override
+    public void pause() {
+        clearInputStateOnPause();
     }
 
     @Override
@@ -12290,9 +12365,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     @Override
     public void hide() {
-        heldKeys.clear();
-        bufferedMoves.clear();
-        lastDirectionKey = -1;
+        clearInputStateOnPause();
     }
 
     @Override
