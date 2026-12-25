@@ -43,6 +43,13 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "nuisance_streamer_",
         "arcade_clerk_",
         "employee_",
+        "shift_leader_",
+        "assistant_manager_",
+        "manager_",
+        "bear_mascot_",
+        "rabbit_mascot_",
+        "sentai_hero_",
+        "sentai_villain_",
     };
 
     /** sprites2d/characters.atlas に 8 方向＋基本絵が統合済みの従来敵キー。 */
@@ -85,6 +92,8 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "manager",
         "giant_bear",
         "archangel",
+        "npc_custom_shop",
+        "npc_reseller",
         // world.atlas: 家具・施設（9）
         "bookshelf",
         "shelf",
@@ -132,7 +141,8 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "marble",
         "battery",
         "golf_ball",
-        "bowling_ball"
+        "bowling_ball",
+        "hamburger"
     ));
 
     @Override
