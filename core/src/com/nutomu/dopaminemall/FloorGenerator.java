@@ -698,53 +698,47 @@ public class FloorGenerator {
             f.doors[dx][dy] = true;
             doors.add(new int[]{dx, dy});
         }
+        // 棚は1マス独立の島配置にする（横連続で繰り返しに見えるのを防ぐ、Issue #441）。
         int shelfCount = 1 + random.nextInt(2);
         for (int i = 0; i < shelfCount; i++) {
             int sx = x0 + 1 + random.nextInt(x1 - x0 - 1);
             // 棚は北側の壁際にだけ置く（正面の画像しかないため。南を向いて部屋の中に向く）。
             int sy = y0 + 1;
-            if (f.tiles[sx][sy] != Floor.Tile.FLOOR) {
+            if (f.tiles[sx][sy] != Floor.Tile.FLOOR || hasHorizontalAdjacentShelf(f, sx, sy)) {
                 continue;
             }
-            // 棚は2マス組になることがある。組の全マスがドアに隣接しないこと
-            // （2マス目だけがドアの真内側を塞いで部屋が密閉される事故があった。
-            // Issue #1）。
-            int[][] pair;
-            if (random.nextBoolean() && sx + 1 <= x1 - 1 && f.tiles[sx + 1][sy] == Floor.Tile.FLOOR) {
-                pair = new int[][]{{sx, sy}, {sx + 1, sy}};
-            } else if (sy + 1 <= y1 - 1 && f.tiles[sx][sy + 1] == Floor.Tile.FLOOR) {
-                pair = new int[][]{{sx, sy}, {sx, sy + 1}};
-            } else {
-                pair = new int[][]{{sx, sy}};
-            }
             boolean nearDoor = false;
-            for (int[] t : pair) {
-                for (int[] d : doors) {
-                    if (Math.abs(d[0] - t[0]) + Math.abs(d[1] - t[1]) <= 1) {
-                        nearDoor = true;
-                        break;
-                    }
+            for (int[] d : doors) {
+                if (Math.abs(d[0] - sx) + Math.abs(d[1] - sy) <= 1) {
+                    nearDoor = true;
+                    break;
                 }
             }
             if (nearDoor) {
                 continue;
             }
-            for (int[] t : pair) {
-                f.tiles[t[0]][t[1]] = Floor.Tile.SHELF;
-            }
+            f.tiles[sx][sy] = Floor.Tile.SHELF;
         }
     }
 
-    // ---- スーパーフロア：陳列棚の列で通路が格子状 ----
+    /** 左右に隣接する棚（SHELF）が存在するか（島配置の維持用、Issue #441）。 */
+    private static boolean hasHorizontalAdjacentShelf(Floor f, int x, int y) {
+        return (x - 1 >= 0 && f.tiles[x - 1][y] == Floor.Tile.SHELF)
+                || (x + 1 < f.w && f.tiles[x + 1][y] == Floor.Tile.SHELF);
+    }
+
+    // ---- スーパーフロア：陳列棚の島配置で通路が格子状 ----
 
     private static Floor buildSupermarket(Random random) {
         int w = 44;
         int h = 30;
         Floor f = new Floor(FloorType.SUPERMARKET, w, h);
         borderWalls(f);
+        // 棚が横連続して繰り返しに見えないよう、1マス以上空けた島配置にする（Issue #441）。
         for (int y = 6; y <= h - 6; y += 4) {
             for (int x = 3; x <= w - 4; x++) {
-                if ((x - 3) % 6 < 4) {
+                int mod = (x - 3) % 6;
+                if (mod == 0 || mod == 2) {
                     f.tiles[x][y] = Floor.Tile.SHELF;
                 }
             }
@@ -1199,6 +1193,10 @@ public class FloorGenerator {
                     fy = y0;
                 }
                 if (floor.tiles[fx][fy] != Floor.Tile.FLOOR) {
+                    continue;
+                }
+                if (kind.furnitureTile == Floor.Tile.SHELF
+                        && hasHorizontalAdjacentShelf(floor, fx, fy)) {
                     continue;
                 }
                 floor.tiles[fx][fy] = kind.furnitureTile;
