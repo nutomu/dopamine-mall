@@ -50,6 +50,8 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "rabbit_mascot_",
         "sentai_hero_",
         "sentai_villain_",
+        "escaped_dog_",
+        "escaped_bird_",
     };
 
     /** sprites2d/characters.atlas に 8 方向＋基本絵が統合済みの従来敵キー。 */
