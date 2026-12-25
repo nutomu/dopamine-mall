@@ -1113,7 +1113,8 @@ public class FloorGenerator {
         int[] st = farthestTile(f, dist, maxDist, esc[0], esc[1], random);
         f.stairX = st[0];
         f.stairY = st[1];
-        f.tiles[st[0]][st[1]] = Floor.Tile.STAIRS;
+        // Issue #455: 次階への出口は2か所ともエスカレーターへ統一する（互換のため座標フィールドは維持）。
+        f.tiles[st[0]][st[1]] = Floor.Tile.ESCALATOR;
     }
 
     /**

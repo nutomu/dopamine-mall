@@ -573,9 +573,9 @@ public class Sprites {
             case SEAT:
                 return bench;
             case ESCALATOR:
-                return escalator;
             case STAIRS:
-                return stairs;
+                // Issue #455: 旧 STAIRS タイルもエスカレーターへ見た目統一（stairs アセットは将来の背景装飾候補として保持）
+                return escalator;
             case FLOOR:
             default:
                 return floorMallA;

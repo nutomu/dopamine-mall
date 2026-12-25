@@ -1823,8 +1823,8 @@ public class MallScreen implements Screen, InputProcessor {
             beginPlayerAction();
             return;
         }
-        Floor.Tile t = floor.tiles[playerX][playerY];
-        recordEvent(t == Floor.Tile.ESCALATOR ? "escalator_up" : "stairs_up");
+        // Issue #455: 次階への出口はエスカレーターへ統一
+        recordEvent("escalator_up");
         sfx.play(SoundEffects.Se.STAIRS);
         boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
         encyclopedia.titleStats().onFloorCleared(floorNumber, dopamine);
@@ -3973,8 +3973,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (fp.kind == Facility.INFO_DESK && !infoDeskAnnounced) {
             infoDeskAnnounced = true;
-            int dx = floor.stairX - playerX;
-            int dy = floor.stairY - playerY;
+            int[] offset = nearestEscalatorOffset(floor, playerX, playerY);
+            int dx = offset[0];
+            int dy = offset[1];
             int dist = Math.max(Math.abs(dx), Math.abs(dy));
             setMessage(Localization.t("msg.info_desk", compassName(dx, dy), dist));
             recordEvent("info_desk");
@@ -11227,8 +11228,48 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** 下層・中層・上層ごとのエスカレーター色味（Issue #455、ゼロGC定数）。 */
+    private static final float[] ESCALATOR_TINT_LOWER = {1f, 1f, 1f};
+    private static final float[] ESCALATOR_TINT_MID = {0.86f, 0.84f, 0.78f};
+    private static final float[] ESCALATOR_TINT_UPPER = {0.84f, 0.78f, 0.96f};
+
+    /**
+     * 階層に応じたエスカレーターの雰囲気ティント（RGB）を返す（Issue #455）。
+     * 下層（1〜50F）は通常色、中層（51〜80F）は古びた停止調、上層（81F〜）は歪み調。
+     */
+    static float[] escalatorTierTint(int floorNumber) {
+        if (floorNumber >= 81) {
+            return ESCALATOR_TINT_UPPER;
+        }
+        if (floorNumber >= 51) {
+            return ESCALATOR_TINT_MID;
+        }
+        return ESCALATOR_TINT_LOWER;
+    }
+
+    /**
+     * 案内所用：フロア内の2か所のエスカレーター（esc / stair 座標）のうち
+     * 現在位置から最も近い方への差分 {dx, dy} を返す（Issue #455）。
+     */
+    static int[] nearestEscalatorOffset(Floor floor, int px, int py) {
+        int dx1 = floor.escX - px;
+        int dy1 = floor.escY - py;
+        int cheb1 = Math.max(Math.abs(dx1), Math.abs(dy1));
+        int manh1 = Math.abs(dx1) + Math.abs(dy1);
+
+        int dx2 = floor.stairX - px;
+        int dy2 = floor.stairY - py;
+        int cheb2 = Math.max(Math.abs(dx2), Math.abs(dy2));
+        int manh2 = Math.abs(dx2) + Math.abs(dy2);
+
+        if (cheb2 < cheb1 || (cheb2 == cheb1 && manh2 < manh1)) {
+            return new int[]{dx2, dy2};
+        }
+        return new int[]{dx1, dy1};
+    }
+
     /** 地形スプライトをタイルの位置に描く（高さつきの立体物として）。 */
-    private void drawTerrain(Floor.Tile t, float px, float py) {
+    private void drawTerrain(Floor.Tile t, float px, float py, float shade) {
         switch (t) {
             case WALL:
                 // 壁は drawRenderable から1チップで描く（ここには来ない）
@@ -11269,11 +11310,19 @@ public class MallScreen implements Screen, InputProcessor {
                 drawAnchored(sprites.bench, px, py, 42 * TILE / 102f); // 背もたれ80cm
                 break;
             case ESCALATOR:
+            case STAIRS: {
+                // Issue #455: 2か所ともエスカレーターへ統一し、中層・上層のみ色味で雰囲気を変化させる
+                float[] tint = escalatorTierTint(floorNumber);
+                boolean tinted = tint != ESCALATOR_TINT_LOWER;
+                if (tinted) {
+                    batch.setColor(tint[0] * shade, tint[1] * shade, tint[2] * shade, 1f);
+                }
                 drawAnchored(sprites.escalator, px, py, 115 * TILE / 102f);
+                if (tinted) {
+                    batch.setColor(shade, shade, shade, 1f);
+                }
                 break;
-            case STAIRS:
-                drawAnchored(sprites.stairs, px, py, 115 * TILE / 102f);
-                break;
+            }
             case FLOOR:
             default:
                 break;
@@ -12035,7 +12084,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (r.prop != null) {
                     drawProp(r.prop, tileX(r.x), tileY(r.y));
                 } else {
-                    drawTerrain(floor.tiles[r.x][r.y], tileX(r.x), tileY(r.y));
+                    drawTerrain(floor.tiles[r.x][r.y], tileX(r.x), tileY(r.y), r.shade);
                 }
                 break;
             case Renderable.KIND_ENEMY:

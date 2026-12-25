@@ -1468,7 +1468,7 @@ def dungeon_cards(asset_base: str) -> str:
         ("家具・設備", [(label, key) for key, label in (
             ("shelf", "商品棚"), ("bookshelf", "本棚"), ("counter", "カウンター"),
             ("table", "テーブル"), ("arcade", "アーケード筐体"), ("bench", "ベンチ"),
-            ("escalator", "エスカレーター"), ("stairs", "階段"), ("stage", "ステージ"))]),
+            ("escalator", "エスカレーター"), ("stairs", "階段（背景装飾候補・未使用）"), ("stage", "ステージ"))]),
     ]
     props = switch_string_map(sprites, "public TextureRegion propTexture(")
     prop_labels = {"LANTERN": "提灯", "PLANT": "植木鉢", "VENDING": "自動販売機",

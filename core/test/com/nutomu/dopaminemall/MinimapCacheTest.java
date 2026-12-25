@@ -44,7 +44,8 @@ public class MinimapCacheTest {
                 MallOverlayRenderer.minimapTileRgba(floor, 0, 0, true));
         assertEquals(Color.rgba8888(0.45f, 0.42f, 0.58f, 0.60f),
                 MallOverlayRenderer.minimapTileRgba(floor, 1, 0, false));
-        assertEquals(Color.rgba8888(0.2f, 0.45f, 1f, 0.92f),
+        // Issue #455: 旧 STAIRS タイルもエスカレーターと同一色（緑）へ統一
+        assertEquals(Color.rgba8888(0.2f, 0.9f, 0.35f, 0.92f),
                 MallOverlayRenderer.minimapTileRgba(floor, 2, 0, false));
         assertEquals(Color.rgba8888(0.2f, 0.9f, 0.35f, 0.90f),
                 MallOverlayRenderer.minimapTileRgba(floor, 3, 0, true));
