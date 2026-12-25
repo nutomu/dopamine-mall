@@ -475,6 +475,8 @@ public class MallScreen implements Screen, InputProcessor {
      * 繰り返し、短い同時押しで2ターン進んでしまう事故を防ぐ。 */
     private float holdWaitTimer = 0f;
     private boolean holdWaitRepeating = false;
+    /** 高速足踏み中に危険・異常変化・DP0%到達で停止したか（A/Bを離すまで再開しない、Issue #371）。 */
+    boolean holdWaitBlocked = false;
     private static final float HOLD_WAIT_INITIAL_DELAY = 0.35f;
     /** 連打移動の入力バッファ（Issue #15、2026-12-14）。
      * 方向キーの連打が描画補間（MOVE_TIME=0.34秒/タイル）より速いと、論理位置だけが
@@ -4173,14 +4175,52 @@ public class MallScreen implements Screen, InputProcessor {
         return best;
     }
 
-    private void resetHoldWait() {
-        holdWaitTimer = 0f;
-        holdWaitRepeating = false;
+    /**
+     * A＋B高速足踏み（{@code updateHoldWait()}）の1ターン終了後に連続足踏みを停止すべきか（Issue #371）。
+     * HP満タン到達では止めず、以下の危険・異常変化・DP0%到達のいずれかで停止する：
+     * <ul>
+     *   <li>HP減少（{@code hpAfter < hpBefore}：遠距離被弾・毒・地雷等）</li>
+     *   <li>通常1ターン自然減衰を超える異常なDP減少
+     *       （{@code dopamineBefore - dopamineAfter > GameRules.dopamineDecayPerTurn(dopamineBefore) + 0.01f}）</li>
+     *   <li>DP 0% への到達（{@code dopamineBefore > 0f && dopamineAfter <= 0f}）</li>
+     *   <li>有害状態異常（睡眠・麻痺・混乱・毒・鈍足）の新規付与
+     *       （{@code (harmfulStatusMaskAfter & ~harmfulStatusMaskBefore) != 0}）</li>
+     *   <li>毒（{@code POISON}）継続中（回復床や自然回復と相殺されて {@code hpAfter >= hpBefore} の場合も停止）</li>
+     * </ul>
+     */
+    static boolean shouldStopHoldWaitAfterTurn(
+            int hpBefore, int hpAfter,
+            float dopamineBefore, float dopamineAfter,
+            int harmfulStatusMaskBefore, int harmfulStatusMaskAfter) {
+        if (hpAfter < hpBefore) {
+            return true;
+        }
+        if (dopamineBefore - dopamineAfter
+                > GameRules.dopamineDecayPerTurn(dopamineBefore) + 0.01f) {
+            return true;
+        }
+        if (dopamineBefore > 0f && dopamineAfter <= 0f) {
+            return true;
+        }
+        if ((harmfulStatusMaskAfter & ~harmfulStatusMaskBefore) != 0) {
+            return true;
+        }
+        int poisonBit = 1 << StatusEffect.Kind.POISON.ordinal();
+        return (harmfulStatusMaskBefore & poisonBit) != 0;
     }
 
-    /** A＋B押しっぱなしの高速足踏み（Issue #255）。方向入力がある間は
+    void resetHoldWait() {
+        holdWaitTimer = 0f;
+        holdWaitRepeating = false;
+        holdWaitBlocked = false;
+    }
+
+    /** A＋B押しっぱなしの高速足踏み（Issue #255 / #371）。方向入力がある間は
      * B＋方向ダッシュを優先するため、ここは方向なしのときだけ呼ばれる。 */
-    private void updateHoldWait(float delta) {
+    void updateHoldWait(float delta) {
+        if (holdWaitBlocked) {
+            return;
+        }
         float interval = holdWaitInterval(nearestVisibleEnemyDistance());
         if (interval < 0f) {
             resetHoldWait();
@@ -4191,7 +4231,18 @@ public class MallScreen implements Screen, InputProcessor {
         if (holdWaitTimer >= threshold) {
             holdWaitTimer = 0f;
             holdWaitRepeating = true;
-            recordLastAction("wait", waitTurn());
+            int hpBefore = playerHp;
+            float dopamineBefore = dopamine;
+            int harmfulMaskBefore = harmfulStatusMask(playerStatus);
+            boolean acted = waitTurn();
+            recordLastAction("wait", acted);
+            if (acted && shouldStopHoldWaitAfterTurn(
+                    hpBefore, playerHp,
+                    dopamineBefore, dopamine,
+                    harmfulMaskBefore, harmfulStatusMask(playerStatus))) {
+                holdWaitBlocked = true;
+                holdWaitRepeating = false;
+            }
         }
     }
 
@@ -7333,6 +7384,7 @@ public class MallScreen implements Screen, InputProcessor {
         faceReserved = false;
         spriteDebug = false;
         holdMoveBlocked = false;
+        resetHoldWait();
         dashDoneDx = 0;
         dashDoneDy = 0;
         loadFloor();
