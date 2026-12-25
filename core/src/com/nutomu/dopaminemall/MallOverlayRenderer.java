@@ -3203,12 +3203,16 @@ final class MallOverlayRenderer {
     void drawMinimap(Floor floor, int minimapMode, float compactCell,
                      int playerX, int playerY, List<Enemy> enemies,
                      EnemyVisibility visibility) {
-        drawMinimap(floor, minimapMode, compactCell, playerX, playerY, enemies, visibility, null);
+        drawMinimap(floor, minimapMode, compactCell, playerX, playerY, enemies, visibility, null, null);
     }
 
     void drawMinimap(Floor floor, int minimapMode, float compactCell,
                      int playerX, int playerY, List<Enemy> enemies,
-                     EnemyVisibility visibility, List<DepositNpc.FloorNpc> floorNpcs) {
+                     EnemyVisibility visibility, List<DepositNpc.FloorNpc> floorNpcs,
+                     Texture whitePixel) {
+        if (whitePixel == null) {
+            return;
+        }
         boolean fullOverlay = (minimapMode == 1);
         float topY = camera.position.y + MallScreen.VIEW_H / 2f;
         float cell;
@@ -3242,47 +3246,39 @@ final class MallOverlayRenderer {
         float borderAlpha = fullOverlay ? 0.35f : 0.45f;
         float markerAlpha = fullOverlay ? 0.90f : 0.92f;
 
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shapes.setProjectionMatrix(camera.combined);
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, bgAlpha);
-        shapes.rect(ox - 6, oy - 6, mapW + 12, mapH + 12);
-        shapes.setColor(1f, 1f, 1f, borderAlpha);
-        shapes.rect(ox - 6, oy + mapH + 4, mapW + 12, 2);
-        shapes.rect(ox - 6, oy - 6, mapW + 12, 2);
-        shapes.rect(ox - 6, oy - 6, 2, mapH + 12);
-        shapes.rect(ox + mapW + 4, oy - 6, 2, mapH + 12);
-        shapes.end();
-
         // 静的レイヤー（探索済み地形・壁・ドア・ギミック・滑る床）はキャッシュテクスチャを1ドローコールで描く（Issue #305）。
         Texture staticTex = ensureMinimapStaticTexture(floor, fullOverlay);
+        // 背景・枠・静的レイヤー・動的マーカーを whitePixel で単一の SpriteBatch パスに統合し、
+        // 毎フレーム2回の ShapeRenderer 切替を削減する（Issue #431）。
         batch.setProjectionMatrix(camera.combined);
-        batch.setColor(Color.WHITE);
         batch.begin();
-        batch.draw(staticTex, ox, oy, mapW, mapH);
-        batch.end();
+        batch.setColor(0f, 0f, 0f, bgAlpha);
+        batch.draw(whitePixel, ox - 6, oy - 6, mapW + 12, mapH + 12);
+        batch.setColor(1f, 1f, 1f, borderAlpha);
+        batch.draw(whitePixel, ox - 6, oy + mapH + 4, mapW + 12, 2);
+        batch.draw(whitePixel, ox - 6, oy - 6, mapW + 12, 2);
+        batch.draw(whitePixel, ox - 6, oy - 6, 2, mapH + 12);
+        batch.draw(whitePixel, ox + mapW + 4, oy - 6, 2, mapH + 12);
 
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shapes.setProjectionMatrix(camera.combined);
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        batch.setColor(Color.WHITE);
+        batch.draw(staticTex, ox, oy, mapW, mapH);
+
         // 探索済み範囲の階段・エスカレーター・施設を分かりやすいマーカーで表示する
         if (floor.visited[floor.stairX][floor.stairY]) {
             float mx = ox + floor.stairX * cell;
             float my = oy + (floor.h - 1 - floor.stairY) * cell;
-            shapes.setColor(1f, 1f, 1f, markerAlpha);
-            shapes.rect(mx - 1.5f, my - 1.5f, cell + 3, cell + 3);
-            shapes.setColor(0.2f, 0.45f, 1f, markerAlpha);
-            shapes.rect(mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
+            batch.setColor(1f, 1f, 1f, markerAlpha);
+            batch.draw(whitePixel, mx - 1.5f, my - 1.5f, cell + 3, cell + 3);
+            batch.setColor(0.2f, 0.45f, 1f, markerAlpha);
+            batch.draw(whitePixel, mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
         }
         if (floor.visited[floor.escX][floor.escY]) {
             float mx = ox + floor.escX * cell;
             float my = oy + (floor.h - 1 - floor.escY) * cell;
-            shapes.setColor(1f, 1f, 1f, markerAlpha);
-            shapes.rect(mx - 1.5f, my - 1.5f, cell + 3, cell + 3);
-            shapes.setColor(0.2f, 0.9f, 0.35f, markerAlpha);
-            shapes.rect(mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
+            batch.setColor(1f, 1f, 1f, markerAlpha);
+            batch.draw(whitePixel, mx - 1.5f, my - 1.5f, cell + 3, cell + 3);
+            batch.setColor(0.2f, 0.9f, 0.35f, markerAlpha);
+            batch.draw(whitePixel, mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
         }
         // 施設：いずれかのタイルが探索済みの場合、中心にオレンジのマーカーを表示する
         for (FacilityPlacement fp : floor.facilities) {
@@ -3302,16 +3298,16 @@ final class MallOverlayRenderer {
             float cy = (fp.y0 + fp.y1) / 2f;
             float mx = ox + cx * cell;
             float my = oy + (floor.h - 1 - cy) * cell;
-            shapes.setColor(1f, 0.6f, 0.1f, markerAlpha);
-            shapes.rect(mx - 1f, my - 1f, cell + 2, cell + 2);
+            batch.setColor(1f, 0.6f, 0.1f, markerAlpha);
+            batch.draw(whitePixel, mx - 1f, my - 1f, cell + 2, cell + 2);
         }
         // プレイヤー：白い外枠＋金色で現在地を一目で分かるようにする
         float px = ox + playerX * cell;
         float py = oy + (floor.h - 1 - playerY) * cell;
-        shapes.setColor(1f, 1f, 1f, 0.95f);
-        shapes.rect(px - 2f, py - 2f, cell + 4f, cell + 4f);
-        shapes.setColor(1f, 0.85f, 0.15f, 0.95f);
-        shapes.rect(px - 1f, py - 1f, cell + 2f, cell + 2f);
+        batch.setColor(1f, 1f, 1f, 0.95f);
+        batch.draw(whitePixel, px - 2f, py - 2f, cell + 4f, cell + 4f);
+        batch.setColor(1f, 0.85f, 0.15f, 0.95f);
+        batch.draw(whitePixel, px - 1f, py - 1f, cell + 2f, cell + 2f);
 
         for (Enemy e : enemies) {
             boolean stolenHighlight = e.isThief() && e.hasStolenItems();
@@ -3322,18 +3318,18 @@ final class MallOverlayRenderer {
             float ey = oy + (floor.h - e.y - e.tileHeight()) * cell;
             if (stolenHighlight) {
                 // 盗品所持中の盗み敵は視界外でも専用色（赤橙枠＋明るい金色）で表示する（Issue #180）。
-                shapes.setColor(1f, 0.3f, 0.1f, markerAlpha);
-                shapes.rect(ex - 2f, ey - 2f, cell + 3f, cell + 3f);
-                shapes.setColor(1f, 0.92f, 0.15f, markerAlpha);
-                shapes.rect(ex - 1f, ey - 1f, cell + 1f, cell + 1f);
+                batch.setColor(1f, 0.3f, 0.1f, markerAlpha);
+                batch.draw(whitePixel, ex - 2f, ey - 2f, cell + 3f, cell + 3f);
+                batch.setColor(1f, 0.92f, 0.15f, markerAlpha);
+                batch.draw(whitePixel, ex - 1f, ey - 1f, cell + 1f, cell + 1f);
             } else {
                 if (e.isBoss) {
-                    shapes.setColor(1f, 0.85f, 0.2f, markerAlpha);
+                    batch.setColor(1f, 0.85f, 0.2f, markerAlpha);
                 } else {
-                    shapes.setColor(1f, 0.25f, 0.25f, markerAlpha);
+                    batch.setColor(1f, 0.25f, 0.25f, markerAlpha);
                 }
                 // 巨大ボスは2×2分を塗る。
-                shapes.rect(ex - 1, ey - 1,
+                batch.draw(whitePixel, ex - 1, ey - 1,
                         cell * e.tileWidth() + 1, cell * e.tileHeight() + 1);
             }
         }
@@ -3346,15 +3342,15 @@ final class MallOverlayRenderer {
                 float nx = ox + npc.x * cell;
                 float ny = oy + (floor.h - 1 - npc.y) * cell;
                 if (npc.returning) {
-                    shapes.setColor(1f, 1f, 1f, 0.95f);
-                    shapes.rect(nx - 2f, ny - 2f, cell + 4f, cell + 4f);
+                    batch.setColor(1f, 1f, 1f, 0.95f);
+                    batch.draw(whitePixel, nx - 2f, ny - 2f, cell + 4f, cell + 4f);
                 }
-                shapes.setColor(npc.kind.r, npc.kind.g, npc.kind.b, markerAlpha);
-                shapes.rect(nx - 1f, ny - 1f, cell + 2f, cell + 2f);
+                batch.setColor(npc.kind.r, npc.kind.g, npc.kind.b, markerAlpha);
+                batch.draw(whitePixel, nx - 1f, ny - 1f, cell + 2f, cell + 2f);
             }
         }
-        shapes.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
+        batch.setColor(Color.WHITE);
+        batch.end();
     }
 
     /**

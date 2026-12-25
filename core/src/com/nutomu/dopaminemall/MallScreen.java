@@ -12361,7 +12361,7 @@ public class MallScreen implements Screen, InputProcessor {
     private void drawMinimap() {
         overlayRenderer.drawMinimap(floor, minimapMode, minimapCell(),
                 playerX, playerY, enemies, minimapEnemyVisibility,
-                depositNpcs.floorNpcs());
+                depositNpcs.floorNpcs(), sprites.whitePixel);
     }
 
     @Override
