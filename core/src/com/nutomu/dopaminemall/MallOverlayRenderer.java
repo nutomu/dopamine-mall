@@ -1360,20 +1360,13 @@ final class MallOverlayRenderer {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.05f, 0.06f, 0.11f, 0.92f);
-        shapes.rect(x0, yBottom, barW, barH);
-        shapes.setColor(0.45f, 0.52f, 0.68f, 0.55f);
-        shapes.rect(x0, yBottom, barW, 1.5f);
-        shapes.rect(x0, yBottom + barH - 1.5f, barW, 1.5f);
+        UiTheme.drawPanel(shapes, x0, yBottom, barW, barH, UiTheme.PANEL_BG);
         // 使用頻度グループ（持ち物・スキル・ログ）と参照・設定グループ（図鑑・称号・ヘルプ・設定）の区切り線
-        shapes.setColor(0.62f, 0.70f, 0.86f, 0.65f);
-        shapes.rect(dividerX - 0.75f, yBottom + 7f, 1.5f, barH - 14f);
+        UiTheme.drawVerticalDivider(shapes, dividerX - UiTheme.BORDER_HAIRLINE * 0.5f,
+                yBottom + 7f, barH - 14f);
         if (activeTab >= 0 && activeTab < START_MENU_TAB_COUNT) {
             float tx = startMenuTabLeftX(x0, barW, activeTab);
-            shapes.setColor(1f, 0.85f, 0.28f, 0.22f);
-            shapes.rect(tx + 3f, yBottom + 3f, tabW - 6f, barH - 6f);
-            shapes.setColor(1f, 0.88f, 0.35f, 0.95f);
-            shapes.rect(tx + 3f, yBottom + 1.5f, tabW - 6f, 3f);
+            UiTheme.drawActiveTabHighlight(shapes, tx + 3f, yBottom + 3f, tabW - 6f, barH - 6f);
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -1391,7 +1384,7 @@ final class MallOverlayRenderer {
         float textY = yBottom + barH / 2f + font.getCapHeight() / 2f;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        font.setColor(0.65f, 0.72f, 0.85f, 0.95f);
+        font.setColor(UiTheme.TEXT_META);
         font.draw(batch, "[L1]", x0 + 12f, textY);
         layout.setText(font, "[R1]");
         font.draw(batch, "[R1]", x0 + barW - 12f - layout.width, textY);
@@ -1399,11 +1392,7 @@ final class MallOverlayRenderer {
             float tx = startMenuTabLeftX(x0, barW, i);
             layout.setText(font, labels[i]);
             float lx = tx + (tabW - layout.width) / 2f;
-            if (i == activeTab) {
-                font.setColor(1f, 0.94f, 0.55f, 1f);
-            } else {
-                font.setColor(0.76f, 0.80f, 0.88f, 0.92f);
-            }
+            font.setColor(i == activeTab ? UiTheme.TAB_ACTIVE_TEXT : UiTheme.TEXT_MUTED);
             font.draw(batch, labels[i], lx, textY);
         }
         font.setColor(Color.WHITE);
@@ -1851,11 +1840,7 @@ final class MallOverlayRenderer {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.03f, 0.04f, 0.08f, 0.88f);
-        shapes.rect(x0, y0 - panelH, panelW, panelH);
-        shapes.setColor(MENU_DIVIDER_COLOR);
-        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
-        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
         drawDivider(x0, panelW, y0 - 58f);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -1869,27 +1854,27 @@ final class MallOverlayRenderer {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         float ty = y0 - 26f;
-        titleFont.setColor(Color.YELLOW);
-        titleFont.draw(batch, Localization.t("log.title", total, capacity), x0 + 24f, ty);
+        titleFont.setColor(UiTheme.SELECT_TEXT);
+        titleFont.draw(batch, Localization.t("log.title", total, capacity), x0 + UiTheme.SPACE_LG, ty);
         if (total > 0) {
             int firstNo = clampedTop + 1;
             int lastNo = Math.min(total, clampedTop + LOG_VISIBLE_ROWS);
             String range = firstNo + "-" + lastNo + " / " + total;
             layout.setText(rowFont, range);
-            rowFont.setColor(0.70f, 0.76f, 0.86f, 0.95f);
-            rowFont.draw(batch, range, x0 + panelW - 24f - layout.width, ty - 2f);
+            rowFont.setColor(UiTheme.TEXT_HEADER_INFO);
+            rowFont.draw(batch, range, x0 + panelW - UiTheme.SPACE_LG - layout.width, ty - 2f);
         }
 
         ty -= lineH + 6f;
 
         if (total == 0) {
             ty -= lineH * 1.5f;
-            rowFont.setColor(0.75f, 0.78f, 0.84f, 0.9f);
-            rowFont.draw(batch, Localization.t("log.empty"), x0 + 24f, ty);
+            rowFont.setColor(UiTheme.TEXT_MUTED);
+            rowFont.draw(batch, Localization.t("log.empty"), x0 + UiTheme.SPACE_LG, ty);
         } else {
-            float tagX = x0 + 24f;
+            float tagX = x0 + UiTheme.SPACE_LG;
             float textX = x0 + 96f;
-            float maxRowTextW = panelW - (textX - x0) - 24f;
+            float maxRowTextW = panelW - (textX - x0) - UiTheme.SPACE_LG;
             TextWidthMeasurer rowMeasurer = new TextWidthMeasurer() {
                 @Override
                 public float measure(String s) {
@@ -1902,7 +1887,7 @@ final class MallOverlayRenderer {
                 ty -= lineH;
                 MessageLog.Entry entry = log.get(clampedTop + i);
                 String floorTag = "[" + entry.floorNumber + "F]";
-                rowFont.setColor(0.58f, 0.70f, 0.86f, 0.88f);
+                rowFont.setColor(UiTheme.TEXT_META);
                 rowFont.draw(batch, floorTag, tagX, ty);
                 // 種別カラーを白寄りへ薄くブレンドして読みやすさを保つ
                 float r = 0.25f + 0.75f * entry.r;
@@ -1916,8 +1901,8 @@ final class MallOverlayRenderer {
 
         // 下部フッタ（最小限の操作案内のみ。Issue #260：Selectミニマップ案内は表示しない）
         float footerY = y0 - panelH + 22f;
-        rowFont.setColor(0.62f, 0.68f, 0.78f, 0.90f);
-        rowFont.draw(batch, Localization.t("log.hint"), x0 + 24f, footerY);
+        rowFont.setColor(UiTheme.TEXT_META);
+        rowFont.draw(batch, Localization.t("log.hint"), x0 + UiTheme.SPACE_LG, footerY);
 
         titleFont.setColor(Color.WHITE);
         rowFont.setColor(Color.WHITE);
@@ -2120,19 +2105,12 @@ final class MallOverlayRenderer {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0.03f, 0.04f, 0.08f, 0.90f);
-        shapes.rect(x0, y0 - panelH, panelW, panelH);
-        shapes.setColor(MENU_DIVIDER_COLOR);
-        shapes.rect(x0, y0 - 1.5f, panelW, 1.5f);
-        shapes.rect(x0, y0 - panelH, panelW, 1.5f);
+        UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
         // セクションバー背景とアクティブハイライト
         shapes.setColor(0.08f, 0.10f, 0.17f, 0.92f);
         shapes.rect(barX, barY, barW, barH);
         float activeTabX = barX + safeSec * tabW;
-        shapes.setColor(1f, 0.85f, 0.28f, 0.22f);
-        shapes.rect(activeTabX + 2f, barY + 2f, tabW - 4f, barH - 4f);
-        shapes.setColor(1f, 0.88f, 0.35f, 0.95f);
-        shapes.rect(activeTabX + 2f, barY, tabW - 4f, 3f);
+        UiTheme.drawActiveTabHighlight(shapes, activeTabX + 2f, barY + 2f, tabW - 4f, barH - 4f);
         drawDivider(x0, panelW, topDividerY);
         drawDivider(x0, panelW, footerDividerY);
         shapes.end();
@@ -2147,11 +2125,11 @@ final class MallOverlayRenderer {
         batch.begin();
         // タイトル行 + ページ表示
         float titleY = y0 - 20f;
-        titleFont.setColor(Color.YELLOW);
+        titleFont.setColor(UiTheme.SELECT_TEXT);
         titleFont.draw(batch, Localization.t("help.title"), x0 + MENU_PAD_X, titleY);
         String pageLabel = "< " + (safeSec + 1) + " / " + HELP_SECTION_COUNT + " >";
         layout.setText(bodyFont, pageLabel);
-        bodyFont.setColor(0.76f, 0.84f, 0.95f, 0.95f);
+        bodyFont.setColor(UiTheme.TEXT_HEADER_INFO);
         bodyFont.draw(batch, pageLabel, x0 + panelW - MENU_PAD_X - layout.width, titleY - 2f);
 
         // セクションタブ見出し
@@ -2160,17 +2138,13 @@ final class MallOverlayRenderer {
             String lbl = helpSectionTabLabel(i);
             layout.setText(bodyFont, lbl);
             float lx = barX + i * tabW + (tabW - layout.width) / 2f;
-            if (i == safeSec) {
-                bodyFont.setColor(1f, 0.94f, 0.55f, 1f);
-            } else {
-                bodyFont.setColor(0.74f, 0.79f, 0.88f, 0.90f);
-            }
+            bodyFont.setColor(i == safeSec ? UiTheme.TAB_ACTIVE_TEXT : UiTheme.TEXT_MUTED);
             bodyFont.draw(batch, lbl, lx, tabTextY);
         }
 
         // セクション本文見出し
-        titleFont.setColor(0.65f, 0.90f, 1f, 1f);
-        titleFont.draw(batch, heading, x0 + MENU_PAD_X + 4f, y0 - HELP_HEADING_OFFSET);
+        titleFont.setColor(UiTheme.TAB_ACTIVE_TEXT);
+        titleFont.draw(batch, heading, x0 + MENU_PAD_X + UiTheme.SPACE_XS, y0 - HELP_HEADING_OFFSET);
 
         // 本文行（行間・余白を確保し、幅超過時は安全に省略）
         float textX = x0 + MENU_PAD_X + 12f;
@@ -2184,7 +2158,7 @@ final class MallOverlayRenderer {
         };
         float ty = y0 - HELP_BODY_TOP_OFFSET;
         for (int i = 0; i < rows.length; i++) {
-            bodyFont.setColor(0.94f, 0.96f, 0.99f, 1f);
+            bodyFont.setColor(UiTheme.TEXT_SECONDARY);
             String fitted = truncateToWidth(rows[i], maxBodyW, measurer);
             bodyFont.draw(batch, fitted, textX, ty);
             ty -= HELP_LINE_H;
@@ -2192,7 +2166,7 @@ final class MallOverlayRenderer {
 
         // フッタ操作案内
         float footerY = y0 - panelH + 28f;
-        bodyFont.setColor(0.68f, 0.76f, 0.88f, 0.95f);
+        bodyFont.setColor(UiTheme.TEXT_META);
         bodyFont.draw(batch,
                 Localization.t(withStartTabs ? "help.hint_tabs" : "help.hint"),
                 x0 + MENU_PAD_X, footerY);
