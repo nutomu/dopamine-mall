@@ -441,7 +441,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 階遷移では保持し、新規ラン開始・リスタート時のみクリアする。 */
     private final MessageLog messageLog = new MessageLog(MESSAGE_LOG_MAX);
     /** ログ履歴タブを開いているか（Issue #177）。 */
-    private boolean showLog = false;
+    boolean showLog = false;
     /** ログ履歴画面の先頭表示インデックス（0 = 最古）。開いた瞬間に最下端へ自動スクロールする。 */
     private int logScrollTop = 0;
 
@@ -451,8 +451,8 @@ public class MallScreen implements Screen, InputProcessor {
     List<Item> inventory = new ArrayList<Item>();
     private Item equippedWeapon = null;
     Item equippedArmor = null;
-    private boolean showInventory = false;
-    private boolean showSkills = false;
+    boolean showInventory = false;
+    boolean showSkills = false;
     private int selectedSkill = 0;
     /** 持ち物一覧で現在選んでいる項目（ハイライト表示用）。 */
     private int selectedItem = 0;
@@ -613,7 +613,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** タイトル画面のメニュー選択（0=ゲーム開始、1=図鑑・称号、2=操作説明、3=言語切り替え）。 */
     private int titleMenuIndex = 0;
     /** スプライト確認デバッグモード（デバッグメニューまたは F1 キーから開く）。 */
-    private boolean spriteDebug = false;
+    boolean spriteDebug = false;
     /** __gameState の画面オーバーレイ表示（O で切替。スクリーンショットから
      * 状態を読めるようにするデバッグ表示。表示のみでゲームプレイに影響しない）。 */
     private boolean showStateOverlay = false;
@@ -633,22 +633,22 @@ public class MallScreen implements Screen, InputProcessor {
     /** 操作説明のヘルプオーバーレイ表示（Tab で開閉。タスク45）。
      * 全操作のキーマッピングを表示する。ターンは消費しない。
      * 開いている間は閉じるキー（Tab／N／Esc）以外の入力を受け付けない。 */
-    private boolean showHelp = false;
+    boolean showHelp = false;
     /** ヘルプ画面で現在表示中のセクション番号（0..4、Issue #241）。 */
     private int helpSection = MallOverlayRenderer.HELP_SECTION_GAMEPAD;
     private final Prop cartRenderProp = new Prop(0, 0, Sprites.Prop.CART);
     /** 階段確認ダイアログ（2026-12-14決定、シレン方式）：階段・
      * エスカレーターの上でAボタンを押すと開く。開いている間は
      * 選択・決定・キャンセル以外の入力を受け付けず、ターンは消費しない。 */
-    private boolean showStairsConfirm = false;
+    boolean showStairsConfirm = false;
     /** ショップメニュー（自販機・フードコート注文機、Issue #149）。 */
-    private boolean showShopMenu = false;
+    boolean showShopMenu = false;
     private ShopMenu.Kind activeShopKind = ShopMenu.Kind.VENDING;
     private int selectedShopItem = 0;
     /** NPC（カスタム屋・転売ヤー、1ラン内完結、Issue #151 / #198 / #200）。 */
     final DepositNpc depositNpcs = new DepositNpc();
-    private boolean showNpcMenu = false;
-    private DepositNpc.FloorNpc activeNpc = null;
+    boolean showNpcMenu = false;
+    DepositNpc.FloorNpc activeNpc = null;
     private final NpcDialog npcDialog = new NpcDialog();
     private boolean customRepairJustDone = false;
     private int selectedNpcItem = 0;
@@ -674,18 +674,18 @@ public class MallScreen implements Screen, InputProcessor {
     final StoryManager storyManager = new StoryManager();
     /** このラン開始時に確定した称号（ラン途中の切り替えで最大HPが増減しないようにする）。 */
     Encyclopedia.Title runTitle = Encyclopedia.Title.NONE;
-    private boolean showEncyclopedia = false;
+    boolean showEncyclopedia = false;
     private int encyclopediaTab = 0;
     private int encyclopediaCursor = 0;
     /** 設定画面（Xメニュー「設定」タブ、Issue #240 / #326）。 */
-    private boolean showSettings = false;
+    boolean showSettings = false;
     private int selectedSetting = 0;
     /** Startボタン専用のポーズ画面状態（Issue #326）。 */
-    private boolean showPauseMenu = false;
+    boolean showPauseMenu = false;
     private int pauseMenuIndex = MallOverlayRenderer.PAUSE_ROW_RESUME;
-    private boolean pauseConfirmQuit = false;
+    boolean pauseConfirmQuit = false;
     private int pauseConfirmIndex = MallOverlayRenderer.PAUSE_CONFIRM_NO;
-    private String pauseNotice = null;
+    String pauseNotice = null;
     private float runPlayTimeSeconds = 0f;
     private boolean hasSuspendSave = false;
     /** ゲームパッドのボタンレイアウト設定（既定 Nintendo、Issue #240）。 */
@@ -3588,7 +3588,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 死亡・リスタート遷移時にストーリー表示状態・復帰フラグ・退場フェード・入力状態を確実にクリアする（Issue #349）。 */
+    /**
+     * 死亡・リスタート遷移時にストーリー表示状態・復帰フラグ・退場フェード・入力状態を確実にクリアする（Issue #349）。
+     * 開いている各種モーダル／メニュー状態のクローズは {@link #closeAllModalsOnScreenReset()} が担当する。
+     */
     void clearStoryStateOnScreenReset(boolean clearInputBuffers) {
         storyManager.dismiss();
         returnToDebugMenuAfterStoryBrowse = false;
@@ -3601,7 +3604,34 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** ゲームオーバー状態へ遷移する共通処理（完全ブラックアウトの経過時間も初期化、Issue #289）。 */
+    /**
+     * ゲームオーバー・リスタート遷移時に開いている全モーダル／メニュー状態を確実に閉じる（Issue #352）。
+     * ストーリー表示・クイックアクション・先行入力のクリアは {@link #clearStoryStateOnScreenReset(boolean)} が担当する。
+     * 新しいモーダル状態を追加した場合は、ここにもクローズ処理を追加すること。
+     */
+    void closeAllModalsOnScreenReset() {
+        closePauseMenu();
+        showSettings = false;
+        showHelp = false;
+        showEncyclopedia = false;
+        showInventory = false;
+        showSkills = false;
+        showLog = false;
+        showShopMenu = false;
+        showNpcMenu = false;
+        activeNpc = null;
+        customStep = CUSTOM_STEP_BASE;
+        customBaseIndex = -1;
+        customMaterialIndex = -1;
+        customEffectChoice = 0;
+        customRepairJustDone = false;
+        customReplaceCombo = false;
+        showStairsConfirm = false;
+        debugMenu = false;
+        spriteDebug = false;
+    }
+
+    /** ゲームオーバー状態へ遷移する共通処理（完全ブラックアウトの経過時間も初期化、Issue #289 / #352）。 */
     void triggerGameOver() {
         playerHp = 0;
         if (!gameOver) {
@@ -3609,6 +3639,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         gameOver = true;
         flashTimer = 0f;
+        closeAllModalsOnScreenReset();
         clearStoryStateOnScreenReset(true);
         setMessage(Localization.t("msg.game_over"));
         recordEvent("game_over");
@@ -7491,20 +7522,12 @@ public class MallScreen implements Screen, InputProcessor {
         inventory = new ArrayList<Item>();
         equippedWeapon = null;
         equippedArmor = null;
-        showInventory = false;
-        showSkills = false;
-        showLog = false;
         logScrollTop = 0;
         selectedItem = 0;
-        showShopMenu = false;
         selectedShopItem = 0;
         depositNpcs.reset();
-        showNpcMenu = false;
-        activeNpc = null;
-        customRepairJustDone = false;
         npcDialog.clearDone();
         selectedNpcItem = 0;
-        showEncyclopedia = false;
         lastAction = "";
         lastActionAccepted = false;
         recentEvents.clear();
@@ -7515,20 +7538,13 @@ public class MallScreen implements Screen, InputProcessor {
         // デバッグ用の上書きも解除する（最初からやり直すため）。メニュー・画面状態も閉じる。
         debugAttackOverride = null;
         debugDefenseOverride = null;
-        debugMenu = false;
+        closeAllModalsOnScreenReset();
         clearStoryStateOnScreenReset(true);
-        showHelp = false;
-        showSettings = false;
         selectedSetting = 0;
-        showPauseMenu = false;
         pauseMenuIndex = MallOverlayRenderer.PAUSE_ROW_RESUME;
-        pauseConfirmQuit = false;
-        pauseConfirmIndex = MallOverlayRenderer.PAUSE_CONFIRM_NO;
-        pauseNotice = null;
         runPlayTimeSeconds = 0f;
         hasSuspendSave = false;
         faceReserved = false;
-        spriteDebug = false;
         holdMoveBlocked = false;
         resetHoldWait();
         dashDoneDx = 0;
@@ -9067,6 +9083,85 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** touchDown() のモーダル優先順位を表す判定レイヤー（keyDown()/render() と統一、Issue #352）。 */
+    enum TouchModalLayer {
+        PAUSE_MENU,
+        SETTINGS,
+        HELP,
+        STORY,
+        DEBUG,
+        ENCYCLOPEDIA,
+        TITLE,
+        GAME_OVER,
+        SKILLS,
+        LOG,
+        NPC_MENU,
+        SHOP_MENU,
+        STAIRS_CONFIRM,
+        INVENTORY,
+        QUICK_ACTION,
+        DUNGEON
+    }
+
+    /**
+     * touchDown() で最前面として入力を受け取るモーダル層を返す純粋判定ヘルパー（Issue #352）。
+     * showSkills / showLog は story / debug / encyclopedia / title / gameOver より後ろのダンジョン内モーダル層に位置する。
+     */
+    static TouchModalLayer resolveTouchModalLayer(
+            boolean showPauseMenu, boolean showSettings, boolean showHelp,
+            boolean storyActive, boolean spriteDebug, boolean debugMenu,
+            boolean showEncyclopedia, boolean titleScreen, boolean gameOver,
+            boolean showSkills, boolean showLog,
+            boolean showNpcMenu, boolean showShopMenu, boolean showStairsConfirm,
+            boolean showInventory, boolean quickActionOpen) {
+        if (showPauseMenu) {
+            return TouchModalLayer.PAUSE_MENU;
+        }
+        if (showSettings) {
+            return TouchModalLayer.SETTINGS;
+        }
+        if (showHelp) {
+            return TouchModalLayer.HELP;
+        }
+        if (storyActive) {
+            return TouchModalLayer.STORY;
+        }
+        if (spriteDebug || debugMenu) {
+            return TouchModalLayer.DEBUG;
+        }
+        if (showEncyclopedia) {
+            return TouchModalLayer.ENCYCLOPEDIA;
+        }
+        if (titleScreen) {
+            return TouchModalLayer.TITLE;
+        }
+        if (gameOver) {
+            return TouchModalLayer.GAME_OVER;
+        }
+        if (showSkills) {
+            return TouchModalLayer.SKILLS;
+        }
+        if (showLog) {
+            return TouchModalLayer.LOG;
+        }
+        if (showNpcMenu) {
+            return TouchModalLayer.NPC_MENU;
+        }
+        if (showShopMenu) {
+            return TouchModalLayer.SHOP_MENU;
+        }
+        if (showStairsConfirm) {
+            return TouchModalLayer.STAIRS_CONFIRM;
+        }
+        if (showInventory) {
+            return TouchModalLayer.INVENTORY;
+        }
+        if (shouldBlockDungeonTouchForQuickAction(quickActionOpen)) {
+            return TouchModalLayer.QUICK_ACTION;
+        }
+        return TouchModalLayer.DUNGEON;
+    }
+
     @Override
     public boolean touchDown(int screenX, int screenY, int pointer, int button) {
         // Startボタン専用ポーズ画面のタップ処理（Issue #326）。
@@ -9103,8 +9198,11 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // Xメニュー上部タブバーのタップでタブを直接切り替える（Issue #177 / #326）。
-        if (isStartMenuOpen()) {
+        // Xメニュー上部タブバーのタップでタブを直接切り替える（Issue #177 / #326 / #352）。
+        // ストーリー表示中／退場フェード中は上位のストーリー処理を優先する。
+        if (!storyManager.isShowing()
+                && (overlayRenderer == null || !overlayRenderer.isStoryExiting())
+                && isStartMenuOpen()) {
             Vector3 tv = new Vector3(screenX, screenY, 0);
             viewport.unproject(tv);
             int tappedTab = overlayRenderer.hitTestStartMenuTab(tv.x, tv.y);
@@ -9159,62 +9257,6 @@ public class MallScreen implements Screen, InputProcessor {
                 sfx.playCancel();
                 recordLastAction("close_help", true);
                 return true;
-            }
-            return true;
-        }
-        // スキル画面のタップ処理（枠外で閉じる、1回目選択・2回目発動。Issue #330）。
-        if (showSkills) {
-            Vector3 skv = new Vector3(screenX, screenY, 0);
-            viewport.unproject(skv);
-            float[] skg = overlayRenderer.skillsMenuGeometry();
-            if (skv.x < skg[0] || skv.x > skg[0] + skg[2] || skv.y < skg[1] - skg[3] || skv.y > skg[1]) {
-                showSkills = false;
-                sfx.playCancel();
-                recordLastAction("close_skills", true);
-                return true;
-            }
-            for (int i = 0; i < QuickActionSelector.DP_SKILL_COUNT; i++) {
-                float baseline = MallOverlayRenderer.skillsRowBaseline(skg[1], skg[4], i);
-                float ry = baseline - 32f;
-                if (skv.y >= ry && skv.y < ry + skg[4] - 4f) {
-                    if (i == selectedSkill) {
-                        if (QuickActionSelector.isDpSkillUsable(
-                                selectedSkill, dopamine, hasHitAndAwayTarget(), hasTackleTarget())) {
-                            showSkills = false;
-                            recordLastAction("use_dp_skill", executeDpSkill(selectedSkill));
-                        } else {
-                            sfx.playCancel();
-                            recordLastAction("use_dp_skill", false);
-                        }
-                    } else {
-                        selectedSkill = i;
-                        sfx.playSelect();
-                        recordLastAction("select_dp_skill", true);
-                    }
-                    return true;
-                }
-            }
-            return true;
-        }
-        // ログ履歴画面のタップ処理（枠外で閉じる、上半分/下半分タップでスクロール。Issue #177）。
-        if (showLog) {
-            Vector3 lv = new Vector3(screenX, screenY, 0);
-            viewport.unproject(lv);
-            float[] lg = overlayRenderer.logHistoryGeometry();
-            if (lv.x < lg[0] || lv.x > lg[0] + lg[2] || lv.y < lg[1] - lg[3] || lv.y > lg[1]) {
-                showLog = false;
-                sfx.playCancel();
-                recordLastAction("close_log", true);
-                return true;
-            }
-            float midY = lg[1] - lg[3] / 2f;
-            int delta = lv.y >= midY ? -3 : 3;
-            int next = MessageLog.clampScrollTop(logScrollTop + delta,
-                    messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
-            if (next != logScrollTop) {
-                logScrollTop = next;
-                sfx.playSelect();
-                recordLastAction(delta < 0 ? "log_up" : "log_down", true);
             }
             return true;
         }
@@ -9346,6 +9388,62 @@ public class MallScreen implements Screen, InputProcessor {
             returnToTitle();
             sfx.playSelect();
             recordLastAction("return_to_title", true);
+            return true;
+        }
+        // スキル画面のタップ処理（枠外で閉じる、1回目選択・2回目発動。Issue #330）。
+        if (showSkills) {
+            Vector3 skv = new Vector3(screenX, screenY, 0);
+            viewport.unproject(skv);
+            float[] skg = overlayRenderer.skillsMenuGeometry();
+            if (skv.x < skg[0] || skv.x > skg[0] + skg[2] || skv.y < skg[1] - skg[3] || skv.y > skg[1]) {
+                showSkills = false;
+                sfx.playCancel();
+                recordLastAction("close_skills", true);
+                return true;
+            }
+            for (int i = 0; i < QuickActionSelector.DP_SKILL_COUNT; i++) {
+                float baseline = MallOverlayRenderer.skillsRowBaseline(skg[1], skg[4], i);
+                float ry = baseline - 32f;
+                if (skv.y >= ry && skv.y < ry + skg[4] - 4f) {
+                    if (i == selectedSkill) {
+                        if (QuickActionSelector.isDpSkillUsable(
+                                selectedSkill, dopamine, hasHitAndAwayTarget(), hasTackleTarget())) {
+                            showSkills = false;
+                            recordLastAction("use_dp_skill", executeDpSkill(selectedSkill));
+                        } else {
+                            sfx.playCancel();
+                            recordLastAction("use_dp_skill", false);
+                        }
+                    } else {
+                        selectedSkill = i;
+                        sfx.playSelect();
+                        recordLastAction("select_dp_skill", true);
+                    }
+                    return true;
+                }
+            }
+            return true;
+        }
+        // ログ履歴画面のタップ処理（枠外で閉じる、上半分/下半分タップでスクロール。Issue #177）。
+        if (showLog) {
+            Vector3 lv = new Vector3(screenX, screenY, 0);
+            viewport.unproject(lv);
+            float[] lg = overlayRenderer.logHistoryGeometry();
+            if (lv.x < lg[0] || lv.x > lg[0] + lg[2] || lv.y < lg[1] - lg[3] || lv.y > lg[1]) {
+                showLog = false;
+                sfx.playCancel();
+                recordLastAction("close_log", true);
+                return true;
+            }
+            float midY = lg[1] - lg[3] / 2f;
+            int delta = lv.y >= midY ? -3 : 3;
+            int next = MessageLog.clampScrollTop(logScrollTop + delta,
+                    messageLog.size(), MallOverlayRenderer.LOG_VISIBLE_ROWS);
+            if (next != logScrollTop) {
+                logScrollTop = next;
+                sfx.playSelect();
+                recordLastAction(delta < 0 ? "log_up" : "log_down", true);
+            }
             return true;
         }
         if (showNpcMenu) {
