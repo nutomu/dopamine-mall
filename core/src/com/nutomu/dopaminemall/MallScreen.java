@@ -7333,7 +7333,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 地雷爆発の3x3被害範囲フラッシュと衝撃波を描く（ShapeRenderer.Filled 中に呼ぶ）。 */
     private void drawMineExplosions() {
-        if (mineExplosions.isEmpty()) {
+        if (!hasActiveMineExplosions()) {
             return;
         }
         int rad = MineExplosionEffect.BLAST_RADIUS;
@@ -10055,38 +10055,10 @@ public class MallScreen implements Screen, InputProcessor {
         drawThrowAnimBatchEffects();
         batch.end();
 
-        // 階層別の雰囲気オーバーレイ＋パーティクル（主人公中心の同心円状の光は廃止、Issue #288）
-        Gdx.gl.glEnable(GL20.GL_BLEND);
-        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-        shapes.setProjectionMatrix(camera.combined);
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
-        float[] ov = themeOverlay();
-        if (ov[3] > 0) {
-            shapes.setColor(ov[0], ov[1], ov[2], ov[3]);
-            shapes.rect(camera.position.x - VIEW_W / 2f, camera.position.y - VIEW_H / 2f,
-                    VIEW_W, VIEW_H);
-        }
-        // 暗いフロア用の左右画面端フェード（将来用・デフォルト無効）
-        drawDarkFloorEdgeFade();
+        // 階層別の雰囲気オーバーレイ＋パーティクル（空フレームは ShapeRenderer パス自体をスキップ、Issue #432）
+        drawWorldShapePass();
         float pcx = tileX(playerRx);
         float pcy = tileY(playerRy) + bob;
-        drawGiantPartMarkers();
-        // 地雷爆発の3x3範囲フラッシュ（Issue #160）
-        drawMineExplosions();
-        // カートの敵衝突・壁衝突リング演出（Issue #249）
-        drawCartImpactShapeEffects();
-        drawThrowImpactShapeEffects();
-        // パーティクル（きらめき・撃破時の破片。霧はテクスチャ付きなので後で描く）
-        for (Particle p : particles) {
-            if (p.tex != null) {
-                continue;
-            }
-            float alpha = Math.max(0f, p.life / p.maxLife) * p.alpha;
-            shapes.setColor(p.r, p.g, p.b, alpha);
-            shapes.circle(tileX(p.x), tileY(p.y), p.size);
-        }
-        shapes.end();
-        Gdx.gl.glDisable(GL20.GL_BLEND);
 
         // 霧テクスチャパーティクル・敵状態異常ラベル・NPCラベルを同一ワールド座標バッチへ統合（Issue #216）。
         drawWorldOverlaySpritesAndLabels();
@@ -10904,7 +10876,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** カートの敵衝突・壁衝突の衝撃リング演出（ShapeRenderer パス、Issue #249）。 */
     private void drawCartImpactShapeEffects() {
-        if (cartImpactEffects.isEmpty()) {
+        if (!hasActiveCartImpactShapeEffects()) {
             return;
         }
         for (int i = 0; i < cartImpactEffects.size(); i++) {
@@ -11015,7 +10987,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 投擲の命中・壁衝突時の衝撃波リング演出（ShapeRenderer パス、Issue #284）。 */
     private void drawThrowImpactShapeEffects() {
-        if (throwImpactEffects.isEmpty()) {
+        if (!hasActiveThrowImpactShapeEffects()) {
             return;
         }
         for (int i = 0; i < throwImpactEffects.size(); i++) {
@@ -11132,10 +11104,207 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean darkFloorEdgeFade = false;
     private float darkFloorEdgeFadeTiles = 2f;
 
+    /** 階層オーバーレイが描画対象を持つか判定する（単一ソース、Issue #432）。 */
+    static boolean hasThemeOverlay(float[] overlay) {
+        return overlay != null && overlay.length > 3 && overlay[3] > 0f;
+    }
+
+    /** 暗いフロア端フェードが描画対象を持つか判定する（単一ソース、Issue #432）。 */
+    boolean hasDarkFloorEdgeFade() {
+        return darkFloorEdgeFade;
+    }
+
+    /** 巨大ボス部位マーカーを描画すべき敵か判定する（単一ソース、Issue #432）。 */
+    boolean isGiantPartMarkerVisible(Enemy e) {
+        return e != null && e.isGiant() && enemyVisible(e);
+    }
+
+    /** 可視状態の巨大ボスが1体以上いるか判定する（Issue #432）。 */
+    boolean hasVisibleGiantPartMarker() {
+        for (int i = 0; i < enemies.size(); i++) {
+            if (isGiantPartMarkerVisible(enemies.get(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 地雷爆発の ShapeRenderer 演出がアクティブか判定する（単一ソース、Issue #432）。 */
+    boolean hasActiveMineExplosions() {
+        return !mineExplosions.isEmpty();
+    }
+
+    /** カート衝撃波の ShapeRenderer 演出がアクティブか判定する（単一ソース、Issue #432）。 */
+    boolean hasActiveCartImpactShapeEffects() {
+        return !cartImpactEffects.isEmpty();
+    }
+
+    /** 投擲衝撃波の ShapeRenderer 演出がアクティブか判定する（単一ソース、Issue #432）。 */
+    boolean hasActiveThrowImpactShapeEffects() {
+        return !throwImpactEffects.isEmpty();
+    }
+
+    /** ShapeRenderer で描く無テクスチャパーティクルか判定する（単一ソース、Issue #432）。 */
+    static boolean isUntexturedParticle(Particle p) {
+        return p != null && p.tex == null;
+    }
+
+    /** 無テクスチャパーティクルが1件以上あるか判定する（Issue #432）。 */
+    boolean hasUntexturedParticles() {
+        for (int i = 0; i < particles.size(); i++) {
+            if (isUntexturedParticle(particles.get(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * ワールド ShapeRenderer パスの実行要否を判定する純粋ヘルパー（Issue #432）。
+     * 全7要素のいずれかが有効な場合のみ true を返す。
+     */
+    static boolean needsWorldShapePass(boolean hasThemeOverlay,
+            boolean hasDarkFloorEdgeFade,
+            boolean hasVisibleGiantPartMarker,
+            boolean hasActiveMineExplosions,
+            boolean hasActiveCartImpactShapeEffects,
+            boolean hasActiveThrowImpactShapeEffects,
+            boolean hasUntexturedParticles) {
+        return hasThemeOverlay
+                || hasDarkFloorEdgeFade
+                || hasVisibleGiantPartMarker
+                || hasActiveMineExplosions
+                || hasActiveCartImpactShapeEffects
+                || hasActiveThrowImpactShapeEffects
+                || hasUntexturedParticles;
+    }
+
+    /** 現在のワールド状態でワールド ShapeRenderer パスが必要か判定する（Issue #432）。 */
+    boolean needsWorldShapePass() {
+        return needsWorldShapePass(
+                hasThemeOverlay(themeOverlay()),
+                hasDarkFloorEdgeFade(),
+                hasVisibleGiantPartMarker(),
+                hasActiveMineExplosions(),
+                hasActiveCartImpactShapeEffects(),
+                hasActiveThrowImpactShapeEffects(),
+                hasUntexturedParticles());
+    }
+
+    /**
+     * ワールド ShapeRenderer パスを実行する（Issue #288 / Issue #432）。
+     * 下層（1〜50F）の通常探索時など描画対象が1件もない空フレームでは、
+     * GL ブレンド状態切替と ShapeRenderer の begin/end を丸ごとスキップする。
+     *
+     * @return ShapeRenderer パスを実行した場合 true、空フレームでスキップした場合 false
+     */
+    boolean drawWorldShapePass() {
+        float[] ov = themeOverlay();
+        boolean drawOverlay = hasThemeOverlay(ov);
+        boolean drawEdgeFade = hasDarkFloorEdgeFade();
+        boolean drawGiant = hasVisibleGiantPartMarker();
+        boolean drawMines = hasActiveMineExplosions();
+        boolean drawCartImpact = hasActiveCartImpactShapeEffects();
+        boolean drawThrowImpact = hasActiveThrowImpactShapeEffects();
+        boolean drawUntexturedParticles = hasUntexturedParticles();
+        if (!needsWorldShapePass(drawOverlay, drawEdgeFade, drawGiant,
+                drawMines, drawCartImpact, drawThrowImpact, drawUntexturedParticles)) {
+            return false;
+        }
+        // 階層別の雰囲気オーバーレイ＋パーティクル（主人公中心の同心円状の光は廃止、Issue #288）
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        if (drawOverlay) {
+            shapes.setColor(ov[0], ov[1], ov[2], ov[3]);
+            shapes.rect(camera.position.x - VIEW_W / 2f, camera.position.y - VIEW_H / 2f,
+                    VIEW_W, VIEW_H);
+        }
+        // 暗いフロア用の左右画面端フェード（将来用・デフォルト無効）
+        if (drawEdgeFade) {
+            drawDarkFloorEdgeFade();
+        }
+        if (drawGiant) {
+            drawGiantPartMarkers();
+        }
+        // 地雷爆発の3x3範囲フラッシュ（Issue #160）
+        if (drawMines) {
+            drawMineExplosions();
+        }
+        // カートの敵衝突・壁衝突リング演出（Issue #249）
+        if (drawCartImpact) {
+            drawCartImpactShapeEffects();
+        }
+        if (drawThrowImpact) {
+            drawThrowImpactShapeEffects();
+        }
+        // パーティクル（きらめき・撃破時の破片。霧はテクスチャ付きなので後で描く）
+        if (drawUntexturedParticles) {
+            for (int i = 0; i < particles.size(); i++) {
+                Particle p = particles.get(i);
+                if (!isUntexturedParticle(p)) {
+                    continue;
+                }
+                float alpha = Math.max(0f, p.life / p.maxLife) * p.alpha;
+                shapes.setColor(p.r, p.g, p.b, alpha);
+                shapes.circle(tileX(p.x), tileY(p.y), p.size);
+            }
+        }
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+        return true;
+    }
+
+    /** テスト用：暗いフロア端フェードフラグを切り替える（Issue #432）。 */
+    void setDarkFloorEdgeFadeForTest(boolean enabled) {
+        this.darkFloorEdgeFade = enabled;
+    }
+
+    /** テスト用：地雷爆発エフェクトを1件発生させる（Issue #432）。 */
+    void triggerMineExplosionForTest(int x, int y) {
+        this.mineExplosions.trigger(x, y);
+    }
+
+    /** テスト用：カート衝撃波エフェクトを1件追加する（Issue #432）。 */
+    void addCartImpactEffectForTest(float x, float y, boolean enemyHit, float duration) {
+        this.cartImpactEffects.add(new CartImpactEffect(x, y, enemyHit, duration));
+    }
+
+    /** テスト用：投擲衝撃波エフェクトを1件追加する（Issue #432）。 */
+    void addThrowImpactEffectForTest(float x, float y, boolean targetHit, float duration) {
+        this.throwImpactEffects.add(new ThrowImpactEffect(x, y, targetHit, duration));
+    }
+
+    /** テスト用：パーティクルを1件追加する（tex == null なら無テクスチャ、Issue #432）。 */
+    void addParticleForTest(float x, float y, TextureRegion tex) {
+        Particle p = new Particle();
+        p.x = x;
+        p.y = y;
+        p.life = 0.5f;
+        p.maxLife = 0.5f;
+        p.size = 4f;
+        p.r = 1f;
+        p.g = 1f;
+        p.b = 1f;
+        p.alpha = 1f;
+        p.tex = tex;
+        this.particles.add(p);
+    }
+
+    /** テスト用：ワールド ShapeRenderer 対象エフェクトを一括クリアする（Issue #432）。 */
+    void clearWorldShapeEffectsForTest() {
+        this.darkFloorEdgeFade = false;
+        this.mineExplosions.clear();
+        this.cartImpactEffects.clear();
+        this.throwImpactEffects.clear();
+        this.particles.clear();
+    }
+
     /** 左右の画面端フェードを描く（shapes.begin() の中で呼ぶこと）。
      * 無効時は何もしない。 */
     private void drawDarkFloorEdgeFade() {
-        if (!darkFloorEdgeFade) {
+        if (!hasDarkFloorEdgeFade()) {
             return;
         }
         float fade = darkFloorEdgeFadeTiles * TILE;
@@ -12212,8 +12381,9 @@ public class MallScreen implements Screen, InputProcessor {
      * 向きが変わると色の配置も回転するので、背後取りの判断材料になる。
      * shapes.begin() の中で呼ぶこと。 */
     private void drawGiantPartMarkers() {
-        for (Enemy e : enemies) {
-            if (!e.isGiant() || !enemyVisible(e)) {
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            if (!isGiantPartMarkerVisible(e)) {
                 continue;
             }
             for (int dy = 0; dy < e.tileHeight(); dy++) {
