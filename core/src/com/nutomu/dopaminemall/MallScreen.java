@@ -276,7 +276,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** ゲーム進行中の乱数（戦闘・ドロップ・AI・ギミック等）を masterSeed 由来で再現するためのソルト（Issue #53）。 */
     private static final long PLAY_RNG_SALT = 0x504C4159524E47L;
     /** ゲーム進行ロジック用のシード付き乱数（描画パーティクル等のフレームレート依存演出には使わない）。 */
-    private Random playRng = new Random(masterSeed ^ PLAY_RNG_SALT);
+    Random playRng = new Random(masterSeed ^ PLAY_RNG_SALT);
     private int turn = 0;
     /** ミニマップ表示モード（0: OFF、1: 全体図オーバーレイ、2: 右上角ミニマップ）。 */
     /** ミニマップの表示モード（0=オフ、1=全体図、2=右の闇のコンパクト表示）。
@@ -450,7 +450,7 @@ public class MallScreen implements Screen, InputProcessor {
     private List<Item> items = new ArrayList<Item>();
     List<Item> inventory = new ArrayList<Item>();
     private Item equippedWeapon = null;
-    private Item equippedArmor = null;
+    Item equippedArmor = null;
     private boolean showInventory = false;
     private boolean showSkills = false;
     private int selectedSkill = 0;
@@ -2486,6 +2486,16 @@ public class MallScreen implements Screen, InputProcessor {
      */
     static boolean shouldSkipEnemyTurnForStory(boolean storyShowing) {
         return storyShowing;
+    }
+
+    /**
+     * {@code onPlayerTurnEnd(true)} の {@code tickEnemyStatusEffects()} 直後に
+     * 毒ダメージによるボス撃破後ストーリー会話が開いた場合、後続の主人公側ターン終了処理
+     * （毒ダメージ・床ギミック・DP減衰・HP自然回復）を中断すべきか判定する（Issue #415）。
+     * {@code skipRead} ON 等で会話が開かなかった場合は {@code false} を返し従来どおり続行する。
+     */
+    static boolean shouldStopTurnEndAfterEnemyStatusForStory(boolean storyShowing) {
+        return shouldSkipEnemyTurnForStory(storyShowing);
     }
 
     /**
@@ -5785,6 +5795,7 @@ public class MallScreen implements Screen, InputProcessor {
      */
     void enemyTurn() {
         if (gameOver || shouldSkipEnemyTurnForStory(storyManager.isShowing())) {
+            pendingTurnAction = TURN_ACTION_OTHER;
             return;
         }
         // 倍速（2026-12-13決定・Issue #388修正）：主人公が2回行動できるよう、
@@ -5797,9 +5808,13 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         checkBossRoomEntry();
+        if (shouldSkipEnemyTurnForStory(storyManager.isShowing())) {
+            pendingTurnAction = TURN_ACTION_OTHER;
+            return;
+        }
         List<Enemy> acting = new ArrayList<Enemy>(enemies);
         for (Enemy e : acting) {
-            if (gameOver) {
+            if (gameOver || shouldSkipEnemyTurnForStory(storyManager.isShowing())) {
                 break;
             }
             if (!enemies.contains(e)) {
@@ -5847,7 +5862,8 @@ public class MallScreen implements Screen, InputProcessor {
             }
             int actions = e.status.actionsPerTurn();
             for (int a = 0; a < actions; a++) {
-                if (gameOver || !enemies.contains(e)) {
+                if (gameOver || shouldSkipEnemyTurnForStory(storyManager.isShowing())
+                        || !enemies.contains(e)) {
                     break;
                 }
                 if (a > 0 && e.stuckStage > 0
@@ -5863,6 +5879,10 @@ public class MallScreen implements Screen, InputProcessor {
                     enemyAct(e, true);
                 }
             }
+        }
+        if (shouldSkipEnemyTurnForStory(storyManager.isShowing())) {
+            pendingTurnAction = TURN_ACTION_OTHER;
+            return;
         }
         onPlayerTurnEnd(true);
     }
@@ -5900,7 +5920,8 @@ public class MallScreen implements Screen, InputProcessor {
             enemyAct(e, true);
         } else {
             for (int s = 0; s < steps; s++) {
-                if (gameOver || !enemies.contains(e) || !e.isAlive()) {
+                if (gameOver || shouldSkipEnemyTurnForStory(storyManager.isShowing())
+                        || !enemies.contains(e) || !e.isAlive()) {
                     break;
                 }
                 boolean allowAttack = confused && adjacentAtStart && s == 0;
@@ -5920,7 +5941,8 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // 倍速の追加行動1回分。吸着床で動けない間は、隣接時の
         // 追加攻撃だけを許す（移動はしない）。
-        if (haste && !gameOver && enemies.contains(e) && e.isAlive()
+        if (haste && !gameOver && !shouldSkipEnemyTurnForStory(storyManager.isShowing())
+                && enemies.contains(e) && e.isAlive()
                 && !(e.stuckStage > 0 && e.distanceTo(playerX, playerY) > 1)) {
             if (confused) {
                 confusedEnemyAct(e, true);
@@ -6361,6 +6383,9 @@ public class MallScreen implements Screen, InputProcessor {
      */
     private void tickEnemyStatusEffects() {
         for (Enemy e : new ArrayList<Enemy>(enemies)) {
+            if (gameOver || shouldSkipEnemyTurnForStory(storyManager.isShowing())) {
+                break;
+            }
             if (!enemies.contains(e)) {
                 continue;
             }
@@ -6371,6 +6396,9 @@ public class MallScreen implements Screen, InputProcessor {
             }
             if (result.defeatedByPoison) {
                 onEnemyDefeated(e, result.poisonDamage);
+                if (shouldSkipEnemyTurnForStory(storyManager.isShowing())) {
+                    break;
+                }
                 continue;
             }
             for (StatusEffect.Kind expired : result.expired) {
@@ -6423,6 +6451,9 @@ public class MallScreen implements Screen, InputProcessor {
             turnsOnFloor = advanceTurnsOnFloor(turnsOnFloor, true);
             maybeRespawnEnemy();
             tickEnemyStatusEffects();
+            if (shouldStopTurnEndAfterEnemyStatusForStory(storyManager.isShowing())) {
+                return;
+            }
         }
         tickPlayerStatusEffects();
         if (gameOver) {
@@ -6622,7 +6653,8 @@ public class MallScreen implements Screen, InputProcessor {
         }
         e.fleeTurns++;
         for (int s = 0; s < steps; s++) {
-            if (gameOver || !enemies.contains(e) || !e.isAlive() || e.stuckStage > 0) {
+            if (gameOver || shouldSkipEnemyTurnForStory(storyManager.isShowing())
+                    || !enemies.contains(e) || !e.isAlive() || e.stuckStage > 0) {
                 break;
             }
             boolean mayContinue = confused
@@ -6632,7 +6664,8 @@ public class MallScreen implements Screen, InputProcessor {
                 break;
             }
         }
-        if (!gameOver && enemies.contains(e) && e.isAlive()
+        if (!gameOver && !shouldSkipEnemyTurnForStory(storyManager.isShowing())
+                && enemies.contains(e) && e.isAlive()
                 && ThiefFleeLogic.shouldWarpAfterFleeTurn(e, floor, playerX, playerY, SIGHT)) {
             tryWarpFleeingThief(e);
         }
