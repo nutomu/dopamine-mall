@@ -211,10 +211,10 @@ final class MallDebugRenderer {
         sb.append("  focus: ").append(s.menuFocus);
         overlayLines.add(sb.toString());
         if (s.floor != null) {
-            overlayLines.add("stairs: (" + s.floor.stairX + "," + s.floor.stairY + ")"
-                    + "  escalator: (" + s.floor.escX + "," + s.floor.escY + ")");
+            overlayLines.add("escalators: (" + s.floor.escX + "," + s.floor.escY + ")"
+                    + " / (" + s.floor.stairX + "," + s.floor.stairY + ")");
         } else {
-            overlayLines.add("stairs: null  escalator: null");
+            overlayLines.add("escalators: null");
         }
         overlayLines.add("animating: " + s.animating + "  gameOver: " + s.gameOver);
         overlayLines.add("lastAction: " + (s.lastAction.isEmpty() ? "-" : s.lastAction)

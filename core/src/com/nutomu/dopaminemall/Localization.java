@@ -356,8 +356,8 @@ public final class Localization {
                 "Move: D-pad (4 directions). Moving into an enemy attacks.",
                 "移動：十字キー（4方向）。敵のいるマスへ移動で攻撃");
         put("help.tv.confirm",
-                "Confirm / Attack / Talk / Stairs: Center button (Wait 1 turn when no enemy)",
-                "決定・攻撃・話す・階段：中央ボタン（敵がいないときに1ターン待機）");
+                "Confirm / Attack / Talk / Escalator: Center button (Wait 1 turn when no enemy)",
+                "決定・攻撃・話す・エスカレーター：中央ボタン（敵がいないときに1ターン待機）");
         put("help.tv.back",
                 "Back / Close: Back button",
                 "戻る／閉じる：Back");
@@ -376,8 +376,8 @@ public final class Localization {
                 "Move: Arrows / W,A,X,D  |  Hold U: Diagonal assist  |  Q / E / Z / C: Diagonal",
                 "移動：矢印／W・A・X・D、U長押し：ななめ移動アシスト、Q／E／Z／C：1キーななめ");
         put("help.kb.attack",
-                "Confirm / Attack / Talk / Stairs: M / Enter (Wait 1 turn when no enemy)",
-                "決定・攻撃・話す・階段：M／Enter（敵がいないときに1ターン待機）");
+                "Confirm / Attack / Talk / Escalator: M / Enter (Wait 1 turn when no enemy)",
+                "決定・攻撃・話す・エスカレーター：M／Enter（敵がいないときに1ターン待機）");
         put("help.kb.dash",
                 "Dash: N + direction  (V to dash forward)",
                 "ダッシュ：N＋方向（Vで向いている方向へ）");
@@ -408,8 +408,8 @@ public final class Localization {
 
         // 4. システム
         put("help.sys.dp1",
-                "DP (Dopamine) drains over time. Refill via defeats, stairs, drinks, or sweets.",
-                "DP（ドーパミン）は時間で減る。敵撃破・階段上昇・ドリンクやスイーツで回復");
+                "DP (Dopamine) drains over time. Refill via defeats, escalators, drinks, or sweets.",
+                "DP（ドーパミン）は時間で減る。敵撃破・エスカレーター上昇・ドリンクやスイーツで回復");
         put("help.sys.dp2",
                 "Over 100% DP: ATK up, DEF down. At 0%: no HP regen and walking hurts.",
                 "DP100%超えで攻撃上昇・防御低下。0%では自然回復が止まり歩行でHPが減る");
@@ -643,8 +643,8 @@ public final class Localization {
         // 階段確認（2026-12-14決定、シレン方式）：乗っただけでは移動せず、
         // Aボタンで確認ダイアログを出す。全角？はフォント未収録のため半角。
         put("msg.stairs_hint",
-                "Stairs. Press A to go to the next floor.",
-                "階段だ。Aボタンで次の階へ進める。");
+                "An escalator. Press A to go to the next floor.",
+                "エスカレーターだ。Aボタンで次の階へ進める。");
         put("stairs.confirm",
                 "Go to the next floor?",
                 "次の階へ進みますか?");
@@ -758,8 +758,8 @@ public final class Localization {
         put("npc.dialog.trader_deposit_done", "See you in 3-5 floors.", "3-5階先でまた会おう");
         put("npc.dialog.trader_claim", "Got your trade. Take it.", "交換してきた。受け取ってくれ");
         put("npc.dialog.trader_claim_done", "Thanks for the trade.", "まいどあり");
-        put("msg.info_desk", "Info desk: the stairs are %s, about %d tiles away.",
-                "案内所：階段は%sの方、約%dマス先にあるよ。");
+        put("msg.info_desk", "Info desk: an escalator is %s, about %d tiles away.",
+                "案内所：エスカレーターは%sの方、約%dマス先にあるよ。");
         put("msg.toilet", "A toilet. Nothing special happens here.",
                 "トイレだ。特に何も起きない。");
         put("dir.n", "north", "北");

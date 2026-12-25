@@ -3421,13 +3421,13 @@ final class MallOverlayRenderer {
         batch.setColor(Color.WHITE);
         batch.draw(staticTex, ox, oy, mapW, mapH);
 
-        // 探索済み範囲の階段・エスカレーター・施設を分かりやすいマーカーで表示する
+        // 探索済み範囲のエスカレーター（2か所統一、Issue #455）・施設を分かりやすいマーカーで表示する
         if (floor.visited[floor.stairX][floor.stairY]) {
             float mx = ox + floor.stairX * cell;
             float my = oy + (floor.h - 1 - floor.stairY) * cell;
             batch.setColor(1f, 1f, 1f, markerAlpha);
             batch.draw(whitePixel, mx - 1.5f, my - 1.5f, cell + 3, cell + 3);
-            batch.setColor(0.2f, 0.45f, 1f, markerAlpha);
+            batch.setColor(0.2f, 0.9f, 0.35f, markerAlpha);
             batch.draw(whitePixel, mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
         }
         if (floor.visited[floor.escX][floor.escY]) {
@@ -3524,11 +3524,9 @@ final class MallOverlayRenderer {
         float objAlpha = fullOverlay ? 0.50f : 0.55f;
         float markerAlpha = fullOverlay ? 0.90f : 0.92f;
         Floor.Tile t = floor.tiles[x][y];
-        if (t == Floor.Tile.ESCALATOR) {
+        if (t == Floor.Tile.ESCALATOR || t == Floor.Tile.STAIRS) {
+            // Issue #455: 次階への出口（エスカレーター2か所）は同一色で統一
             return Color.rgba8888(0.2f, 0.9f, 0.35f, markerAlpha);
-        }
-        if (t == Floor.Tile.STAIRS) {
-            return Color.rgba8888(0.2f, 0.45f, 1f, markerAlpha);
         }
         if (t == Floor.Tile.WALL) {
             return Color.rgba8888(0.45f, 0.42f, 0.58f, wallAlpha);
