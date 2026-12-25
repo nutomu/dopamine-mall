@@ -65,6 +65,9 @@ public final class TitleStats {
     private int totalRuns = 0;
     private int infiniteEntries = 0;
 
+    /** 永続統計カウンタに未保存の変更があるか（Issue #442）。 */
+    private boolean dirty = false;
+
     // ラン／フロア単位の一時状態（永続化対象外）
     private boolean tookDamageOnCurrentFloor = false;
     private boolean hitDpZeroOnCurrentFloor = false;
@@ -109,6 +112,7 @@ public final class TitleStats {
         maxDp100ClearStreak = 0;
         totalRuns = 0;
         infiniteEntries = 0;
+        dirty = false;
         resetRunState();
     }
 
@@ -124,17 +128,23 @@ public final class TitleStats {
     /** 新しいランを開始したときに呼ぶ。 */
     public void onRunStarted() {
         resetRunState();
-        totalRuns = safeInc(totalRuns);
+        int next = safeInc(totalRuns);
+        if (next != totalRuns) {
+            totalRuns = next;
+            dirty = true;
+        }
     }
 
     /** 新しいフロアへ入ったときに呼ぶ。 */
     public void onFloorEntered(int floorNumber, float currentDp) {
         if (floorNumber > maxFloorReached) {
             maxFloorReached = floorNumber;
+            dirty = true;
         }
         if (floorNumber >= INFINITE_MIN_FLOOR && !infiniteEnteredInCurrentRun) {
             infiniteEnteredInCurrentRun = true;
             infiniteEntries = safeInc(infiniteEntries);
+            dirty = true;
         }
         tookDamageOnCurrentFloor = false;
         hitDpZeroOnCurrentFloor = currentDp <= 0f;
@@ -164,6 +174,7 @@ public final class TitleStats {
     /** DP200% 到達を階層帯別・累計へ加算する。 */
     public void recordDp200Reached(int floorNumber) {
         totalDp200Count = safeInc(totalDp200Count);
+        dirty = true;
         if (floorNumber <= LOWER_MAX_FLOOR) {
             lowerDp200Count = safeInc(lowerDp200Count);
         } else if (floorNumber <= MIDDLE_MAX_FLOOR) {
@@ -181,19 +192,24 @@ public final class TitleStats {
         if (!tookDamageOnCurrentFloor) {
             if (clearedFloor <= LOWER_MAX_FLOOR) {
                 lowerNoDamageClears = safeInc(lowerNoDamageClears);
+                dirty = true;
             } else if (clearedFloor <= MIDDLE_MAX_FLOOR) {
                 middleNoDamageClears = safeInc(middleNoDamageClears);
+                dirty = true;
             } else if (clearedFloor >= INFINITE_MIN_FLOOR) {
                 infiniteNoDamageClears = safeInc(infiniteNoDamageClears);
+                dirty = true;
             }
         }
         if (clearedFloor <= LOWER_MAX_FLOOR && hitDpZeroOnCurrentFloor && currentDp > 0f) {
             lowerDp0RecoveryClears = safeInc(lowerDp0RecoveryClears);
+            dirty = true;
         }
         if (currentDp >= DP_HIGH_THRESHOLD) {
             currentDp100ClearStreak = safeInc(currentDp100ClearStreak);
             if (currentDp100ClearStreak > maxDp100ClearStreak) {
                 maxDp100ClearStreak = currentDp100ClearStreak;
+                dirty = true;
             }
         } else {
             currentDp100ClearStreak = 0;
@@ -203,6 +219,7 @@ public final class TitleStats {
     /** 敵を撃破したときに呼ぶ。 */
     public void recordEnemyDefeated(int floorNumber, boolean isBoss, float currentDp, boolean isThrowKill) {
         totalKills = safeInc(totalKills);
+        dirty = true;
         if (floorNumber <= LOWER_MAX_FLOOR) {
             lowerKills = safeInc(lowerKills);
         } else if (floorNumber <= MIDDLE_MAX_FLOOR) {
@@ -232,6 +249,7 @@ public final class TitleStats {
             return;
         }
         totalGold = safeAdd(totalGold, amount);
+        dirty = true;
         if (floorNumber <= LOWER_MAX_FLOOR) {
             lowerGold = safeAdd(lowerGold, amount);
         } else if (floorNumber <= MIDDLE_MAX_FLOOR) {
@@ -245,27 +263,43 @@ public final class TitleStats {
     public void recordInfiniteDistance(int distance) {
         if (distance > maxInfiniteDistance) {
             maxInfiniteDistance = distance;
+            dirty = true;
         }
     }
 
     public void recordCustomShopUse() {
         customShopUses = safeInc(customShopUses);
+        dirty = true;
     }
 
     public void recordResellerUse() {
         resellerUses = safeInc(resellerUses);
+        dirty = true;
     }
 
     public void recordTimeSalePurchase() {
         timeSalePurchases = safeInc(timeSalePurchases);
+        dirty = true;
     }
 
     public void recordVendingOrTicketUse() {
         vendingAndTicketUses = safeInc(vendingAndTicketUses);
+        dirty = true;
     }
 
     public void recordGadgetUse() {
         gadgetUses = safeInc(gadgetUses);
+        dirty = true;
+    }
+
+    /** 永続統計カウンタに未保存の変更があるか（Issue #442）。 */
+    public boolean isDirty() {
+        return dirty;
+    }
+
+    /** 永続保存完了後に未保存フラグをクリアする（Issue #442）。 */
+    public void clearDirty() {
+        dirty = false;
     }
 
     // --- ゲッター ---
