@@ -9537,7 +9537,8 @@ public class MallScreen implements Screen, InputProcessor {
             }
             int visibleCount = Math.min(maxRows, Math.max(0, listSize - windowStart));
             for (int r = 0; r < visibleCount; r++) {
-                float baseline = MallOverlayRenderer.encyclopediaRowBaseline(y0, lineH, r);
+                float baseline = MallOverlayRenderer.encyclopediaRowBaselineForTab(
+                        y0, lineH, encyclopediaTab, r);
                 float ry = baseline - 23f;
                 if (v.y >= ry && v.y < ry + lineH) {
                     int idx = windowStart + r;

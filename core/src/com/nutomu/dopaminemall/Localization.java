@@ -172,6 +172,12 @@ public final class Localization {
         put("title.master_cond", "Details 50%", "詳細率50%で解放");
         put("title.master_buff", "Max HP +2 / Gold +150 yen", "最大HP+2・初期所持金+150円");
         put("enc.title_summary", "Unlocked %d / %d (Locked: %d)", "解放済み %d / %d（未解放 %d個）");
+        // 称号一覧テーブル見出し・装備バッジ（Issue #446）。
+        put("enc.title_col_equip", "Status", "装備");
+        put("enc.title_col_name", "Title", "称号名");
+        put("enc.title_col_effect", "Effect", "効果");
+        put("enc.title_col_cond", "Condition", "解放条件");
+        put("enc.title_badge_equipped", "EQP", "装備中");
         put("title.buff_hp1", "Max HP +1", "最大HP+1");
         put("title.buff_hp2", "Max HP +2", "最大HP+2");
         put("title.buff_hp3", "Max HP +3", "最大HP+3");
