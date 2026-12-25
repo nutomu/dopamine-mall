@@ -227,6 +227,7 @@ def switch_return_map(source: str, start_marker: str,
 class Skill:
     key: str
     name: str
+    english: str
     cost: float
     description: str
 
@@ -286,7 +287,7 @@ def parse_skills() -> dict[str, Skill]:
     for key, raw in enum_entries(source, "public enum EnemySkill {",
                                  "\n    /** 日本語スキル名。 */"):
         args = split_args(raw)
-        skills[key] = Skill(key, java_string(args[0]),
+        skills[key] = Skill(key, java_string(args[0]), java_string(args[1]),
                             float(args[2]), java_string(args[3]))
     return skills
 
@@ -371,6 +372,43 @@ def splash_for(enemy: Enemy) -> str | None:
         if (ASSETS / "splash" / name).exists():
             return f"splash/{name}"
     return None
+
+
+def budget_shares(hp_r: float, atk_r: float, def_r: float,
+                  skill_cost: float = 0.0) -> tuple[float, float, float, float]:
+    """Return total-budget shares (hp, atk, def, skill) summing to 1.0.
+
+    Mirrors Enemy.Kind.effectiveRatios() (8% defense cap) and
+    Enemy.Kind.allocatableBudgetAt() (mob skillCostRatio deduction; 0 for bosses).
+    """
+    if def_r > 0.08:
+        excess = def_r - 0.08
+        def_r = 0.08
+        rest = hp_r + atk_r
+        hp_r += excess * (hp_r / rest if rest else 1.0)
+        atk_r += excess * (atk_r / rest if rest else 0.0)
+    skill_r = max(0.0, min(1.0, skill_cost))
+    remain = max(0.0, 1.0 - skill_r)
+    return (hp_r * remain, atk_r * remain, def_r * remain, skill_r)
+
+
+def _format_budget_percents(values: list[float]) -> list[str]:
+    """Format shares (summing to 1.0) as percentages summing to exact 100%."""
+    scaled = [v * 1000.0 for v in values]
+    floors = [math.floor(x) for x in scaled]
+    remainder = 1000 - sum(floors)
+    order = sorted(range(len(values)),
+                   key=lambda i: (scaled[i] - floors[i], values[i]),
+                   reverse=True)
+    for i in order[:max(0, remainder)]:
+        floors[i] += 1
+    out = []
+    for tenths in floors:
+        if tenths % 10 == 0:
+            out.append(f"{tenths // 10}%")
+        else:
+            out.append(f"{tenths / 10:.1f}%")
+    return out
 
 
 def enemy_stats(enemy: Enemy, skills: dict[str, Skill]) -> tuple[int, int, int, int]:
@@ -863,7 +901,7 @@ border-radius:999px;padding:1px 9px;font-size:12px;margin:0 4px 4px 0}
 dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px;margin:8px 0}
 dt{color:var(--muted)}dd{margin:0}
 .bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:4px 0 2px}
-.bar i{display:block}.bar .hp{background:#ff5fa2}.bar .atk{background:#ffb84d}.bar .def{background:#39d5c0}
+.bar i{display:block}.bar .hp{background:#ff5fa2}.bar .atk{background:#ffb84d}.bar .def{background:#39d5c0}.bar .skill{background:#a78bfa}
 .bar-label{font-size:11px;color:var(--muted)}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}
 .toolbar input,.toolbar select{background:var(--panel);color:var(--text);
@@ -924,6 +962,14 @@ dialog.splash-viewer{max-width:min(820px,calc(100vw - 20px))}
 background:radial-gradient(ellipse at 50% 60%,#3a2c5e 0,#1b142e 75%);
 border:1px solid var(--line);border-radius:12px;padding:12px;min-height:240px}
 .splash-stage img{max-width:100%;max-height:72vh;object-fit:contain;border-radius:6px}
+.skill-link{color:var(--accent2);text-decoration:none;border-bottom:1px dotted rgba(57,213,192,.65)}
+.skill-link:hover,.skill-link:focus-visible{color:var(--accent);border-bottom-color:var(--accent);outline:none}
+.char-link{display:inline-block;background:var(--panel2);color:var(--accent2);border:1px solid var(--line);
+border-radius:999px;padding:1px 9px;font-size:12px;margin:2px 4px 2px 0;text-decoration:none}
+.char-link:hover,.char-link:focus-visible{border-color:var(--accent);color:var(--accent);background:rgba(255,95,162,.12);outline:none}
+.flash-target{outline:2px solid var(--accent);outline-offset:2px;box-shadow:0 0 0 4px rgba(255,95,162,.22)}
+tr.flash-target td{background:rgba(255,95,162,.14)}
+.table-wrap{overflow-x:auto}
 @media(max-width:700px){.ledger{columns:1}main{padding:14px 10px 50px}
 .dlg-inner{padding:12px}.anim-stage{height:185px}
 .dir-pad{grid-template-columns:repeat(3,minmax(56px,1fr));width:100%;max-width:250px}}
@@ -931,10 +977,6 @@ border:1px solid var(--line);border-radius:12px;padding:12px;min-height:240px}
 
 JS = """
 const tabs=document.querySelectorAll('nav button'),sections=document.querySelectorAll('section.tab');
-function show(id){tabs.forEach(b=>b.classList.toggle('active',b.dataset.tab===id));
-sections.forEach(s=>s.classList.toggle('active',s.id===id));location.hash=id;}
-tabs.forEach(b=>b.onclick=()=>show(b.dataset.tab));
-if(location.hash&&document.querySelector(location.hash))show(location.hash.slice(1));
 const q=document.getElementById('enemy-search'),tier=document.getElementById('enemy-tier'),
 status=document.getElementById('enemy-status');
 function filterEnemies(){const word=(q.value||'').toLowerCase(),t=tier.value,s=status.value;
@@ -942,6 +984,44 @@ document.querySelectorAll('#characters .card[data-search]').forEach(c=>{
 c.style.display=(!word||c.dataset.search.includes(word))&&(!t||c.dataset.tier===t)
 &&(!s||(c.dataset.status||'').split(' ').includes(s))?'':'none';});}
 q.oninput=filterEnemies;tier.onchange=filterEnemies;status.onchange=filterEnemies;
+let flashTimer=null,lastFlashEl=null;
+function flashElement(el){
+  if(lastFlashEl)lastFlashEl.classList.remove('flash-target');
+  if(flashTimer!==null){clearTimeout(flashTimer);flashTimer=null;}
+  el.classList.add('flash-target');lastFlashEl=el;
+  flashTimer=setTimeout(()=>{el.classList.remove('flash-target');if(lastFlashEl===el)lastFlashEl=null;flashTimer=null;},1800);
+}
+function show(id,updateHash=true){
+  tabs.forEach(b=>b.classList.toggle('active',b.dataset.tab===id));
+  sections.forEach(s=>s.classList.toggle('active',s.id===id));
+  if(updateHash&&location.hash!=='#'+id)location.hash=id;
+}
+function navigateToTarget(tabId,targetId,updateHash=true){
+  show(tabId,false);
+  const el=document.getElementById(targetId);
+  if(el){
+    if(tabId==='characters'&&el.style.display==='none'){
+      q.value='';tier.value='';status.value='';filterEnemies();
+    }
+    if(updateHash&&location.hash!=='#'+targetId)location.hash=targetId;
+    el.scrollIntoView({behavior:'smooth',block:'center'});
+    flashElement(el);
+  }else if(updateHash){
+    location.hash=tabId;
+  }
+}
+function applyHash(){
+  const raw=location.hash?location.hash.slice(1):'';
+  if(!raw)return;
+  const el=document.getElementById(raw);
+  if(!el)return;
+  if(el.matches('section.tab')){show(raw,false);return;}
+  const sec=el.closest('section.tab');
+  if(sec)navigateToTarget(sec.id,raw,false);
+}
+tabs.forEach(b=>b.onclick=()=>show(b.dataset.tab));
+window.addEventListener('hashchange',applyHash);
+applyHash();
 
 const animDataEl=document.getElementById('anim-data');
 const ANIM_DATA=animDataEl?JSON.parse(animDataEl.textContent):{pages:[],pageSizes:[],chars:{}};
@@ -1204,6 +1284,8 @@ if(splashDlg){
 }
 
 document.addEventListener('click',e=>{
+  const gotoLink=e.target.closest('a[data-goto-tab][data-goto-target]');
+  if(gotoLink){e.preventDefault();navigateToTarget(gotoLink.dataset.gotoTab,gotoLink.dataset.gotoTarget,true);return;}
   const spBtn=e.target.closest('.sprite-btn[data-anim]');
   if(spBtn){openAnimDialog(spBtn.dataset.anim);return;}
   const slBtn=e.target.closest('.splash-btn[data-splash-src]');
@@ -1222,14 +1304,30 @@ def tag(text: str, cls: str = "") -> str:
     return f'<span class="tag {cls}">{esc(text)}</span>'
 
 
-def _budget_bar_html(label: str, hp_r: float, atk_r: float, def_r: float) -> str:
+def _budget_bar_html(label: str, hp_r: float, atk_r: float, def_r: float,
+                     skill_cost: float = 0.0) -> str:
+    hp_s, atk_s, def_s, sk_s = budget_shares(hp_r, atk_r, def_r, skill_cost)
+    if sk_s > 0.0:
+        hp_p, atk_p, def_p, sk_p = _format_budget_percents([hp_s, atk_s, def_s, sk_s])
+        segments = (
+            f'<i class="hp" style="width:{hp_s * 100:.2f}%"></i>'
+            f'<i class="atk" style="width:{atk_s * 100:.2f}%"></i>'
+            f'<i class="def" style="width:{def_s * 100:.2f}%"></i>'
+            f'<i class="skill" style="width:{sk_s * 100:.2f}%"></i>'
+        )
+        text = f"HP{hp_p} / 攻撃{atk_p} / 防御{def_p} / スキル{sk_p}"
+    else:
+        hp_p, atk_p, def_p = _format_budget_percents([hp_s, atk_s, def_s])
+        segments = (
+            f'<i class="hp" style="width:{hp_s * 100:.2f}%"></i>'
+            f'<i class="atk" style="width:{atk_s * 100:.2f}%"></i>'
+            f'<i class="def" style="width:{def_s * 100:.2f}%"></i>'
+        )
+        text = f"HP{hp_p} / 攻撃{atk_p} / 防御{def_p}"
     return (
         f'<div class="bar-group">'
-        f'<div class="bar"><i class="hp" style="width:{hp_r * 100:.0f}%"></i>'
-        f'<i class="atk" style="width:{atk_r * 100:.0f}%"></i>'
-        f'<i class="def" style="width:{def_r * 100:.0f}%"></i></div>'
-        f'<div class="bar-label"><strong>{esc(label)}</strong> '
-        f'HP{hp_r:.0%} / 攻撃{atk_r:.0%} / 防御{def_r:.0%}</div></div>'
+        f'<div class="bar">{segments}</div>'
+        f'<div class="bar-label"><strong>{esc(label)}</strong> {text}</div></div>'
     )
 
 
@@ -1297,10 +1395,13 @@ def enemy_card(enemy: Enemy, skills: dict[str, Skill], asset_base: str,
         enemy.key, anim_chars, enemy.name)
     splash_img = _splash_trigger_html(asset_base, enemy.splash, enemy.name)
     skill_rows = "".join(
-        f"<dt>{esc(skills[s].name)}</dt><dd>{esc(skills[s].description)}"
-        f"（コスト{skills[s].cost:.0%}）</dd>"
+        f'<dt><a class="skill-link" href="#skill-{esc(s)}" '
+        f'data-goto-tab="skills" data-goto-target="skill-{esc(s)}">'
+        f'{esc(skills[s].name)}</a></dt><dd>{esc(skills[s].description)}'
+        f'（コスト{skills[s].cost:.0%}）</dd>'
         for s in enemy.skills if s in skills)
-    search = f"{enemy.name} {enemy.english} {enemy.key}".lower()
+    skill_search = " ".join(skills[s].name for s in enemy.skills if s in skills)
+    search = f"{enemy.name} {enemy.english} {enemy.key} {skill_search}".lower()
     status = ["sprite-dedicated" if enemy.sprite_kind == "専用歩行"
               else "sprite-temp" if enemy.sprite_kind == "仮絵・流用"
               else "sprite-old"]
@@ -1309,18 +1410,19 @@ def enemy_card(enemy: Enemy, skills: dict[str, Skill], asset_base: str,
         status.append("lineup-out")
     if enemy.boss_floor:
         status.append("boss")
+    mob_skill_cost = sum(skills[s].cost for s in enemy.skills if s in skills)
     is_dual_role = bool(enemy.boss_floor and enemy.spawn_weight > 0)
     if is_dual_role:
         spawn = f"モブ {floors}（重み {enemy.spawn_weight:g}）／ボス {enemy.boss_floor}F"
         rep_val = f"{floor}F（ボス時配分）：HP {hp} / 攻撃 {atk} / 防御 {dfn}"
         bars_html = (
-            _budget_bar_html("モブ時配分", enemy.hp_ratio, enemy.atk_ratio, enemy.def_ratio)
-            + _budget_bar_html("ボス時配分", 0.63, 0.35, 0.02)
+            _budget_bar_html("モブ時配分", enemy.hp_ratio, enemy.atk_ratio, enemy.def_ratio, mob_skill_cost)
+            + _budget_bar_html("ボス時配分", 0.63, 0.35, 0.02, 0.0)
         )
     elif enemy.boss_floor:
         spawn = f"ボス {enemy.boss_floor}F のみ"
         rep_val = f"{floor}F（ボス配分）：HP {hp} / 攻撃 {atk} / 防御 {dfn}"
-        bars_html = _budget_bar_html("ボス配分", enemy.hp_ratio, enemy.atk_ratio, enemy.def_ratio)
+        bars_html = _budget_bar_html("ボス配分", enemy.hp_ratio, enemy.atk_ratio, enemy.def_ratio, 0.0)
     else:
         if enemy.key in ("GUARD_YOUNG", "GUARD_OLD"):
             spawn = f"{floors}（特別抽選）"
@@ -1329,8 +1431,8 @@ def enemy_card(enemy: Enemy, skills: dict[str, Skill], asset_base: str,
         else:
             spawn = f"{floors}（重み {enemy.spawn_weight:g}）"
         rep_val = f"{floor}F：HP {hp} / 攻撃 {atk} / 防御 {dfn}"
-        bars_html = _budget_bar_html("配分", enemy.hp_ratio, enemy.atk_ratio, enemy.def_ratio)
-    return f"""<article class="card" data-tier="{esc(tier_of(enemy))}"
+        bars_html = _budget_bar_html("配分", enemy.hp_ratio, enemy.atk_ratio, enemy.def_ratio, mob_skill_cost)
+    return f"""<article class="card" id="char-{esc(enemy.key)}" data-tier="{esc(tier_of(enemy))}"
  data-search="{esc(search)}" data-status="{' '.join(status)}">
  <div class="thumb">{sprite_part}{splash_img}</div>
  <h3>{esc(enemy.name)}</h3><div class="en">{esc(enemy.english)} / {esc(enemy.key)}</div>
@@ -1390,6 +1492,43 @@ def dungeon_cards(asset_base: str) -> str:
     html_parts.append(f"<h2>施設（Facility.java）</h2><table>"
                       f"<tr><th>施設</th><th>説明</th><th>家具タイル</th></tr>{rows}</table>")
     return "".join(html_parts)
+
+
+def skill_master_table(skills: dict[str, Skill], enemies: list[Enemy]) -> str:
+    holders_by_skill: dict[str, list[Enemy]] = {k: [] for k in skills}
+    for enemy in enemies:
+        for sk in enemy.skills:
+            if sk in holders_by_skill:
+                holders_by_skill[sk].append(enemy)
+    rows = []
+    for key, sk in skills.items():
+        holders = holders_by_skill.get(key, [])
+        if holders:
+            holder_html = "".join(
+                f'<a class="char-link" href="#char-{esc(e.key)}" '
+                f'data-goto-tab="characters" data-goto-target="char-{esc(e.key)}">'
+                f'{esc(e.name)}</a>'
+                for e in holders
+            )
+        else:
+            holder_html = '<span class="note">なし</span>'
+        rows.append(
+            f'<tr id="skill-{esc(key)}">'
+            f'<td><strong>{esc(sk.name)}</strong>'
+            f'<div class="en">{esc(sk.english)} / {esc(key)}</div></td>'
+            f'<td>{sk.cost:.0%}</td>'
+            f'<td>{esc(sk.description)}</td>'
+            f'<td>{holder_html}</td>'
+            f'</tr>'
+        )
+    return (
+        f'<h2>スキル一覧（EnemySkill.java・{len(skills)}種）</h2>'
+        f'<p class="note">EnemySkill.java の enum が正本です。通常モブはスキルコスト（総予算からの先引き割合）を引いた残りで '
+        f'HP・攻撃・防御を配分します（ボス時はスキル先引きなし）。保持敵をクリックするとキャラクタータブの該当カードへ移動します。</p>'
+        f'<div class="table-wrap"><table>'
+        f'<tr><th>スキル名</th><th>コスト</th><th>効果説明</th><th>保持敵</th></tr>'
+        f'{"".join(rows)}</table></div>'
+    )
 
 
 def build_html(asset_base: str, commit: str, generated_at: str) -> tuple[str, dict]:
@@ -1498,6 +1637,7 @@ def build_html(asset_base: str, commit: str, generated_at: str) -> tuple[str, di
         "lineup_not_in_code": missing_lineup,
         "dedicated_walk_sprites": len(dedicated),
         "splash_integrated": len(splash_done),
+        "skills": len(skills),
         "items": len(items), "item_icon_fallback": [i.key for i in icon_fallback],
         "se": len(ses), "bgm": len(bgms), "unused_music": unused_music,
     }
@@ -1514,6 +1654,7 @@ def build_html(asset_base: str, commit: str, generated_at: str) -> tuple[str, di
 <nav>
 <button data-tab="overview" class="active">概要</button>
 <button data-tab="characters">キャラクター</button>
+<button data-tab="skills">スキル一覧</button>
 <button data-tab="items">アイテム</button>
 <button data-tab="dungeon">ダンジョン</button>
 <button data-tab="audio">SE・BGM</button>
@@ -1528,6 +1669,7 @@ def build_html(asset_base: str, commit: str, generated_at: str) -> tuple[str, di
 <div class="stat"><b>{len(missing_lineup)}</b>ラインアップ未実装</div>
 <div class="stat"><b>{len(dedicated)}</b>専用歩行スプライトあり</div>
 <div class="stat"><b>{len(splash_done)}</b>スプラッシュ組み込み済み</div>
+<div class="stat"><b>{len(skills)}</b>スキル（EnemySkill.java）</div>
 <div class="stat"><b>{len(items)}</b>アイテム（Item.java）</div>
 <div class="stat"><b>{len(ses)}</b>採用SE</div>
 <div class="stat"><b>{len(bgms)}</b>実装中BGM</div>
@@ -1551,6 +1693,7 @@ Sprites.java とアトラス、SE・BGM 割り当ては SoundEffects.java / Musi
 <option value="boss">ボス</option></select></div>
 <div class="grid">{hero_card}{enemy_cards}{npc_cards}</div>
 </section>
+<section class="tab" id="skills">{skill_master_table(skills, enemies)}</section>
 <section class="tab" id="items"><div class="grid">{item_cards}</div></section>
 <section class="tab" id="dungeon">{dungeon_cards(asset_base)}</section>
 <section class="tab" id="audio">
@@ -1626,6 +1769,8 @@ def main(argv: list[str] | None = None) -> int:
         problems = []
         if summary["enemies_in_code"] < 40:
             problems.append("enemy parse looks incomplete")
+        if summary["skills"] < 1:
+            problems.append("skill parse looks incomplete")
         if summary["se"] != 19 or summary["bgm"] != 3:
             problems.append("audio parse looks incomplete")
         ses, bgms, _ = parse_audio()

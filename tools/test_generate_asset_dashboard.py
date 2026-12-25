@@ -167,5 +167,84 @@ class AssetDashboardTest(unittest.TestCase):
         self.assertIn("旧絵・正面のみ", page)
         self.assertNotIn('data-anim="TSUCHINOKO"', page)
 
+    def test_budget_bar_includes_skill_share_for_mobs_and_excludes_for_bosses(self):
+        # 通常モブ（スキルあり）：HP/攻撃/防御を (1 - skillCost) で按分し4要素で100%
+        hp_s, atk_s, def_s, sk_s = dashboard.budget_shares(0.42, 0.58, 0.0, 0.25)
+        self.assertAlmostEqual(hp_s + atk_s + def_s + sk_s, 1.0)
+        self.assertAlmostEqual(hp_s, 0.315)
+        self.assertAlmostEqual(atk_s, 0.435)
+        self.assertAlmostEqual(sk_s, 0.25)
+
+        # 防御8%上限クランプ＋スキル先引きでも総計100%
+        c_hp, c_atk, c_def, c_sk = dashboard.budget_shares(0.50, 0.30, 0.20, 0.10)
+        self.assertAlmostEqual(c_hp + c_atk + c_def + c_sk, 1.0)
+        self.assertAlmostEqual(c_def, 0.08 * 0.90)
+        self.assertAlmostEqual(c_sk, 0.10)
+
+        # 小数点端数のある配分も表示パーセント合計がちょうど100%
+        pcts = dashboard._format_budget_percents([0.4165, 0.425, 0.0085, 0.15])
+        self.assertEqual(pcts, ["41.7%", "42.5%", "0.8%", "15%"])
+        self.assertAlmostEqual(sum(float(x.rstrip("%")) for x in pcts), 100.0)
+
+        skills = dashboard.parse_skills()
+        enemies = {e.key: e for e in dashboard.parse_enemies(skills)}
+
+        # スキルありモブ（逃げ出した犬：倍速25%）は4要素バー
+        dog_card = dashboard.enemy_card(enemies["ESCAPED_DOG"], skills, "../assets/", True)
+        self.assertIn('<i class="skill" style="width:25.00%"></i>', dog_card)
+        self.assertIn("HP31.5% / 攻撃43.5% / 防御0% / スキル25%", dog_card)
+
+        # スキルコスト0%の敵（サボる店員）は従来どおり3要素バー
+        slack_card = dashboard.enemy_card(enemies["SLACKING_CLERK"], skills, "../assets/", True)
+        self.assertNotIn('<i class="skill"', slack_card)
+        self.assertIn("HP52% / 攻撃48% / 防御0%", slack_card)
+
+        # モブ兼ボスにスキルがある場合：モブ時配分は4要素100%、ボス時配分は先引きなし3要素100%
+        dual = dashboard.Enemy(
+            key="TEST_DUAL", name="テスト兼用", english="Test Dual",
+            hp_ratio=0.50, atk_ratio=0.50, def_ratio=0.00,
+            min_floor=1, max_floor=10, spawn_weight=5.0, weight_kg=60,
+            skills=["DOUBLE_SPEED"], category="スタッフ系",
+            boss_floor=9, boss_rank="中ボス", sprite_name="clerk",
+        )
+        dual_card = dashboard.enemy_card(dual, skills, "../assets/", True)
+        self.assertIn("<strong>モブ時配分</strong> HP37.5% / 攻撃37.5% / 防御0% / スキル25%", dual_card)
+        self.assertIn("<strong>ボス時配分</strong> HP63% / 攻撃35% / 防御2%", dual_card)
+        self.assertEqual(dual_card.count('<i class="skill"'), 1)
+
+        # ボス専用にスキルがある場合もボス配分は先引きなし3要素100%
+        boss_only = dashboard.Enemy(
+            key="TEST_BOSS", name="テストボス", english="Test Boss",
+            hp_ratio=0.66, atk_ratio=0.32, def_ratio=0.02,
+            min_floor=49, max_floor=49, spawn_weight=0.0, weight_kg=80,
+            skills=["DOUBLE_SPEED"], category="スタッフ系",
+            boss_floor=49, boss_rank="大ボス", sprite_name="clerk",
+        )
+        boss_card = dashboard.enemy_card(boss_only, skills, "../assets/", True)
+        self.assertIn("<strong>ボス配分</strong> HP66% / 攻撃32% / 防御2%", boss_card)
+        self.assertNotIn('<i class="skill"', boss_card)
+
+    def test_skill_master_tab_and_bidirectional_links(self):
+        skills = dashboard.parse_skills()
+        self.assertEqual(len(skills), 15)
+        self.assertEqual(skills["DOUBLE_SPEED"].english, "Double Speed")
+
+        page, summary = dashboard.build_html("../assets/", "test", "test")
+        self.assertEqual(summary["skills"], 15)
+        # 台帳名は当面「アセット台帳」維持
+        self.assertIn("<title>ドパミン・モール アセット台帳</title>", page)
+        self.assertIn('<button data-tab="skills">スキル一覧</button>', page)
+        self.assertIn('<section class="tab" id="skills">', page)
+        # 全15スキルがスキル一覧タブに出力されている
+        for key, sk in skills.items():
+            self.assertIn(f'<tr id="skill-{key}">', page)
+            self.assertIn(sk.name, page)
+        # 敵カード→スキル一覧へのインライン表示＋アンカーリンク
+        self.assertIn('id="char-ESCAPED_DOG"', page)
+        self.assertIn('href="#skill-DOUBLE_SPEED" data-goto-tab="skills" data-goto-target="skill-DOUBLE_SPEED">倍速2歩</a>', page)
+        self.assertIn("1ターンに2歩移動する（攻撃は1ターン1回）（コスト25%）", page)
+        # スキル一覧→保持敵カードへの逆リンク
+        self.assertIn('href="#char-ESCAPED_DOG" data-goto-tab="characters" data-goto-target="char-ESCAPED_DOG">逃げ出した犬</a>', page)
+
 if __name__ == "__main__":
     unittest.main()
