@@ -6471,8 +6471,9 @@ public class MallScreen implements Screen, InputProcessor {
         int dy = 0;
         // おせっかい店員（8）・歪み警備員（10）は通常（5）より遠くから追う。
         // サボる店員は追わずにうろつく（2026-12-08 / Issue #243）。
-        int chaseRange = e.kind.chaseRange();
-        if (dist <= chaseRange && !e.hasSkill(EnemySkill.SLACK_OFF)) {
+        // 距離だけでなく視線・同室・起動済みモンスターハウスを考慮し、
+        // 壁越しや遠方からの一斉合流（袋叩き）を防ぐ（Issue #445 第1段階）。
+        if (shouldEnemyChasePlayer(floor, e, playerX, playerY, dist, monsterHouseAnnounced)) {
             // 広範囲索敵モブ：通常の追跡範囲の外から追うときは分かるようにする。
             if (e.hasSkill(EnemySkill.WIDE_CHASE) && dist > CHASE_RANGE
                     && enemyVisible(e)) {
@@ -6910,6 +6911,50 @@ public class MallScreen implements Screen, InputProcessor {
      * ブレゼンハムの直線で中間のタイルを調べる。始点・終点は調べない。
      * 敵やプレイヤーのいるマスは遮らない（ゆるめの仮仕様）。
      */
+    /** 視線が遮られていても気配で気づく至近距離（チェビシェフ距離、Issue #445 第1段階）。 */
+    static final int ENEMY_PROXIMITY_ALERT_DIST = 2;
+
+    /** 起動済みモンスターハウス内にいる敵かどうかを判定する（Issue #445 第1段階）。 */
+    static boolean isEnemyInActiveMonsterHouse(Floor floor, Enemy e,
+                                               boolean monsterHouseAnnounced) {
+        return monsterHouseAnnounced && floor != null && floor.hasMonsterHouse && e != null
+                && e.x >= floor.mhX0 && e.x <= floor.mhX1
+                && e.y >= floor.mhY0 && e.y <= floor.mhY1;
+    }
+
+    /**
+     * 敵がプレイヤーを追跡すべきかを判定する（Issue #445 第1段階：袋叩き対策）。
+     * - サボる店員（SLACK_OFF）は追わない。
+     * - 起動済みモンスターハウス内の敵は意図的な大勢戦として視線・部屋制限を免除する。
+     * - ボスは chaseRange 内なら常に追跡する。
+     * - 通常敵・広範囲索敵敵は chaseRange 内で、至近距離（<= 2）・同室・視線通過の
+     *   いずれかを満たす場合のみ追跡し、壁・棚越しの一斉合流を抑える。
+     */
+    static boolean shouldEnemyChasePlayer(Floor floor, Enemy e, int playerX, int playerY,
+                                          int dist, boolean monsterHouseAnnounced) {
+        if (floor == null || e == null || e.hasSkill(EnemySkill.SLACK_OFF)) {
+            return false;
+        }
+        if (isEnemyInActiveMonsterHouse(floor, e, monsterHouseAnnounced)) {
+            return true;
+        }
+        if (dist > e.kind.chaseRange()) {
+            return false;
+        }
+        if (e.bossRank != Enemy.BossRank.NONE) {
+            return true;
+        }
+        if (dist <= ENEMY_PROXIMITY_ALERT_DIST) {
+            return true;
+        }
+        if (floor.inBounds(e.x, e.y) && floor.inBounds(playerX, playerY)
+                && floor.roomId[e.x][e.y] >= 0
+                && floor.roomId[e.x][e.y] == floor.roomId[playerX][playerY]) {
+            return true;
+        }
+        return GimmickLogic.hasLineOfSight(floor, e.x, e.y, playerX, playerY);
+    }
+
     private boolean hasLineOfSight(int x0, int y0, int x1, int y1) {
         return GimmickLogic.hasLineOfSight(floor, x0, y0, x1, y1);
     }

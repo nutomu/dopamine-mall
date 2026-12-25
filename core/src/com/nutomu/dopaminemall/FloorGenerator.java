@@ -839,23 +839,49 @@ public class FloorGenerator {
         return enemies;
     }
 
+    /** スタート地点周辺の敵配置除外半径（マンハッタン距離、Issue #445 第1段階）。 */
+    static final int ENEMY_START_SAFE_RADIUS = 7;
+    /** 階段・エスカレーター周辺の優先除外半径（マンハッタン距離、Issue #445 第1段階）。 */
+    static final int ENEMY_STAIR_SAFE_RADIUS = 2;
+    /** 通常敵同士の優先最小間隔（マンハッタン距離、Issue #445 第1段階）。 */
+    static final int ENEMY_MIN_SPACING = 5;
+
     /**
-     * 配置条件を満たすランダムな歩行可能タイルを1つ選ぶ。
-     * スタート地点の近く（3マス以内）・階段の上・他の敵の位置・
-     * モンスターハウスの範囲は避ける。見つからなければ null。
+     * 配置条件を満たすランダムな歩行可能タイルを1つ選ぶ（Issue #445 第1段階）。
+     * 第1パスではスタート安全圏・階段周辺・敵同士の最小間隔・同室重複禁止をすべて満たす
+     * 位置を優先して分散配置し、極端に狭いフロアで不足する場合のみ間隔・同室制約を緩和する。
      */
     private static int[] randomFreeTile(Floor floor, List<Enemy> enemies, Random random) {
-        for (int tries = 0; tries < 100; tries++) {
+        int[] strict = findEnemyTile(floor, enemies, random, ENEMY_START_SAFE_RADIUS, true);
+        if (strict != null) {
+            return strict;
+        }
+        int[] safeOnly = findEnemyTile(floor, enemies, random, ENEMY_START_SAFE_RADIUS, false);
+        if (safeOnly != null) {
+            return safeOnly;
+        }
+        return findEnemyTile(floor, enemies, random, 3, false);
+    }
+
+    private static int[] findEnemyTile(Floor floor, List<Enemy> enemies, Random random,
+                                       int startSafeRadius, boolean enforceSpread) {
+        for (int tries = 0; tries < 120; tries++) {
             int x = 1 + random.nextInt(floor.w - 2);
             int y = 1 + random.nextInt(floor.h - 2);
             if (!floor.isWalkable(x, y)) {
                 continue;
             }
-            if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= 3) {
+            if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= startSafeRadius) {
                 continue;
             }
             if ((x == floor.escX && y == floor.escY) || (x == floor.stairX && y == floor.stairY)) {
                 continue;
+            }
+            if (enforceSpread) {
+                if (Math.abs(x - floor.escX) + Math.abs(y - floor.escY) <= ENEMY_STAIR_SAFE_RADIUS
+                        || Math.abs(x - floor.stairX) + Math.abs(y - floor.stairY) <= ENEMY_STAIR_SAFE_RADIUS) {
+                    continue;
+                }
             }
             // 通常敵はボス部屋の中やギミックの上には配置しない（2026-12-13決定）。
             if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
@@ -866,14 +892,25 @@ public class FloorGenerator {
                     && y >= floor.mhY0 && y <= floor.mhY1) {
                 continue;
             }
-            boolean occupied = false;
+            int candRoom = floor.roomId[x][y];
+            boolean conflict = false;
             for (Enemy e : enemies) {
                 if (e.occupies(x, y)) {
-                    occupied = true;
+                    conflict = true;
                     break;
                 }
+                if (enforceSpread) {
+                    if (Math.abs(x - e.x) + Math.abs(y - e.y) < ENEMY_MIN_SPACING) {
+                        conflict = true;
+                        break;
+                    }
+                    if (candRoom >= 0 && floor.inBounds(e.x, e.y) && floor.roomId[e.x][e.y] == candRoom) {
+                        conflict = true;
+                        break;
+                    }
+                }
             }
-            if (occupied) {
+            if (conflict) {
                 continue;
             }
             return new int[]{x, y};
@@ -930,46 +967,63 @@ public class FloorGenerator {
     }
 
 
-    /** モンスターハウスを作る。ランダムな場所を中心に5x5〜7x7の範囲を決め、敵を詰め込む。 */
+    /** モンスターハウスを作る。スタート安全圏を避けた場所に5x5〜7x7の範囲を決め、敵を詰め込む。 */
     private static void spawnMonsterHouse(Floor floor, int floorNumber,
                                           List<Enemy> enemies, Random random) {
-        int cx = 1 + random.nextInt(floor.w - 2);
-        int cy = 1 + random.nextInt(floor.h - 2);
-        int hw = 2 + random.nextInt(2); // 半幅2〜3（5x5〜7x7）
-        int hh = 2 + random.nextInt(2);
-        int x0 = Math.max(1, cx - hw);
-        int x1 = Math.min(floor.w - 2, cx + hw);
-        int y0 = Math.max(1, cy - hh);
-        int y1 = Math.min(floor.h - 2, cy + hh);
-        List<int[]> tiles = new ArrayList<int[]>();
-        for (int x = x0; x <= x1; x++) {
-            for (int y = y0; y <= y1; y++) {
-                if (!floor.isWalkable(x, y)) {
-                    continue;
-                }
-                if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= 3) {
-                    continue;
-                }
-                if ((x == floor.escX && y == floor.escY) || (x == floor.stairX && y == floor.stairY)) {
-                    continue;
-                }
-                if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
-                    || floor.cartAt(x, y) != null) {
-                    continue;
-                }
-                boolean occupied = false;
-                for (Enemy e : enemies) {
-                    if (e.occupies(x, y)) {
-                        occupied = true;
-                        break;
+        int x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+        List<int[]> tiles = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            int cx = 1 + random.nextInt(floor.w - 2);
+            int cy = 1 + random.nextInt(floor.h - 2);
+            int hw = 2 + random.nextInt(2); // 半幅2〜3（5x5〜7x7）
+            int hh = 2 + random.nextInt(2);
+            int tx0 = Math.max(1, cx - hw);
+            int tx1 = Math.min(floor.w - 2, cx + hw);
+            int ty0 = Math.max(1, cy - hh);
+            int ty1 = Math.min(floor.h - 2, cy + hh);
+            // スタート地点がモンスターハウス範囲内・直近にならないようにする（Issue #445 第1段階）。
+            if (floor.startX >= tx0 - 1 && floor.startX <= tx1 + 1
+                    && floor.startY >= ty0 - 1 && floor.startY <= ty1 + 1) {
+                continue;
+            }
+            List<int[]> cand = new ArrayList<int[]>();
+            for (int x = tx0; x <= tx1; x++) {
+                for (int y = ty0; y <= ty1; y++) {
+                    if (!floor.isWalkable(x, y)) {
+                        continue;
+                    }
+                    if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= ENEMY_START_SAFE_RADIUS) {
+                        continue;
+                    }
+                    if ((x == floor.escX && y == floor.escY) || (x == floor.stairX && y == floor.stairY)) {
+                        continue;
+                    }
+                    if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
+                            || floor.cartAt(x, y) != null) {
+                        continue;
+                    }
+                    boolean occupied = false;
+                    for (Enemy e : enemies) {
+                        if (e.occupies(x, y)) {
+                            occupied = true;
+                            break;
+                        }
+                    }
+                    if (!occupied) {
+                        cand.add(new int[]{x, y});
                     }
                 }
-                if (!occupied) {
-                    tiles.add(new int[]{x, y});
-                }
+            }
+            if (cand.size() >= 3) {
+                x0 = tx0;
+                x1 = tx1;
+                y0 = ty0;
+                y1 = ty1;
+                tiles = cand;
+                break;
             }
         }
-        if (tiles.size() < 3) {
+        if (tiles == null || tiles.size() < 3) {
             return;
         }
         int count = Math.min(tiles.size(), 6 + random.nextInt(5));
