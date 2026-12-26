@@ -25,7 +25,7 @@ public class UiThemeTest {
     @Test
     public void paletteTokensAreValidAndReadable() {
         Color[] all = {
-            UiTheme.PANEL_BG, UiTheme.PANEL_BG_OVERLAY, UiTheme.PANEL_SHEEN,
+            UiTheme.PANEL_BG, UiTheme.PANEL_BG_OVERLAY, UiTheme.PANEL_BG_TITLE, UiTheme.PANEL_SHEEN,
             UiTheme.BORDER_SUBTLE, UiTheme.DIVIDER, UiTheme.ART_FRAME_BG,
             UiTheme.TEXT_PRIMARY, UiTheme.TEXT_SECONDARY, UiTheme.TEXT_HEADER_INFO,
             UiTheme.TEXT_MUTED, UiTheme.TEXT_META, UiTheme.TEXT_DISABLED,
@@ -41,6 +41,7 @@ public class UiThemeTest {
         // パネルは明るい下層・暗い上層双方で文字が読める高不透明度の暗色であること
         assertTrue("PANEL_BG alpha >= 0.85", UiTheme.PANEL_BG.a >= 0.85f);
         assertTrue("PANEL_BG_OVERLAY alpha >= 0.85", UiTheme.PANEL_BG_OVERLAY.a >= 0.85f);
+        assertTrue("PANEL_BG_TITLE alpha >= 0.65", UiTheme.PANEL_BG_TITLE.a >= 0.65f);
         float panelLum = 0.2126f * UiTheme.PANEL_BG.r + 0.7152f * UiTheme.PANEL_BG.g + 0.0722f * UiTheme.PANEL_BG.b;
         float textLum = 0.2126f * UiTheme.TEXT_PRIMARY.r + 0.7152f * UiTheme.TEXT_PRIMARY.g + 0.0722f * UiTheme.TEXT_PRIMARY.b;
         assertTrue("Dark panel luminance < 0.15", panelLum < 0.15f);
@@ -238,6 +239,53 @@ public class UiThemeTest {
         assertTrue("drawCustomShopMenu uses UiTheme.drawPanel", customMethod.contains("UiTheme.drawPanel("));
         assertTrue("drawCustomShopMenu uses UiTheme.drawSelectionRow", customMethod.contains("UiTheme.drawSelectionRow("));
         assertTrue("drawCustomShopMenu uses UiTheme.rowTextColor", customMethod.contains("UiTheme.rowTextColor("));
+    }
+
+    @Test
+    public void phase3cTitleGameOverAndPresentationUseUiTheme() throws Exception {
+        File overlayFile = locateRepoFile("core/src/com/nutomu/dopaminemall/MallOverlayRenderer.java");
+        String src = new String(Files.readAllBytes(overlayFile.toPath()), StandardCharsets.UTF_8);
+
+        int titleStart = src.indexOf("void drawTitle(");
+        int titleEnd = src.indexOf("void drawInventory(", titleStart);
+        assertTrue("drawTitle found", titleStart >= 0 && titleEnd > titleStart);
+        String titleMethod = src.substring(titleStart, titleEnd);
+        assertTrue("drawTitle uses UiTheme.drawPanel", titleMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawTitle uses UiTheme.PANEL_BG_TITLE", titleMethod.contains("UiTheme.PANEL_BG_TITLE"));
+        assertTrue("drawTitle uses UiTheme.drawSelectionRow", titleMethod.contains("UiTheme.drawSelectionRow("));
+        assertTrue("drawTitle uses UiTheme.SELECT_TEXT", titleMethod.contains("UiTheme.SELECT_TEXT"));
+        assertTrue("drawTitle uses UiTheme.TEXT_PRIMARY", titleMethod.contains("UiTheme.TEXT_PRIMARY"));
+
+        int goStart = src.indexOf("void drawGameOver(");
+        int goEnd = src.indexOf("void drawMinimap(", goStart);
+        assertTrue("drawGameOver found", goStart >= 0 && goEnd > goStart);
+        String goMethod = src.substring(goStart, goEnd);
+        assertTrue("drawGameOver uses UiTheme.TEXT_MUTED", goMethod.contains("UiTheme.TEXT_MUTED"));
+        assertTrue("drawGameOver uses UiTheme.TEXT_PRIMARY", goMethod.contains("UiTheme.TEXT_PRIMARY"));
+        assertTrue("drawGameOver uses UiTheme.GOLD_TEXT", goMethod.contains("UiTheme.GOLD_TEXT"));
+        assertTrue("drawGameOver uses UiTheme.TEXT_META", goMethod.contains("UiTheme.TEXT_META"));
+        assertTrue("drawGameOver uses UiTheme.TEXT_SECONDARY", goMethod.contains("UiTheme.TEXT_SECONDARY"));
+        assertTrue("drawGameOver uses UiTheme.TEXT_HEADER_INFO", goMethod.contains("UiTheme.TEXT_HEADER_INFO"));
+
+        int miniStart = src.indexOf("void drawMinimap(Floor floor, int minimapMode, float compactCell,");
+        int miniEnd = src.indexOf("void drawCenterBanner(", miniStart);
+        assertTrue("drawMinimap found", miniStart >= 0 && miniEnd > miniStart);
+        String miniMethod = src.substring(miniStart, miniEnd);
+        assertTrue("drawMinimap uses UiTheme.PANEL_BG", miniMethod.contains("UiTheme.PANEL_BG"));
+        assertTrue("drawMinimap uses UiTheme.BORDER_SUBTLE", miniMethod.contains("UiTheme.BORDER_SUBTLE"));
+        assertTrue("drawMinimap uses UiTheme.BORDER_HAIRLINE", miniMethod.contains("UiTheme.BORDER_HAIRLINE"));
+
+        int statusStart = src.indexOf("void drawStatusMessageBox(");
+        int statusEnd = src.indexOf("static String truncateToWidth(", statusStart);
+        assertTrue("drawStatusMessageBox found", statusStart >= 0 && statusEnd > statusStart);
+        String statusMethod = src.substring(statusStart, statusEnd);
+        assertTrue("drawStatusMessageBox uses UiTheme.SELECT_ACCENT", statusMethod.contains("UiTheme.SELECT_ACCENT"));
+
+        assertEquals(UiTheme.GOLD_TEXT.r, MallOverlayRenderer.CENTER_SUBTITLE_R, 0.0001f);
+        assertEquals(UiTheme.GOLD_TEXT.g, MallOverlayRenderer.CENTER_SUBTITLE_G, 0.0001f);
+        assertEquals(UiTheme.GOLD_TEXT.b, MallOverlayRenderer.CENTER_SUBTITLE_B, 0.0001f);
+        assertEquals(UiTheme.BORDER_HAIRLINE, MallOverlayRenderer.CENTER_LINE_HEIGHT, 0.0001f);
+        assertEquals(UiTheme.PANEL_PAD_X, MallOverlayRenderer.STATUS_BOX_H_PADDING, 0.0001f);
     }
 
     private static File locateRepoFile(String relativePath) {
