@@ -171,11 +171,15 @@ public class FloorEventTest {
         float mid = FloorEvent.computeBlackoutAlpha((inner + outer) / 2f, inner, outer, maxDark);
         assertTrue("Midpoint alpha should be strictly between 0 and maxDark: " + mid,
                 mid > 0f && mid < maxDark);
+        // 上下左右隣接（距離 1.0）は完全明、斜め隣接（距離 √2）から暗くなり始め、外縁で maxDarkness に到達（Issue #509）
+        assertEquals(0f, FloorEvent.computeBlackoutAlpha(1.0f, inner, outer, maxDark), 0.0001f);
+        float diag = FloorEvent.computeBlackoutAlpha((float) Math.sqrt(2.0), inner, outer, maxDark);
+        assertTrue("Diagonal adjacent tile should start dimming: " + diag, diag > 0f && diag < maxDark);
         assertEquals(maxDark, FloorEvent.computeBlackoutAlpha(outer, inner, outer, maxDark), 0.0001f);
         assertEquals(maxDark, FloorEvent.computeBlackoutAlpha(outer + 5f, inner, outer, maxDark), 0.0001f);
-        // 外側でも完全暗転（1.0）にせず半分ほど見える範囲に収まること
-        assertTrue("Max darkness should leave enemies/items partially visible",
-                maxDark >= 0.4f && maxDark <= 0.75f);
+        // 外側でも完全暗転（1.0）にはしないこと
+        assertTrue("Max darkness should leave enemies/items faintly visible without full blackout",
+                maxDark >= 0.4f && maxDark <= 0.85f);
 
         String msg = Localization.t("announce.event_blackout", 4);
         assertTrue(msg.contains("4"));

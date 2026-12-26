@@ -20,17 +20,17 @@ public enum FloorEvent {
     BLACKOUT("停電", "BLACKOUT", 1.0, 1.0, 1.0);
 
     /**
-     * 停電フロアの明るい範囲（主人公中心 3x3＝周囲9マス目安、調整可能。Issue #266）。
+     * 停電フロアの明るい範囲（主人公中心＋上下左右1マスの目安、斜め隣接から減衰開始。Issue #266 / #509）。
      */
-    public static final float BLACKOUT_BRIGHT_RADIUS_TILES = 1.65f;
+    public static final float BLACKOUT_BRIGHT_RADIUS_TILES = 1.0f;
     /**
-     * 停電フロアの円形グラデーション外縁半径（タイル単位、調整可能。Issue #266）。
+     * 停電フロアの円形グラデーション外縁半径（タイル単位。Issue #266 / #509）。
      */
-    public static final float BLACKOUT_GRADIENT_OUTER_TILES = 3.6f;
+    public static final float BLACKOUT_GRADIENT_OUTER_TILES = 2.4f;
     /**
-     * 停電フロアの暗転最大アルファ（0..1、調整可能。暗い範囲でも敵・罠・アイテムが半分ほど見える強さ）。
+     * 停電フロアの暗転最大アルファ（0..1。外側はうっすら影が残る程度の暗さ。Issue #266 / #509）。
      */
-    public static final float BLACKOUT_MAX_DARKNESS = 0.62f;
+    public static final float BLACKOUT_MAX_DARKNESS = 0.80f;
 
     /** 日本語表示名。 */
     public final String japaneseName;
