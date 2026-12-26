@@ -297,6 +297,42 @@ public class UiThemeTest {
         assertEquals(UiTheme.PANEL_PAD_X, MallOverlayRenderer.STATUS_BOX_H_PADDING, 0.0001f);
     }
 
+    @Test
+    public void listSelectionRowAlignsBackgroundTextAndCursorCenters() throws Exception {
+        float[] capHeights = {16f, 18f, 20f, 22f};
+        float[] rowHeights = {32f, 34f, 40f, 44f};
+        for (float capH : capHeights) {
+            for (float rowH : rowHeights) {
+                float baseline = 420f;
+                float textCenter = baseline - capH * 0.5f;
+                float cursorCenter = MallOverlayRenderer.selectionRowCenterY(baseline, capH);
+                float bgBottom = MallOverlayRenderer.selectionRowBottomY(baseline, capH, rowH);
+                float bgCenter = bgBottom + rowH * 0.5f;
+                assertEquals("cursor center matches text center", textCenter, cursorCenter, 0.0001f);
+                assertEquals("selection bg center matches text center", textCenter, bgCenter, 0.0001f);
+            }
+        }
+
+        File overlayFile = locateRepoFile("core/src/com/nutomu/dopaminemall/MallOverlayRenderer.java");
+        String src = new String(Files.readAllBytes(overlayFile.toPath()), StandardCharsets.UTF_8);
+        String[] methods = {
+            "void drawInventory(",
+            "void drawEncyclopedia(",
+            "void drawPauseMenu(",
+            "void drawSettingsMenu(",
+            "void drawShopMenu(",
+            "void drawStairsConfirm("
+        };
+        for (String sig : methods) {
+            int start = src.lastIndexOf(sig);
+            assertTrue("method found: " + sig, start >= 0);
+            int nextMethod = src.indexOf("\n    void ", start + sig.length());
+            String body = nextMethod > start ? src.substring(start, nextMethod) : src.substring(start);
+            assertTrue(sig + " uses selectionRowBottomY", body.contains("selectionRowBottomY("));
+            assertTrue(sig + " uses selectionRowCenterY", body.contains("selectionRowCenterY("));
+        }
+    }
+
     private static File locateRepoFile(String relativePath) {
         File direct = new File(relativePath);
         if (direct.exists()) {

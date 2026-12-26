@@ -9955,10 +9955,11 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_pause", true);
                 return true;
             }
+            float capH = hudFont != null ? hudFont.getCapHeight() : 18f;
             if (pauseConfirmQuit) {
                 for (int i = 0; i < MallOverlayRenderer.PAUSE_CONFIRM_COUNT; i++) {
                     float baseline = MallOverlayRenderer.pauseConfirmRowBaseline(pg[1], pg[4], i);
-                    float ry = baseline - 27f;
+                    float ry = MallOverlayRenderer.selectionRowBottomY(baseline, capH, pg[4]);
                     if (pv.y >= ry && pv.y < ry + pg[4]) {
                         pauseConfirmIndex = i;
                         activatePauseConfirmChoice(i);
@@ -9968,7 +9969,7 @@ public class MallScreen implements Screen, InputProcessor {
             } else {
                 for (int i = 0; i < MallOverlayRenderer.PAUSE_ROW_COUNT; i++) {
                     float baseline = MallOverlayRenderer.pauseRowBaseline(pg[1], pg[4], i);
-                    float ry = baseline - 27f;
+                    float ry = MallOverlayRenderer.selectionRowBottomY(baseline, capH, pg[4]);
                     if (pv.y >= ry && pv.y < ry + pg[4]) {
                         pauseMenuIndex = i;
                         activatePauseMenuRow(i);
@@ -10006,9 +10007,10 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_settings", true);
                 return true;
             }
+            float capH = hudFont != null ? hudFont.getCapHeight() : 18f;
             for (int i = 0; i < MallOverlayRenderer.SETTINGS_ROW_COUNT; i++) {
                 float baseline = MallOverlayRenderer.settingsRowBaseline(sg[1], sg[4], i);
-                float ry = baseline - 27f;
+                float ry = MallOverlayRenderer.selectionRowBottomY(baseline, capH, sg[4]);
                 if (sv.y >= ry && sv.y < ry + sg[4]) {
                     selectedSetting = i;
                     toggleSettingRow(i);
@@ -10111,10 +10113,11 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             int visibleCount = Math.min(maxRows, Math.max(0, listSize - windowStart));
+            float capH = hudFont != null ? hudFont.getCapHeight() : 18f;
             for (int r = 0; r < visibleCount; r++) {
                 float baseline = MallOverlayRenderer.encyclopediaRowBaselineForTab(
                         y0, lineH, encyclopediaTab, r);
-                float ry = baseline - 23f;
+                float ry = MallOverlayRenderer.selectionRowBottomY(baseline, capH, lineH);
                 if (v.y >= ry && v.y < ry + lineH) {
                     int idx = windowStart + r;
                     if (encyclopediaTab == 1 && idx == encyclopediaCursor) {
@@ -10292,9 +10295,10 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_shop", true);
                 return true;
             }
+            float capH = hudFont != null ? hudFont.getCapHeight() : 18f;
             for (int i = 0; i < entries.size(); i++) {
                 float baseline = MallOverlayRenderer.shopMenuRowBaseline(y0, lineH, i);
-                float ry = baseline - 25f;
+                float ry = MallOverlayRenderer.selectionRowBottomY(baseline, capH, lineH);
                 if (v.y >= ry && v.y < ry + lineH) {
                     if (i == selectedShopItem) {
                         recordLastAction("shop_buy", buyShopItem(selectedShopItem));
@@ -10326,9 +10330,11 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("stairs_confirm_cancel", true);
                 return true;
             }
+            float capH = hudFont != null ? hudFont.getCapHeight() : 18f;
             for (int i = 0; i < 2; i++) {
                 float baseline = MallOverlayRenderer.stairsConfirmRowBaseline(topY, lineH, i);
-                if (v.y >= baseline - 25f && v.y < baseline - 25f + lineH) {
+                float ry = MallOverlayRenderer.selectionRowBottomY(baseline, capH, lineH);
+                if (v.y >= ry && v.y < ry + lineH) {
                     stairsConfirmIndex = i;
                     if (i == 0) {
                         recordLastAction("stairs_confirm_yes", true);
@@ -10375,12 +10381,13 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             List<Item> displayItems = inventoryMenuItems();
+            float capH = hudFont != null ? hudFont.getCapHeight() : 18f;
             for (int i = 0; i < displayItems.size(); i++) {
                 int col = columns == 2 && i >= itemRows ? 1 : 0;
                 int row = col == 1 ? i - itemRows : i;
                 float rx = x0 + 12f + col * colW;
                 float baseline = MallOverlayRenderer.inventoryRowBaseline(y0, lineH, row);
-                float ry = baseline - 23f;
+                float ry = MallOverlayRenderer.selectionRowBottomY(baseline, capH, lineH);
                 if (v.x >= rx && v.x < rx + colW - 8
                         && v.y >= ry && v.y < ry + lineH) {
                     if (i == selectedItem) {
