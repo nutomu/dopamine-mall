@@ -637,12 +637,13 @@ final class MallHudRenderer {
         y -= HUD_SECTION_ROW_H + 1f;
 
         // 攻撃力 <合計> ＋ 内訳行（身体能力 / 武器 / 攻撃力強化 / DP効果 / バフ・デバフ）
+        // 2回攻撃装備時は #521 の連続攻撃移行まで 5×2 表記（finalAttackDisplay）を維持し、1打減衰の誤認を防ぐ。
         hudFont.setColor(UiTheme.TEXT_MUTED);
         String atkTitle = Localization.t("hud.atk_total");
         layout.setText(hudFont, atkTitle);
         hudFont.draw(batch, atkTitle, lx, y);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, String.valueOf(bd.attackTotalRounded), lx + layout.width + HUD_STAT_LABEL_GAP, y);
+        hudFont.draw(batch, bd.finalAttackDisplay, lx + layout.width + HUD_STAT_LABEL_GAP, y);
         y -= HUD_SUB_LINE_H;
         float atkTopY = y;
         formatAttackBreakdownLines(bd, hudAtkLines);

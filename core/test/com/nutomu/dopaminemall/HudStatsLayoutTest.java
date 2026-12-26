@@ -196,6 +196,27 @@ public class HudStatsLayoutTest {
     }
 
     @Test
+    public void doubleAttackRetainsMultiplierDisplayUntilIssue521() {
+        Item dbl = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        dbl.effects.clear();
+        dbl.effects.add(ItemEffect.doubleAttack());
+
+        GameRules.StatusBreakdown bdDbl = GameRules.computeStatusBreakdown(
+                6, 1, 1, dbl, null, 100f, null, null);
+        assertTrue("Double-attack display should retain ×2 until #521: " + bdDbl.finalAttackDisplay,
+                bdDbl.finalAttackDisplay.endsWith("×2"));
+        assertEquals(bdDbl.attackTotalRounded,
+                bdDbl.attackBody + bdDbl.attackWeapon + bdDbl.attackUpDelta
+                        + bdDbl.attackDpDelta + bdDbl.attackBuffDelta);
+
+        Item plain = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        plain.effects.clear();
+        GameRules.StatusBreakdown bdPlain = GameRules.computeStatusBreakdown(
+                6, 1, 1, plain, null, 100f, null, null);
+        assertEquals(String.valueOf(bdPlain.attackTotalRounded), bdPlain.finalAttackDisplay);
+    }
+
+    @Test
     public void breakdownLeftHudWorstCaseFitsInsideViewport() {
         // 状態異常2段 + 攻撃内訳4行(身体/武器/強化/DP) + 防御内訳3行(身体/防具/DP)
         // + 武器効果2行 + 防具効果2行 + 装備名折り返しあり
