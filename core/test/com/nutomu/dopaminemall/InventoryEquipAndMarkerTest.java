@@ -251,6 +251,26 @@ public class InventoryEquipAndMarkerTest {
     }
 
     @Test
+    public void inventoryFooterHintShowsGamepadOnlyAndClearSortLabel() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            String ja = Localization.t("inv.sort_hint");
+            assertTrue("日本語フッターに [Y] 表記があること: " + ja, ja.contains("[Y]"));
+            assertFalse("キーボードHを載せないこと: " + ja, ja.contains("/H"));
+            assertTrue("分かりやすい並べ替えラベルを使うこと: " + ja,
+                    ja.contains("装備と種類別に並べ替え"));
+
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            String en = Localization.t("inv.sort_hint");
+            assertTrue("英語フッターに [Y] 表記があること: " + en, en.contains("[Y]"));
+            assertFalse("英語フッターにもキーボードHを載せないこと: " + en, en.contains("/H"));
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
+
+    @Test
     public void unequipWhenInventoryFullFailsWithoutConsumingTurn() {
         MallScreen screen = createScreenWithOpenInventory();
         Item w1 = new Item(Item.Kind.UMBRELLA, 0, 0);

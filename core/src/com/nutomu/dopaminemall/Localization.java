@@ -948,8 +948,9 @@ public final class Localization {
                 "十字キー：選択  [A]/[Enter]使う  [B]/[I]閉じる");
         put("inv.hint2", "", "数字キー1-0：先頭10個を使う／装備");
         put("inv.empty", "(empty)", "（からっぽ）");
-        put("inv.sort_hint", "[Y/H] Sort", "[Y/H] 整理");
-        put("inv.sort_btn", "Sort", "整理");
+        put("inv.sort_hint",
+                "[A]/[Enter]: Use  [Y]: Sort by equip & type  [B]/[X]: Close",
+                "[A]/[Enter]：使う  [Y]：装備と種類別に並べ替え  [B]/[X]：閉じる");
         put("inv.heal", "Heal +%d", "回復 +%d");
         put("inv.dopamine", " Dopamine +%d%%", " ドーパミン +%d%%");
         put("inv.atk", "ATK +%d", "攻撃 +%d");

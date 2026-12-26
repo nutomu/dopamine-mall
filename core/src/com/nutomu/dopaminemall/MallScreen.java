@@ -10370,16 +10370,6 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_inventory", true);
                 return true;
             }
-            MallOverlayRenderer.inventorySortButtonBounds(x0, y0, panelW, panelH, customTouchBtnGeom);
-            if (MallOverlayRenderer.isPointInRect(v.x, v.y, customTouchBtnGeom[0], customTouchBtnGeom[1],
-                    customTouchBtnGeom[2], customTouchBtnGeom[3])) {
-                boolean sorted = sortInventoryMenu();
-                if (sorted) {
-                    sfx.playSelect();
-                }
-                recordLastAction("sort_inventory", sorted);
-                return true;
-            }
             List<Item> displayItems = inventoryMenuItems();
             float capH = hudFont != null ? hudFont.getCapHeight() : 18f;
             for (int i = 0; i < displayItems.size(); i++) {
