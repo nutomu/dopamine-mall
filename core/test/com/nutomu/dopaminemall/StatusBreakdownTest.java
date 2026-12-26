@@ -121,5 +121,23 @@ public class StatusBreakdownTest {
         List<String> cond = MallOverlayRenderer.formatStatusBreakdownConditionalLines(wpn, null);
         assertEquals(1, cond.size());
         assertEquals("なし", cond.get(0));
+
+        // DP補正行の開始値も攻撃力アップ後（attackAfterEffect）を使い、行内計算が一致すること
+        String dpLine = MallOverlayRenderer.formatAttackDpLine(bd);
+        assertEquals("小計 " + GameRules.formatDecimalOne(bd.attackAfterEffect)
+                + " → DP +10% = " + GameRules.formatDecimalOne(bd.attackAfterDopamine), dpLine);
+
+        GameRules.StatusBreakdown bdNoDp = GameRules.computeStatusBreakdown(
+                6, 1, 1, wpn, null, 100f, null, null);
+        assertEquals("小計 " + GameRules.formatDecimalOne(bdNoDp.attackAfterEffect)
+                + " → " + GameRules.formatDecimalOne(bdNoDp.attackAfterDopamine) + "（DP補正 0%）",
+                MallOverlayRenderer.formatAttackDpLine(bdNoDp));
+
+        // 攻撃力アップなしのときは従来どおり整数小計を使う
+        GameRules.StatusBreakdown bdPlain = GameRules.computeStatusBreakdown(
+                6, 1, 1, null, null, 120f, null, null);
+        assertEquals("小計 " + bdPlain.attackSubtotal
+                + " → DP +10% = " + GameRules.formatDecimalOne(bdPlain.attackAfterDopamine),
+                MallOverlayRenderer.formatAttackDpLine(bdPlain));
     }
 }

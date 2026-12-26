@@ -2404,6 +2404,17 @@ final class MallOverlayRenderer {
     }
 
     /** 強さ内訳サブ枠（Issue #511）の条件付き効果（計算外）リストを返す。GWT互換。 */
+    static String formatAttackDpLine(GameRules.StatusBreakdown bd) {
+        String startVal = bd.attackUpPercent > 0
+                ? GameRules.formatDecimalOne(bd.attackAfterEffect)
+                : String.valueOf(bd.attackSubtotal);
+        return bd.dopamineBoostPercent > 0
+                ? Localization.t("status.subtotal_dp_atk", startVal, bd.dopamineBoostPercent,
+                        GameRules.formatDecimalOne(bd.attackAfterDopamine))
+                : Localization.t("status.subtotal_only", startVal,
+                        GameRules.formatDecimalOne(bd.attackAfterDopamine));
+    }
+
     static List<String> formatStatusBreakdownConditionalLines(Item equippedWeapon, Item equippedArmor) {
         List<String> lines = new ArrayList<String>();
         if (equippedWeapon != null) {
@@ -2522,11 +2533,7 @@ final class MallOverlayRenderer {
             curY -= rowH;
             smallFont.setColor(UiTheme.TEXT_SECONDARY);
         }
-        String atkDpLine = bd.dopamineBoostPercent > 0
-                ? Localization.t("status.subtotal_dp_atk", bd.attackSubtotal, bd.dopamineBoostPercent,
-                        GameRules.formatDecimalOne(bd.attackAfterDopamine))
-                : Localization.t("status.subtotal_only", bd.attackSubtotal,
-                        GameRules.formatDecimalOne(bd.attackAfterDopamine));
+        String atkDpLine = formatAttackDpLine(bd);
         smallFont.draw(batch, truncateToWidth(atkDpLine, textMaxW, measurer), subX, curY);
         curY -= rowH;
         if (bd.doubleAttack) {
@@ -2554,7 +2561,7 @@ final class MallOverlayRenderer {
         String defDpLine = bd.dopamineBoostPercent > 0
                 ? Localization.t("status.subtotal_dp_def", bd.defenseSubtotal, bd.dopamineBoostPercent,
                         GameRules.formatDecimalOne(bd.defenseAfterDopamine))
-                : Localization.t("status.subtotal_only", bd.defenseSubtotal,
+                : Localization.t("status.subtotal_only", String.valueOf(bd.defenseSubtotal),
                         GameRules.formatDecimalOne(bd.defenseAfterDopamine));
         smallFont.draw(batch, truncateToWidth(defDpLine, textMaxW, measurer), subX, curY);
         curY -= rowH;

@@ -965,14 +965,14 @@ public final class Localization {
                 "Base %d / Lv +%d / Arm +%d%s",
                 "基礎 %d ／ Lv +%d ／ 防具 +%d%s");
         put("status.subtotal_dp_atk",
-                "Subtotal %d -> DP +%d%% = %s",
-                "小計 %d → DP +%d%% = %s");
+                "Subtotal %s -> DP +%d%% = %s",
+                "小計 %s → DP +%d%% = %s");
         put("status.subtotal_dp_def",
                 "Subtotal %d -> DP -%d%% = %s",
                 "小計 %d → DP -%d%% = %s");
         put("status.subtotal_only",
-                "Subtotal %d -> %s (DP 0%%)",
-                "小計 %d → %s（DP補正 0%%）");
+                "Subtotal %s -> %s (DP 0%%)",
+                "小計 %s → %s（DP補正 0%%）");
         put("status.attack_up_line",
                 "Attack Up +%d%% -> %s",
                 "攻撃力アップ +%d%% → %s");
