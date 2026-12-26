@@ -157,6 +157,26 @@ public final class UiTheme {
     }
 
     /**
+     * アイテム一覧行の行頭 {@code [E]} マーカー色を返す（Issue #501 / #506）。
+     * 選択可能行は選択・劣化状態によらず常に {@link #EQUIPPED_TEXT}（青/シアン）とし、
+     * 選択不可行は A案として {@link #TEXT_DISABLED}（グレー）へ落として選択不可を優先表示する。
+     * 持ち物一覧（{@code drawInventory}）には選択不可行が存在しないため、常に {@code selectable = true} を渡す。
+     */
+    public static Color equippedMarkerColor(boolean selectable) {
+        return selectable ? EQUIPPED_TEXT : TEXT_DISABLED;
+    }
+
+    /**
+     * アイテム一覧行の本体名テキスト色を返す（Issue #501 / #506）。
+     * {@code [E]} マーカーは {@link #equippedMarkerColor(boolean)} で別色描画する前提のため、
+     * 選択可能行では装備中フラグを色へ混ぜず {@link #rowTextColor(boolean, boolean, boolean, boolean)}
+     * に委譲する（選択=黄 &gt; 劣化=赤 &gt; 通常=白）。選択不可行は {@link #TEXT_DISABLED}（グレー）。
+     */
+    public static Color itemRowBodyColor(boolean selected, boolean danger, boolean selectable) {
+        return selectable ? rowTextColor(selected, danger, false, false) : TEXT_DISABLED;
+    }
+
+    /**
      * 統一デザインの半透明暗色パネル（背景＋上端ほのかな光沢＋4辺ヘアライン枠）を
      * {@link ShapeRenderer}（Filled開始済み）へ描画する。
      */

@@ -2361,11 +2361,12 @@ final class MallOverlayRenderer {
             boolean equipped = (it == equippedWeapon || it == equippedArmor);
             String bodyText = truncateToWidth(formatInventoryItemBody(it), maxBodyW, listMeasurer);
             boolean sel = (i == clampedSel);
+            // 持ち物一覧には選択不可行が存在しないため selectable=true 固定（Issue #501 / #506）
             if (equipped) {
-                hudFont.setColor(UiTheme.EQUIPPED_TEXT);
+                hudFont.setColor(UiTheme.equippedMarkerColor(true));
                 hudFont.draw(batch, equippedTag, textX, rowY);
             }
-            hudFont.setColor(UiTheme.rowTextColor(sel, it.enhanceLevel < 0, false, false));
+            hudFont.setColor(UiTheme.itemRowBodyColor(sel, it.enhanceLevel < 0, true));
             hudFont.draw(batch, bodyText, textX + prefixW, rowY);
         }
         if (inventory.isEmpty()) {
@@ -2946,12 +2947,12 @@ final class MallOverlayRenderer {
                 }
                 float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW) - (customized ? 86f : 0f);
                 String rowText = formatNpcItemRowText(it, statusTag, maxBodyW, listMeasurer);
-                hudFont.setColor(selectable
-                        ? UiTheme.rowTextColor(selected, it.enhanceLevel < 0, equipped, false)
-                        : UiTheme.TEXT_DISABLED);
+                // 選択可能行は [E] 常時青＋本体名は状態色、選択不可行は [E] もグレー（A案、Issue #506）
                 if (equipped) {
+                    hudFont.setColor(UiTheme.equippedMarkerColor(selectable));
                     hudFont.draw(batch, equippedTag, textX, baseline);
                 }
+                hudFont.setColor(UiTheme.itemRowBodyColor(selected, it.enhanceLevel < 0, selectable));
                 hudFont.draw(batch, rowText, textX + prefixW, baseline);
                 if (customized) {
                     drawCustomizedBadgeText(x0 + panelW - MENU_PAD_X - 4f,
@@ -3495,10 +3496,12 @@ final class MallOverlayRenderer {
                 boolean customized = CustomShop.isCustomized(it);
                 float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW) - (customized ? 86f : 0f);
                 String rowText = formatNpcItemRowText(it, "", maxBodyW, listMeasurer);
-                hudFont.setColor(UiTheme.rowTextColor(isSel, true, equipped, false));
+                // 修理一覧は劣化装備の閲覧・選択用リストで全行選択可能（費用不足は下部ボタン非活性、Issue #506）
                 if (equipped) {
+                    hudFont.setColor(UiTheme.equippedMarkerColor(true));
                     hudFont.draw(batch, equippedTag, textX, baseline);
                 }
+                hudFont.setColor(UiTheme.itemRowBodyColor(isSel, true, true));
                 hudFont.draw(batch, rowText, textX + prefixW, baseline);
                 if (customized) {
                     drawCustomizedBadgeText(x0 + panelW - MENU_PAD_X - 4f, ry + CUSTOM_LIST_ROW_H * 0.5f, 76f);
@@ -3644,12 +3647,12 @@ final class MallOverlayRenderer {
                 }
                 float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW) - (customized ? 86f : 0f);
                 String rowText = formatNpcItemRowText(it, statusTag, maxBodyW, listMeasurer);
-                hudFont.setColor(selectable
-                        ? UiTheme.rowTextColor(isSel, it.enhanceLevel < 0, equipped, false)
-                        : UiTheme.TEXT_DISABLED);
+                // 選択可能行は [E] 常時青＋本体名は状態色、選択不可行は [E] もグレー（A案、Issue #506）
                 if (equipped) {
+                    hudFont.setColor(UiTheme.equippedMarkerColor(selectable));
                     hudFont.draw(batch, equippedTag, textX, baseline);
                 }
+                hudFont.setColor(UiTheme.itemRowBodyColor(isSel, it.enhanceLevel < 0, selectable));
                 hudFont.draw(batch, rowText, textX + prefixW, baseline);
                 if (customized) {
                     drawCustomizedBadgeText(x0 + panelW - MENU_PAD_X - 4f, ry + CUSTOM_LIST_ROW_H * 0.5f, 76f);
