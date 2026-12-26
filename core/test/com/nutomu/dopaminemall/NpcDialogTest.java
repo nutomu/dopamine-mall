@@ -54,9 +54,16 @@ public class NpcDialogTest {
     public void allStageLinesAreLocalizedAndDistinctPerStep() {
         Localization.setLanguage(Localization.Language.JAPANESE);
         assertEquals("どれをカスタムする？", NpcDialog.textFor(NpcDialog.Stage.CUSTOM_BASE));
-        assertEquals("素材はどれにする？", NpcDialog.textFor(NpcDialog.Stage.CUSTOM_MATERIAL));
+        assertEquals("くっつけるアイテムはどれにする？", NpcDialog.textFor(NpcDialog.Stage.CUSTOM_MATERIAL));
         assertEquals("これでいい？", NpcDialog.textFor(NpcDialog.Stage.CUSTOM_PREVIEW));
         assertEquals("いい仕上がりだ", NpcDialog.textFor(NpcDialog.Stage.CUSTOM_DONE));
+        assertEquals("今回は上出来だ", NpcDialog.textFor(NpcDialog.Stage.CUSTOM_DONE_GOOD));
+        assertEquals("とびきりの出来だ！", NpcDialog.textFor(NpcDialog.Stage.CUSTOM_DONE_GREAT));
+        assertEquals("神業の逸品だ！！", NpcDialog.textFor(NpcDialog.Stage.CUSTOM_DONE_MIRACLE));
+        assertEquals(NpcDialog.Stage.CUSTOM_DONE, NpcDialog.stageForCustomDone(CustomShop.EnhanceBonusTier.NONE));
+        assertEquals(NpcDialog.Stage.CUSTOM_DONE_GOOD, NpcDialog.stageForCustomDone(CustomShop.EnhanceBonusTier.GOOD));
+        assertEquals(NpcDialog.Stage.CUSTOM_DONE_GREAT, NpcDialog.stageForCustomDone(CustomShop.EnhanceBonusTier.GREAT));
+        assertEquals(NpcDialog.Stage.CUSTOM_DONE_MIRACLE, NpcDialog.stageForCustomDone(CustomShop.EnhanceBonusTier.MIRACLE));
 
         for (NpcDialog.Stage stage : NpcDialog.Stage.values()) {
             String ja = NpcDialog.textFor(stage);

@@ -686,7 +686,7 @@ public final class Localization {
         // NPC（カスタム屋・転売ヤー、Issue #151 / #198 / #200）。
         put("npc.blacksmith_name", "CUSTOM SHOP", "カスタム屋");
         put("npc.trader_name", "RESELLER", "転売ヤー");
-        put("npc.blacksmith_desc", "Customize weapon/armor on the spot using any material.", "武器・防具を素材アイテムでその場でカスタム");
+        put("npc.blacksmith_desc", "Customize weapon/armor on the spot by attaching an item.", "武器・防具にアイテムをくっつけてその場で魔改造");
         put("npc.trader_desc", "Leave 1 item for a 3-step warashibe trade (returns in 3-5F).", "アイテムを1つあずけてわらしべ交換（3-5階後）");
         put("npc.header", "Gold: %s    Fee: %s    Bag: %d/%d", "所持金: %s    費用: %s    持ち物: %d/%d");
         put("npc.deposit_hint", "Up/Down or 1-9: Select / A,Enter: Leave / B,Esc: Close", "上下・数字で選択 / A・Enterであずける / B・Escで閉じる");
@@ -710,25 +710,26 @@ public final class Localization {
         put("npc.claimed_blacksmith", "Received customized %s from Custom Shop!", "カスタム屋から%sを受け取った！");
         // カスタム屋即時カスタム・効果転移（Issue #200）。
         put("custom.step_base", "Step 1/3: Pick base weapon or armor", "1/3: ベースにする武器・防具を選択");
-        put("custom.step_material", "Step 2/3: Pick material (consumed) for %s", "2/3: 素材を選択（消費）  ベース: %s");
-        put("custom.step_preview", "Step 3/3: Confirm kept effects (%s + %s)", "3/3: 保持効果を選んで確定（%s + %s）");
+        put("custom.step_material", "Step 2/3: Pick item to attach (consumed) for %s", "2/3: くっつけるアイテムを選択（消費）  ベース: %s");
+        put("custom.step_preview", "Step 3/3: Confirm granted effects (%s + %s)", "3/3: 付与効果を選んで確定（%s + %s）");
         put("custom.tag_base", " (base)", "（ベース）");
+        put("custom.tag_customized", " [Mod]", " [魔改造済]");
         put("custom.no_effects", "No effects", "効果なし");
-        put("custom.preview_enhance", "Enhance: %s -> %s..%s  Fee: %s", "強化値: %s → %s〜%s  費用: %s");
+        put("custom.preview_enhance", "Enhance: %s -> %s  Fee: %s", "強化値: %s → %s  費用: %s");
         put("custom.preview_overflow", " (overflow -> +5%/pt bonus, max +15%)", "（上限超過は+5%/点ボーナス変換）");
-        put("custom.choice_hint", "Pick effects to keep (max 2) [A/Enter] Confirm  [B] Back", "保持効果を選択（上限2） [A/Enter]確定  [B]戻る");
+        put("custom.choice_hint", "Pick granted effects (max 2) [A/Enter] Confirm  [B] Back", "付与効果を選択（上限2） [A/Enter]確定  [B]戻る");
         put("custom.choice_single", "Confirm customization: %s", "確定: %s");
-        put("custom.need_two_items", "Need a base weapon/armor and a material item.", "ベース装備と素材の2つ以上が必要。");
-        put("custom.same_item", "Cannot use the base item as its own material.", "ベース自身は素材にできない。");
+        put("custom.need_two_items", "Need a base weapon/armor and an item to attach.", "ベース装備とくっつけるアイテムの2つ以上が必要。");
+        put("custom.same_item", "Cannot attach the base item to itself.", "ベース自身はくっつけるアイテムにできない。");
         put("custom.done", "Customized %s using %s (-%s): %s (%s)", "%sを%sでカスタムした（-%s）！ 強化値%s（%s）");
         put("custom.done_overflow", "Customized %s using %s (-%s): %s, combo bonus +%d%% (%s)", "%sを%sでカスタムした（-%s）！ 強化値%s・超過ボーナス+%d%%（%s）");
         put("custom.repair_hint", "  [R/X] Repair to 0 (%s)", "  [R/X] 修理して0へ戻す（%s）");
         put("custom.repair_button", "[R/X] Repair (%s)", "[R/X] 修理（%s）");
         put("custom.repair_done", "Repaired %s (%s -> 0, -%s)!", "%sを修理した（強化値 %s → 0、-%s）！");
         put("custom.repair_not_needed", "Only degraded equipment (< 0) can be repaired.", "マイナス強化値の装備だけ修理できる。");
-        put("custom.preview_combo", "Combo: %s (%d%% proc)", "組み合わせ効果: %s（発動率%d%%）");
-        put("custom.preview_combo_replace", "Combo [Replace] %s (%d%%)  <- %s (%d%%)  [Left/Right]", "組み合わせ [置換] %s(%d%%) ← %s(%d%%) [左右切替]");
-        put("custom.preview_combo_keep", "Combo [Keep] %s (%d%%)  (New: %s %d%%)  [Left/Right]", "組み合わせ [維持] %s(%d%%)（新: %s %d%%）[左右切替]");
+        put("custom.preview_combo", "Synth Effect: %s (%d%% proc)", "合成効果: %s（発動率%d%%）");
+        put("custom.preview_combo_replace", "Synth [Replace] %s (%d%%)  <- %s (%d%%)  [Left/Right]", "合成効果 [置換] %s(%d%%) ← %s(%d%%) [左右切替]");
+        put("custom.preview_combo_keep", "Synth [Keep] %s (%d%%)  (New: %s %d%%)  [Left/Right]", "合成効果 [維持] %s(%d%%)（新: %s %d%%）[左右切替]");
         // 魔改造の組み合わせ効果 14セル（Issue #201）
         put("combo.weapon_follow_up", "Tailwind Follow-up", "連撃の追風");
         put("combo.weapon_guard_break", "Guard Break", "ガードブレイク");
@@ -763,9 +764,12 @@ public final class Localization {
         put("npc.claim_inv_full", "Bag is full! Make room and talk again.", "持ち物がいっぱい！整理してまた話しかけて。");
         put("npc.claim_max_carry", "Carry limit reached! Make room and talk again.", "所持上限だ！整理してまた話しかけて。");
         put("npc.dialog.custom_base", "Which gear to customize?", "どれをカスタムする？");
-        put("npc.dialog.custom_material", "Which material will you use?", "素材はどれにする？");
+        put("npc.dialog.custom_material", "Which item will you attach?", "くっつけるアイテムはどれにする？");
         put("npc.dialog.custom_preview", "Looks good?", "これでいい？");
         put("npc.dialog.custom_done", "Nice finish.", "いい仕上がりだ");
+        put("npc.dialog.custom_done_good", "Turned out great this time!", "今回は上出来だ");
+        put("npc.dialog.custom_done_great", "A masterwork finish!", "とびきりの出来だ！");
+        put("npc.dialog.custom_done_miracle", "A legendary finish!!", "神業の逸品だ！！");
         put("npc.dialog.custom_repair_done", "Good as new.", "これで元通りだ");
         put("npc.dialog.trader_deposit", "What are you leaving?", "どれをあずける？");
         put("npc.dialog.trader_deposit_done", "See you in 3-5 floors.", "3-5階先でまた会おう");

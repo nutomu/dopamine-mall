@@ -25,8 +25,14 @@ public final class NpcDialog {
         CUSTOM_MATERIAL("npc.dialog.custom_material"),
         /** カスタム屋：ステップ2（確定前プレビュー）。 */
         CUSTOM_PREVIEW("npc.dialog.custom_preview"),
-        /** カスタム屋：カスタム完了時の一言。 */
+        /** カスタム屋：カスタム完了時の一言（通常）。 */
         CUSTOM_DONE("npc.dialog.custom_done"),
+        /** カスタム屋：カスタム完了時の一言（2〜4倍ボーナス、Issue #492）。 */
+        CUSTOM_DONE_GOOD("npc.dialog.custom_done_good"),
+        /** カスタム屋：カスタム完了時の一言（5倍ボーナス、Issue #492）。 */
+        CUSTOM_DONE_GREAT("npc.dialog.custom_done_great"),
+        /** カスタム屋：カスタム完了時の一言（10倍ボーナス、Issue #492）。 */
+        CUSTOM_DONE_MIRACLE("npc.dialog.custom_done_miracle"),
         /** カスタム屋：修理完了時の一言。 */
         CUSTOM_REPAIR_DONE("npc.dialog.custom_repair_done"),
         /** 転売ヤー：預け入れ選択。 */
@@ -70,6 +76,20 @@ public final class NpcDialog {
             return Stage.TRADER_CLAIM;
         }
         return Stage.TRADER_DEPOSIT;
+    }
+
+    /** 魔改造の強化値係数ボーナス段階に対応する完了台詞段階を返す（Issue #492）。 */
+    public static Stage stageForCustomDone(CustomShop.EnhanceBonusTier tier) {
+        if (tier == CustomShop.EnhanceBonusTier.MIRACLE) {
+            return Stage.CUSTOM_DONE_MIRACLE;
+        }
+        if (tier == CustomShop.EnhanceBonusTier.GREAT) {
+            return Stage.CUSTOM_DONE_GREAT;
+        }
+        if (tier == CustomShop.EnhanceBonusTier.GOOD) {
+            return Stage.CUSTOM_DONE_GOOD;
+        }
+        return Stage.CUSTOM_DONE;
     }
 
     /** 指定段階のローカライズキーを返す。 */

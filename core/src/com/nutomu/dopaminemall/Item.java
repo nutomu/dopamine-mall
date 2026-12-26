@@ -39,10 +39,10 @@ import java.util.Random;
  * 数値・式はテストプレイ／シミュレーションでリファイン前提の出発点。
  */
 public class Item {
-    /** 装備の強化値の下限（Issue #222: -5〜+5）。 */
+    /** 装備の強化値の下限（Issue #222 / #492: -5〜+10）。 */
     public static final int MIN_ENHANCE = -5;
-    /** 装備の強化値の上限（Issue #222: -5〜+5）。 */
-    public static final int MAX_ENHANCE = 5;
+    /** 装備の強化値の上限（Issue #492: -5〜+10）。 */
+    public static final int MAX_ENHANCE = 10;
     /** メダル投擲の射程（マス）。主人公・ゲームセンター店員で共通参照する（Issue #284）。 */
     public static final int MEDAL_THROW_RANGE = 4;
     /** メダル投擲のダメージ倍率（プレイヤー攻撃力に掛ける、Issue #284）。 */
@@ -437,7 +437,7 @@ public class Item {
     public final Kind kind;
     public int x;
     public int y;
-    /** 装備（武器・防具）の強化値（{@link #MIN_ENHANCE}〜{@link #MAX_ENHANCE}、-5〜+5）。
+    /** 装備（武器・防具）の強化値（{@link #MIN_ENHANCE}〜{@link #MAX_ENHANCE}、-5〜+10）。
      * 装備以外では常に 0（Issue #222 で discounted フラグを廃止しマイナス強化値へ統一）。 */
     public int enhanceLevel = 0;
     /** 所持・束の個数（通常1。投擲系の束は 1..kind.maxStack。Issue #76）。 */
@@ -590,7 +590,7 @@ public class Item {
         return AddResult.ADDED_ALL;
     }
 
-    /** 強化値を {@link #MIN_ENHANCE}〜{@link #MAX_ENHANCE}（-5〜+5）にクランプする。 */
+    /** 強化値を {@link #MIN_ENHANCE}〜{@link #MAX_ENHANCE}（-5〜+10）にクランプする。 */
     public static int clampEnhance(int level) {
         return Math.max(MIN_ENHANCE, Math.min(MAX_ENHANCE, level));
     }

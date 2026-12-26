@@ -11,14 +11,15 @@ import java.util.Random;
 import static org.junit.Assert.*;
 
 /**
- * Issue #200（カスタム屋の即時化・改名・研磨剤廃止と魔改造の効果転移）の単体テスト。
+ * Issue #200 / #201 / #222 / #492（カスタム屋の即時化・改名・研磨剤廃止・魔改造仕様刷新）の単体テスト。
  * 改名・預かり注文からの切り離し・研磨剤の出現/販売/わらしべ除外（既存互換維持）・
- * R連動手数料（500+R*10、タイムセール20%オフ）・効果転移（異種2種保持/同種上位残し/3種以上プレビュー選択）・
- * 強化値合計±1・上限超過の+5%/点（上限+15%）ボーナス変換およびシリアライズを検証する。
+ * R連動手数料（500+R*10、タイムセール20%オフ）・付与効果選抜（min(候補数, 2)件ちょうど・ベース優先初期選択）・
+ * 同種装備のみ強化＋内部係数ボーナス（1〜10倍）・上限+10と超過ボーナス変換（+5%/点・上限+15%）・
+ * +10ベース選択可否・用語統一およびシリアライズを検証する。
  */
 public class CustomShopTest {
 
-    /** 常に指定 int 値を返す決定論的 Random（nextInt(3) で 0→-1, 1→0, 2→+1 を制御）。 */
+    /** 常に指定 int 値を返す決定論的 Random（nextInt(1000) のロール値を直接制御）。 */
     private static final class FixedIntRandom extends Random {
         private final int value;
 
@@ -120,8 +121,11 @@ public class CustomShopTest {
 
         // 異種3効果（傘: DOUBLE_ATTACK + ダンベル: CRIT:80, SLAYER:CELESTIAL）→ プレビューで C(3,2)=3択を選べる
         Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
+        assertFalse(CustomShop.isCustomized(umbrella));
         CustomShop.Preview prev = CustomShop.preview(umbrella, dumbbell, FloorEvent.NONE);
         assertNotNull(prev);
+        assertFalse(prev.sameEquipment);
+        assertEquals(0, prev.guaranteedEnhanceGain);
         assertEquals(3, prev.candidates.size());
         assertEquals(3, prev.effectChoices.size());
         for (List<ItemEffect> choice : prev.effectChoices) {
@@ -133,11 +137,12 @@ public class CustomShopTest {
         inv.add(umbrella);
         inv.add(dumbbell);
         CustomShop.Result res = CustomShop.execute(
-                inv, 0, 1, 1, umbrella, null, 1000, FloorEvent.NONE, new FixedIntRandom(1));
+                inv, 0, 1, 1, umbrella, null, 1000, FloorEvent.NONE, new FixedIntRandom(0));
         assertEquals(CustomShop.Status.OK, res.status);
         assertEquals(500, res.feePaid);
-        assertEquals(1, inv.size()); // 素材のダンベルが消費され、ベースの傘のみ残る
+        assertEquals(1, inv.size()); // くっつけるアイテムのダンベルが消費され、ベースの傘のみ残る
         assertSame(umbrella, inv.get(0));
+        assertTrue(CustomShop.isCustomized(umbrella));
         assertEquals(2, umbrella.effects.size());
         assertTrue(umbrella.hasDoubleAttack());
         assertTrue(umbrella.hasSlayerAgainst(Enemy.Category.CELESTIAL));
@@ -145,41 +150,246 @@ public class CustomShopTest {
     }
 
     @Test
-    public void enhanceSumsWithRandomVarianceAndConvertsOverflowToComboBonusCap15() {
-        // ベース+3、素材+3 → 合計6、delta=+1 で生値7 → 上限5にクランプ＆超過2点＝+10%ボーナス（Issue #222: 上限+5）
+    public void onlySameEquipmentEnhancesAndDifferentItemPreservesEnhanceLevel() {
+        // 異なるアイテム（フライパン+3 + 傘+4）では強化値は維持される（+3のまま）
         Item base = new Item(Item.Kind.FRYING_PAN, 0, 0);
         base.enhanceLevel = 3;
-        Item mat1 = new Item(Item.Kind.UMBRELLA, 0, 0);
-        mat1.enhanceLevel = 3;
+        Item diffMat = new Item(Item.Kind.UMBRELLA, 0, 0);
+        diffMat.enhanceLevel = 4;
         List<Item> inv = new ArrayList<Item>();
         inv.add(base);
-        inv.add(mat1);
+        inv.add(diffMat);
 
-        CustomShop.Preview prev = CustomShop.preview(base, mat1, FloorEvent.NONE);
-        assertNotNull(prev);
-        assertTrue(prev.canOverflow);
+        CustomShop.Preview diffPrev = CustomShop.preview(base, diffMat, FloorEvent.NONE);
+        assertNotNull(diffPrev);
+        assertFalse(diffPrev.sameEquipment);
+        assertEquals(0, diffPrev.guaranteedEnhanceGain);
+        assertEquals(3, diffPrev.guaranteedResultEnhance);
+        assertEquals(0, diffPrev.guaranteedOverflowPoints);
+        assertFalse(diffPrev.canOverflow);
 
-        CustomShop.Result res1 = CustomShop.execute(
-                inv, 0, 1, 0, base, null, 2000, FloorEvent.NONE, new FixedIntRandom(2)); // delta=+1
-        assertEquals(CustomShop.Status.OK, res1.status);
-        assertEquals(Item.MAX_ENHANCE, base.enhanceLevel);
-        assertEquals(2, res1.overflowPoints);
-        assertEquals(10, res1.addedComboBonusPercent);
-        assertEquals(10, base.comboBonusPercent);
-        // フライパン（客系特効）へ傘の2回攻撃が転移し、WeaponCombat.perHitAttack で0.625係数が効く
+        // ロールが10倍相当(999)でも異種アイテムでは強化値が上がらない
+        CustomShop.Result diffRes = CustomShop.execute(
+                inv, 0, 1, 0, base, null, 2000, FloorEvent.NONE, new FixedIntRandom(999));
+        assertEquals(CustomShop.Status.OK, diffRes.status);
+        assertFalse(diffRes.sameEquipment);
+        assertEquals(3, base.enhanceLevel);
+        assertEquals(0, diffRes.enhanceGain);
+        assertEquals(1, diffRes.enhanceMultiplier);
+        assertEquals(CustomShop.EnhanceBonusTier.NONE, diffRes.enhanceBonusTier);
+        assertEquals(0, diffRes.overflowPoints);
+        // 付与効果の転移は異種でも正常に機能する
         assertTrue(base.hasDoubleAttack());
         assertTrue(base.hasSlayerAgainst(Enemy.Category.CUSTOMER));
         assertEquals(6.25, WeaponCombat.perHitAttack(10.0, base), 1e-6);
 
-        // さらに+3素材で超過させても上限+15%でキャップされる
-        Item mat2 = new Item(Item.Kind.BAT, 0, 0);
-        mat2.enhanceLevel = 3;
-        inv.add(mat2);
-        CustomShop.Result res2 = CustomShop.execute(
-                inv, 0, 1, 0, base, null, 2000, FloorEvent.NONE, new FixedIntRandom(2)); // sum=6, raw=7, overflow=4
-        assertEquals(CustomShop.Status.OK, res2.status);
+        // 同じ装備（同一 Item.Kind、強化値・効果違い）なら強化値が上がる
+        Item sameMat = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        sameMat.enhanceLevel = 2;
+        sameMat.effects.clear();
+        inv.add(sameMat);
+        CustomShop.Preview samePrev = CustomShop.preview(base, sameMat, FloorEvent.NONE);
+        assertNotNull(samePrev);
+        assertTrue(samePrev.sameEquipment);
+        assertEquals(2, samePrev.guaranteedEnhanceGain);
+        assertEquals(5, samePrev.guaranteedResultEnhance);
+
+        CustomShop.Result sameRes = CustomShop.execute(
+                inv, 0, 1, 0, base, null, 2000, FloorEvent.NONE, new FixedIntRandom(0)); // 1倍
+        assertEquals(CustomShop.Status.OK, sameRes.status);
+        assertTrue(sameRes.sameEquipment);
+        assertEquals(1, sameRes.enhanceMultiplier);
+        assertEquals(2, sameRes.enhanceGain);
+        assertEquals(5, base.enhanceLevel);
+        assertEquals(CustomShop.EnhanceBonusTier.NONE, sameRes.enhanceBonusTier);
+    }
+
+    @Test
+    public void sameEquipmentWithZeroOrNegativeMaterialGuaranteesPlusOneWithoutBonus() {
+        // くっつける側が 0 でも最低 +1 保証、ロール999でも係数ボーナスは発動しない
+        Item base = new Item(Item.Kind.BAT, 0, 0);
+        base.enhanceLevel = 2;
+        Item zeroMat = new Item(Item.Kind.BAT, 0, 0);
+        zeroMat.enhanceLevel = 0;
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(base);
+        inv.add(zeroMat);
+
+        CustomShop.Preview prevZero = CustomShop.preview(base, zeroMat, FloorEvent.NONE);
+        assertNotNull(prevZero);
+        assertEquals(1, prevZero.guaranteedEnhanceGain);
+        assertEquals(3, prevZero.guaranteedResultEnhance);
+
+        CustomShop.Result resZero = CustomShop.execute(
+                inv, 0, 1, 0, base, null, 2000, FloorEvent.NONE, new FixedIntRandom(999));
+        assertEquals(CustomShop.Status.OK, resZero.status);
+        assertEquals(3, base.enhanceLevel);
+        assertEquals(1, resZero.enhanceGain);
+        assertEquals(1, resZero.enhanceMultiplier);
+        assertEquals(CustomShop.EnhanceBonusTier.NONE, resZero.enhanceBonusTier);
+
+        // くっつける側がマイナス（-3）でも最低 +1 保証、係数ボーナスは発動しない
+        Item negMat = new Item(Item.Kind.BAT, 0, 0);
+        negMat.enhanceLevel = -3;
+        inv.add(negMat);
+        CustomShop.Preview prevNeg = CustomShop.preview(base, negMat, FloorEvent.NONE);
+        assertNotNull(prevNeg);
+        assertEquals(1, prevNeg.guaranteedEnhanceGain);
+        assertEquals(4, prevNeg.guaranteedResultEnhance);
+
+        CustomShop.Result resNeg = CustomShop.execute(
+                inv, 0, 1, 0, base, null, 2000, FloorEvent.NONE, new FixedIntRandom(999));
+        assertEquals(CustomShop.Status.OK, resNeg.status);
+        assertEquals(4, base.enhanceLevel);
+        assertEquals(1, resNeg.enhanceGain);
+        assertEquals(1, resNeg.enhanceMultiplier);
+        assertEquals(CustomShop.EnhanceBonusTier.NONE, resNeg.enhanceBonusTier);
+    }
+
+    @Test
+    public void multiplierRollDistributionAndBonusTiersMatchSpec() {
+        // 境界値チェック：1倍(0..799), 2倍(800..899), 3倍(900..949), 4倍(950..979), 5倍(980..998), 10倍(999)
+        assertEquals(1, CustomShop.multiplierForRoll(0));
+        assertEquals(1, CustomShop.multiplierForRoll(799));
+        assertEquals(2, CustomShop.multiplierForRoll(800));
+        assertEquals(2, CustomShop.multiplierForRoll(899));
+        assertEquals(3, CustomShop.multiplierForRoll(900));
+        assertEquals(3, CustomShop.multiplierForRoll(949));
+        assertEquals(4, CustomShop.multiplierForRoll(950));
+        assertEquals(4, CustomShop.multiplierForRoll(979));
+        assertEquals(5, CustomShop.multiplierForRoll(980));
+        assertEquals(5, CustomShop.multiplierForRoll(998));
+        assertEquals(10, CustomShop.multiplierForRoll(999));
+
+        // 1000通り全件の件数検証
+        int c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0, c10 = 0;
+        for (int r = 0; r < CustomShop.BONUS_ROLL_SCALE; r++) {
+            int m = CustomShop.multiplierForRoll(r);
+            if (m == 1) c1++;
+            else if (m == 2) c2++;
+            else if (m == 3) c3++;
+            else if (m == 4) c4++;
+            else if (m == 5) c5++;
+            else if (m == 10) c10++;
+            else fail("Unexpected multiplier: " + m);
+        }
+        assertEquals(800, c1);
+        assertEquals(100, c2);
+        assertEquals(50, c3);
+        assertEquals(30, c4);
+        assertEquals(19, c5);
+        assertEquals(1, c10);
+
+        // 台詞段階マッピング
+        assertEquals(CustomShop.EnhanceBonusTier.NONE, CustomShop.bonusTierForMultiplier(1));
+        assertEquals(CustomShop.EnhanceBonusTier.GOOD, CustomShop.bonusTierForMultiplier(2));
+        assertEquals(CustomShop.EnhanceBonusTier.GOOD, CustomShop.bonusTierForMultiplier(3));
+        assertEquals(CustomShop.EnhanceBonusTier.GOOD, CustomShop.bonusTierForMultiplier(4));
+        assertEquals(CustomShop.EnhanceBonusTier.GREAT, CustomShop.bonusTierForMultiplier(5));
+        assertEquals(CustomShop.EnhanceBonusTier.MIRACLE, CustomShop.bonusTierForMultiplier(10));
+
+        // 実際に2倍・5倍・10倍を発生させた結果検証
+        Item base2 = new Item(Item.Kind.UMBRELLA, 0, 0);
+        base2.enhanceLevel = 1;
+        Item mat2 = new Item(Item.Kind.UMBRELLA, 0, 0);
+        mat2.enhanceLevel = 2;
+        List<Item> inv2 = new ArrayList<Item>();
+        inv2.add(base2);
+        inv2.add(mat2);
+        CustomShop.Result r2 = CustomShop.execute(
+                inv2, 0, 1, 0, base2, null, 2000, FloorEvent.NONE, new FixedIntRandom(800)); // 2倍
+        assertEquals(CustomShop.Status.OK, r2.status);
+        assertEquals(2, r2.enhanceMultiplier);
+        assertEquals(4, r2.enhanceGain);
+        assertEquals(5, base2.enhanceLevel);
+        assertEquals(CustomShop.EnhanceBonusTier.GOOD, r2.enhanceBonusTier);
+
+        Item base5 = new Item(Item.Kind.UMBRELLA, 0, 0);
+        base5.enhanceLevel = 0;
+        Item mat5 = new Item(Item.Kind.UMBRELLA, 0, 0);
+        mat5.enhanceLevel = 2;
+        List<Item> inv5 = new ArrayList<Item>();
+        inv5.add(base5);
+        inv5.add(mat5);
+        CustomShop.Result r5 = CustomShop.execute(
+                inv5, 0, 1, 0, base5, null, 2000, FloorEvent.NONE, new FixedIntRandom(980)); // 5倍 -> +10
+        assertEquals(CustomShop.Status.OK, r5.status);
+        assertEquals(5, r5.enhanceMultiplier);
+        assertEquals(10, r5.enhanceGain);
+        assertEquals(10, base5.enhanceLevel);
+        assertEquals(0, r5.overflowPoints);
+        assertEquals(CustomShop.EnhanceBonusTier.GREAT, r5.enhanceBonusTier);
+
+        Item base10 = new Item(Item.Kind.UMBRELLA, 0, 0);
+        base10.enhanceLevel = 2;
+        Item mat10 = new Item(Item.Kind.UMBRELLA, 0, 0);
+        mat10.enhanceLevel = 1;
+        List<Item> inv10 = new ArrayList<Item>();
+        inv10.add(base10);
+        inv10.add(mat10);
+        CustomShop.Result r10 = CustomShop.execute(
+                inv10, 0, 1, 0, base10, null, 2000, FloorEvent.NONE, new FixedIntRandom(999)); // 10倍 -> +10 => raw 12 -> +10 & 超過2(+10%)
+        assertEquals(CustomShop.Status.OK, r10.status);
+        assertEquals(10, r10.enhanceMultiplier);
+        assertEquals(10, r10.enhanceGain);
+        assertEquals(Item.MAX_ENHANCE, base10.enhanceLevel);
+        assertEquals(2, r10.overflowPoints);
+        assertEquals(10, r10.addedComboBonusPercent);
+        assertEquals(10, base10.comboBonusPercent);
+        assertEquals(CustomShop.EnhanceBonusTier.MIRACLE, r10.enhanceBonusTier);
+    }
+
+    @Test
+    public void enhanceOverflowCoversPlus9CrossingAlreadyPlus10AndAlreadyMaxBonus15() {
+        assertEquals(10, Item.MAX_ENHANCE);
+
+        // ケース1: +9 から上限 +10 を跨ぐ（+9 + 同種+2、1倍 → 生値11 → +10 & 超過1点=+5%）
+        Item base = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        base.enhanceLevel = 9;
+        Item matCross = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        matCross.enhanceLevel = 2;
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(base);
+        inv.add(matCross);
+
+        CustomShop.Preview prevCross = CustomShop.preview(base, matCross, FloorEvent.NONE);
+        assertNotNull(prevCross);
+        assertTrue(prevCross.canOverflow);
+        assertEquals(10, prevCross.guaranteedResultEnhance);
+        assertEquals(1, prevCross.guaranteedOverflowPoints);
+
+        CustomShop.Result resCross = CustomShop.execute(
+                inv, 0, 1, 0, base, null, 2000, FloorEvent.NONE, new FixedIntRandom(0)); // 1倍
+        assertEquals(CustomShop.Status.OK, resCross.status);
         assertEquals(Item.MAX_ENHANCE, base.enhanceLevel);
-        assertEquals(5, res2.addedComboBonusPercent);
+        assertEquals(1, resCross.overflowPoints);
+        assertEquals(5, resCross.addedComboBonusPercent);
+        assertEquals(5, base.comboBonusPercent);
+
+        // ケース2: ベースが既に +10 の場合でもベース選択でき、同種装備で超過分が発動率ボーナスへ変換される
+        assertTrue(CustomShop.isEligibleBase(base));
+        assertTrue(CustomShop.isBaseRowSelectable(base, 2, 2000, FloorEvent.NONE));
+        Item matAtMax = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        matAtMax.enhanceLevel = 2;
+        inv.add(matAtMax);
+        CustomShop.Result resAtMax = CustomShop.execute(
+                inv, 0, 1, 0, base, null, 2000, FloorEvent.NONE, new FixedIntRandom(0)); // 1倍 -> 生値12 -> 超過2点=+10% -> 合計15%
+        assertEquals(CustomShop.Status.OK, resAtMax.status);
+        assertEquals(Item.MAX_ENHANCE, base.enhanceLevel);
+        assertEquals(2, resAtMax.overflowPoints);
+        assertEquals(10, resAtMax.addedComboBonusPercent);
+        assertEquals(CustomShop.MAX_OVERFLOW_BONUS_PERCENT, base.comboBonusPercent);
+
+        // ケース3: 合成効果の発動率ボーナスが既に最大 (+15%) の場合、さらに超過しても+15%でキャップされる
+        Item matCap = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        matCap.enhanceLevel = 3;
+        inv.add(matCap);
+        CustomShop.Result resCap = CustomShop.execute(
+                inv, 0, 1, 0, base, null, 2000, FloorEvent.NONE, new FixedIntRandom(0)); // 超過3点
+        assertEquals(CustomShop.Status.OK, resCap.status);
+        assertEquals(Item.MAX_ENHANCE, base.enhanceLevel);
+        assertEquals(3, resCap.overflowPoints);
+        assertEquals(0, resCap.addedComboBonusPercent);
         assertEquals(CustomShop.MAX_OVERFLOW_BONUS_PERCENT, base.comboBonusPercent);
 
         // GameStateSerializer に comboBonus が出力される
@@ -194,6 +404,104 @@ public class CustomShopTest {
     }
 
     @Test
+    public void effectSelectionRuleRequiresExactMinOfCandidatesAndTwoWithBasePriority() {
+        // 決定条件の境界テスト
+        assertEquals(0, CustomShop.requiredEffectSelectionCount(0));
+        assertEquals(1, CustomShop.requiredEffectSelectionCount(1));
+        assertEquals(2, CustomShop.requiredEffectSelectionCount(2));
+        assertEquals(2, CustomShop.requiredEffectSelectionCount(3));
+        assertEquals(2, CustomShop.requiredEffectSelectionCount(4));
+
+        assertTrue(CustomShop.isEffectSelectionValid(0, 0));
+        assertFalse(CustomShop.isEffectSelectionValid(0, 1));
+        assertTrue(CustomShop.isEffectSelectionValid(1, 1));
+        assertFalse(CustomShop.isEffectSelectionValid(1, 0));
+        assertTrue(CustomShop.isEffectSelectionValid(2, 2));
+        assertFalse(CustomShop.isEffectSelectionValid(2, 1));
+        assertTrue(CustomShop.isEffectSelectionValid(3, 2));
+        assertFalse(CustomShop.isEffectSelectionValid(3, 1));
+        assertFalse(CustomShop.isEffectSelectionValid(3, 3));
+        assertTrue(CustomShop.isEffectSelectionValid(4, 2));
+        assertFalse(CustomShop.isEffectSelectionValid(4, 1));
+
+        // 0件: 効果なし防具同士 → 初期選択空・そのまま決定可
+        Item coat1 = new Item(Item.Kind.COAT, 0, 0);
+        Item coat2 = new Item(Item.Kind.JACKET, 0, 0);
+        List<CustomShop.EffectCandidate> c0 = CustomShop.buildEffectCandidates(coat1, coat2);
+        assertEquals(0, c0.size());
+        assertEquals(0, CustomShop.initialEffectSelection(c0).length);
+        List<Item> inv0 = new ArrayList<Item>();
+        inv0.add(coat1);
+        inv0.add(coat2);
+        assertEquals(CustomShop.Status.OK,
+                CustomShop.executeWithSelectedEffects(inv0, 0, 1, new boolean[0], true,
+                        null, coat1, 2000, FloorEvent.NONE, new FixedIntRandom(0)).status);
+
+        // 1件: 傘（DOUBLE_ATTACK）+ 効果なしアイテム → 初期選択 [true]、[false]は拒否
+        Item umb1 = new Item(Item.Kind.UMBRELLA, 0, 0);
+        Item drink1 = new Item(Item.Kind.DRINK, 0, 0);
+        List<CustomShop.EffectCandidate> c1 = CustomShop.buildEffectCandidates(umb1, drink1);
+        assertEquals(1, c1.size());
+        assertTrue(c1.get(0).fromBase);
+        assertArrayEquals(new boolean[]{true}, CustomShop.initialEffectSelection(c1));
+        List<Item> inv1 = new ArrayList<Item>();
+        inv1.add(umb1);
+        inv1.add(drink1);
+        assertEquals(CustomShop.Status.INVALID_CHOICE,
+                CustomShop.executeWithSelectedEffects(inv1, 0, 1, new boolean[]{false}, true,
+                        umb1, null, 2000, FloorEvent.NONE, new FixedIntRandom(0)).status);
+        assertEquals(CustomShop.Status.OK,
+                CustomShop.executeWithSelectedEffects(inv1, 0, 1, new boolean[]{true}, true,
+                        umb1, null, 2000, FloorEvent.NONE, new FixedIntRandom(0)).status);
+
+        // 3件以上: ベース2効果（フライパン改造済み: CUSTOMER特効 + DOUBLE_ATTACK）＋くっつける装備2効果（ダンベル: CRIT80 + CELESTIAL特効）= 4件
+        // 初期選択はベース優先で先頭2件 [true, true, false, false]
+        Item base4 = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        base4.effects.add(ItemEffect.doubleAttack());
+        Item mat4 = new Item(Item.Kind.DUMBBELL, 0, 0);
+        List<CustomShop.EffectCandidate> c4 = CustomShop.buildEffectCandidates(base4, mat4);
+        assertEquals(4, c4.size());
+        assertTrue(c4.get(0).fromBase);
+        assertTrue(c4.get(1).fromBase);
+        assertFalse(c4.get(2).fromBase);
+        assertFalse(c4.get(3).fromBase);
+        assertArrayEquals(new boolean[]{true, true, false, false}, CustomShop.initialEffectSelection(c4));
+
+        List<Item> inv4 = new ArrayList<Item>();
+        inv4.add(base4);
+        inv4.add(mat4);
+        // 1件選択や3件選択は決定不可
+        assertEquals(CustomShop.Status.INVALID_CHOICE,
+                CustomShop.executeWithSelectedEffects(inv4, 0, 1, new boolean[]{true, false, false, false}, true,
+                        base4, null, 2000, FloorEvent.NONE, new FixedIntRandom(0)).status);
+        assertEquals(CustomShop.Status.INVALID_CHOICE,
+                CustomShop.executeWithSelectedEffects(inv4, 0, 1, new boolean[]{true, true, true, false}, true,
+                        base4, null, 2000, FloorEvent.NONE, new FixedIntRandom(0)).status);
+        // ちょうど2件選択（ベース1＋くっつける側1）で成功
+        CustomShop.Result res4 = CustomShop.executeWithSelectedEffects(
+                inv4, 0, 1, new boolean[]{false, true, true, false}, true,
+                base4, null, 2000, FloorEvent.NONE, new FixedIntRandom(0));
+        assertEquals(CustomShop.Status.OK, res4.status);
+        assertEquals(2, base4.effects.size());
+        assertTrue(base4.hasDoubleAttack());
+        assertTrue(base4.critChance() > 0.0);
+    }
+
+    @Test
+    public void localizationUnifiesCustomShopTerminology() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        assertTrue(Localization.t("custom.preview_combo", "吸血", 18).contains("合成効果"));
+        assertTrue(Localization.t("custom.preview_combo_replace", "吸血", 18, "高揚", 15).contains("合成効果"));
+        assertTrue(Localization.t("custom.preview_combo_keep", "吸血", 18, "高揚", 15).contains("合成効果"));
+        assertTrue(Localization.t("custom.choice_hint").contains("付与効果"));
+        assertTrue(Localization.t("custom.step_preview", "傘", "傘").contains("付与効果"));
+        assertTrue(Localization.t("custom.step_material", "傘").contains("くっつけるアイテム"));
+        assertTrue(Localization.t("custom.need_two_items").contains("くっつけるアイテム"));
+        assertTrue(Localization.t("custom.same_item").contains("くっつけるアイテム"));
+        assertTrue(Localization.t("custom.tag_customized").contains("魔改造済"));
+    }
+
+    @Test
     public void nonEquipmentMaterialIsConsumedByOneUnitAndValidationRejectsInvalidCases() {
         Item armor = new Item(Item.Kind.COAT, 0, 0);
         armor.enhanceLevel = 0;
@@ -202,9 +510,9 @@ public class CustomShopTest {
         inv.add(armor);
         inv.add(darts);
 
-        // 束アイテムを素材にすると1個だけ消費され残り2個残る。sum=0, delta=-1 は下限0にクランプ
+        // 束アイテムをくっつけると1個だけ消費され残り2個残る。異種アイテムのため強化値0を維持
         CustomShop.Result res = CustomShop.execute(
-                inv, 0, 1, 0, null, armor, 2000, FloorEvent.NONE, new FixedIntRandom(0)); // delta=-1
+                inv, 0, 1, 0, null, armor, 2000, FloorEvent.NONE, new FixedIntRandom(0));
         assertEquals(CustomShop.Status.OK, res.status);
         assertEquals(0, armor.enhanceLevel);
         assertEquals(2, inv.size());
@@ -212,11 +520,11 @@ public class CustomShopTest {
 
         // バリデーション：消耗品ベース不可、同一アイテム不可、所持金不足不可
         assertEquals(CustomShop.Status.INVALID_BASE,
-                CustomShop.execute(inv, 1, 0, 0, null, null, 2000, FloorEvent.NONE, new FixedIntRandom(1)).status);
+                CustomShop.execute(inv, 1, 0, 0, null, null, 2000, FloorEvent.NONE, new FixedIntRandom(0)).status);
         assertEquals(CustomShop.Status.SAME_ITEM,
-                CustomShop.execute(inv, 0, 0, 0, null, null, 2000, FloorEvent.NONE, new FixedIntRandom(1)).status);
+                CustomShop.execute(inv, 0, 0, 0, null, null, 2000, FloorEvent.NONE, new FixedIntRandom(0)).status);
         assertEquals(CustomShop.Status.INSUFFICIENT_GOLD,
-                CustomShop.execute(inv, 0, 1, 0, null, null, 100, FloorEvent.NONE, new FixedIntRandom(1)).status);
+                CustomShop.execute(inv, 0, 1, 0, null, null, 100, FloorEvent.NONE, new FixedIntRandom(0)).status);
     }
 
     @Test
@@ -251,7 +559,7 @@ public class CustomShopTest {
     }
 
     @Test
-    public void negativeSumCustomizingClampsToMinEnhanceMinusFive() {
+    public void negativeBaseWithDifferentItemKeepsEnhanceAndSameItemRaisesByAtLeastOne() {
         Item base = new Item(Item.Kind.UMBRELLA, 0, 0);
         base.enhanceLevel = -5;
         Item mat = new Item(Item.Kind.ONIGIRI, 0, 0);
@@ -259,15 +567,23 @@ public class CustomShopTest {
         inv.add(base);
         inv.add(mat);
 
+        // 異種アイテムでは -5 のまま維持
         CustomShop.Preview prev = CustomShop.preview(base, mat, FloorEvent.NONE);
         assertNotNull(prev);
-        assertEquals(-5, prev.minResultEnhance);
-        assertEquals(-4, prev.maxResultEnhance);
+        assertEquals(-5, prev.guaranteedResultEnhance);
 
         CustomShop.Result res = CustomShop.execute(
-                inv, 0, 1, 0, base, null, 1000, FloorEvent.NONE, new FixedIntRandom(0)); // delta=-1
+                inv, 0, 1, 0, base, null, 1000, FloorEvent.NONE, new FixedIntRandom(0));
         assertEquals(CustomShop.Status.OK, res.status);
         assertEquals(Item.MIN_ENHANCE, base.enhanceLevel);
+
+        // 同種装備（0）なら最低 +1 で -4 へ上昇
+        Item same = new Item(Item.Kind.UMBRELLA, 0, 0);
+        inv.add(same);
+        CustomShop.Result resSame = CustomShop.execute(
+                inv, 0, 1, 0, base, null, 1000, FloorEvent.NONE, new FixedIntRandom(0));
+        assertEquals(CustomShop.Status.OK, resSame.status);
+        assertEquals(-4, base.enhanceLevel);
     }
 
     @Test
@@ -289,6 +605,11 @@ public class CustomShopTest {
         assertFalse(CustomShop.isBaseRowSelectable(clean, 2, 499, FloorEvent.NONE));
         assertTrue(CustomShop.isBaseRowSelectable(clean, 2, 500, FloorEvent.NONE));
 
+        // 強化値+10到達済み装備でもベースとして選択可能（Issue #492）
+        Item maxed = new Item(Item.Kind.UMBRELLA, 0, 0);
+        maxed.enhanceLevel = Item.MAX_ENHANCE;
+        assertTrue(CustomShop.isBaseRowSelectable(maxed, 2, 500, FloorEvent.NONE));
+
         // 消耗品は常に不可
         Item drink = new Item(Item.Kind.DRINK, 0, 0);
         assertFalse(CustomShop.isBaseRowSelectable(drink, 2, 2000, FloorEvent.NONE));
@@ -308,7 +629,7 @@ public class CustomShopTest {
         assertEquals(CustomShop.Status.OK, rep.status);
         assertEquals(0, eqWpn.enhanceLevel);
 
-        // ベースに装備中武器・素材にインベントリアイテムを選んだ場合：装備中は維持され素材のみinventoryから消費
+        // ベースに装備中武器・くっつけるアイテムにインベントリアイテムを選んだ場合：装備中は維持され消費分のみinventoryから除去
         Item eqArm = new Item(Item.Kind.JACKET, 0, 0);
         Item mat = new Item(Item.Kind.DRINK, 0, 0);
         List<Item> inv = new ArrayList<Item>();
@@ -327,7 +648,7 @@ public class CustomShopTest {
         assertTrue(DepositNpc.removeByIdentity(inv, mat));
         assertTrue(inv.isEmpty());
 
-        // 素材に装備中武器を選んだ場合：unequippedWeapon=true で装備解除、インベントリ側ベースは残る
+        // くっつけるアイテムに装備中武器を選んだ場合：unequippedWeapon=true で装備解除、インベントリ側ベースは残る
         Item bagWpn = new Item(Item.Kind.UMBRELLA, 0, 0);
         inv.add(bagWpn);
         List<Item> menu2 = DepositNpc.buildMenuItems(inv, eqWpn, eqArm);
