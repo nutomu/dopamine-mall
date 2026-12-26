@@ -2404,6 +2404,17 @@ final class MallOverlayRenderer {
     }
 
     /** 強さ内訳サブ枠（Issue #511）の条件付き効果（計算外）リストを返す。GWT互換。 */
+    static String formatAttackDpLine(GameRules.StatusBreakdown bd) {
+        String startVal = bd.attackUpPercent > 0
+                ? GameRules.formatDecimalOne(bd.attackAfterEffect)
+                : String.valueOf(bd.attackSubtotal);
+        return bd.dopamineBoostPercent > 0
+                ? Localization.t("status.subtotal_dp_atk", startVal, bd.dopamineBoostPercent,
+                        GameRules.formatDecimalOne(bd.attackAfterDopamine))
+                : Localization.t("status.subtotal_only", startVal,
+                        GameRules.formatDecimalOne(bd.attackAfterDopamine));
+    }
+
     static List<String> formatStatusBreakdownConditionalLines(Item equippedWeapon, Item equippedArmor) {
         List<String> lines = new ArrayList<String>();
         if (equippedWeapon != null) {
@@ -2455,7 +2466,7 @@ final class MallOverlayRenderer {
                                       Item equippedWeapon, Item equippedArmor,
                                       int playerHp, int playerMaxHp, float dopamine) {
         List<String> condLines = formatStatusBreakdownConditionalLines(equippedWeapon, equippedArmor);
-        int atkLines = 2 + (bd.doubleAttack ? 1 : 0) + (bd.debugAttackOverridden ? 1 : 0);
+        int atkLines = 2 + (bd.attackUpPercent > 0 ? 1 : 0) + (bd.doubleAttack ? 1 : 0) + (bd.debugAttackOverridden ? 1 : 0);
         int defLines = 2 + (bd.debugDefenseOverridden ? 1 : 0);
         float rowH = 28f;
         float sectionHeaderH = 30f;
@@ -2514,11 +2525,15 @@ final class MallOverlayRenderer {
                 bd.baseAttack, bd.levelAttackBonus, bd.weaponAttackBonus, wpnPctTag),
                 textMaxW, measurer), subX, curY);
         curY -= rowH;
-        String atkDpLine = bd.dopamineBoostPercent > 0
-                ? Localization.t("status.subtotal_dp_atk", bd.attackSubtotal, bd.dopamineBoostPercent,
-                        GameRules.formatDecimalOne(bd.attackAfterDopamine))
-                : Localization.t("status.subtotal_only", bd.attackSubtotal,
-                        GameRules.formatDecimalOne(bd.attackAfterDopamine));
+        if (bd.attackUpPercent > 0) {
+            smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
+            smallFont.draw(batch, truncateToWidth(Localization.t("status.attack_up_line",
+                    bd.attackUpPercent, GameRules.formatDecimalOne(bd.attackAfterEffect)),
+                    textMaxW, measurer), subX, curY);
+            curY -= rowH;
+            smallFont.setColor(UiTheme.TEXT_SECONDARY);
+        }
+        String atkDpLine = formatAttackDpLine(bd);
         smallFont.draw(batch, truncateToWidth(atkDpLine, textMaxW, measurer), subX, curY);
         curY -= rowH;
         if (bd.doubleAttack) {
@@ -2546,7 +2561,7 @@ final class MallOverlayRenderer {
         String defDpLine = bd.dopamineBoostPercent > 0
                 ? Localization.t("status.subtotal_dp_def", bd.defenseSubtotal, bd.dopamineBoostPercent,
                         GameRules.formatDecimalOne(bd.defenseAfterDopamine))
-                : Localization.t("status.subtotal_only", bd.defenseSubtotal,
+                : Localization.t("status.subtotal_only", String.valueOf(bd.defenseSubtotal),
                         GameRules.formatDecimalOne(bd.defenseAfterDopamine));
         smallFont.draw(batch, truncateToWidth(defDpLine, textMaxW, measurer), subX, curY);
         curY -= rowH;

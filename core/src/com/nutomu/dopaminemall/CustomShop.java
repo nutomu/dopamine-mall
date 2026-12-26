@@ -416,7 +416,8 @@ public final class CustomShop {
         for (int i = 0; i < target.size(); i++) {
             EffectCandidate existing = target.get(i);
             if (isSameEffectCategory(existing.effect, incoming)) {
-                if (incoming.kind == ItemEffect.Kind.CRIT && incoming.powerRarity > existing.effect.powerRarity) {
+                if ((incoming.kind == ItemEffect.Kind.CRIT || incoming.kind == ItemEffect.Kind.ATTACK_UP)
+                        && incoming.powerRarity > existing.effect.powerRarity) {
                     target.set(i, new EffectCandidate(incoming, sourceItemName, existing.fromBase));
                 }
                 return;
@@ -429,6 +430,7 @@ public final class CustomShop {
      * ベースとくっつけるアイテムの効果を統合し、同種効果は強い方のみ残した候補リストを返す。
      * <ul>
      *   <li>{@link ItemEffect.Kind#CRIT}: 同種扱い。{@code powerRarity} が高い方（発生率が高い方）を残す。</li>
+     *   <li>{@link ItemEffect.Kind#ATTACK_UP}: 同種扱い。{@code powerRarity} が高い方（上昇率が高い方）を残す。</li>
      *   <li>{@link ItemEffect.Kind#SLAYER}: 対象カテゴリが同一なら同種として重複除去。別カテゴリは異種扱い。</li>
      *   <li>{@link ItemEffect.Kind#DOUBLE_ATTACK}: 同種として1つに統合。</li>
      * </ul>

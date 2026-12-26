@@ -507,6 +507,21 @@ public class Item {
         return hasEffect(ItemEffect.Kind.DOUBLE_ATTACK);
     }
 
+    /** インスタンス上の攻撃力アップ率（%、複数ある場合は最大値、無ければ 0。Issue #513）。 */
+    public int attackUpPercent() {
+        int best = 0;
+        for (int i = 0; i < effects.size(); i++) {
+            ItemEffect ef = effects.get(i);
+            if (ef.kind == ItemEffect.Kind.ATTACK_UP) {
+                int pct = ef.attackUpPercent();
+                if (pct > best) {
+                    best = pct;
+                }
+            }
+        }
+        return best;
+    }
+
     /** アイテム詳細 UI 用の付与効果一覧文字列（効果なしなら空文字）。 */
     public String formatEffectsSummary() {
         if (effects.isEmpty()) {

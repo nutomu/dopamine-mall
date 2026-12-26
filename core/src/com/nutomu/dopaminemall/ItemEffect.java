@@ -14,8 +14,10 @@ public final class ItemEffect {
         CRIT,
         /** 特効：対象カテゴリの敵にダメージ1.5倍。 */
         SLAYER,
-        /** 2回攻撃：1回の攻撃アクションで2回ヒット判定を行う。 */
-        DOUBLE_ATTACK
+        /** 2回攻撃：1回の攻撃アクションで2回ヒット判定（効果抽選2回）を行う。当面 1打62.5%×2＝合計125% を維持（Issue #513）。 */
+        DOUBLE_ATTACK,
+        /** 攻撃力アップ：割合（%）で常時攻撃力を上げる（R依存、Issue #513）。 */
+        ATTACK_UP
     }
 
     /** クリティカルの基礎発生率（5%）。 */
@@ -32,6 +34,12 @@ public final class ItemEffect {
     public static final double SLAYER_MULTIPLIER = 1.5;
     /** 2回攻撃時の1打あたり攻撃力係数（基礎＋Lvボーナス＋武器ボーナス＋強化＋ドーパミン補正の全体に掛ける。Issue #203）。 */
     public static final double DOUBLE_ATTACK_BASE_SCALE = 0.625;
+    /** 攻撃力アップの基礎上昇率（10%、Issue #513）。 */
+    public static final int ATTACK_UP_BASE_PERCENT = 10;
+    /** 攻撃力アップのレアリティ係数（R×0.2%、Issue #513）。 */
+    public static final double ATTACK_UP_PER_RARITY = 0.2;
+    /** 攻撃力アップの上限（30%、Issue #513）。 */
+    public static final int ATTACK_UP_MAX_PERCENT = 30;
 
     public final Kind kind;
     /** SLAYER 時の対象敵カテゴリ。それ以外は null。 */
@@ -61,6 +69,23 @@ public final class ItemEffect {
     /** 2回攻撃効果を生成する。 */
     public static ItemEffect doubleAttack() {
         return new ItemEffect(Kind.DOUBLE_ATTACK, null, 0);
+    }
+
+    /** 攻撃力アップ効果を生成する（上昇割合は R 依存、Issue #513）。 */
+    public static ItemEffect attackUp(int rarity) {
+        return new ItemEffect(Kind.ATTACK_UP, null, rarity);
+    }
+
+    /** 攻撃力アップ率（10〜30%）= min(30%, 10% + round(R×0.2%))。 */
+    public static int attackUpPercentFromRarity(int rarity) {
+        int clamped = Math.max(0, Math.min(100, rarity));
+        return Math.min(ATTACK_UP_MAX_PERCENT,
+                ATTACK_UP_BASE_PERCENT + (int) Math.round(clamped * ATTACK_UP_PER_RARITY));
+    }
+
+    /** この効果が ATTACK_UP の場合の上昇率（%）。ATTACK_UP 以外は 0。 */
+    public int attackUpPercent() {
+        return kind == Kind.ATTACK_UP ? attackUpPercentFromRarity(powerRarity) : 0;
     }
 
     /** クリティカル発生率（0.0〜0.25）= min(25%, 5% + R×0.15%)。 */
@@ -97,6 +122,9 @@ public final class ItemEffect {
         if (kind == Kind.SLAYER && targetCategory != null) {
             return Localization.t("effect.slayer", targetCategory.label());
         }
+        if (kind == Kind.ATTACK_UP) {
+            return Localization.t("effect.attack_up", attackUpPercent());
+        }
         return Localization.t("effect.double_attack");
     }
 
@@ -108,6 +136,9 @@ public final class ItemEffect {
         if (kind == Kind.SLAYER && targetCategory != null) {
             return Localization.t("effect.slayer.desc", targetCategory.label());
         }
+        if (kind == Kind.ATTACK_UP) {
+            return Localization.t("effect.attack_up.desc", attackUpPercent());
+        }
         return Localization.t("effect.double_attack.desc");
     }
 
@@ -118,6 +149,9 @@ public final class ItemEffect {
         }
         if (kind == Kind.SLAYER && targetCategory != null) {
             return "SLAYER:" + targetCategory.name();
+        }
+        if (kind == Kind.ATTACK_UP) {
+            return "ATTACK_UP:" + powerRarity;
         }
         return kind.name();
     }
