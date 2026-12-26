@@ -95,10 +95,31 @@ public class StatusBreakdownTest {
         wpn.comboBonusPercent = 7;
 
         List<String> lines = MallOverlayRenderer.formatStatusBreakdownConditionalLines(wpn, null);
-        // 2回攻撃は計算行側にあるため、条件付き欄には入らない
+        // 2回攻撃・攻撃力アップは計算行側にあるため、条件付き欄には入らない
         assertEquals(3, lines.size());
         assertTrue(lines.get(0).contains("クリティカル"));
         assertTrue(lines.get(1).contains("特効"));
         assertTrue(lines.get(2).contains(wpn.comboEffect.label()));
+    }
+
+    @Test
+    public void attackUpIsIncludedInBreakdownAndExcludedFromConditionalEffects() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        Item wpn = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        wpn.effects.clear();
+        wpn.effects.add(ItemEffect.attackUp(50)); // +20%
+
+        // 基礎6 + Lv1ボーナス0 + フライパン = attackSubtotal
+        GameRules.StatusBreakdown bd = GameRules.computeStatusBreakdown(
+                6, 1, 1, wpn, null, 120f, null, null);
+        assertEquals(20, bd.attackUpPercent);
+        assertEquals(bd.attackSubtotal * 1.2f, bd.attackAfterEffect, 0.0001f);
+        assertEquals(bd.attackAfterEffect * 1.1f, bd.attackAfterDopamine, 0.0001f);
+        assertEquals(GameRules.playerAttackEffective(6, 1, wpn, 120f, null),
+                bd.attackAfterDopamine, 0.0001f);
+
+        List<String> cond = MallOverlayRenderer.formatStatusBreakdownConditionalLines(wpn, null);
+        assertEquals(1, cond.size());
+        assertEquals("なし", cond.get(0));
     }
 }

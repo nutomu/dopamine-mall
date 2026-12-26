@@ -189,13 +189,13 @@ public class WeaponEffectTest {
         assertEquals("7.5×2", MallHudRenderer.formatAttackDisplay(batAtk, bat));
         assertEquals("14", MallHudRenderer.formatAttackDisplay(knifeAtk, knife));
 
-        // 持ち物詳細: 素の武器ボーナスと 1打62.5% の明記
+        // 持ち物詳細: 素の武器ボーナスと 1打62.5%×2・効果抽選2回 の明記（Issue #513）
         String umbrellaDesc = MallOverlayRenderer.formatInventoryEffectLine(umbrella);
         assertTrue(umbrellaDesc.contains("攻撃 +2"));
-        assertTrue(umbrellaDesc.contains("2回攻撃(1打62.5%)"));
+        assertTrue(umbrellaDesc.contains("2回攻撃(1打62.5%×2・効果抽選2回)"));
         String batDesc = MallOverlayRenderer.formatInventoryEffectLine(bat);
         assertTrue(batDesc.contains("攻撃 +6"));
-        assertTrue(batDesc.contains("2回攻撃(1打62.5%)"));
+        assertTrue(batDesc.contains("2回攻撃(1打62.5%×2・効果抽選2回)"));
     }
 
     @Test
@@ -253,5 +253,51 @@ public class WeaponEffectTest {
         assertTrue(json.contains("\"effects\":[\"CRIT:80\",\"SLAYER:CELESTIAL\"]"));
         assertTrue(json.contains("\"effects\":[\"CRIT:48\"]"));
         assertTrue(json.contains("\"category\":\"CELESTIAL\""));
+    }
+
+    @Test
+    public void attackUpEffectScalesWithRarityMergesHighestAndCombinesWithDoubleAttack() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        assertEquals(10, ItemEffect.attackUpPercentFromRarity(0));
+        assertEquals(20, ItemEffect.attackUpPercentFromRarity(50));
+        assertEquals(30, ItemEffect.attackUpPercentFromRarity(100));
+        assertEquals(10, ItemEffect.attackUpPercentFromRarity(-10));
+        assertEquals(30, ItemEffect.attackUpPercentFromRarity(200));
+
+        ItemEffect atkUp = ItemEffect.attackUp(50);
+        assertEquals(20, atkUp.attackUpPercent());
+        assertEquals("攻撃力+20%", atkUp.label());
+        assertEquals("ATTACK_UP:50", atkUp.serializeToken());
+
+        // 武器の攻撃力アップは基礎＋Lv＋武器ボーナスに割合(%)で常時乗る（DP補正・2回攻撃係数とも独立）
+        Item bat = new Item(Item.Kind.BAT, 0, 0);
+        bat.effects.add(atkUp);
+        // 素: (6 + 6) = 12 → +20% = 14.4 → DP100%でそのまま 14.4
+        float atkEff = GameRules.playerAttackEffective(6, 1, bat, 100f, null);
+        assertEquals(14.4f, atkEff, 1e-4f);
+        // 2回攻撃(0.625) と組み合わせ可能: 14.4 * 0.625 = 9.0 / 打
+        assertEquals(9.0, WeaponCombat.perHitAttack(atkEff, bat), 1e-4);
+
+        // 魔改造の効果統合では同種 ATTACK_UP のうち powerRarity が高い方を残す
+        Item low = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        low.effects.clear();
+        low.effects.add(ItemEffect.attackUp(20)); // +14%
+        Item high = new Item(Item.Kind.KITCHEN_KNIFE, 0, 0);
+        high.effects.clear();
+        high.effects.add(ItemEffect.attackUp(80)); // +26%
+        java.util.List<ItemEffect> merged = CustomShop.mergeEffectCandidates(low, high);
+        assertEquals(1, merged.size());
+        assertEquals(ItemEffect.Kind.ATTACK_UP, merged.get(0).kind);
+        assertEquals(80, merged.get(0).powerRarity);
+        assertEquals(26, merged.get(0).attackUpPercent());
+
+        // セーブJSON出力互換
+        GameStateSerializer serializer = new GameStateSerializer();
+        GameStateSerializer.Snapshot s = new GameStateSerializer.Snapshot();
+        s.buildVersion = "test";
+        s.subScreen = "none";
+        s.equippedWeapon = bat;
+        String json = serializer.serialize(s);
+        assertTrue(json.contains("\"ATTACK_UP:50\""));
     }
 }

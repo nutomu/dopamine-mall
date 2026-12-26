@@ -130,10 +130,12 @@ public final class Localization {
         put("enemy.cat.celestial", "Celestial", "天体・神話系");
         put("effect.crit", "Crit %d%%", "クリティカル%d%%");
         put("effect.slayer", "vs %s", "%s特効");
-        put("effect.double_attack", "2x Attack (62.5%/hit)", "2回攻撃(1打62.5%)");
+        put("effect.attack_up", "ATK +%d%%", "攻撃力+%d%%");
+        put("effect.double_attack", "2x Attack (62.5%x2, 2 rolls)", "2回攻撃(1打62.5%×2・効果抽選2回)");
         put("effect.crit.desc", "%d%% chance for critical hit (2x damage)", "%d%%の確率で会心の一撃（ダメージ2倍）");
         put("effect.slayer.desc", "1.5x damage against %s enemies", "%s系の敵へのダメージ1.5倍");
-        put("effect.double_attack.desc", "Hits twice per attack (62.5%% each)", "1回の攻撃で2回ヒット（1打62.5%%）");
+        put("effect.attack_up.desc", "Permanently boosts Attack by +%d%%", "攻撃力を常に+%d%%上昇させる");
+        put("effect.double_attack.desc", "Hits twice (62.5%% x2, 2 effect rolls)", "1打62.5%%×2（効果抽選2回）");
         put("msg.crit_tag", "CRIT! ", "クリティカル！");
         put("msg.slayer_tag", "EFFECTIVE! ", "特効！");
         put("msg.double_hit_tag", "2-HIT! ", "2回攻撃！");
@@ -971,9 +973,12 @@ public final class Localization {
         put("status.subtotal_only",
                 "Subtotal %d -> %s (DP 0%%)",
                 "小計 %d → %s（DP補正 0%%）");
+        put("status.attack_up_line",
+                "Attack Up +%d%% -> %s",
+                "攻撃力アップ +%d%% → %s");
         put("status.double_attack",
-                "Double Attack (x0.625) = %s / hit",
-                "2回攻撃（1打×0.625） = %s / 打");
+                "Double Attack (62.5%x2, 2 rolls) = %s / hit",
+                "2回攻撃（1打62.5%×2・効果抽選2回） = %s / 打");
         put("status.debug_override",
                 "(Debug override active)",
                 "（デバッグ上書き中）");

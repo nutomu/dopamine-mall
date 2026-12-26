@@ -2455,7 +2455,7 @@ final class MallOverlayRenderer {
                                       Item equippedWeapon, Item equippedArmor,
                                       int playerHp, int playerMaxHp, float dopamine) {
         List<String> condLines = formatStatusBreakdownConditionalLines(equippedWeapon, equippedArmor);
-        int atkLines = 2 + (bd.doubleAttack ? 1 : 0) + (bd.debugAttackOverridden ? 1 : 0);
+        int atkLines = 2 + (bd.attackUpPercent > 0 ? 1 : 0) + (bd.doubleAttack ? 1 : 0) + (bd.debugAttackOverridden ? 1 : 0);
         int defLines = 2 + (bd.debugDefenseOverridden ? 1 : 0);
         float rowH = 28f;
         float sectionHeaderH = 30f;
@@ -2514,6 +2514,14 @@ final class MallOverlayRenderer {
                 bd.baseAttack, bd.levelAttackBonus, bd.weaponAttackBonus, wpnPctTag),
                 textMaxW, measurer), subX, curY);
         curY -= rowH;
+        if (bd.attackUpPercent > 0) {
+            smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
+            smallFont.draw(batch, truncateToWidth(Localization.t("status.attack_up_line",
+                    bd.attackUpPercent, GameRules.formatDecimalOne(bd.attackAfterEffect)),
+                    textMaxW, measurer), subX, curY);
+            curY -= rowH;
+            smallFont.setColor(UiTheme.TEXT_SECONDARY);
+        }
         String atkDpLine = bd.dopamineBoostPercent > 0
                 ? Localization.t("status.subtotal_dp_atk", bd.attackSubtotal, bd.dopamineBoostPercent,
                         GameRules.formatDecimalOne(bd.attackAfterDopamine))

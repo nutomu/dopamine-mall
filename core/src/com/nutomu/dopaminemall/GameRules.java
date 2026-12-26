@@ -99,7 +99,7 @@ final class GameRules {
         return 0;
     }
 
-    /** ドーパミン補正込みの攻撃力（小数）。デバッグ上書き中は上書き値をそのまま使う。 */
+    /** ドーパミン補正・攻撃力アップ付与効果込みの攻撃力（小数）。デバッグ上書き中は上書き値をそのまま使う。 */
     static float playerAttackEffective(int baseAttack, int playerLevel,
                                        Item equippedWeapon, float dopamine,
                                        Integer debugAttackOverride) {
@@ -108,7 +108,9 @@ final class GameRules {
         }
         int base = baseAttack + levelAttackBonus(playerLevel)
                 + (equippedWeapon != null ? equippedWeapon.effectiveAttackBonus() : 0);
-        return base * (1f + dopamineBoostPercent(dopamine) / 100f);
+        int atkUpPct = equippedWeapon != null ? equippedWeapon.attackUpPercent() : 0;
+        float afterEffect = atkUpPct > 0 ? base * (1f + atkUpPct / 100f) : base;
+        return afterEffect * (1f + dopamineBoostPercent(dopamine) / 100f);
     }
 
     /** ドーパミン補正込みの防御力（小数、最低0）。デバッグ上書き中は上書き値をそのまま使う。 */
@@ -130,6 +132,8 @@ final class GameRules {
         final int weaponAttackBonus;
         final int weaponEnhancePercent;
         final int attackSubtotal;
+        final int attackUpPercent;
+        final float attackAfterEffect;
         final int baseDefense;
         final int levelDefenseBonus;
         final int armorDefenseBonus;
@@ -148,6 +152,7 @@ final class GameRules {
         StatusBreakdown(int baseAttack, int levelAttackBonus,
                         int weaponAttackBonus, int weaponEnhancePercent,
                         int attackSubtotal,
+                        int attackUpPercent, float attackAfterEffect,
                         int baseDefense, int levelDefenseBonus,
                         int armorDefenseBonus, int armorEnhancePercent,
                         int defenseSubtotal,
@@ -161,6 +166,8 @@ final class GameRules {
             this.weaponAttackBonus = weaponAttackBonus;
             this.weaponEnhancePercent = weaponEnhancePercent;
             this.attackSubtotal = attackSubtotal;
+            this.attackUpPercent = attackUpPercent;
+            this.attackAfterEffect = attackAfterEffect;
             this.baseDefense = baseDefense;
             this.levelDefenseBonus = levelDefenseBonus;
             this.armorDefenseBonus = armorDefenseBonus;
@@ -192,6 +199,8 @@ final class GameRules {
         int wpnAtk = equippedWeapon != null ? equippedWeapon.effectiveAttackBonus() : 0;
         int wpnPct = equippedWeapon != null ? Item.enhancePercent(equippedWeapon.enhanceLevel) : 0;
         int atkSubtotal = baseAttack + lvAtk + wpnAtk;
+        int atkUpPct = equippedWeapon != null ? equippedWeapon.attackUpPercent() : 0;
+        float atkAfterEffect = atkUpPct > 0 ? atkSubtotal * (1f + atkUpPct / 100f) : atkSubtotal;
 
         int lvDef = levelDefenseBonus(playerLevel);
         int armDef = equippedArmor != null ? equippedArmor.effectiveDefenseBonus() : 0;
@@ -209,6 +218,7 @@ final class GameRules {
 
         return new StatusBreakdown(
                 baseAttack, lvAtk, wpnAtk, wpnPct, atkSubtotal,
+                atkUpPct, atkAfterEffect,
                 baseDefense, lvDef, armDef, armPct, defSubtotal,
                 dpBoost, atkEff, defEff,
                 dbl, perHit,
