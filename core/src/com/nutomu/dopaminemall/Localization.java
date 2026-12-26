@@ -951,6 +951,42 @@ public final class Localization {
         put("inv.sort_hint",
                 "[A]/[Enter]: Use  [Y]: Sort by equip & type  [B]/[X]: Close",
                 "[A]/[Enter]：使う  [Y]：装備と種類別に並べ替え  [B]/[X]：閉じる");
+        // 強さの内訳サブ枠（Issue #511）
+        put("inv.status_badge", "[R] Stats", "[R] 強さ内訳");
+        put("status.title", "STATS BREAKDOWN", "強さの内訳");
+        put("status.atk_header", "ATK: %s", "攻撃: %s");
+        put("status.def_header", "DEF: %s", "防御: %s");
+        put("status.atk_base_line",
+                "Base %d / Lv +%d / Wpn +%d%s",
+                "基礎 %d ／ Lv +%d ／ 武器 +%d%s");
+        put("status.def_base_line",
+                "Base %d / Lv +%d / Arm +%d%s",
+                "基礎 %d ／ Lv +%d ／ 防具 +%d%s");
+        put("status.subtotal_dp_atk",
+                "Subtotal %d -> DP +%d%% = %s",
+                "小計 %d → DP +%d%% = %s");
+        put("status.subtotal_dp_def",
+                "Subtotal %d -> DP -%d%% = %s",
+                "小計 %d → DP -%d%% = %s");
+        put("status.subtotal_only",
+                "Subtotal %d -> %s (DP 0%%)",
+                "小計 %d → %s（DP補正 0%%）");
+        put("status.double_attack",
+                "Double Attack (x0.625) = %s / hit",
+                "2回攻撃（1打×0.625） = %s / 打");
+        put("status.debug_override",
+                "(Debug override active)",
+                "（デバッグ上書き中）");
+        put("status.conditional_title",
+                "Conditional Effects (separate)",
+                "条件付き効果（計算外）");
+        put("status.conditional_none", "None", "なし");
+        put("status.conditional_hint",
+                "Triggered per hit or action, not in base value.",
+                "命中時・行動時に発動（常時値には含まれません）");
+        put("status.close_hint",
+                "[A]/[B]/[R]/[R2]: Back to Items",
+                "[A]/[B]/[R]/[R2]：持ち物に戻る");
         put("inv.heal", "Heal +%d", "回復 +%d");
         put("inv.dopamine", " Dopamine +%d%%", " ドーパミン +%d%%");
         put("inv.atk", "ATK +%d", "攻撃 +%d");

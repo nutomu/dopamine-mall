@@ -123,6 +123,110 @@ final class GameRules {
         return Math.max(0f, base * (1f - dopamineBoostPercent(dopamine) / 100f));
     }
 
+    /** 強さの内訳表示（Issue #511）で使う、計算順を保持した不変スナップショット。 */
+    static final class StatusBreakdown {
+        final int baseAttack;
+        final int levelAttackBonus;
+        final int weaponAttackBonus;
+        final int weaponEnhancePercent;
+        final int attackSubtotal;
+        final int baseDefense;
+        final int levelDefenseBonus;
+        final int armorDefenseBonus;
+        final int armorEnhancePercent;
+        final int defenseSubtotal;
+        final int dopamineBoostPercent;
+        final float attackAfterDopamine;
+        final float defenseAfterDopamine;
+        final boolean doubleAttack;
+        final double perHitAttack;
+        final boolean debugAttackOverridden;
+        final boolean debugDefenseOverridden;
+        final String finalAttackDisplay;
+        final String finalDefenseDisplay;
+
+        StatusBreakdown(int baseAttack, int levelAttackBonus,
+                        int weaponAttackBonus, int weaponEnhancePercent,
+                        int attackSubtotal,
+                        int baseDefense, int levelDefenseBonus,
+                        int armorDefenseBonus, int armorEnhancePercent,
+                        int defenseSubtotal,
+                        int dopamineBoostPercent,
+                        float attackAfterDopamine, float defenseAfterDopamine,
+                        boolean doubleAttack, double perHitAttack,
+                        boolean debugAttackOverridden, boolean debugDefenseOverridden,
+                        String finalAttackDisplay, String finalDefenseDisplay) {
+            this.baseAttack = baseAttack;
+            this.levelAttackBonus = levelAttackBonus;
+            this.weaponAttackBonus = weaponAttackBonus;
+            this.weaponEnhancePercent = weaponEnhancePercent;
+            this.attackSubtotal = attackSubtotal;
+            this.baseDefense = baseDefense;
+            this.levelDefenseBonus = levelDefenseBonus;
+            this.armorDefenseBonus = armorDefenseBonus;
+            this.armorEnhancePercent = armorEnhancePercent;
+            this.defenseSubtotal = defenseSubtotal;
+            this.dopamineBoostPercent = dopamineBoostPercent;
+            this.attackAfterDopamine = attackAfterDopamine;
+            this.defenseAfterDopamine = defenseAfterDopamine;
+            this.doubleAttack = doubleAttack;
+            this.perHitAttack = perHitAttack;
+            this.debugAttackOverridden = debugAttackOverridden;
+            this.debugDefenseOverridden = debugDefenseOverridden;
+            this.finalAttackDisplay = finalAttackDisplay;
+            this.finalDefenseDisplay = finalDefenseDisplay;
+        }
+    }
+
+    /**
+     * 攻撃・防御の内訳を既存計算関数から一括生成する（Issue #511）。
+     * 最終表示文字列は左HUD（{@link MallHudRenderer#formatAttackDisplay} / {@code Math.round}）と同一規則で揃える。
+     */
+    static StatusBreakdown computeStatusBreakdown(int baseAttack, int baseDefense,
+                                                  int playerLevel,
+                                                  Item equippedWeapon, Item equippedArmor,
+                                                  float dopamine,
+                                                  Integer debugAttackOverride,
+                                                  Integer debugDefenseOverride) {
+        int lvAtk = levelAttackBonus(playerLevel);
+        int wpnAtk = equippedWeapon != null ? equippedWeapon.effectiveAttackBonus() : 0;
+        int wpnPct = equippedWeapon != null ? Item.enhancePercent(equippedWeapon.enhanceLevel) : 0;
+        int atkSubtotal = baseAttack + lvAtk + wpnAtk;
+
+        int lvDef = levelDefenseBonus(playerLevel);
+        int armDef = equippedArmor != null ? equippedArmor.effectiveDefenseBonus() : 0;
+        int armPct = equippedArmor != null ? Item.enhancePercent(equippedArmor.enhanceLevel) : 0;
+        int defSubtotal = baseDefense + lvDef + armDef;
+
+        int dpBoost = dopamineBoostPercent(dopamine);
+        float atkEff = playerAttackEffective(baseAttack, playerLevel, equippedWeapon, dopamine, debugAttackOverride);
+        float defEff = playerDefenseEffective(baseDefense, playerLevel, equippedArmor, dopamine, debugDefenseOverride);
+
+        boolean dbl = equippedWeapon != null && equippedWeapon.hasDoubleAttack();
+        double perHit = WeaponCombat.perHitAttack(atkEff, equippedWeapon);
+        String finalAtk = MallHudRenderer.formatAttackDisplay(atkEff, equippedWeapon);
+        String finalDef = String.valueOf((int) Math.round(defEff));
+
+        return new StatusBreakdown(
+                baseAttack, lvAtk, wpnAtk, wpnPct, atkSubtotal,
+                baseDefense, lvDef, armDef, armPct, defSubtotal,
+                dpBoost, atkEff, defEff,
+                dbl, perHit,
+                debugAttackOverride != null, debugDefenseOverride != null,
+                finalAtk, finalDef);
+    }
+
+    /** 小数第1位までに丸めて整形する（整数なら小数点を省略。HUD表示と同一丸め規則）。 */
+    static String formatDecimalOne(double value) {
+        long tenths = Math.round(value * 10.0);
+        if (tenths % 10 == 0) {
+            return String.valueOf(tenths / 10);
+        }
+        long abs = Math.abs(tenths);
+        String sign = tenths < 0 ? "-" : "";
+        return sign + (abs / 10) + "." + (abs % 10);
+    }
+
     /** 回転床で捻じ曲げられた新しい方向（今の方向とは必ず違うランダムな方向を返す）。 */
     static int[] spinTwistDirection(int dx, int dy, Random rng) {
         int cur = MallScreen.directionOf(dx, dy);
