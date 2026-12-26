@@ -60,7 +60,7 @@ public class CombatEffectSystem {
         SHARD,
         /** 上へ漂いながら広がる煙パフ（通常アルファ）。 */
         SMOKE,
-        /** 外側へ広がる薄い矩形衝撃リング（加算ブレンド）。 */
+        /** 外側へ広がる薄い円形衝撃リング（加算ブレンド）。 */
         RING
     }
 
@@ -337,10 +337,10 @@ public class CombatEffectSystem {
             glow.angularVelDeg = 120f;
             glow.r0 = 1.0f; glow.g0 = critical ? 0.92f : 0.96f; glow.b0 = critical ? 0.50f : 0.76f;
             glow.r1 = 1.0f; glow.g1 = 0.62f; glow.b1 = 0.18f;
-            glow.alpha = reducedEffects ? 0.45f : 0.78f;
+            glow.alpha = reducedEffects ? 0.30f : 0.55f;
         }
 
-        // 3. 衝撃波リング（加算ブレンド・矩形フレーム）
+        // 3. 衝撃波リング（加算ブレンド・円形）
         int ringCount = (heavy && !reducedEffects) ? 2 : 1;
         for (int r = 0; r < ringCount; r++) {
             PooledParticle ring = acquire();
@@ -362,7 +362,7 @@ public class CombatEffectSystem {
             ring.angularVelDeg = 0f;
             ring.r0 = 1.0f; ring.g0 = critical ? 0.88f : 0.95f; ring.b0 = critical ? 0.35f : 0.65f;
             ring.r1 = 1.0f; ring.g1 = 0.55f; ring.b1 = 0.18f;
-            ring.alpha = reducedEffects ? 0.42f : 0.72f;
+            ring.alpha = reducedEffects ? 0.25f : 0.45f;
         }
 
         if (!reducedEffects) {
@@ -428,7 +428,7 @@ public class CombatEffectSystem {
             ring.angularVelDeg = 0f;
             ring.r0 = 1.0f; ring.g0 = 0.25f; ring.b0 = 0.20f;
             ring.r1 = 0.90f; ring.g1 = 0.08f; ring.b1 = 0.10f;
-            ring.alpha = reducedEffects ? 0.45f : 0.78f;
+            ring.alpha = reducedEffects ? 0.28f : 0.50f;
         }
 
         if (!reducedEffects) {
@@ -501,7 +501,7 @@ public class CombatEffectSystem {
             p.g0 = Math.min(1f, 0.55f + g * 0.35f);
             p.b0 = Math.min(1f, 0.55f + b * 0.35f);
             p.r1 = 0.25f; p.g1 = 0.25f; p.b1 = 0.30f;
-            p.alpha = reducedEffects ? 0.32f : 0.48f;
+            p.alpha = reducedEffects ? 0.22f : 0.35f;
         }
 
         // 3. 撃破時の光ほどけ（加算ブレンドのコア発光＋リング）
@@ -524,7 +524,7 @@ public class CombatEffectSystem {
             glow.g0 = Math.min(1f, g * 0.5f + 0.5f);
             glow.b0 = Math.min(1f, b * 0.5f + 0.5f);
             glow.r1 = r; glow.g1 = g; glow.b1 = b;
-            glow.alpha = reducedEffects ? 0.40f : 0.72f;
+            glow.alpha = reducedEffects ? 0.28f : 0.50f;
         }
 
         PooledParticle ring = acquire();
@@ -546,7 +546,7 @@ public class CombatEffectSystem {
             ring.g0 = Math.min(1f, g * 0.6f + 0.4f);
             ring.b0 = Math.min(1f, b * 0.6f + 0.4f);
             ring.r1 = r; ring.g1 = g; ring.b1 = b;
-            ring.alpha = reducedEffects ? 0.38f : 0.68f;
+            ring.alpha = reducedEffects ? 0.22f : 0.42f;
         }
 
         if (!reducedEffects && isBoss) {
@@ -622,13 +622,32 @@ public class CombatEffectSystem {
         batch.setColor(r, g, b, a);
 
         if (p.kind == Kind.RING) {
-            float half = size * 0.5f;
-            float thick = Math.max(1.5f, 3.5f * inv);
-            // 上下左右の4辺で軽量なピクセル調衝撃リングを描く
-            batch.draw(whitePixel, wx - half, wy + half - thick, size, thick);
-            batch.draw(whitePixel, wx - half, wy - half, size, thick);
-            batch.draw(whitePixel, wx - half, wy - half + thick, thick, Math.max(0f, size - thick * 2f));
-            batch.draw(whitePixel, wx + half - thick, wy - half + thick, thick, Math.max(0f, size - thick * 2f));
+            // 円周上に短い線分を配置し、実線枠に見えない薄い円形リングにする
+            float radius = size * 0.5f;
+            int segments = 24;
+            float segLen = (float) (2.0 * Math.PI * radius / segments) * 0.85f;
+            float thick = Math.max(1.0f, 2.0f * inv);
+            for (int i = 0; i < segments; i++) {
+                double ang = 2.0 * Math.PI * i / segments;
+                float cx = wx + (float) Math.cos(ang) * radius;
+                float cy = wy + (float) Math.sin(ang) * radius;
+                float rot = (float) Math.toDegrees(ang) + 90f;
+                batch.draw(whitePixel, cx - segLen * 0.5f, cy - thick * 0.5f,
+                        segLen * 0.5f, thick * 0.5f, segLen, thick,
+                        1f, 1f, rot, 0, 0, 1, 1, false, false);
+            }
+            return;
+        }
+        if (p.kind == Kind.GLOW || p.kind == Kind.SMOKE) {
+            // 同心の縮小矩形を重ね、中心ほど濃い柔らかい円形に見せる
+            for (int i = 0; i < 4; i++) {
+                float f = 1f - i * 0.22f;
+                float sz = size * f;
+                batch.setColor(r, g, b, a * 0.35f);
+                batch.draw(whitePixel, wx - sz * 0.5f, wy - sz * 0.5f,
+                        sz * 0.5f, sz * 0.5f, sz, sz,
+                        1f, 1f, p.angleDeg + i * 22.5f, 0, 0, 1, 1, false, false);
+            }
             return;
         }
 
