@@ -2435,7 +2435,9 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
-    static final int NPC_DEPOSIT_MAX_ROWS = 10;
+    static final int NPC_DEPOSIT_MAX_ROWS = 8;
+    /** 預かりNPC・カスタム屋のアイテムリスト下部説明エリア高さ（2行＋区切り線、Issue #486）。 */
+    static final float NPC_MENU_DESC_FOOTER_H = 82f;
     /** カスタム屋ステップ0のヘッダ右上「修理」ボタン寸法（Issue #231：ヘッダ・所持金・行タップと誤爆しない独立領域）。 */
     static final float CUSTOM_REPAIR_BTN_W = 250f;
     static final float CUSTOM_REPAIR_BTN_H = 42f;
@@ -2504,9 +2506,20 @@ final class MallOverlayRenderer {
      * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。
      */
     static float[] computeNpcMenuGeometry(float camX, float camY, int bodyRows, float[] out) {
+        return computeNpcMenuGeometry(camX, camY, bodyRows, false, out);
+    }
+
+    /**
+     * NPC同時表示メニューの矩形を計算する（OpenGL非依存の純粋計算、Issue #291 / #486）。
+     * {@code withDescFooter} が {@code true} のときは下部に選択中アイテムの説明2行エリアを確保する。
+     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。
+     */
+    static float[] computeNpcMenuGeometry(float camX, float camY, int bodyRows,
+                                          boolean withDescFooter, float[] out) {
         float panelW = NPC_MENU_PANEL_W;
         float lineH = NPC_MENU_LINE_H;
-        float panelH = 130f + Math.max(1, bodyRows) * lineH + 22f;
+        float footerH = withDescFooter ? NPC_MENU_DESC_FOOTER_H : 22f;
+        float panelH = 130f + Math.max(1, bodyRows) * lineH + footerH;
         float viewLeft = camX - MallScreen.VIEW_W / 2f;
         float viewBottom = camY - MallScreen.VIEW_H / 2f;
         float x0 = viewLeft + MallScreen.VIEW_W - panelW - NPC_MENU_RIGHT_MARGIN;
@@ -2528,10 +2541,43 @@ final class MallOverlayRenderer {
         return out;
     }
 
+    /** 預かりNPC・カスタム屋のアイテムリスト下部説明エリアの区切り線Y座標を返す（Issue #486）。 */
+    static float npcMenuDescDividerY(float y0, float lineH, int visibleCount) {
+        return y0 - 130f - Math.max(1, visibleCount) * lineH - 4f;
+    }
+
     /** 預かりNPCメニューの矩形（描画とタップ判定で共通。Issue #151 / #182 / #291）。
      * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
     float[] npcMenuGeometry(int bodyRows) {
-        return computeNpcMenuGeometry(camera.position.x, camera.position.y, bodyRows, npcMenuGeom);
+        return computeNpcMenuGeometry(camera.position.x, camera.position.y, bodyRows, false, npcMenuGeom);
+    }
+
+    /** 預かりNPC・カスタム屋メニューの矩形（説明フッター有無を指定可能。Issue #486）。
+     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
+    float[] npcMenuGeometry(int bodyRows, boolean withDescFooter) {
+        return computeNpcMenuGeometry(camera.position.x, camera.position.y, bodyRows, withDescFooter, npcMenuGeom);
+    }
+
+    /** 預かりNPC・カスタム屋のアイテムリスト下部説明エリア（通常持ち物と同じ2行形式）を描画する（Issue #486）。 */
+    private void drawNpcItemDescriptionFooter(final BitmapFont smallFont, Item selIt,
+                                              float x0, float panelW, float descDividerY) {
+        if (selIt == null) {
+            return;
+        }
+        float descMaxW = panelW - MENU_PAD_X * 2f;
+        TextWidthMeasurer smallMeasurer = new TextWidthMeasurer() {
+            @Override
+            public float measure(String s) {
+                layout.setText(smallFont, s);
+                return layout.width;
+            }
+        };
+        String effectLine = truncateToWidth(formatInventoryEffectLine(selIt), descMaxW, smallMeasurer);
+        String metaLine = truncateToWidth(formatInventoryMetaLine(selIt), descMaxW, smallMeasurer);
+        smallFont.setColor(selIt.enhanceLevel < 0 ? UiTheme.DANGER_TEXT : UiTheme.TEXT_SECONDARY);
+        smallFont.draw(batch, effectLine, x0 + MENU_PAD_X, descDividerY - 16f);
+        smallFont.setColor(UiTheme.TEXT_META);
+        smallFont.draw(batch, metaLine, x0 + MENU_PAD_X, descDividerY - 42f);
     }
 
     /**
@@ -2611,19 +2657,20 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
-    /** 預かりNPCの預け入れメニュー描画（Issue #151 / #182）。 */
+    /** 預かりNPCの預け入れメニュー描画（Issue #151 / #182 / #486）。 */
     void drawNpcDepositMenu(DepositNpc.NpcKind kind, List<Item> inventory,
                             Item equippedWeapon, Item equippedArmor,
                             int selectedIndex, FloorEvent floorEvent,
                             int playerGold) {
         List<Item> items = DepositNpc.buildMenuItems(inventory, equippedWeapon, equippedArmor);
         int visibleCount = Math.min(NPC_DEPOSIT_MAX_ROWS, Math.max(1, items.size()));
-        float[] g = npcMenuGeometry(visibleCount);
+        float[] g = npcMenuGeometry(visibleCount, true);
         float x0 = g[0];
         float y0 = g[1];
         float panelW = g[2];
         float panelH = g[3];
         float lineH = g[4];
+        float descDividerY = npcMenuDescDividerY(y0, lineH, visibleCount);
 
         int start = npcDepositWindowStart(selectedIndex, items.size());
         Item highlighted = !items.isEmpty()
@@ -2639,6 +2686,7 @@ final class MallOverlayRenderer {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
         drawDivider(x0, panelW, y0 - 108f);
+        drawDivider(x0, panelW, descDividerY);
         if (!items.isEmpty()) {
             int sel = Math.max(0, Math.min(selectedIndex, items.size() - 1));
             int visIdx = sel - start;
@@ -2692,13 +2740,14 @@ final class MallOverlayRenderer {
                     line.append(Localization.t("npc.tag_invalid"));
                 }
                 hudFont.setColor(selectable
-                        ? UiTheme.rowTextColor(selected, false, equipped, false)
+                        ? UiTheme.rowTextColor(selected, it.enhanceLevel < 0, equipped, false)
                         : UiTheme.TEXT_DISABLED);
                 if (equipped) {
                     hudFont.draw(batch, equippedTag, textX, rowY);
                 }
                 hudFont.draw(batch, line.toString(), textX + prefixW, rowY);
             }
+            drawNpcItemDescriptionFooter(smallFont, highlighted, x0, panelW, descDividerY);
         }
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);
@@ -2868,14 +2917,18 @@ final class MallOverlayRenderer {
         }
 
         int visibleCount = Math.min(NPC_DEPOSIT_MAX_ROWS, Math.max(1, items.size()));
-        float[] g = npcMenuGeometry(visibleCount);
+        float[] g = npcMenuGeometry(visibleCount, true);
         float x0 = g[0];
         float y0 = g[1];
         float panelW = g[2];
         float panelH = g[3];
         float lineH = g[4];
+        float descDividerY = npcMenuDescDividerY(y0, lineH, visibleCount);
 
         int start = npcDepositWindowStart(selectedIndex, items.size());
+        Item highlighted = !items.isEmpty()
+                ? items.get(Math.max(0, Math.min(selectedIndex, items.size() - 1)))
+                : null;
         Item feeRef = null;
         if (step == 1 && baseIndex >= 0 && baseIndex < items.size()) {
             feeRef = items.get(baseIndex);
@@ -2897,6 +2950,7 @@ final class MallOverlayRenderer {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
         drawDivider(x0, panelW, y0 - 108f);
+        drawDivider(x0, panelW, descDividerY);
         if (showRepairBtn) {
             float bx = customShopRepairButtonX(x0, panelW);
             float by = customShopRepairButtonY(y0);
@@ -2993,6 +3047,7 @@ final class MallOverlayRenderer {
                 }
                 hudFont.draw(batch, line.toString(), textX + prefixW, rowY);
             }
+            drawNpcItemDescriptionFooter(smallFont, highlighted, x0, panelW, descDividerY);
         }
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);

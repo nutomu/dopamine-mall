@@ -224,6 +224,10 @@ public class UiThemeTest {
         assertTrue("drawNpcDepositMenu uses UiTheme.drawPanel", depMethod.contains("UiTheme.drawPanel("));
         assertTrue("drawNpcDepositMenu uses UiTheme.drawSelectionRow", depMethod.contains("UiTheme.drawSelectionRow("));
         assertTrue("drawNpcDepositMenu uses UiTheme.rowTextColor", depMethod.contains("UiTheme.rowTextColor("));
+        assertTrue("drawNpcDepositMenu highlights negative enhanceLevel (Issue #486)",
+                depMethod.contains("it.enhanceLevel < 0"));
+        assertTrue("drawNpcDepositMenu renders item description footer (Issue #486)",
+                depMethod.contains("drawNpcItemDescriptionFooter("));
 
         int claimStart = src.indexOf("void drawNpcClaimMenu(");
         int claimEnd = src.indexOf("void drawCustomShopMenu(", claimStart);
@@ -239,6 +243,10 @@ public class UiThemeTest {
         assertTrue("drawCustomShopMenu uses UiTheme.drawPanel", customMethod.contains("UiTheme.drawPanel("));
         assertTrue("drawCustomShopMenu uses UiTheme.drawSelectionRow", customMethod.contains("UiTheme.drawSelectionRow("));
         assertTrue("drawCustomShopMenu uses UiTheme.rowTextColor", customMethod.contains("UiTheme.rowTextColor("));
+        assertTrue("drawCustomShopMenu highlights negative enhanceLevel (Issue #486)",
+                customMethod.contains("it.enhanceLevel < 0"));
+        assertTrue("drawCustomShopMenu renders item description footer (Issue #486)",
+                customMethod.contains("drawNpcItemDescriptionFooter("));
     }
 
     @Test
