@@ -342,6 +342,10 @@ final class GameStateSerializer {
         appendJsonString(sb, item.comboEffect.kind.name());
         sb.append(",\"materialRarity\":").append(item.comboEffect.materialRarity);
         sb.append(",\"ratePercent\":").append(item.comboEffect.displayRatePercent(item.comboBonusPercent));
+        if (item.comboEffect.tier != null) {
+            sb.append(",\"tier\":");
+            appendJsonString(sb, item.comboEffect.tier.name());
+        }
         sb.append('}');
     }
 
