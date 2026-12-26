@@ -32,6 +32,10 @@ final class MallHudRenderer {
         float dopamine;
         StatusEffect.Holder playerStatus;
         int playerLevel;
+        int baseAttack;
+        int baseDefense;
+        Integer debugAttackOverride;
+        Integer debugDefenseOverride;
         int playerAttack;
         /** ドーパミン補正込みの小数攻撃力（2回攻撃時の1打表示計算に使用。Issue #203）。 */
         float playerAttackEffective;
@@ -69,6 +73,12 @@ final class MallHudRenderer {
     static final float HUD_STAT_SEP_B = 0.68f;
     static final float HUD_STAT_SEP_A = 0.85f;
     static final float HUD_STAT_LABEL_GAP = 6f;
+    /** 左HUDの縦内訳・装備効果行のレイアウト定数（Issue #524）。 */
+    static final float HUD_SECTION_ROW_H = 21f;
+    static final float HUD_SUB_LINE_H = 18f;
+    static final float HUD_SUB_INDENT = 10f;
+    static final int MAX_HUD_WEAPON_EFFECT_LINES = 2;
+    static final int MAX_HUD_ARMOR_EFFECT_LINES = 2;
 
     /**
      * 左HUDの「攻撃 | 防御」2列レイアウト座標を返す（Issue #449）。
@@ -135,6 +145,13 @@ final class MallHudRenderer {
     private final float[] darkGridX = new float[DARKNESS_SIDE_COLS * 2 + 2];
     private final float[] hudDividers = new float[8 * 3];
     private int hudDividerCount = 0;
+
+    /** 左HUDの縦内訳・装備効果描画で再利用するバッファ（毎フレームの生成回避。Issue #524）。 */
+    private final List<String> hudAtkLines = new ArrayList<String>(6);
+    private final List<String> hudDefLines = new ArrayList<String>(5);
+    private final List<String> hudWeaponEffectLines = new ArrayList<String>(MAX_HUD_WEAPON_EFFECT_LINES);
+    private final List<String> hudArmorEffectLines = new ArrayList<String>(MAX_HUD_ARMOR_EFFECT_LINES);
+    private final List<String> hudEquipScratch = new ArrayList<String>(6);
 
     /** HUD 状態異常アイコンバッジのレイアウト再利用バッファ（Issue #147）。 */
     private static final int MAX_STATUS_BADGES = StatusEffect.Kind.values().length;
@@ -307,7 +324,11 @@ final class MallHudRenderer {
 
     /** テキストを横幅 maxW に収まるよう文字単位で折り返して描く。次の行の y を返す。 */
     private float drawWrapped(float x, float maxW, float y, String text) {
-        float lineH = 24f;
+        return drawWrapped(x, maxW, y, text, 24f);
+    }
+
+    /** 指定行間でテキストを横幅 maxW に折り返して描く。次の行の y を返す。 */
+    private float drawWrapped(float x, float maxW, float y, String text, float lineH) {
         BitmapFont hudFont = Fonts.hudSmallFont;
         activeWrapFont = hudFont;
         List<String> lines = wrapCache.getOrWrap(hudFont, maxW, text, hudWidthMeasurer);
@@ -315,6 +336,122 @@ final class MallHudRenderer {
             hudFont.draw(batch, lines.get(i), x, y);
             y -= lineH;
         }
+        return y;
+    }
+
+    /** 符号付き整数差分を整形する（正値は {@code +N}、負値は {@code -N}）。 */
+    static String formatSignedDelta(int delta) {
+        return delta > 0 ? "+" + delta : String.valueOf(delta);
+    }
+
+    /**
+     * 左HUDの攻撃力加算内訳行を生成する（Issue #524）。
+     * 補正が 0 の行は省略し、将来のバフ／デバフ拡張行も非ゼロ時のみ出力する。
+     */
+    static void formatAttackBreakdownLines(GameRules.StatusBreakdown bd, List<String> out) {
+        out.clear();
+        if (bd.debugAttackOverridden) {
+            out.add(Localization.t("status.debug_override", bd.attackTotalRounded));
+            return;
+        }
+        out.add(Localization.t("hud.bd_body") + " " + bd.attackBody);
+        out.add(Localization.t("hud.bd_weapon") + " " + bd.attackWeapon);
+        if (bd.attackUpDelta != 0) {
+            out.add(Localization.t("hud.bd_atk_up") + " " + formatSignedDelta(bd.attackUpDelta));
+        }
+        if (bd.attackDpDelta != 0) {
+            out.add(Localization.t("hud.bd_dp") + " " + formatSignedDelta(bd.attackDpDelta));
+        }
+        if (bd.attackBuffDelta > 0) {
+            out.add(Localization.t("hud.bd_buff") + " " + formatSignedDelta(bd.attackBuffDelta));
+        } else if (bd.attackBuffDelta < 0) {
+            out.add(Localization.t("hud.bd_debuff") + " " + formatSignedDelta(bd.attackBuffDelta));
+        }
+    }
+
+    /**
+     * 左HUDの防御力加算内訳行を生成する（Issue #524）。
+     * DP補正が負値（DP100%超）の場合は符号付きで出力し、0の行は省略する。
+     */
+    static void formatDefenseBreakdownLines(GameRules.StatusBreakdown bd, List<String> out) {
+        out.clear();
+        if (bd.debugDefenseOverridden) {
+            out.add(Localization.t("status.debug_override", bd.defenseTotalRounded));
+            return;
+        }
+        out.add(Localization.t("hud.bd_body") + " " + bd.defenseBody);
+        out.add(Localization.t("hud.bd_armor") + " " + bd.defenseArmor);
+        if (bd.defenseDpDelta != 0) {
+            out.add(Localization.t("hud.bd_dp") + " " + formatSignedDelta(bd.defenseDpDelta));
+        }
+        if (bd.defenseBuffDelta > 0) {
+            out.add(Localization.t("hud.bd_buff") + " " + formatSignedDelta(bd.defenseBuffDelta));
+        } else if (bd.defenseBuffDelta < 0) {
+            out.add(Localization.t("hud.bd_debuff") + " " + formatSignedDelta(bd.defenseBuffDelta));
+        }
+    }
+
+    /**
+     * 左HUDの装備効果欄に表示する確率・条件付き効果行を生成する（Issue #524）。
+     * 常時数値補正の {@code ATTACK_UP} は攻撃力内訳側で表示するため除外し、
+     * 上限 {@code maxLines} を超える場合は末尾を {@code 他N件} にまとめる。
+     */
+    static void formatEquipEffectLines(Item item, int maxLines, List<String> out) {
+        formatEquipEffectLines(item, maxLines, out, new ArrayList<String>(4));
+    }
+
+    static void formatEquipEffectLines(Item item, int maxLines, List<String> out, List<String> scratch) {
+        out.clear();
+        scratch.clear();
+        if (item == null || maxLines <= 0) {
+            return;
+        }
+        for (int i = 0; i < item.effects.size(); i++) {
+            ItemEffect fx = item.effects.get(i);
+            if (fx.kind == ItemEffect.Kind.ATTACK_UP) {
+                continue;
+            }
+            scratch.add(fx.label());
+        }
+        if (item.kind.specialWeapon) {
+            scratch.add(Localization.t("inv.special",
+                    (int) Math.round(item.kind.procChance() * 100),
+                    item.kind.procFixedDamage()).trim());
+        }
+        if (item.comboEffect != null) {
+            scratch.add(item.comboEffect.labelWithRate(item.comboBonusPercent));
+        }
+        if (scratch.size() <= maxLines) {
+            out.addAll(scratch);
+        } else {
+            for (int i = 0; i < maxLines - 1; i++) {
+                out.add(scratch.get(i));
+            }
+            int overflow = scratch.size() - (maxLines - 1);
+            out.add(Localization.t("hud.bd_more", overflow));
+        }
+    }
+
+    /** 左HUDの最大構成時の縦高さ（px）を算出する純粋ヘルパー（Issue #524 レイアウト検証用）。 */
+    static float computeLeftHudVerticalHeight(int statusBadgeRows,
+                                              int atkDetailLines,
+                                              int defDetailLines,
+                                              int weaponEffectLines,
+                                              int armorEffectLines,
+                                              boolean wrappedWeaponName,
+                                              boolean wrappedArmorName) {
+        float y = 0f;
+        y += 48f + 40f + 48f; // フロア2行 + 区切り + HP/DP
+        if (statusBadgeRows > 0) {
+            y += statusBadgeRows * (STATUS_BADGE_H + STATUS_BADGE_GAP_Y) + 6f;
+        }
+        y += HUD_SECTION_ROW_H + 1f; // Lv
+        y += HUD_SUB_LINE_H + atkDetailLines * HUD_SUB_LINE_H + 4f; // 攻撃力 + 内訳
+        y += HUD_SUB_LINE_H + defDetailLines * HUD_SUB_LINE_H + 4f; // 防御力 + 内訳
+        y += HUD_SECTION_ROW_H * (wrappedWeaponName ? 2 : 1) + weaponEffectLines * HUD_SUB_LINE_H;
+        y += HUD_SECTION_ROW_H * (wrappedArmorName ? 2 : 1) + armorEffectLines * HUD_SUB_LINE_H;
+        y += 6f + 16f; // 区切り
+        y += HUD_SECTION_ROW_H * 2f; // ターン・所持金
         return y;
     }
 
@@ -485,69 +622,115 @@ final class MallHudRenderer {
             }
             y = statusBadgeY[statusBadgeCount - 1] - (STATUS_BADGE_H + 6f);
         }
-        // Lv と 攻撃・防御を2行に分けて色分け描画（ラベル淡色・数値白、区切り線付き。Issue #449 / #453）
-        double atkEffective = s.playerAttackEffective > 0f ? s.playerAttackEffective : s.playerAttack;
-        String[] statParts = formatHudLevelAndCombatParts(
-                s.playerLevel, atkEffective, s.equippedWeapon, s.playerDefense);
+        // Lv と 攻撃力・防御力の縦内訳（Issue #524）。計算は #511 と同じ StatusBreakdown を共有する。
+        GameRules.StatusBreakdown bd = GameRules.computeStatusBreakdown(
+                s.baseAttack, s.baseDefense, s.playerLevel,
+                s.equippedWeapon, s.equippedArmor, s.dopamine,
+                s.debugAttackOverride, s.debugDefenseOverride);
         // 1行目: Lv <数値>
+        String lvLabel = "Lv";
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        layout.setText(hudFont, statParts[0]);
-        hudFont.draw(batch, statParts[0], lx, y);
+        layout.setText(hudFont, lvLabel);
+        hudFont.draw(batch, lvLabel, lx, y);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, statParts[1], lx + layout.width + HUD_STAT_LABEL_GAP, y);
-        y -= lineH;
-        // 2行目: 攻撃 <数値> | 防御 <数値>（固定X配置で桁増え・小数でも位置がぶれない）
-        float[] combatCols = computeHudAtkDefColumns(lx, lw);
-        float atkX = combatCols[0];
-        float sepX = combatCols[1];
-        float defX = combatCols[2];
+        hudFont.draw(batch, String.valueOf(s.playerLevel), lx + layout.width + HUD_STAT_LABEL_GAP, y);
+        y -= HUD_SECTION_ROW_H + 1f;
+
+        // 攻撃力 <合計> ＋ 内訳行（身体能力 / 武器 / 攻撃力強化 / DP効果 / バフ・デバフ）
+        // 2回攻撃装備時は #521 の連続攻撃移行まで 5×2 表記（finalAttackDisplay）を維持し、1打減衰の誤認を防ぐ。
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        layout.setText(hudFont, statParts[2]);
-        hudFont.draw(batch, statParts[2], atkX, y);
+        String atkTitle = Localization.t("hud.atk_total");
+        layout.setText(hudFont, atkTitle);
+        hudFont.draw(batch, atkTitle, lx, y);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, statParts[3], atkX + layout.width + HUD_STAT_LABEL_GAP, y);
-        if (s.whitePixel != null) {
+        hudFont.draw(batch, bd.finalAttackDisplay, lx + layout.width + HUD_STAT_LABEL_GAP, y);
+        y -= HUD_SUB_LINE_H;
+        float atkTopY = y;
+        formatAttackBreakdownLines(bd, hudAtkLines);
+        hudFont.setColor(UiTheme.TEXT_MUTED);
+        for (int i = 0, n = hudAtkLines.size(); i < n; i++) {
+            hudFont.draw(batch, hudAtkLines.get(i), lx + HUD_SUB_INDENT, y);
+            y -= HUD_SUB_LINE_H;
+        }
+        if (s.whitePixel != null && !hudAtkLines.isEmpty()) {
             batch.setColor(HUD_STAT_SEP_R, HUD_STAT_SEP_G, HUD_STAT_SEP_B, HUD_STAT_SEP_A);
-            batch.draw(s.whitePixel, sepX, y - 14f, UiTheme.BORDER_HAIRLINE, 15f);
+            batch.draw(s.whitePixel, lx + 2f, y + 5f,
+                    UiTheme.BORDER_HAIRLINE, (atkTopY - y) - 4f);
             batch.setColor(Color.WHITE);
         }
+        y -= 4f;
+
+        // 防御力 <合計> ＋ 内訳行（身体能力 / 防具 / DP効果 / バフ・デバフ）
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        layout.setText(hudFont, statParts[4]);
-        hudFont.draw(batch, statParts[4], defX, y);
+        String defTitle = Localization.t("hud.def_total");
+        layout.setText(hudFont, defTitle);
+        hudFont.draw(batch, defTitle, lx, y);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, statParts[5], defX + layout.width + HUD_STAT_LABEL_GAP, y);
-        y -= lineH;
-        // 武器・防具は最初から2行に分ける（1行だと変な位置で折り返すため。
-        // 2026-12-17 にゅーいち指摘）。長い名前は各行で折り返す。
+        hudFont.draw(batch, String.valueOf(bd.defenseTotalRounded), lx + layout.width + HUD_STAT_LABEL_GAP, y);
+        y -= HUD_SUB_LINE_H;
+        float defTopY = y;
+        formatDefenseBreakdownLines(bd, hudDefLines);
+        hudFont.setColor(UiTheme.TEXT_MUTED);
+        for (int i = 0, n = hudDefLines.size(); i < n; i++) {
+            hudFont.draw(batch, hudDefLines.get(i), lx + HUD_SUB_INDENT, y);
+            y -= HUD_SUB_LINE_H;
+        }
+        if (s.whitePixel != null && !hudDefLines.isEmpty()) {
+            batch.setColor(HUD_STAT_SEP_R, HUD_STAT_SEP_G, HUD_STAT_SEP_B, HUD_STAT_SEP_A);
+            batch.draw(s.whitePixel, lx + 2f, y + 5f,
+                    UiTheme.BORDER_HAIRLINE, (defTopY - y) - 4f);
+            batch.setColor(Color.WHITE);
+        }
+        y -= 4f;
+
+        // 武器・防具と各確率・条件付き効果（Issue #524）。長い名前は各行で折り返す。
         if (s.equippedWeapon != null && s.equippedWeapon.enhanceLevel < 0) {
             hudFont.setColor(UiTheme.DANGER_TEXT);
         } else {
             hudFont.setColor(UiTheme.TEXT_PRIMARY);
         }
         y = drawWrapped(lx, lw, y,
-                Localization.t("hud.wpn") + ":"
+                Localization.t("hud.wpn") + ": "
                         + (s.equippedWeapon != null
                         ? s.equippedWeapon.kind.label() + Item.formatEnhanceTag(s.equippedWeapon.enhanceLevel)
-                        : "-"));
+                        : "-"),
+                HUD_SECTION_ROW_H);
+        formatEquipEffectLines(s.equippedWeapon, MAX_HUD_WEAPON_EFFECT_LINES, hudWeaponEffectLines, hudEquipScratch);
+        if (!hudWeaponEffectLines.isEmpty()) {
+            hudFont.setColor(UiTheme.TEXT_MUTED);
+            for (int i = 0, n = hudWeaponEffectLines.size(); i < n; i++) {
+                y = drawWrapped(lx + HUD_SUB_INDENT, lw - HUD_SUB_INDENT, y,
+                        hudWeaponEffectLines.get(i), HUD_SUB_LINE_H);
+            }
+        }
         if (s.equippedArmor != null && s.equippedArmor.enhanceLevel < 0) {
             hudFont.setColor(UiTheme.DANGER_TEXT);
         } else {
             hudFont.setColor(UiTheme.TEXT_PRIMARY);
         }
         y = drawWrapped(lx, lw, y,
-                Localization.t("hud.arm") + ":"
+                Localization.t("hud.arm") + ": "
                         + (s.equippedArmor != null
                         ? s.equippedArmor.kind.label() + Item.formatEnhanceTag(s.equippedArmor.enhanceLevel)
-                        : "-"));
+                        : "-"),
+                HUD_SECTION_ROW_H);
+        formatEquipEffectLines(s.equippedArmor, MAX_HUD_ARMOR_EFFECT_LINES, hudArmorEffectLines, hudEquipScratch);
+        if (!hudArmorEffectLines.isEmpty()) {
+            hudFont.setColor(UiTheme.TEXT_MUTED);
+            for (int i = 0, n = hudArmorEffectLines.size(); i < n; i++) {
+                y = drawWrapped(lx + HUD_SUB_INDENT, lw - HUD_SUB_INDENT, y,
+                        hudArmorEffectLines.get(i), HUD_SUB_LINE_H);
+            }
+        }
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        y -= 8;
+        y -= 6;
         addHudDivider(lx, y, lw);
         y -= 16;
         // ターン・所持金（進行情報としてステータスと分ける。Issue #196 で2行化＋円表記）
         // 常時放送欄と左HUDログは廃止し、下部2行メッセージへ移行（Issue #176）。
         hudFont.setColor(UiTheme.GOLD_TEXT);
         hudFont.draw(batch, Localization.t("hud.turn", s.turn), lx, y);
-        y -= lineH;
+        y -= HUD_SECTION_ROW_H;
         hudFont.draw(batch, Localization.t("hud.gold",
                 Localization.formatCurrency(s.playerGold)), lx, y);
 

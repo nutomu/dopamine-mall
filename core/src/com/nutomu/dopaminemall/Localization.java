@@ -508,6 +508,16 @@ public final class Localization {
         put("hud.level", "Lv %d", "Lv %d");
         put("hud.atk", "ATK", "攻撃");
         put("hud.def", "DEF", "防御");
+        put("hud.atk_total", "ATK", "攻撃力");
+        put("hud.def_total", "DEF", "防御力");
+        put("hud.bd_body", "Body", "身体能力");
+        put("hud.bd_weapon", "Weapon", "武器");
+        put("hud.bd_armor", "Armor", "防具");
+        put("hud.bd_atk_up", "ATK Up", "攻撃力強化");
+        put("hud.bd_dp", "DP Effect", "DP効果");
+        put("hud.bd_buff", "Buff", "バフ");
+        put("hud.bd_debuff", "Debuff", "デバフ");
+        put("hud.bd_more", "+%d more", "他%d件");
         put("hud.wpn", "WPN", "武器");
         put("hud.arm", "ARM", "防具");
         put("hud.turn", "TURN %d", "ターン %d");
