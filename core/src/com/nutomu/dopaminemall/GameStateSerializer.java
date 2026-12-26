@@ -345,7 +345,7 @@ final class GameStateSerializer {
         sb.append('}');
     }
 
-    /** アイテムの固有効果リストを JSON 配列として追加する（Issue #199）。 */
+    /** アイテムの付与効果リストを JSON 配列として追加する（Issue #199）。 */
     static void appendEffects(StringBuilder sb, Item item) {
         sb.append('[');
         if (item != null && item.effects != null) {

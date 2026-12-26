@@ -379,7 +379,7 @@ public class Item {
         }
 
         /**
-         * 武器種ごとの固有効果リストを返す（Issue #199）。
+         * 武器種ごとの初期の付与効果リストを返す（Issue #199）。
          * 効果は武器種ごとに固定、強さはレアリティ R 依存。
          */
         public List<ItemEffect> defaultEffects() {
@@ -411,12 +411,12 @@ public class Item {
             return Collections.unmodifiableList(list);
         }
 
-        /** 固有効果として2回攻撃を持つ武器種かどうか。 */
+        /** 初期の付与効果として2回攻撃を持つ武器種かどうか。 */
         public boolean hasInnateDoubleAttack() {
             return this == UMBRELLA || this == BAT;
         }
 
-        /** 固有効果に特効を持つ場合、その対象カテゴリを返す（持たなければ null）。 */
+        /** 初期の付与効果に特効を持つ場合、その対象カテゴリを返す（持たなければ null）。 */
         public Enemy.Category innateSlayerCategory() {
             List<ItemEffect> defs = defaultEffects();
             for (int i = 0; i < defs.size(); i++) {
@@ -442,7 +442,7 @@ public class Item {
     public int enhanceLevel = 0;
     /** 所持・束の個数（通常1。投擲系の束は 1..kind.maxStack。Issue #76）。 */
     public int count = 1;
-    /** 装備インスタンスに付与された固有効果・転移効果のリスト（GWT互換 List、Issue #199）。 */
+    /** 装備インスタンスの付与効果リスト（初期の付与効果・転移効果、GWT互換 List、Issue #199）。 */
     public final List<ItemEffect> effects = new ArrayList<ItemEffect>();
     /** カスタム屋の強化上限超過で変換された組み合わせ効果発生率ボーナス（%、+5%/点・上限+15%、Issue #200）。 */
     public int comboBonusPercent = 0;
@@ -507,7 +507,7 @@ public class Item {
         return hasEffect(ItemEffect.Kind.DOUBLE_ATTACK);
     }
 
-    /** アイテム詳細 UI 用の固有効果一覧文字列（効果なしなら空文字）。 */
+    /** アイテム詳細 UI 用の付与効果一覧文字列（効果なしなら空文字）。 */
     public String formatEffectsSummary() {
         if (effects.isEmpty()) {
             return "";
