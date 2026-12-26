@@ -211,6 +211,35 @@ public class UiThemeTest {
         assertTrue("drawHelp uses UiTheme.TEXT_SECONDARY", helpMethod.contains("UiTheme.TEXT_SECONDARY"));
     }
 
+    @Test
+    public void phase3bNpcAndCustomShopMenusUseUiTheme() throws Exception {
+        File overlayFile = locateRepoFile("core/src/com/nutomu/dopaminemall/MallOverlayRenderer.java");
+        String src = new String(Files.readAllBytes(overlayFile.toPath()), StandardCharsets.UTF_8);
+
+        int depStart = src.indexOf("void drawNpcDepositMenu(");
+        int depEnd = src.indexOf("void drawNpcClaimMenu(", depStart);
+        assertTrue("drawNpcDepositMenu found", depStart >= 0 && depEnd > depStart);
+        String depMethod = src.substring(depStart, depEnd);
+        assertTrue("drawNpcDepositMenu uses UiTheme.drawPanel", depMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawNpcDepositMenu uses UiTheme.drawSelectionRow", depMethod.contains("UiTheme.drawSelectionRow("));
+        assertTrue("drawNpcDepositMenu uses UiTheme.rowTextColor", depMethod.contains("UiTheme.rowTextColor("));
+
+        int claimStart = src.indexOf("void drawNpcClaimMenu(");
+        int claimEnd = src.indexOf("void drawCustomShopMenu(", claimStart);
+        assertTrue("drawNpcClaimMenu found", claimStart >= 0 && claimEnd > claimStart);
+        String claimMethod = src.substring(claimStart, claimEnd);
+        assertTrue("drawNpcClaimMenu uses UiTheme.drawPanel", claimMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawNpcClaimMenu uses UiTheme.drawSelectionRow", claimMethod.contains("UiTheme.drawSelectionRow("));
+
+        int customStart = src.indexOf("void drawCustomShopMenu(");
+        int customEnd = src.indexOf("private static String shopEntryDescription(", customStart);
+        assertTrue("drawCustomShopMenu found", customStart >= 0 && customEnd > customStart);
+        String customMethod = src.substring(customStart, customEnd);
+        assertTrue("drawCustomShopMenu uses UiTheme.drawPanel", customMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawCustomShopMenu uses UiTheme.drawSelectionRow", customMethod.contains("UiTheme.drawSelectionRow("));
+        assertTrue("drawCustomShopMenu uses UiTheme.rowTextColor", customMethod.contains("UiTheme.rowTextColor("));
+    }
+
     private static File locateRepoFile(String relativePath) {
         File direct = new File(relativePath);
         if (direct.exists()) {
