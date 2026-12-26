@@ -2,7 +2,11 @@ package com.nutomu.dopaminemall;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -72,5 +76,136 @@ public class HudStatsLayoutTest {
         float worstCaseLeftHudHeight = 48f + 40f + 48f + 54f + 48f + 96f + 24f + 48f;
         assertTrue("Left HUD worst-case height must stay comfortably inside VIEW_H",
                 worstCaseLeftHudHeight < MallScreen.VIEW_H - 100f);
+    }
+
+    @Test
+    public void additiveBreakdownSumsMatchRoundedTotalsAcrossDopamineAndAttackUp() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            float[] dpValues = {0f, 80f, 100f, 120f, 150f, 200f};
+            int[] levels = {1, 4, 12, 25, 40};
+            for (int lv : levels) {
+                for (float dp : dpValues) {
+                    Item wpnPlain = new Item(Item.Kind.FRYING_PAN, 0, 0);
+                    wpnPlain.effects.clear();
+                    wpnPlain.enhanceLevel = 1;
+                    Item wpnAtkUp = new Item(Item.Kind.FRYING_PAN, 0, 0);
+                    wpnAtkUp.effects.clear();
+                    wpnAtkUp.effects.add(ItemEffect.attackUp(50));
+                    Item arm = new Item(Item.Kind.APRON, 0, 0);
+                    arm.enhanceLevel = 2;
+
+                    Item[] weapons = {null, wpnPlain, wpnAtkUp};
+                    for (Item w : weapons) {
+                        GameRules.StatusBreakdown bd = GameRules.computeStatusBreakdown(
+                                6, 1, lv, w, arm, dp, null, null);
+                        int atkSum = bd.attackBody + bd.attackWeapon
+                                + bd.attackUpDelta + bd.attackDpDelta + bd.attackBuffDelta;
+                        int defSum = bd.defenseBody + bd.defenseArmor
+                                + bd.defenseDpDelta + bd.defenseBuffDelta;
+                        assertEquals("ATK sum mismatch lv=" + lv + " dp=" + dp,
+                                bd.attackTotalRounded, atkSum);
+                        assertEquals("DEF sum mismatch lv=" + lv + " dp=" + dp,
+                                bd.defenseTotalRounded, defSum);
+                        assertEquals(Math.round(bd.attackAfterDopamine), bd.attackTotalRounded);
+                        assertEquals(Math.round(bd.defenseAfterDopamine), bd.defenseTotalRounded);
+                    }
+                }
+            }
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
+
+    @Test
+    public void breakdownOmitsZeroDeltasShowsSignedDpAndSupportsFutureBuff() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            List<String> atkLines = new ArrayList<String>();
+            List<String> defLines = new ArrayList<String>();
+
+            // DP 100%: DP効果 0 行・攻撃力強化 0 行・バフ/デバフ 0 行を省略
+            GameRules.StatusBreakdown bdPlain = GameRules.computeStatusBreakdown(
+                    6, 2, 1, null, null, 100f, null, null);
+            MallHudRenderer.formatAttackBreakdownLines(bdPlain, atkLines);
+            MallHudRenderer.formatDefenseBreakdownLines(bdPlain, defLines);
+            assertEquals(2, atkLines.size());
+            assertEquals("身体能力 6", atkLines.get(0));
+            assertEquals("武器 0", atkLines.get(1));
+            assertEquals(2, defLines.size());
+            assertEquals("身体能力 2", defLines.get(0));
+            assertEquals("防具 0", defLines.get(1));
+
+            // DP 200%: 攻撃の DP効果は正符号、防御の DP効果は負符号
+            Item arm = new Item(Item.Kind.APRON, 0, 0);
+            GameRules.StatusBreakdown bdHighDp = GameRules.computeStatusBreakdown(
+                    6, 4, 1, null, arm, 200f, null, null);
+            MallHudRenderer.formatAttackBreakdownLines(bdHighDp, atkLines);
+            MallHudRenderer.formatDefenseBreakdownLines(bdHighDp, defLines);
+            assertTrue(atkLines.get(2).startsWith("DP効果 +"));
+            assertTrue(defLines.get(2).startsWith("DP効果 -"));
+            assertEquals(bdHighDp.defenseTotalRounded,
+                    bdHighDp.defenseBody + bdHighDp.defenseArmor + bdHighDp.defenseDpDelta);
+
+            // 将来のバフ/デバフ拡張行（非ゼロ時のみ出力）
+            GameRules.StatusBreakdown bdBuff = new GameRules.StatusBreakdown(
+                    6, 0, 0, 0, 6, 0, 6f,
+                    4, 0, 0, 0, 4, 0, 8f, 3f,
+                    false, 8.0, false, false, "8", "3",
+                    0, 0, 2, 8, 0, -1, 3);
+            MallHudRenderer.formatAttackBreakdownLines(bdBuff, atkLines);
+            MallHudRenderer.formatDefenseBreakdownLines(bdBuff, defLines);
+            assertTrue(atkLines.contains("バフ +2"));
+            assertTrue(defLines.contains("デバフ -1"));
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
+
+    @Test
+    public void equipEffectLinesExcludeAttackUpAndCapWithOverflow() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            Item wpn = new Item(Item.Kind.FRYING_PAN, 0, 0);
+            wpn.effects.clear();
+            wpn.effects.add(ItemEffect.attackUp(50));
+            wpn.effects.add(ItemEffect.doubleAttack());
+            wpn.effects.add(ItemEffect.crit(3));
+            wpn.effects.add(ItemEffect.slayer(Enemy.Category.CUSTOMER));
+
+            List<String> lines = new ArrayList<String>();
+            MallHudRenderer.formatEquipEffectLines(wpn, MallHudRenderer.MAX_HUD_WEAPON_EFFECT_LINES, lines);
+            assertEquals(MallHudRenderer.MAX_HUD_WEAPON_EFFECT_LINES, lines.size());
+            assertFalse("ATTACK_UP must not appear in probabilistic effect list",
+                    lines.get(0).contains("攻撃力アップ"));
+            assertEquals("他2件", lines.get(1));
+
+            // 武器効果上限・上限なし時
+            List<String> allLines = new ArrayList<String>();
+            MallHudRenderer.formatEquipEffectLines(wpn, 5, allLines);
+            assertEquals(3, allLines.size());
+            assertTrue(allLines.get(0).contains("2回攻撃"));
+            assertTrue(allLines.get(1).contains("クリティカル"));
+            assertTrue(allLines.get(2).contains("特効"));
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
+
+    @Test
+    public void breakdownLeftHudWorstCaseFitsInsideViewport() {
+        // 状態異常2段 + 攻撃内訳4行(身体/武器/強化/DP) + 防御内訳3行(身体/防具/DP)
+        // + 武器効果2行 + 防具効果2行 + 装備名折り返しあり
+        float worst = MallHudRenderer.computeLeftHudVerticalHeight(
+                2, 4, 3,
+                MallHudRenderer.MAX_HUD_WEAPON_EFFECT_LINES,
+                MallHudRenderer.MAX_HUD_ARMOR_EFFECT_LINES,
+                true, true);
+        float maxAllowed = MallScreen.VIEW_H - 24f - 16f; // topY-lineH 開始＋下部余白
+        assertTrue("Worst-case breakdown HUD height (" + worst + ") must fit in VIEW_H (" + maxAllowed + ")",
+                worst <= maxAllowed);
     }
 }

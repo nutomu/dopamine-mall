@@ -148,6 +148,18 @@ final class GameRules {
         final boolean debugDefenseOverridden;
         final String finalAttackDisplay;
         final String finalDefenseDisplay;
+        /** 加算内訳（Issue #524）：合計 == 身体能力 + 武器/防具 + 補正行（最後の補正行で丸め差分を吸収）。 */
+        final int attackBody;
+        final int attackWeapon;
+        final int attackUpDelta;
+        final int attackDpDelta;
+        final int attackBuffDelta;
+        final int attackTotalRounded;
+        final int defenseBody;
+        final int defenseArmor;
+        final int defenseDpDelta;
+        final int defenseBuffDelta;
+        final int defenseTotalRounded;
 
         StatusBreakdown(int baseAttack, int levelAttackBonus,
                         int weaponAttackBonus, int weaponEnhancePercent,
@@ -160,7 +172,11 @@ final class GameRules {
                         float attackAfterDopamine, float defenseAfterDopamine,
                         boolean doubleAttack, double perHitAttack,
                         boolean debugAttackOverridden, boolean debugDefenseOverridden,
-                        String finalAttackDisplay, String finalDefenseDisplay) {
+                        String finalAttackDisplay, String finalDefenseDisplay,
+                        int attackUpDelta, int attackDpDelta, int attackBuffDelta,
+                        int attackTotalRounded,
+                        int defenseDpDelta, int defenseBuffDelta,
+                        int defenseTotalRounded) {
             this.baseAttack = baseAttack;
             this.levelAttackBonus = levelAttackBonus;
             this.weaponAttackBonus = weaponAttackBonus;
@@ -182,12 +198,24 @@ final class GameRules {
             this.debugDefenseOverridden = debugDefenseOverridden;
             this.finalAttackDisplay = finalAttackDisplay;
             this.finalDefenseDisplay = finalDefenseDisplay;
+            this.attackBody = baseAttack + levelAttackBonus;
+            this.attackWeapon = weaponAttackBonus;
+            this.attackUpDelta = attackUpDelta;
+            this.attackDpDelta = attackDpDelta;
+            this.attackBuffDelta = attackBuffDelta;
+            this.attackTotalRounded = attackTotalRounded;
+            this.defenseBody = baseDefense + levelDefenseBonus;
+            this.defenseArmor = armorDefenseBonus;
+            this.defenseDpDelta = defenseDpDelta;
+            this.defenseBuffDelta = defenseBuffDelta;
+            this.defenseTotalRounded = defenseTotalRounded;
         }
     }
 
     /**
-     * 攻撃・防御の内訳を既存計算関数から一括生成する（Issue #511）。
+     * 攻撃・防御の内訳を既存計算関数から一括生成する（Issue #511 / #524）。
      * 最終表示文字列は左HUD（{@link MallHudRenderer#formatAttackDisplay} / {@code Math.round}）と同一規則で揃える。
+     * 加算内訳の合計は {@code Math.round(finalEff)} に一致させ、端数が出る最後の補正行で差分を吸収する。
      */
     static StatusBreakdown computeStatusBreakdown(int baseAttack, int baseDefense,
                                                   int playerLevel,
@@ -211,10 +239,34 @@ final class GameRules {
         float atkEff = playerAttackEffective(baseAttack, playerLevel, equippedWeapon, dopamine, debugAttackOverride);
         float defEff = playerDefenseEffective(baseDefense, playerLevel, equippedArmor, dopamine, debugDefenseOverride);
 
+        int atkTotalRounded = Math.round(atkEff);
+        int defTotalRounded = Math.round(defEff);
+
+        int atkUpDelta = 0;
+        int atkDpDelta = 0;
+        if (debugAttackOverride == null) {
+            if (dpBoost != 0) {
+                if (atkUpPct > 0) {
+                    int afterEffectRounded = Math.round(atkAfterEffect);
+                    atkUpDelta = afterEffectRounded - atkSubtotal;
+                    atkDpDelta = atkTotalRounded - afterEffectRounded;
+                } else {
+                    atkDpDelta = atkTotalRounded - atkSubtotal;
+                }
+            } else if (atkUpPct > 0) {
+                atkUpDelta = atkTotalRounded - atkSubtotal;
+            }
+        }
+
+        int defDpDelta = 0;
+        if (debugDefenseOverride == null && dpBoost != 0) {
+            defDpDelta = defTotalRounded - defSubtotal;
+        }
+
         boolean dbl = equippedWeapon != null && equippedWeapon.hasDoubleAttack();
         double perHit = WeaponCombat.perHitAttack(atkEff, equippedWeapon);
         String finalAtk = MallHudRenderer.formatAttackDisplay(atkEff, equippedWeapon);
-        String finalDef = String.valueOf((int) Math.round(defEff));
+        String finalDef = String.valueOf(defTotalRounded);
 
         return new StatusBreakdown(
                 baseAttack, lvAtk, wpnAtk, wpnPct, atkSubtotal,
@@ -223,7 +275,9 @@ final class GameRules {
                 dpBoost, atkEff, defEff,
                 dbl, perHit,
                 debugAttackOverride != null, debugDefenseOverride != null,
-                finalAtk, finalDef);
+                finalAtk, finalDef,
+                atkUpDelta, atkDpDelta, 0, atkTotalRounded,
+                defDpDelta, 0, defTotalRounded);
     }
 
     /** 小数第1位までに丸めて整形する（整数なら小数点を省略。HUD表示と同一丸め規則）。 */

@@ -13665,6 +13665,10 @@ public class MallScreen implements Screen, InputProcessor {
         s.dopamine = dopamine;
         s.playerStatus = playerStatus;
         s.playerLevel = playerLevel;
+        s.baseAttack = PLAYER_ATTACK;
+        s.baseDefense = PLAYER_DEFENSE;
+        s.debugAttackOverride = debugAttackOverride;
+        s.debugDefenseOverride = debugDefenseOverride;
         s.playerAttack = playerAttack();
         s.playerAttackEffective = playerAttackEffective();
         s.playerDefense = playerDefense();
