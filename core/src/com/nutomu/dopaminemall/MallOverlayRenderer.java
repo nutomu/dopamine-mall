@@ -425,8 +425,21 @@ final class MallOverlayRenderer {
         UiTheme.drawDivider(shapes, x0 + UiTheme.SPACE_MD, panelW - UiTheme.SPACE_MD * 2f, y);
     }
 
-    /** 持ち物リスト行の表示テキスト（トルネコ式：アイテム名・強化値・個数・装備マークのみ。記号・効果説明は含めない。Issue #182）。 */
+    /** 持ち物リスト行の表示テキスト（トルネコ式：行頭[E]＋アイテム名・強化値・個数。未装備行も同幅空白で左端を揃える。Issue #182 / #483）。 */
     static String formatInventoryRowLabel(Item item, boolean equipped) {
+        return formatEquippedPrefix(equipped) + formatInventoryItemBody(item);
+    }
+
+    /** 未装備行の行頭スペーサー（"[E] " と同文字数でテキスト上の左端を揃える。Issue #483）。 */
+    static final String UNEQUIPPED_PREFIX_SPACER = "    ";
+
+    /** 装備中マーカーの行頭プレフィックス（装備中 "[E] " / 未装備 "    "、Issue #483）。 */
+    static String formatEquippedPrefix(boolean equipped) {
+        return equipped ? Localization.t("npc.tag_equipped") + " " : UNEQUIPPED_PREFIX_SPACER;
+    }
+
+    /** 持ち物リスト行のアイテム本体テキスト（名前・強化値・個数のみ、行頭マーカー除く。Issue #182 / #483）。 */
+    static String formatInventoryItemBody(Item item) {
         StringBuilder sb = new StringBuilder();
         sb.append(item.kind.label());
         String enhTag = Item.formatEnhanceTag(item.enhanceLevel);
@@ -436,8 +449,16 @@ final class MallOverlayRenderer {
         if (item.count > 1) {
             sb.append(" x").append(item.count);
         }
-        if (equipped) {
-            sb.append(Localization.t("npc.tag_equipped"));
+        return sb.toString();
+    }
+
+    /** 預かり・鍛冶屋／カスタム屋リスト行の表示テキスト（行頭[E]＋名前＋状態タグで持ち物画面と統一。Issue #483）。 */
+    static String formatNpcRowLabel(Item item, boolean equipped, String suffix) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(formatEquippedPrefix(equipped));
+        sb.append(DepositNpc.formatItemName(item));
+        if (suffix != null && !suffix.isEmpty()) {
+            sb.append(suffix);
         }
         return sb.toString();
     }
@@ -2231,9 +2252,10 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
-    /** 持ち物一覧：トルネコ式のオーバーレイ表示（一覧は名前・個数・装備のみ、説明とレアリティは下部2行。Issue #182）。 */
-    void drawInventory(List<Item> inventory, int selectedItem,
-                       Item equippedWeapon, Item equippedArmor) {
+    /** 持ち物一覧：トルネコ式のオーバーレイ表示（装備中＋持ち物の統合ビュー、行頭[E]統一、右上にHP表示。Issue #182 / #482 / #483）。 */
+    void drawInventory(List<Item> inventory, int bagCount, int selectedItem,
+                       Item equippedWeapon, Item equippedArmor,
+                       int playerHp, int playerMaxHp, boolean damageFlashing) {
         float[] ig = inventoryGeometry(inventory.size());
         float x0 = ig[0];
         float y0 = ig[1];
@@ -2272,10 +2294,17 @@ final class MallOverlayRenderer {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        // 情報階層（ヘッダ）：タイトル＋現在装備
+        // 情報階層（ヘッダ）：タイトル＋現在HP（リスト表示中でも被ダメ・HP変動に気づけるよう右上に併記、Issue #482）＋現在装備
         hudFont.setColor(UiTheme.SELECT_TEXT);
-        hudFont.draw(batch, Localization.t("inv.title", inventory.size(), MallScreen.MAX_INVENTORY),
+        hudFont.draw(batch, Localization.t("inv.title", bagCount, MallScreen.MAX_INVENTORY),
                 x0 + MENU_PAD_X, y0 - 24f);
+        if (playerMaxHp > 0) {
+            String hpText = "HP " + playerHp + "/" + playerMaxHp;
+            layout.setText(smallFont, hpText);
+            boolean lowHp = damageFlashing || playerHp * 4 <= playerMaxHp;
+            smallFont.setColor(lowHp ? UiTheme.DANGER_TEXT : UiTheme.TEXT_HEADER_INFO);
+            smallFont.draw(batch, hpText, x0 + panelW - MENU_PAD_X - layout.width, y0 - 26f);
+        }
         float headerMaxW = panelW - MENU_PAD_X * 2f;
         TextWidthMeasurer headerMeasurer = new TextWidthMeasurer() {
             @Override
@@ -2305,6 +2334,9 @@ final class MallOverlayRenderer {
             }
         };
         float maxColTextW = colW - MENU_CURSOR_GUTTER - 24f;
+        String equippedTag = Localization.t("npc.tag_equipped");
+        float prefixW = listMeasurer.measure(equippedTag + " ");
+        float maxBodyW = Math.max(40f, maxColTextW - prefixW);
         for (int i = 0; i < inventory.size(); i++) {
             int col = columns == 2 && i >= itemRows ? 1 : 0;
             int row = col == 1 ? i - itemRows : i;
@@ -2312,9 +2344,12 @@ final class MallOverlayRenderer {
             float textX = x0 + MENU_TEXT_X_OFFSET + col * colW;
             Item it = inventory.get(i);
             boolean equipped = (it == equippedWeapon || it == equippedArmor);
-            String rowText = truncateToWidth(formatInventoryRowLabel(it, equipped), maxColTextW, listMeasurer);
+            String bodyText = truncateToWidth(formatInventoryItemBody(it), maxBodyW, listMeasurer);
             hudFont.setColor(UiTheme.rowTextColor(i == clampedSel, it.enhanceLevel < 0, equipped, false));
-            hudFont.draw(batch, rowText, textX, rowY);
+            if (equipped) {
+                hudFont.draw(batch, equippedTag, textX, rowY);
+            }
+            hudFont.draw(batch, bodyText, textX + prefixW, rowY);
         }
         if (inventory.isEmpty()) {
             hudFont.setColor(UiTheme.TEXT_MUTED);
@@ -2646,6 +2681,9 @@ final class MallOverlayRenderer {
             hudFont.setColor(UiTheme.TEXT_MUTED);
             hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, npcDepositRowBaseline(y0, lineH, 0));
         } else {
+            String equippedTag = Localization.t("npc.tag_equipped");
+            layout.setText(hudFont, equippedTag + " ");
+            float prefixW = layout.width;
             int end = Math.min(items.size(), start + NPC_DEPOSIT_MAX_ROWS);
             for (int i = start; i < end; i++) {
                 float rowY = npcDepositRowBaseline(y0, lineH, i - start);
@@ -2659,18 +2697,18 @@ final class MallOverlayRenderer {
                 boolean selectable = (elig == DepositNpc.ActionStatus.OK && playerGold >= itemFee);
                 StringBuilder line = new StringBuilder();
                 line.append(DepositNpc.formatItemName(it));
-                if (equipped) {
-                    line.append(Localization.t("npc.tag_equipped"));
-                }
                 if (elig == DepositNpc.ActionStatus.MAX_ENHANCED) {
                     line.append(Localization.t("npc.tag_max"));
                 } else if (elig == DepositNpc.ActionStatus.NOT_ENHANCEABLE) {
                     line.append(Localization.t("npc.tag_invalid"));
                 }
                 hudFont.setColor(selectable
-                        ? UiTheme.rowTextColor(selected, false, false, false)
+                        ? UiTheme.rowTextColor(selected, false, equipped, false)
                         : UiTheme.TEXT_DISABLED);
-                hudFont.draw(batch, line.toString(), textX, rowY);
+                if (equipped) {
+                    hudFont.draw(batch, equippedTag, textX, rowY);
+                }
+                hudFont.draw(batch, line.toString(), textX + prefixW, rowY);
             }
         }
         hudFont.setColor(Color.WHITE);
@@ -2934,6 +2972,9 @@ final class MallOverlayRenderer {
             hudFont.setColor(UiTheme.TEXT_MUTED);
             hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, npcDepositRowBaseline(y0, lineH, 0));
         } else {
+            String equippedTag = Localization.t("npc.tag_equipped");
+            layout.setText(hudFont, equippedTag + " ");
+            float prefixW = layout.width;
             int end = Math.min(items.size(), start + NPC_DEPOSIT_MAX_ROWS);
             for (int i = start; i < end; i++) {
                 float rowY = npcDepositRowBaseline(y0, lineH, i - start);
@@ -2943,9 +2984,6 @@ final class MallOverlayRenderer {
                 boolean selectable;
                 StringBuilder line = new StringBuilder();
                 line.append(DepositNpc.formatItemName(it));
-                if (equipped) {
-                    line.append(Localization.t("npc.tag_equipped"));
-                }
                 if (step == 0) {
                     boolean elig = CustomShop.isEligibleBase(it);
                     selectable = CustomShop.isBaseRowSelectable(it, items.size(), playerGold, floorEvent);
@@ -2959,9 +2997,12 @@ final class MallOverlayRenderer {
                     }
                 }
                 hudFont.setColor(selectable
-                        ? UiTheme.rowTextColor(selected, it.enhanceLevel < 0, false, false)
+                        ? UiTheme.rowTextColor(selected, it.enhanceLevel < 0, equipped, false)
                         : UiTheme.TEXT_DISABLED);
-                hudFont.draw(batch, line.toString(), textX, rowY);
+                if (equipped) {
+                    hudFont.draw(batch, equippedTag, textX, rowY);
+                }
+                hudFont.draw(batch, line.toString(), textX + prefixW, rowY);
             }
         }
         hudFont.setColor(Color.WHITE);

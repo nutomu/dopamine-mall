@@ -24,9 +24,10 @@ public class MenuUiLayoutTest {
         Item sword = new Item(Item.Kind.UMBRELLA, 0, 0);
         sword.enhanceLevel = 2;
         String equippedRow = MallOverlayRenderer.formatInventoryRowLabel(sword, true);
+        assertTrue(equippedRow.startsWith("[E] "));
         assertTrue(equippedRow.contains(sword.kind.label()));
         assertTrue(equippedRow.contains("+2"));
-        assertTrue(equippedRow.contains("装備中"));
+        assertFalse(equippedRow.contains("装備中"));
         assertFalse(equippedRow.contains(String.valueOf(sword.kind.symbol)));
         assertFalse(equippedRow.startsWith("> "));
         assertFalse(equippedRow.contains(" - "));
@@ -34,9 +35,11 @@ public class MenuUiLayoutTest {
         Item potion = new Item(Item.Kind.DRINK, 0, 0);
         potion.count = 3;
         String stackRow = MallOverlayRenderer.formatInventoryRowLabel(potion, false);
+        assertTrue(stackRow.startsWith(MallOverlayRenderer.UNEQUIPPED_PREFIX_SPACER));
+        assertEquals(equippedRow.indexOf(sword.kind.label()), stackRow.indexOf(potion.kind.label()));
         assertTrue(stackRow.contains("x3"));
         assertFalse(stackRow.contains(String.valueOf(potion.kind.symbol)));
-        assertFalse(stackRow.contains("装備中"));
+        assertFalse(stackRow.contains("[E]"));
     }
 
     @Test

@@ -473,13 +473,13 @@ public class MallScreen implements Screen, InputProcessor {
     static final int MAX_INVENTORY = 24;
     private List<Item> items = new ArrayList<Item>();
     List<Item> inventory = new ArrayList<Item>();
-    private Item equippedWeapon = null;
+    Item equippedWeapon = null;
     Item equippedArmor = null;
     boolean showInventory = false;
     boolean showSkills = false;
     private int selectedSkill = 0;
     /** 持ち物一覧で現在選んでいる項目（ハイライト表示用）。 */
-    private int selectedItem = 0;
+    int selectedItem = 0;
 
     /** 現在押されているキー（keyDown で追加、keyUp で除去。長押し判定用）。 */
     java.util.Set<Integer> heldKeys = new java.util.HashSet<Integer>();
@@ -4219,11 +4219,13 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         // 武器・防具の装備（交換：持ち物が満杯でも個数が増えないため許可。Issue #76）
+        // 交換時は元スロットへ戻してリスト位置が飛ばないようにする（Issue #482）。
         boolean isWeapon = it.kind.type == Item.Type.WEAPON;
         Item current = isWeapon ? equippedWeapon : equippedArmor;
-        inventory.remove(index);
         if (current != null) {
-            inventory.add(current);
+            inventory.set(index, current);
+        } else {
+            inventory.remove(index);
         }
         if (isWeapon) {
             equippedWeapon = it;
@@ -4236,8 +4238,87 @@ public class MallScreen implements Screen, InputProcessor {
         recordEvent("equipped");
         turn++;
         enemyTurn();
-        // タスク48：装備した後も持ち物画面を自動で閉じる（使用時と同様）。
-        showInventory = false;
+        // Issue #482：装備後はリスト表示を維持し、敵ターンで gameOver になったときだけ強制クローズする。
+        if (gameOver) {
+            showInventory = false;
+        }
+        return true;
+    }
+
+    /**
+     * 持ち物一覧画面の表示用統合リスト（装備中の武器・防具＋未装備の持ち物、Issue #482 案A）。
+     * {@code inventory} 本体は変更せず、表示・選択対象のみ統合する。
+     */
+    static List<Item> buildInventoryMenuItems(List<Item> inventory,
+                                              Item equippedWeapon,
+                                              Item equippedArmor) {
+        return DepositNpc.buildMenuItems(inventory, equippedWeapon, equippedArmor);
+    }
+
+    /** 現在の持ち物一覧画面の表示用統合リストを返す（Issue #482）。 */
+    List<Item> inventoryMenuItems() {
+        return buildInventoryMenuItems(inventory, equippedWeapon, equippedArmor);
+    }
+
+    /**
+     * 持ち物一覧画面（統合ビュー）の項目を決定する（Issue #482）。
+     * 装備中アイテムを再選択した場合は装備を外し、未装備アイテムは従来どおり {@link #useItem(int)} を呼ぶ。
+     */
+    boolean activateInventoryMenuItem(int displayIndex) {
+        if (gameOver) {
+            return false;
+        }
+        List<Item> display = inventoryMenuItems();
+        if (displayIndex < 0 || displayIndex >= display.size()) {
+            return false;
+        }
+        Item target = display.get(displayIndex);
+        if (target == equippedWeapon) {
+            return unequipItem(true);
+        }
+        if (target == equippedArmor) {
+            return unequipItem(false);
+        }
+        for (int i = 0; i < inventory.size(); i++) {
+            if (inventory.get(i) == target) {
+                return useItem(i, true);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 装備中の武器または防具を外して持ち物へ戻す（Issue #482）。
+     * 持ち物が満杯の場合はメッセージを出してターン消費なしで止める。
+     */
+    boolean unequipItem(boolean weapon) {
+        Item current = weapon ? equippedWeapon : equippedArmor;
+        if (gameOver || current == null) {
+            return false;
+        }
+        if (inventory.size() >= MAX_INVENTORY) {
+            sfx.playCancel();
+            setMessage(Localization.t("msg.inv_full_unequip"));
+            return false;
+        }
+        if (!beginPlayerAction()) {
+            showInventory = false;
+            return true;
+        }
+        if (weapon) {
+            equippedWeapon = null;
+        } else {
+            equippedArmor = null;
+        }
+        inventory.add(0, current);
+        sfx.play(SoundEffects.Se.EQUIP);
+        setMessage(Localization.t("msg.unequipped", current.kind.label()));
+        recordEvent("unequipped");
+        turn++;
+        enemyTurn();
+        if (gameOver) {
+            showInventory = false;
+        }
         return true;
     }
 
@@ -8363,14 +8444,14 @@ public class MallScreen implements Screen, InputProcessor {
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                     || keycode == Input.Keys.DPAD_CENTER
                     || keycode == Input.Keys.CENTER || keycode == Input.Keys.ENTER) {
-                recordLastAction("use_item", useItem(selectedItem));
+                recordLastAction("use_item", activateInventoryMenuItem(selectedItem));
                 clampSelectedItem();
                 return true;
             }
             int index = numberKeyIndex(keycode);
             if (index >= 0) {
                 selectedItem = index;
-                recordLastAction("use_item", useItem(index));
+                recordLastAction("use_item", activateInventoryMenuItem(index));
                 clampSelectedItem();
             }
             return true;
@@ -8765,10 +8846,11 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 持ち物一覧の選択項目を移動する（端で折り返す。空なら何もしない）。 */
     private boolean moveSelection(int delta) {
-        if (inventory.isEmpty()) {
+        int size = inventoryMenuItems().size();
+        if (size <= 0) {
             return false;
         }
-        selectedItem = (selectedItem + delta + inventory.size()) % inventory.size();
+        selectedItem = (selectedItem + delta + size) % size;
         return true;
     }
 
@@ -8777,10 +8859,11 @@ public class MallScreen implements Screen, InputProcessor {
      * 1列表示（10個以下）のときは移動せず false を返す。
      */
     private boolean moveSelectionColumn() {
-        if (inventory.isEmpty()) {
+        int size = inventoryMenuItems().size();
+        if (size <= 0) {
             return false;
         }
-        int next = MallOverlayRenderer.moveInventoryColumn(selectedItem, inventory.size());
+        int next = MallOverlayRenderer.moveInventoryColumn(selectedItem, size);
         if (next == selectedItem) {
             return false;
         }
@@ -8788,12 +8871,13 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
-    /** 選択項目が持ち物の範囲に収まるようにする（使って減ったあと用）。 */
-    private void clampSelectedItem() {
-        if (inventory.isEmpty()) {
+    /** 選択項目が持ち物一覧（統合ビュー）の範囲に収まるようにする（使って減ったあと用）。 */
+    void clampSelectedItem() {
+        int size = inventoryMenuItems().size();
+        if (size <= 0) {
             selectedItem = 0;
-        } else if (selectedItem >= inventory.size()) {
-            selectedItem = inventory.size() - 1;
+        } else if (selectedItem >= size) {
+            selectedItem = size - 1;
         }
     }
 
@@ -9993,7 +10077,8 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_inventory", true);
                 return true;
             }
-            for (int i = 0; i < inventory.size(); i++) {
+            List<Item> displayItems = inventoryMenuItems();
+            for (int i = 0; i < displayItems.size(); i++) {
                 int col = columns == 2 && i >= itemRows ? 1 : 0;
                 int row = col == 1 ? i - itemRows : i;
                 float rx = x0 + 12f + col * colW;
@@ -10002,7 +10087,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (v.x >= rx && v.x < rx + colW - 8
                         && v.y >= ry && v.y < ry + lineH) {
                     if (i == selectedItem) {
-                        recordLastAction("use_item", useItem(selectedItem));
+                        recordLastAction("use_item", activateInventoryMenuItem(selectedItem));
                         clampSelectedItem();
                     } else {
                         selectedItem = i;
@@ -11044,8 +11129,8 @@ public class MallScreen implements Screen, InputProcessor {
         } else if (showSkills) {
             opts.add(Localization.t("quick.dp.hit_and_away"));
             opts.add(Localization.t("quick.dp.tackle"));
-        } else if (showInventory && !inventory.isEmpty()) {
-            for (Item it : inventory) {
+        } else if (showInventory) {
+            for (Item it : inventoryMenuItems()) {
                 opts.add(it.kind.label());
             }
         }
@@ -11093,8 +11178,9 @@ public class MallScreen implements Screen, InputProcessor {
             int npcCount = npcMenuItems().size();
             return npcCount <= 0 ? -1 : Math.max(0, Math.min(selectedNpcItem, npcCount - 1));
         }
-        if (showInventory && !inventory.isEmpty()) {
-            return Math.max(0, Math.min(selectedItem, inventory.size() - 1));
+        if (showInventory) {
+            int invCount = inventoryMenuItems().size();
+            return invCount <= 0 ? -1 : Math.max(0, Math.min(selectedItem, invCount - 1));
         }
         return -1;
     }
@@ -13240,11 +13326,12 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     private float[] inventoryGeometry() {
-        return overlayRenderer.inventoryGeometry(inventory.size());
+        return overlayRenderer.inventoryGeometry(inventoryMenuItems().size());
     }
 
     private void drawInventory() {
-        overlayRenderer.drawInventory(inventory, selectedItem, equippedWeapon, equippedArmor);
+        overlayRenderer.drawInventory(inventoryMenuItems(), inventory.size(), selectedItem,
+                equippedWeapon, equippedArmor, playerHp, playerMaxHp(), flashTimer > 0f);
     }
 
     private float[] stairsConfirmGeometry() {
