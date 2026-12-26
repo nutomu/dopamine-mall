@@ -263,30 +263,70 @@ public final class LowerMallStyle {
         return shopFacadeRoomAt(floor, x, y) != null;
     }
 
+    /** 店種別看板デカール（ブティック・雑貨屋・カフェ・書店）かどうか（Issue #477）。 */
+    public static boolean isShopSignDecal(int decalKind) {
+        return decalKind == MallScreen.DECAL_SIGN_BOUTIQUE
+                || decalKind == MallScreen.DECAL_SIGN_GENERAL
+                || decalKind == MallScreen.DECAL_SIGN_CAFE
+                || decalKind == MallScreen.DECAL_SIGN_BOOKSTORE;
+    }
+
+    /** 店種に対応する店舗看板デカール種別を返す（Issue #477）。 */
+    public static int shopSignDecalKind(TenantShopType shopType) {
+        if (shopType == null) {
+            return MallScreen.DECAL_SIGN_GENERAL;
+        }
+        switch (shopType) {
+            case BOUTIQUE:
+                return MallScreen.DECAL_SIGN_BOUTIQUE;
+            case CAFE:
+                return MallScreen.DECAL_SIGN_CAFE;
+            case BOOKSTORE:
+                return MallScreen.DECAL_SIGN_BOOKSTORE;
+            case GENERAL_STORE:
+            default:
+                return MallScreen.DECAL_SIGN_GENERAL;
+        }
+    }
+
     /**
-     * テナント店舗の店構え壁（南外壁）に貼る壁デカール種別を決定的に返す。
-     * 入口ドアのすぐ隣には看板（{@link MallScreen#DECAL_SIGN}）を優先し、
-     * それ以外は店種に応じてショーウィンドウ・ポスター・看板を組み合わせる。
+     * 店舗看板以外の店構え壁デカール（ショーウィンドウ・ポスター）を決定的に返す（Issue #477）。
+     * 4店種共通で看板は入口付近の1枚に限定するため、それ以外の店構え壁には看板を返さない。
      */
-    public static int shopFacadeDecalKind(Floor floor, RoomInfo shopRoom, int x, int y) {
-        boolean nearDoor = (x > 0 && floor.doors[x - 1][y])
-                || (x < floor.w - 1 && floor.doors[x + 1][y]);
+    public static int shopFacadeNonSignDecalKind(RoomInfo shopRoom, int x) {
         int offset = Math.abs(x - shopRoom.x0) & 1;
         switch (shopRoom.shopType) {
             case BOUTIQUE:
-                return nearDoor ? MallScreen.DECAL_SIGN_BOUTIQUE
-                        : (offset == 0 ? MallScreen.DECAL_WINDOW_BOUTIQUE : MallScreen.DECAL_POSTER);
+                return offset == 0 ? MallScreen.DECAL_WINDOW_BOUTIQUE : MallScreen.DECAL_POSTER;
             case CAFE:
-                return nearDoor ? MallScreen.DECAL_SIGN_CAFE
-                        : (offset == 0 ? MallScreen.DECAL_WINDOW_CAFE : MallScreen.DECAL_SIGN_CAFE);
+                return offset == 0 ? MallScreen.DECAL_WINDOW_CAFE : MallScreen.DECAL_POSTER;
             case BOOKSTORE:
-                return nearDoor ? MallScreen.DECAL_SIGN_BOOKSTORE
-                        : (offset == 0 ? MallScreen.DECAL_POSTER : MallScreen.DECAL_WINDOW_BOOKSTORE);
+                return offset == 0 ? MallScreen.DECAL_POSTER : MallScreen.DECAL_WINDOW_BOOKSTORE;
             case GENERAL_STORE:
             default:
-                return nearDoor ? MallScreen.DECAL_SIGN_GENERAL
-                        : (offset == 0 ? MallScreen.DECAL_POSTER : MallScreen.DECAL_SIGN_GENERAL);
+                return MallScreen.DECAL_POSTER;
         }
+    }
+
+    /**
+     * テナント店舗の店構え壁（南外壁）に貼る壁デカール種別を決定的に返す。
+     * 入口ドアのすぐ隣には店種別看板を優先し、それ以外はショーウィンドウ・ポスターを組み合わせる（Issue #477）。
+     */
+    public static int shopFacadeDecalKind(Floor floor, RoomInfo shopRoom, int x, int y) {
+        return shopFacadeDecalKind(floor, shopRoom, x, y, true);
+    }
+
+    /**
+     * テナント店舗の店構え壁（南外壁）に貼る壁デカール種別を決定的に返す（Issue #477）。
+     * {@code allowSign} が {@code false} のときは入口脇でも看板を返さず、ショーウィンドウ／ポスターを返す。
+     */
+    public static int shopFacadeDecalKind(Floor floor, RoomInfo shopRoom, int x, int y, boolean allowSign) {
+        boolean nearDoor = (x > 0 && floor.doors[x - 1][y])
+                || (x < floor.w - 1 && floor.doors[x + 1][y]);
+        if (allowSign && nearDoor) {
+            return shopSignDecalKind(shopRoom.shopType);
+        }
+        return shopFacadeNonSignDecalKind(shopRoom, x);
     }
 
     /** 壁タイルの役割カテゴリを判定する。 */

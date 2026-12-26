@@ -20,8 +20,10 @@ import com.badlogic.gdx.utils.viewport.Viewport;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 /**
  * M2：ダンジョン生成とターン制移動のテスト実装。
@@ -165,6 +167,8 @@ public class MallScreen implements Screen, InputProcessor {
     static final int DECAL_SIGN_GENERAL = 9;
     static final int DECAL_SIGN_CAFE = 10;
     static final int DECAL_SIGN_BOOKSTORE = 11;
+    /** 店舗看板デカールの描画スケール（現行の半分サイズ、Issue #477）。 */
+    static final float SHOP_SIGN_DECAL_SCALE = 0.5f;
     static final int VIEW_W = 1280;
     /** 画面の高さ（Q40・決定73で 800 → 720 に変更。16:9）。 */
     static final int VIEW_H = 720;
@@ -12330,10 +12334,39 @@ public class MallScreen implements Screen, InputProcessor {
         // 壁は未入室の部屋でも明るいため、デカールも暗闇に追従して明るい。
         int decal = wallDecalKind[x][y];
         if (decal >= 0) {
+            computeWallDecalBounds(decal, px, py, tmpWallDecalRect);
             batch.draw(sprites.wallDecalTexture(floorNumber <= 50, decal),
-                    px - TILE / 2f, py - TILE / 2f, TILE, WALL_DECO_H);
+                    tmpWallDecalRect[0], tmpWallDecalRect[1],
+                    tmpWallDecalRect[2], tmpWallDecalRect[3]);
         }
     }
+
+    /**
+     * 壁デカールの描画矩形（{x, y, width, height}）を計算する（Issue #477）。
+     * 店種別看板（DECAL_SIGN_BOUTIQUE〜BOOKSTORE）は現行の半分サイズにし、
+     * 壁前面（WALL_DECO_H）の上半分・横中央へ寄せて配置する。
+     * それ以外のデカール（ショーウィンドウ・ポスター・汎用看板等）は従来どおり全面（TILE × WALL_DECO_H）。
+     */
+    static void computeWallDecalBounds(int decalKind, float px, float py, float[] outRect) {
+        float baseX = px - TILE / 2f;
+        float baseY = py - TILE / 2f;
+        if (LowerMallStyle.isShopSignDecal(decalKind)) {
+            float w = TILE * SHOP_SIGN_DECAL_SCALE;
+            float h = WALL_DECO_H * SHOP_SIGN_DECAL_SCALE;
+            outRect[0] = baseX + (TILE - w) * 0.5f;
+            outRect[1] = baseY + WALL_DECO_H - h;
+            outRect[2] = w;
+            outRect[3] = h;
+        } else {
+            outRect[0] = baseX;
+            outRect[1] = baseY;
+            outRect[2] = TILE;
+            outRect[3] = WALL_DECO_H;
+        }
+    }
+
+    /** 描画ループ内で使い回す壁デカール矩形バッファ（GC削減）。 */
+    private final float[] tmpWallDecalRect = new float[4];
 
     /** 壁装飾の配置（フロアごとに1回計算してキャッシュ）。
      * wallDecoKind: -1=なし、0=スーパー、1=ゲームセンター。
@@ -12447,12 +12480,41 @@ public class MallScreen implements Screen, InputProcessor {
                 outDecalKind[x][y] = -1;
             }
         }
-        // Issue #454 第1段階：テナント店舗の通路側外壁（南壁・店構え）へ
-        // 入口脇の看板・ショーウィンドウ・ポスターを決定的に先行配置する。
+        // Issue #454 / #477：テナント店舗の通路側外壁（南壁・店構え）へ
+        // 先に「1店舗につき入口脇へ看板1枚のみ」を確定配置し、残りの店構え壁へ
+        // ショーウィンドウ・ポスターを決定的に配置する（4店種共通ルール）。
         // 既存ポリシー（隣接デカール禁止・手前大型家具重複禁止・壁タイルのみ）を厳守。
+        Set<Integer> signPlacedRooms = new HashSet<Integer>();
         for (int y = 1; y < targetFloor.h - 1; y++) {
             for (int x = 1; x < targetFloor.w - 1; x++) {
                 if (decoKind[x][y] >= 0) {
+                    continue;
+                }
+                RoomInfo shopRoom = LowerMallStyle.shopFacadeRoomAt(targetFloor, x, y);
+                if (shopRoom == null || signPlacedRooms.contains(shopRoom.roomId)) {
+                    continue;
+                }
+                Floor.Tile south = targetFloor.tiles[x][y + 1];
+                if (south == Floor.Tile.WALL
+                        || isTallWallFrontFurniture(south)
+                        || targetFloor.isInBossRoom(x, y + 1)) {
+                    continue;
+                }
+                if ((x > 0 && outDecalKind[x - 1][y] >= 0)
+                        || (x < targetFloor.w - 1 && outDecalKind[x + 1][y] >= 0)) {
+                    continue;
+                }
+                boolean nearDoor = (x > 0 && targetFloor.doors[x - 1][y])
+                        || (x < targetFloor.w - 1 && targetFloor.doors[x + 1][y]);
+                if (nearDoor) {
+                    outDecalKind[x][y] = LowerMallStyle.shopSignDecalKind(shopRoom.shopType);
+                    signPlacedRooms.add(shopRoom.roomId);
+                }
+            }
+        }
+        for (int y = 1; y < targetFloor.h - 1; y++) {
+            for (int x = 1; x < targetFloor.w - 1; x++) {
+                if (decoKind[x][y] >= 0 || outDecalKind[x][y] >= 0) {
                     continue;
                 }
                 RoomInfo shopRoom = LowerMallStyle.shopFacadeRoomAt(targetFloor, x, y);
@@ -12469,10 +12531,8 @@ public class MallScreen implements Screen, InputProcessor {
                         || (x < targetFloor.w - 1 && outDecalKind[x + 1][y] >= 0)) {
                     continue;
                 }
-                boolean nearDoor = (x > 0 && targetFloor.doors[x - 1][y])
-                        || (x < targetFloor.w - 1 && targetFloor.doors[x + 1][y]);
-                if (nearDoor || ((x - shopRoom.x0) % 2 == 1)) {
-                    outDecalKind[x][y] = LowerMallStyle.shopFacadeDecalKind(targetFloor, shopRoom, x, y);
+                if ((x - shopRoom.x0) % 2 == 1) {
+                    outDecalKind[x][y] = LowerMallStyle.shopFacadeNonSignDecalKind(shopRoom, x);
                 }
             }
         }
@@ -12481,7 +12541,8 @@ public class MallScreen implements Screen, InputProcessor {
             for (int y = 0; y < targetFloor.h - 1; y++) {
                 if (targetFloor.tiles[x][y] != Floor.Tile.WALL
                         || decoKind[x][y] >= 0
-                        || outDecalKind[x][y] >= 0) {
+                        || outDecalKind[x][y] >= 0
+                        || LowerMallStyle.isShopFacadeWall(targetFloor, x, y)) {
                     continue;
                 }
                 Floor.Tile south = targetFloor.tiles[x][y + 1];

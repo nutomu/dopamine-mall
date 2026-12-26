@@ -175,4 +175,132 @@ public class LowerMallStyleTest {
             assertNotEquals(Sprites.Prop.VENDING, p);
         }
     }
+
+    @Test
+    public void eachTenantShopPlacesAtMostOneSignNearEntranceAcrossAllShopTypes() {
+        for (TenantShopType shopType : TenantShopType.values()) {
+            Floor f = new Floor(FloorType.TENANT, 16, 12);
+            for (int x = 0; x < f.w; x++) {
+                f.tiles[x][0] = Floor.Tile.WALL;
+                f.tiles[x][f.h - 1] = Floor.Tile.WALL;
+            }
+            for (int y = 0; y < f.h; y++) {
+                f.tiles[0][y] = Floor.Tile.WALL;
+                f.tiles[f.w - 1][y] = Floor.Tile.WALL;
+            }
+            // 横幅の広いテナント店舗（x=2..12, y=2..6）、南壁中央(7,6)に入口ドア
+            int roomId = f.addRoom(2, 2, 12, 6);
+            for (int x = 2; x <= 12; x++) {
+                f.tiles[x][2] = Floor.Tile.WALL;
+                f.tiles[x][6] = Floor.Tile.WALL;
+            }
+            for (int y = 2; y <= 6; y++) {
+                f.tiles[2][y] = Floor.Tile.WALL;
+                f.tiles[12][y] = Floor.Tile.WALL;
+            }
+            f.tiles[7][6] = Floor.Tile.FLOOR;
+            f.doors[7][6] = true;
+            RoomInfo room = new RoomInfo(roomId, 2, 2, 12, 6, 1, false);
+            room.shopType = shopType;
+            f.rooms.add(room);
+
+            int[][] decoKind = new int[f.w][f.h];
+            int[][] decoSlice = new int[f.w][f.h];
+            int[][] decals = new int[f.w][f.h];
+            MallScreen.computeWallDeco(f, decoKind, decoSlice);
+            MallScreen.computeWallDecals(f, decoKind, decals);
+
+            int signCount = 0;
+            int expectedSign = LowerMallStyle.shopSignDecalKind(shopType);
+            for (int x = 3; x <= 11; x++) {
+                int d = decals[x][6];
+                assertNotEquals("Generic DECAL_SIGN must not appear on shop facade",
+                        MallScreen.DECAL_SIGN, d);
+                if (LowerMallStyle.isShopSignDecal(d)) {
+                    signCount++;
+                    assertEquals("Sign decal must match shopType " + shopType, expectedSign, d);
+                    boolean nearDoor = f.doors[x - 1][6] || f.doors[x + 1][6];
+                    assertTrue("Shop sign must be placed adjacent to entrance door for " + shopType, nearDoor);
+                }
+            }
+            assertEquals("Each shop facade must have exactly 1 sign for " + shopType, 1, signCount);
+        }
+
+        // 生成フロア全体でも1店舗あたり看板は最大1枚であること
+        for (int floorNum = 1; floorNum <= 25; floorNum++) {
+            Floor f = FloorGenerator.generate(floorNum, 4770L + floorNum * 17L);
+            int[][] decoKind = new int[f.w][f.h];
+            int[][] decoSlice = new int[f.w][f.h];
+            int[][] decals = new int[f.w][f.h];
+            MallScreen.computeWallDeco(f, decoKind, decoSlice);
+            MallScreen.computeWallDecals(f, decoKind, decals);
+
+            for (int i = 0; i < f.rooms.size(); i++) {
+                RoomInfo room = f.rooms.get(i);
+                if (!room.hasEntrance() || room.bossRoom || room.shopType == null) {
+                    continue;
+                }
+                int signCount = 0;
+                for (int x = room.x0 + 1; x < room.x1; x++) {
+                    int y = room.y1;
+                    if (!f.inBounds(x, y)) {
+                        continue;
+                    }
+                    int d = decals[x][y];
+                    if (LowerMallStyle.isShopSignDecal(d)) {
+                        signCount++;
+                    }
+                    if (LowerMallStyle.isShopFacadeWall(f, x, y)) {
+                        assertNotEquals("Shop facade must not receive generic DECAL_SIGN",
+                                MallScreen.DECAL_SIGN, d);
+                    }
+                }
+                assertTrue("Shop room " + room.roomId + " on floor " + floorNum
+                        + " must have at most 1 sign, got " + signCount, signCount <= 1);
+            }
+        }
+    }
+
+    @Test
+    public void shopSignDecalBoundsAreHalfSizeInUpperHalfOfWallFront() {
+        float px = 200f;
+        float py = 300f;
+        float baseX = px - MallScreen.TILE / 2f;
+        float baseY = py - MallScreen.TILE / 2f;
+        float[] rect = new float[4];
+
+        int[] shopSigns = {
+            MallScreen.DECAL_SIGN_BOUTIQUE,
+            MallScreen.DECAL_SIGN_GENERAL,
+            MallScreen.DECAL_SIGN_CAFE,
+            MallScreen.DECAL_SIGN_BOOKSTORE
+        };
+        for (int sign : shopSigns) {
+            MallScreen.computeWallDecalBounds(sign, px, py, rect);
+            assertEquals("Shop sign width should be half of TILE",
+                    MallScreen.TILE * 0.5f, rect[2], 0.001f);
+            assertEquals("Shop sign height should be half of WALL_DECO_H",
+                    MallScreen.WALL_DECO_H * 0.5f, rect[3], 0.001f);
+            assertEquals("Shop sign should be horizontally centered",
+                    baseX + MallScreen.TILE * 0.25f, rect[0], 0.001f);
+            assertEquals("Shop sign should start at upper half of wall front",
+                    baseY + MallScreen.WALL_DECO_H * 0.5f, rect[1], 0.001f);
+            assertEquals("Shop sign top should align with wall front top",
+                    baseY + MallScreen.WALL_DECO_H, rect[1] + rect[3], 0.001f);
+        }
+
+        // 汎用看板・ポスター・ショーウィンドウは従来どおり全面
+        int[] fullSizeDecals = {
+            MallScreen.DECAL_SIGN,
+            MallScreen.DECAL_POSTER,
+            MallScreen.DECAL_WINDOW_CAFE
+        };
+        for (int decal : fullSizeDecals) {
+            MallScreen.computeWallDecalBounds(decal, px, py, rect);
+            assertEquals(baseX, rect[0], 0.001f);
+            assertEquals(baseY, rect[1], 0.001f);
+            assertEquals((float) MallScreen.TILE, rect[2], 0.001f);
+            assertEquals((float) MallScreen.WALL_DECO_H, rect[3], 0.001f);
+        }
+    }
 }
