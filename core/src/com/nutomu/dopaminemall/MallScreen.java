@@ -475,6 +475,8 @@ public class MallScreen implements Screen, InputProcessor {
     List<Item> inventory = new ArrayList<Item>();
     Item equippedWeapon = null;
     Item equippedArmor = null;
+    /** 持ち物一覧の表示順（装備・解除で自動移動せず、明示的な整理操作で並べ替える。Issue #501）。 */
+    final List<Item> inventoryDisplayOrder = new ArrayList<Item>();
     boolean showInventory = false;
     boolean showSkills = false;
     private int selectedSkill = 0;
@@ -4419,9 +4421,134 @@ public class MallScreen implements Screen, InputProcessor {
         return DepositNpc.buildMenuItems(inventory, equippedWeapon, equippedArmor);
     }
 
-    /** 現在の持ち物一覧画面の表示用統合リストを返す（Issue #482）。 */
+    /** 持ち物一覧の表示順を現在の装備・持ち物集合と同期する（既出アイテムの位置を維持。Issue #501）。 */
+    static void syncInventoryDisplayOrder(List<Item> order, List<Item> inventory,
+                                          Item equippedWeapon, Item equippedArmor) {
+        if (order.isEmpty()) {
+            if (equippedWeapon != null) {
+                order.add(equippedWeapon);
+            }
+            if (equippedArmor != null && equippedArmor != equippedWeapon) {
+                order.add(equippedArmor);
+            }
+            if (inventory != null) {
+                for (int i = 0; i < inventory.size(); i++) {
+                    Item it = inventory.get(i);
+                    if (it != null && !DepositNpc.containsIdentity(order, it)) {
+                        order.add(it);
+                    }
+                }
+            }
+            return;
+        }
+        for (int i = order.size() - 1; i >= 0; i--) {
+            Item it = order.get(i);
+            boolean exists = (it == equippedWeapon) || (it == equippedArmor)
+                    || (inventory != null && DepositNpc.containsIdentity(inventory, it));
+            if (!exists) {
+                order.remove(i);
+            }
+        }
+        if (inventory != null) {
+            for (int i = 0; i < inventory.size(); i++) {
+                Item it = inventory.get(i);
+                if (it != null && !DepositNpc.containsIdentity(order, it)) {
+                    order.add(it);
+                }
+            }
+        }
+        if (equippedWeapon != null && !DepositNpc.containsIdentity(order, equippedWeapon)) {
+            order.add(equippedWeapon);
+        }
+        if (equippedArmor != null && !DepositNpc.containsIdentity(order, equippedArmor)) {
+            order.add(equippedArmor);
+        }
+    }
+
+    /** 整理ソート用のカテゴリ優先度（武器→防具→投擲→ガジェット→消耗品、Issue #501）。 */
+    static int inventorySortCategoryRank(Item.Category category) {
+        if (category == Item.Category.WEAPON) return 0;
+        if (category == Item.Category.ARMOR) return 1;
+        if (category == Item.Category.RANGED) return 2;
+        if (category == Item.Category.GADGET) return 3;
+        return 4;
+    }
+
+    /**
+     * 持ち物一覧を「装備中（武器→防具）→ カテゴリ順 → 名前・強化値順（降順）」で並べ替える（Issue #501）。
+     * {@code inventory} 本体も未装備分の並び順を同期する。
+     */
+    static void sortInventoryOrder(List<Item> order, List<Item> inventory,
+                                   final Item equippedWeapon, final Item equippedArmor) {
+        syncInventoryDisplayOrder(order, inventory, equippedWeapon, equippedArmor);
+        java.util.Collections.sort(order, new java.util.Comparator<Item>() {
+            @Override
+            public int compare(Item a, Item b) {
+                int eqA = (a == equippedWeapon) ? 0 : (a == equippedArmor ? 1 : 2);
+                int eqB = (b == equippedWeapon) ? 0 : (b == equippedArmor ? 1 : 2);
+                if (eqA != eqB) {
+                    return eqA - eqB;
+                }
+                int catA = inventorySortCategoryRank(a.kind.category());
+                int catB = inventorySortCategoryRank(b.kind.category());
+                if (catA != catB) {
+                    return catA - catB;
+                }
+                int nameCmp = a.kind.label().compareTo(b.kind.label());
+                if (nameCmp != 0) {
+                    return nameCmp;
+                }
+                int kindCmp = a.kind.ordinal() - b.kind.ordinal();
+                if (kindCmp != 0) {
+                    return kindCmp;
+                }
+                if (a.enhanceLevel != b.enhanceLevel) {
+                    return b.enhanceLevel - a.enhanceLevel;
+                }
+                if (a.count != b.count) {
+                    return b.count - a.count;
+                }
+                int modA = CustomShop.isCustomized(a) ? 0 : 1;
+                int modB = CustomShop.isCustomized(b) ? 0 : 1;
+                return modA - modB;
+            }
+        });
+        if (inventory != null) {
+            inventory.clear();
+            for (int i = 0; i < order.size(); i++) {
+                Item it = order.get(i);
+                if (it != equippedWeapon && it != equippedArmor) {
+                    inventory.add(it);
+                }
+            }
+        }
+    }
+
+    /** 持ち物整理キー（ゲームパッドY／キーボードH、Issue #501）かどうか。 */
+    static boolean isInventorySortKey(int keycode) {
+        return keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.H;
+    }
+
+    /** 現在の持ち物一覧画面の表示用統合リストを返す（Issue #482 / #501）。 */
     List<Item> inventoryMenuItems() {
-        return buildInventoryMenuItems(inventory, equippedWeapon, equippedArmor);
+        syncInventoryDisplayOrder(inventoryDisplayOrder, inventory, equippedWeapon, equippedArmor);
+        return inventoryDisplayOrder;
+    }
+
+    /** 持ち物一覧を明示的に整理し、選択中だったアイテム（個体参照）へカーソルを追従させる（Issue #501）。 */
+    boolean sortInventoryMenu() {
+        List<Item> display = inventoryMenuItems();
+        if (display.size() < 2) {
+            return false;
+        }
+        Item selected = (selectedItem >= 0 && selectedItem < display.size())
+                ? display.get(selectedItem) : null;
+        sortInventoryOrder(inventoryDisplayOrder, inventory, equippedWeapon, equippedArmor);
+        if (selected != null) {
+            focusInventoryMenuItem(selected);
+        }
+        clampSelectedItem();
+        return true;
     }
 
     /**
@@ -8633,6 +8760,14 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("menu_right", moved);
                 return true;
             }
+            if (isInventorySortKey(keycode)) {
+                boolean sorted = sortInventoryMenu();
+                if (sorted) {
+                    sfx.playSelect();
+                }
+                recordLastAction("sort_inventory", sorted);
+                return true;
+            }
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                     || keycode == Input.Keys.DPAD_CENTER
                     || keycode == Input.Keys.CENTER || keycode == Input.Keys.ENTER) {
@@ -9584,6 +9719,7 @@ public class MallScreen implements Screen, InputProcessor {
         showNpcMenu = false;
         activeNpc = null;
         customShop.reset();
+        inventoryDisplayOrder.clear();
         npcDialog.clearDone();
         runTitle = encyclopedia.selectedTitle();
         playerGold = runTitle.bonusStartGold;
@@ -10224,6 +10360,16 @@ public class MallScreen implements Screen, InputProcessor {
                 showInventory = false;
                 sfx.playCancel();
                 recordLastAction("close_inventory", true);
+                return true;
+            }
+            MallOverlayRenderer.inventorySortButtonBounds(x0, y0, panelW, panelH, customTouchBtnGeom);
+            if (MallOverlayRenderer.isPointInRect(v.x, v.y, customTouchBtnGeom[0], customTouchBtnGeom[1],
+                    customTouchBtnGeom[2], customTouchBtnGeom[3])) {
+                boolean sorted = sortInventoryMenu();
+                if (sorted) {
+                    sfx.playSelect();
+                }
+                recordLastAction("sort_inventory", sorted);
                 return true;
             }
             List<Item> displayItems = inventoryMenuItems();

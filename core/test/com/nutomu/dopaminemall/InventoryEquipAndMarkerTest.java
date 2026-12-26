@@ -29,6 +29,7 @@ public class InventoryEquipAndMarkerTest {
         screen.floor = FloorGenerator.generate(1, 48201L);
         screen.enemies.clear();
         screen.inventory.clear();
+        screen.inventoryDisplayOrder.clear();
         screen.equippedWeapon = null;
         screen.equippedArmor = null;
         screen.showInventory = true;
@@ -135,8 +136,9 @@ public class InventoryEquipAndMarkerTest {
         List<Item> after = screen.inventoryMenuItems();
         assertTrue("初回装備後も持ち物リストが開いたままであること", screen.showInventory);
         assertSame("武器が装備されること", weapon, screen.equippedWeapon);
-        assertEquals("先頭へ移った装備品へカーソルが追従すること", 0, screen.selectedItem);
+        assertEquals("装備しても自動で先頭へ移動せず元の位置（index 1）に留まること", 1, screen.selectedItem);
         assertSame("カーソルが操作した武器を指していること", weapon, after.get(screen.selectedItem));
+        assertSame("先頭アイテム（ドリンク）の並びが変わらないこと", drink, after.get(0));
 
         // そのまま再選択してもドリンクを誤爆せず武器が外れること
         assertTrue(screen.activateInventoryMenuItem(screen.selectedItem));
@@ -146,7 +148,7 @@ public class InventoryEquipAndMarkerTest {
     }
 
     @Test
-    public void firstArmorEquipWhileWeaponEquippedFollowsEquippedArmorCursor() {
+    public void firstArmorEquipWhileWeaponEquippedKeepsPositionInPlace() {
         MallScreen screen = createScreenWithOpenInventory();
         Item weapon = new Item(Item.Kind.UMBRELLA, 0, 0);
         Item drink = new Item(Item.Kind.DRINK, 0, 0);
@@ -162,12 +164,12 @@ public class InventoryEquipAndMarkerTest {
 
         List<Item> after = screen.inventoryMenuItems();
         assertSame("防具が装備されること", armor, screen.equippedArmor);
-        assertEquals("防具の新表示位置（index 1）へカーソルが追従すること", 1, screen.selectedItem);
+        assertEquals("装備しても自動で移動せず元の位置（index 2）に留まること", 2, screen.selectedItem);
         assertSame("カーソルが操作した防具を指していること", armor, after.get(screen.selectedItem));
     }
 
     @Test
-    public void unequippingWeaponWhileArmorEquippedFollowsUnequippedWeaponCursor() {
+    public void unequippingWeaponWhileArmorEquippedKeepsPositionInPlace() {
         MallScreen screen = createScreenWithOpenInventory();
         Item weapon = new Item(Item.Kind.UMBRELLA, 0, 0);
         Item armor = new Item(Item.Kind.APRON, 0, 0);
@@ -185,7 +187,7 @@ public class InventoryEquipAndMarkerTest {
         assertTrue("解除後も持ち物リストが開いたままであること", screen.showInventory);
         assertNull("武器が外れること", screen.equippedWeapon);
         assertSame("防具は装備されたままであること", armor, screen.equippedArmor);
-        assertEquals("外した武器の新表示位置（index 1）へカーソルが追従すること", 1, screen.selectedItem);
+        assertEquals("外した武器が元の位置（index 0）に留まること", 0, screen.selectedItem);
         assertSame("カーソルが防具ではなく外した武器を指していること", weapon, after.get(screen.selectedItem));
 
         // そのまま再選択しても防具が外れず武器が再装備されること
@@ -193,6 +195,59 @@ public class InventoryEquipAndMarkerTest {
         screen.clampSelectedItem();
         assertSame("武器が再装備されること", weapon, screen.equippedWeapon);
         assertSame("防具が誤って外れていないこと", armor, screen.equippedArmor);
+    }
+
+    @Test
+    public void sortInventoryOrdersEquippedThenCategoryThenNameAndEnhanceDescAndFollowsSelectedItem() {
+        MallScreen screen = createScreenWithOpenInventory();
+        Item drink = new Item(Item.Kind.DRINK, 0, 0);
+        Item dart = new Item(Item.Kind.MEDAL, 0, 0);
+        Item umbrellaWeak = new Item(Item.Kind.UMBRELLA, 0, 0);
+        umbrellaWeak.enhanceLevel = -2;
+        Item umbrellaStrong = new Item(Item.Kind.UMBRELLA, 0, 0);
+        umbrellaStrong.enhanceLevel = 4;
+        Item equippedArmor = new Item(Item.Kind.APRON, 0, 0);
+        Item equippedWeapon = new Item(Item.Kind.FRYING_PAN, 0, 0);
+
+        screen.inventory.add(drink);
+        screen.inventory.add(umbrellaWeak);
+        screen.inventory.add(dart);
+        screen.inventory.add(umbrellaStrong);
+        screen.inventory.add(equippedArmor);
+        screen.inventory.add(equippedWeapon);
+
+        // 初期表示キャッシュを作成してから装備（自動移動しない）
+        List<Item> initial = screen.inventoryMenuItems();
+        assertEquals(6, initial.size());
+        assertTrue(screen.activateInventoryMenuItem(5)); // equippedWeapon を装備（index 5のまま）
+        assertTrue(screen.activateInventoryMenuItem(4)); // equippedArmor を装備（index 4のまま）
+        // 選択中を umbrellaStrong（index 3）に合わせる
+        screen.selectedItem = 3;
+        assertSame(umbrellaStrong, screen.inventoryMenuItems().get(screen.selectedItem));
+
+        int turnBefore = screen.turn;
+        assertTrue(screen.sortInventoryMenu());
+        assertEquals("整理操作はターンを消費しないこと", turnBefore, screen.turn);
+
+        List<Item> sorted = screen.inventoryMenuItems();
+        assertSame("1番目は装備中武器", equippedWeapon, sorted.get(0));
+        assertSame("2番目は装備中防具", equippedArmor, sorted.get(1));
+        assertSame("3番目は未装備武器（強化値高い順）", umbrellaStrong, sorted.get(2));
+        assertSame("4番目は同名武器（強化値低い方）", umbrellaWeak, sorted.get(3));
+        assertSame("5番目は投擲", dart, sorted.get(4));
+        assertSame("6番目は消耗品", drink, sorted.get(5));
+        assertEquals("整理後カーソルは選択中だった umbrellaStrong（index 2）を追従すること",
+                2, screen.selectedItem);
+        assertSame(umbrellaStrong, sorted.get(screen.selectedItem));
+    }
+
+    @Test
+    public void inventorySortKeyMatchesYAndHOnly() {
+        assertTrue(MallScreen.isInventorySortKey(com.badlogic.gdx.Input.Keys.BUTTON_Y));
+        assertTrue(MallScreen.isInventorySortKey(com.badlogic.gdx.Input.Keys.H));
+        assertFalse(MallScreen.isInventorySortKey(com.badlogic.gdx.Input.Keys.Y));
+        assertFalse(MallScreen.isInventorySortKey(com.badlogic.gdx.Input.Keys.BUTTON_X));
+        assertFalse(MallScreen.isInventorySortKey(com.badlogic.gdx.Input.Keys.R));
     }
 
     @Test
