@@ -652,6 +652,12 @@ public final class Localization {
         put("msg.stairs_hint",
                 "An escalator. Press A to go to the next floor.",
                 "エスカレーターだ。Aボタンで次の階へ進める。");
+        put("msg.stairs_boss_locked",
+                "The escalator is stopped! Defeat the boss first.",
+                "エスカレーターは止まっている！ ボスを倒さないと進めない！");
+        put("msg.boss_defeated_exit_unlocked",
+                "The escalator started moving!",
+                "エスカレーターが動き出した！");
         put("stairs.confirm",
                 "Go to the next floor?",
                 "次の階へ進みますか?");
@@ -924,6 +930,9 @@ public final class Localization {
                 "%sは落とし穴に落ちた！");
         put("msg.gimmick_launch", "A launch pad! You were launched to %dF!",
                 "跳ね上げ床だ！%d階に跳ね上げられた！");
+        put("msg.gimmick_launch_boss_locked",
+                "The launch pad won't activate while the boss is still alive!",
+                "ボスを倒すまで跳ね上げ床は作動しない！");
         put("msg.gimmick_launch_enemy", "%s was launched away!",
                 "%sは跳ね上げられて消えた！");
         put("msg.gimmick_warp", "A warp floor! You warped!",

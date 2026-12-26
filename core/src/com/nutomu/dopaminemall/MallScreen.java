@@ -1223,12 +1223,30 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** ボスがまだ生きているかどうか。 */
     private boolean bossAlive() {
+        return hasAliveBoss(enemies);
+    }
+
+    /** 敵一覧に生存中のボスが残っているか（Issue #487、単体テスト用の純粋ヘルパー）。 */
+    static boolean hasAliveBoss(List<Enemy> enemies) {
+        if (enemies == null) {
+            return false;
+        }
         for (Enemy e : enemies) {
-            if (e.isBoss) {
+            if (e != null && e.isBoss && e.isAlive()) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** ボス未撃破により次階への出口（エスカレーター／跳ね上げ床）が封鎖されているか（Issue #487）。 */
+    private boolean isExitLockedByBoss() {
+        return isExitLockedByBoss(isBossFloor, enemies);
+    }
+
+    /** ボス未撃破による出口封鎖判定（Issue #487、単体テスト用の純粋ヘルパー）。 */
+    static boolean isExitLockedByBoss(boolean isBossFloor, List<Enemy> enemies) {
+        return isBossFloor && hasAliveBoss(enemies);
     }
 
     /** モンスターハウスの中にまだ敵がいるかどうか。 */
@@ -1822,7 +1840,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 階段確認（2026-12-14決定）：乗っただけでは移動しない。
         // Aボタンで確認ダイアログを出すよう案内だけする。
         if (onStairsTile()) {
-            setMessage(Localization.t("msg.stairs_hint"));
+            setMessage(Localization.t(isExitLockedByBoss() ? "msg.stairs_boss_locked" : "msg.stairs_hint"));
         }
         return true;
     }
@@ -1843,6 +1861,13 @@ public class MallScreen implements Screen, InputProcessor {
             beginPlayerAction();
             return false;
         }
+        // Issue #487: ボスフロアではボス撃破まで次階へ進めない
+        if (isExitLockedByBoss()) {
+            sfx.playCancel();
+            setMessage(Localization.t("msg.stairs_boss_locked"));
+            bufferedMoves.clear();
+            return false;
+        }
         showStairsConfirm = true;
         stairsConfirmIndex = 0;
         sfx.playSelect();
@@ -1858,6 +1883,12 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (playerStatus.incapacitated()) {
             beginPlayerAction();
+            return;
+        }
+        // Issue #487: 防御的ガード（ボス未撃破のまま昇階させない）
+        if (isExitLockedByBoss()) {
+            sfx.playCancel();
+            setMessage(Localization.t("msg.stairs_boss_locked"));
             return;
         }
         // Issue #455: 次階への出口はエスカレーターへ統一
@@ -2794,14 +2825,20 @@ public class MallScreen implements Screen, InputProcessor {
                 recordEvent("gimmick_pitfall");
                 break;
             case LAUNCH: {
-                boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
-                encyclopedia.titleStats().onFloorCleared(floorNumber, dopamine);
-                syncAndSaveTitleProgress(titlesBefore);
-                addDopamine(DOPAMINE_PER_FLOOR);
-                floorNumber++;
-                loadFloor();
-                setMessage(Localization.t("msg.gimmick_launch", floorNumber));
-                recordEvent("gimmick_launch");
+                // Issue #487: ボス未撃破のまま跳ね上げ床で次階へ抜けないよう防御ガード
+                if (isExitLockedByBoss()) {
+                    sfx.playCancel();
+                    setMessage(Localization.t("msg.gimmick_launch_boss_locked"));
+                } else {
+                    boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+                    encyclopedia.titleStats().onFloorCleared(floorNumber, dopamine);
+                    syncAndSaveTitleProgress(titlesBefore);
+                    addDopamine(DOPAMINE_PER_FLOOR);
+                    floorNumber++;
+                    loadFloor();
+                    setMessage(Localization.t("msg.gimmick_launch", floorNumber));
+                    recordEvent("gimmick_launch");
+                }
                 break;
             }
             case WARP:
@@ -3789,6 +3826,9 @@ public class MallScreen implements Screen, InputProcessor {
             dropItemAtOrNear(drop, target.x, target.y);
             setMessage(Localization.t("msg.defeated_boss",
                     target.label(), drop.label()));
+            if (isBossFloor && !bossAlive()) {
+                setImportantMessage(Localization.t("msg.boss_defeated_exit_unlocked"));
+            }
             recordEvent("defeated_boss");
             storyManager.triggerBossDefeated(target.kind);
             updateMusic();
@@ -4805,7 +4845,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 階段確認（2026-12-14決定）：ダッシュで踏んでも移動しない。
         // dash() 側で階段マスに止まるので、ここでは案内だけ出す。
         if (onStairsTile()) {
-            setMessage(Localization.t("msg.stairs_hint"));
+            setMessage(Localization.t(isExitLockedByBoss() ? "msg.stairs_boss_locked" : "msg.stairs_hint"));
         }
         return true;
     }
@@ -11477,6 +11517,8 @@ public class MallScreen implements Screen, InputProcessor {
     private static final float[] ESCALATOR_TINT_LOWER = {1f, 1f, 1f};
     private static final float[] ESCALATOR_TINT_MID = {0.86f, 0.84f, 0.78f};
     private static final float[] ESCALATOR_TINT_UPPER = {0.84f, 0.78f, 0.96f};
+    /** ボス未撃破で停止中のエスカレーター色味（Issue #487、ゼロGC定数）。 */
+    private static final float[] ESCALATOR_TINT_LOCKED = {0.48f, 0.48f, 0.54f};
 
     /**
      * 階層に応じたエスカレーターの雰囲気ティント（RGB）を返す（Issue #455）。
@@ -11490,6 +11532,17 @@ public class MallScreen implements Screen, InputProcessor {
             return ESCALATOR_TINT_MID;
         }
         return ESCALATOR_TINT_LOWER;
+    }
+
+    /**
+     * エスカレーターの描画ティント（RGB）を返す（Issue #455 / #487）。
+     * ボス未撃破による停止中は暗めの停止ティントを返す。
+     */
+    static float[] escalatorRenderTint(int floorNumber, boolean lockedByBoss) {
+        if (lockedByBoss) {
+            return ESCALATOR_TINT_LOCKED;
+        }
+        return escalatorTierTint(floorNumber);
     }
 
     /**
@@ -11556,8 +11609,8 @@ public class MallScreen implements Screen, InputProcessor {
                 break;
             case ESCALATOR:
             case STAIRS: {
-                // Issue #455: 2か所ともエスカレーターへ統一し、中層・上層のみ色味で雰囲気を変化させる
-                float[] tint = escalatorTierTint(floorNumber);
+                // Issue #455 / #487: 2か所ともエスカレーターへ統一し、ボス未撃破停止中または中層・上層で色味を変える
+                float[] tint = escalatorRenderTint(floorNumber, isExitLockedByBoss());
                 boolean tinted = tint != ESCALATOR_TINT_LOWER;
                 if (tinted) {
                     batch.setColor(tint[0] * shade, tint[1] * shade, tint[2] * shade, 1f);
