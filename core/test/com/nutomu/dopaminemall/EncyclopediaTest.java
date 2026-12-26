@@ -520,6 +520,13 @@ public class EncyclopediaTest {
         Enemy.Kind[] active = Encyclopedia.activeEnemyKinds();
         assertEquals(all.length - 2, active.length);
 
+        // 若警備員・老警備員は spawnWeight=0 の特別抽選で実際に出現するため、
+        // 図鑑一覧・称号母数に含まれる（Issue #465 レビューで意図的変更として確認）
+        assertTrue(Encyclopedia.isCountableForTitles(Enemy.Kind.GUARD_YOUNG));
+        assertTrue(Encyclopedia.isCountableForTitles(Enemy.Kind.GUARD_OLD));
+        assertTrue(java.util.Arrays.asList(active).contains(Enemy.Kind.GUARD_YOUNG));
+        assertTrue(java.util.Arrays.asList(active).contains(Enemy.Kind.GUARD_OLD));
+
         Encyclopedia enc = new Encyclopedia();
         assertEquals(active.length, enc.totalKinds());
         assertEquals(active.length, enc.menuOptionsForTab(0).size());
