@@ -4274,17 +4274,45 @@ public class MallScreen implements Screen, InputProcessor {
         }
         Item target = display.get(displayIndex);
         if (target == equippedWeapon) {
-            return unequipItem(true);
+            boolean ok = unequipItem(true);
+            if (ok && showInventory) {
+                focusInventoryMenuItem(target);
+            }
+            return ok;
         }
         if (target == equippedArmor) {
-            return unequipItem(false);
+            boolean ok = unequipItem(false);
+            if (ok && showInventory) {
+                focusInventoryMenuItem(target);
+            }
+            return ok;
         }
         for (int i = 0; i < inventory.size(); i++) {
             if (inventory.get(i) == target) {
-                return useItem(i, true);
+                boolean isFirstEquip = (target.kind.type == Item.Type.WEAPON && equippedWeapon == null)
+                        || (target.kind.type == Item.Type.ARMOR && equippedArmor == null);
+                boolean ok = useItem(i, true);
+                if (ok && showInventory && isFirstEquip) {
+                    focusInventoryMenuItem(target);
+                }
+                return ok;
             }
         }
         return false;
+    }
+
+    /** 並び順が変わる初回装備・装備解除後に、操作対象アイテムの新しい表示位置へカーソルを追従させる（Issue #482）。 */
+    private void focusInventoryMenuItem(Item target) {
+        if (target == null) {
+            return;
+        }
+        List<Item> after = inventoryMenuItems();
+        for (int i = 0; i < after.size(); i++) {
+            if (after.get(i) == target) {
+                selectedItem = i;
+                return;
+            }
+        }
     }
 
     /**

@@ -452,17 +452,6 @@ final class MallOverlayRenderer {
         return sb.toString();
     }
 
-    /** 預かり・鍛冶屋／カスタム屋リスト行の表示テキスト（行頭[E]＋名前＋状態タグで持ち物画面と統一。Issue #483）。 */
-    static String formatNpcRowLabel(Item item, boolean equipped, String suffix) {
-        StringBuilder sb = new StringBuilder();
-        sb.append(formatEquippedPrefix(equipped));
-        sb.append(DepositNpc.formatItemName(item));
-        if (suffix != null && !suffix.isEmpty()) {
-            sb.append(suffix);
-        }
-        return sb.toString();
-    }
-
     /** 持ち物下部説明エリア1行目（選択中アイテムの効果・割引シール情報。Issue #182）。 */
     static String formatInventoryEffectLine(Item it) {
         String desc;

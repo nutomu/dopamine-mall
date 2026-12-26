@@ -55,14 +55,6 @@ public class InventoryEquipAndMarkerTest {
             assertEquals("持ち物行の名前の左端が揃うこと",
                     eqInv.indexOf(sword.kind.label()), unInv.indexOf(armor.kind.label()));
             assertFalse("旧「装備中」表記を含まないこと", eqInv.contains("装備中"));
-
-            String eqNpc = MallOverlayRenderer.formatNpcRowLabel(sword, true, Localization.t("npc.tag_max"));
-            String unNpc = MallOverlayRenderer.formatNpcRowLabel(armor, false, "");
-            assertTrue("NPC画面装備中行も [E] プレフィックスで始まること", eqNpc.startsWith("[E] "));
-            assertTrue("NPC画面未装備行も同幅空白で始まること",
-                    unNpc.startsWith(MallOverlayRenderer.UNEQUIPPED_PREFIX_SPACER));
-            assertEquals("NPC画面でも名前の左端が揃うこと",
-                    eqNpc.indexOf(sword.kind.label()), unNpc.indexOf(armor.kind.label()));
         }
     }
 
@@ -125,6 +117,82 @@ public class InventoryEquipAndMarkerTest {
         assertSame("外した武器が持ち物先頭へ戻ること", w1, screen.inventory.get(0));
         assertEquals(0, screen.selectedItem);
         assertEquals("1ターン消費すること", turnBefore + 1, screen.turn);
+    }
+
+    @Test
+    public void firstEquipFromUnequippedFollowsEquippedItemCursor() {
+        MallScreen screen = createScreenWithOpenInventory();
+        Item drink = new Item(Item.Kind.DRINK, 0, 0);
+        Item weapon = new Item(Item.Kind.UMBRELLA, 0, 0);
+        screen.inventory.add(drink);
+        screen.inventory.add(weapon);
+        // display = [drink, weapon]
+        screen.selectedItem = 1;
+
+        assertTrue(screen.activateInventoryMenuItem(screen.selectedItem));
+        screen.clampSelectedItem();
+
+        List<Item> after = screen.inventoryMenuItems();
+        assertTrue("初回装備後も持ち物リストが開いたままであること", screen.showInventory);
+        assertSame("武器が装備されること", weapon, screen.equippedWeapon);
+        assertEquals("先頭へ移った装備品へカーソルが追従すること", 0, screen.selectedItem);
+        assertSame("カーソルが操作した武器を指していること", weapon, after.get(screen.selectedItem));
+
+        // そのまま再選択してもドリンクを誤爆せず武器が外れること
+        assertTrue(screen.activateInventoryMenuItem(screen.selectedItem));
+        screen.clampSelectedItem();
+        assertNull("再選択で武器が外れること", screen.equippedWeapon);
+        assertTrue("ドリンクが誤使用されていないこと", screen.inventory.contains(drink));
+    }
+
+    @Test
+    public void firstArmorEquipWhileWeaponEquippedFollowsEquippedArmorCursor() {
+        MallScreen screen = createScreenWithOpenInventory();
+        Item weapon = new Item(Item.Kind.UMBRELLA, 0, 0);
+        Item drink = new Item(Item.Kind.DRINK, 0, 0);
+        Item armor = new Item(Item.Kind.APRON, 0, 0);
+        screen.equippedWeapon = weapon;
+        screen.inventory.add(drink);
+        screen.inventory.add(armor);
+        // display = [[E]weapon, drink, armor]
+        screen.selectedItem = 2;
+
+        assertTrue(screen.activateInventoryMenuItem(screen.selectedItem));
+        screen.clampSelectedItem();
+
+        List<Item> after = screen.inventoryMenuItems();
+        assertSame("防具が装備されること", armor, screen.equippedArmor);
+        assertEquals("防具の新表示位置（index 1）へカーソルが追従すること", 1, screen.selectedItem);
+        assertSame("カーソルが操作した防具を指していること", armor, after.get(screen.selectedItem));
+    }
+
+    @Test
+    public void unequippingWeaponWhileArmorEquippedFollowsUnequippedWeaponCursor() {
+        MallScreen screen = createScreenWithOpenInventory();
+        Item weapon = new Item(Item.Kind.UMBRELLA, 0, 0);
+        Item armor = new Item(Item.Kind.APRON, 0, 0);
+        Item drink = new Item(Item.Kind.DRINK, 0, 0);
+        screen.equippedWeapon = weapon;
+        screen.equippedArmor = armor;
+        screen.inventory.add(drink);
+        // display = [[E]weapon, [E]armor, drink]
+        screen.selectedItem = 0;
+
+        assertTrue(screen.activateInventoryMenuItem(screen.selectedItem));
+        screen.clampSelectedItem();
+
+        List<Item> after = screen.inventoryMenuItems();
+        assertTrue("解除後も持ち物リストが開いたままであること", screen.showInventory);
+        assertNull("武器が外れること", screen.equippedWeapon);
+        assertSame("防具は装備されたままであること", armor, screen.equippedArmor);
+        assertEquals("外した武器の新表示位置（index 1）へカーソルが追従すること", 1, screen.selectedItem);
+        assertSame("カーソルが防具ではなく外した武器を指していること", weapon, after.get(screen.selectedItem));
+
+        // そのまま再選択しても防具が外れず武器が再装備されること
+        assertTrue(screen.activateInventoryMenuItem(screen.selectedItem));
+        screen.clampSelectedItem();
+        assertSame("武器が再装備されること", weapon, screen.equippedWeapon);
+        assertSame("防具が誤って外れていないこと", armor, screen.equippedArmor);
     }
 
     @Test
