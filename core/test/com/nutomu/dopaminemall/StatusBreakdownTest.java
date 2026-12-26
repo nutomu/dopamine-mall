@@ -1,5 +1,6 @@
 package com.nutomu.dopaminemall;
 
+import com.badlogic.gdx.Input;
 import org.junit.After;
 import org.junit.Test;
 
@@ -139,5 +140,22 @@ public class StatusBreakdownTest {
         assertEquals("小計 " + bdPlain.attackSubtotal
                 + " → DP +10% = " + GameRules.formatDecimalOne(bdPlain.attackAfterDopamine),
                 MallOverlayRenderer.formatAttackDpLine(bdPlain));
+    }
+
+    @Test
+    public void inventoryStatusKeyAcceptsBumpersTriggersAndWebSyntheticKeys() {
+        assertTrue(MallScreen.isInventoryStatusKey(Input.Keys.BUTTON_R2));
+        assertTrue(MallScreen.isInventoryStatusKey(Input.Keys.BUTTON_L2));
+        assertTrue(MallScreen.isInventoryStatusKey(Input.Keys.BUTTON_R1));
+        assertTrue(MallScreen.isInventoryStatusKey(Input.Keys.BUTTON_L1));
+        assertTrue(MallScreen.isInventoryStatusKey(Input.Keys.R));
+        // Web版ゲームパッド合成キー（html/webapp/index.html: L1->y, R1->u）
+        assertTrue(MallScreen.isInventoryStatusKey(Input.Keys.Y));
+        assertTrue(MallScreen.isInventoryStatusKey(Input.Keys.U));
+        // ゲームパッドYボタン（並べ替え: BUTTON_Y / H）は誤反応させない
+        assertFalse(MallScreen.isInventoryStatusKey(Input.Keys.BUTTON_Y));
+        assertFalse(MallScreen.isInventoryStatusKey(Input.Keys.H));
+        assertTrue(MallScreen.isInventorySortKey(Input.Keys.BUTTON_Y));
+        assertTrue(MallScreen.isInventorySortKey(Input.Keys.H));
     }
 }

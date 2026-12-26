@@ -42,10 +42,11 @@ document.getElementById('embed-html').addEventListener('wheel', function(evt) {
 // マッピングはW3C標準マッピングの物理配置基準（Issue #240 で Nintendo/Xbox 切替対応、既定 Nintendo）:
 //   Nintendo: 右(1)=M(A決定/攻撃/話す) 下(0)=N(Bキャンセル/ダッシュ) 上(3)=J(Xメニュー) 左(2)=H(Y向き)
 //   Xbox:     下(0)=M(A決定/攻撃/話す) 右(1)=N(Bキャンセル/ダッシュ) 左(2)=J(Xメニュー) 上(3)=H(Y向き)
-//   共通:     L1=Y(DPスキル) R1=U(アイテム) Select=Space(ミニマップ) Start=Tab(ヘルプ) 十字=矢印キー
+//   共通:     L1=Y(DPスキル) R1=U(アイテム) L2/R2=R(強さ内訳) Select=Space(ミニマップ) Start=Tab(ヘルプ) 十字=矢印キー
 (function () {
   var COMMON_BUTTON_KEYS = {
-    4: [89, 'y'], 5: [85, 'u'], 8: [32, ' '], 9: [9, 'Tab'],
+    4: [89, 'y'], 5: [85, 'u'], 6: [82, 'r'], 7: [82, 'r'],
+    8: [32, ' '], 9: [9, 'Tab'],
     12: [38, 'ArrowUp'], 13: [40, 'ArrowDown'],
     14: [37, 'ArrowLeft'], 15: [39, 'ArrowRight']
   };

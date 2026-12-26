@@ -953,8 +953,8 @@ public final class Localization {
         put("inv.sort_hint",
                 "[A]/[Enter]: Use  [Y]: Sort by equip & type  [B]/[X]: Close",
                 "[A]/[Enter]：使う  [Y]：装備と種類別に並べ替え  [B]/[X]：閉じる");
-        // 強さの内訳サブ枠（Issue #511）
-        put("inv.status_badge", "[R] Stats", "[R] 強さ内訳");
+        // 強さの内訳サブ枠（Issue #511 / #519）
+        put("inv.status_badge", "[R1] Stats", "[R1] 強さ内訳");
         put("status.title", "STATS BREAKDOWN", "強さの内訳");
         put("status.atk_header", "ATK: %s", "攻撃: %s");
         put("status.def_header", "DEF: %s", "防御: %s");
@@ -990,8 +990,8 @@ public final class Localization {
                 "Triggered per hit or action, not in base value.",
                 "命中時・行動時に発動（常時値には含まれません）");
         put("status.close_hint",
-                "[A]/[B]/[R]/[R2]: Back to Items",
-                "[A]/[B]/[R]/[R2]：持ち物に戻る");
+                "[A]/[B]/[R1]/[R2]: Back to Items",
+                "[A]/[B]/[R1]/[R2]：持ち物に戻る");
         put("inv.heal", "Heal +%d", "回復 +%d");
         put("inv.dopamine", " Dopamine +%d%%", " ドーパミン +%d%%");
         put("inv.atk", "ATK +%d", "攻撃 +%d");
