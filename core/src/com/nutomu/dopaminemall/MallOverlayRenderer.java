@@ -581,6 +581,22 @@ final class MallOverlayRenderer {
         return fittedPrefix + suffix;
     }
 
+    /**
+     * テキストの描画Y（libGDX BitmapFont 上端基準）と capHeight から、
+     * テキストおよびカーソルの縦中心Y座標を返す（Issue #500）。
+     */
+    static float selectionRowCenterY(float baselineY, float capHeight) {
+        return baselineY - capHeight * 0.5f;
+    }
+
+    /**
+     * テキストの描画Y・capHeight・行高から、選択背景ボックスの下端Y座標を返す（Issue #500）。
+     * 選択背景中心・テキスト中心・カーソル中心の3者を常に一致させる。
+     */
+    static float selectionRowBottomY(float baselineY, float capHeight, float rowH) {
+        return selectionRowCenterY(baselineY, capHeight) - rowH * 0.5f;
+    }
+
     /** 持ち物パネル右下のタッチ用「整理」ボタン矩形 {x, yBottom, w, h}（Issue #501）。 */
     static float[] inventorySortButtonBounds(float x0, float y0, float panelW, float panelH, float[] out) {
         float bw = 112f;
@@ -1112,8 +1128,10 @@ final class MallOverlayRenderer {
         if (listSize > 0) {
             float selBaseline = encyclopediaRowBaselineForTab(y0, lineH, tab, visibleRow);
             float selWidth = (tab == 0 ? ENCYCLOPEDIA_LIST_W : panelW) - 24f;
-            UiTheme.drawSelectionRow(shapes, x0 + 12f, selBaseline - 23f, selWidth, lineH);
-            drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+            float capH = hudFont.getCapHeight();
+            UiTheme.drawSelectionRow(shapes, x0 + 12f,
+                    selectionRowBottomY(selBaseline, capH, lineH), selWidth, lineH);
+            drawSelectionCursor(x0 + MENU_PAD_X, selectionRowCenterY(selBaseline, capH),
                     MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
         }
         shapes.end();
@@ -1517,16 +1535,20 @@ final class MallOverlayRenderer {
         if (confirmQuit) {
             int sel = (confirmChoice == PAUSE_CONFIRM_YES) ? PAUSE_CONFIRM_YES : PAUSE_CONFIRM_NO;
             float selBaseline = pauseConfirmRowBaseline(y0, lineH, sel);
-            UiTheme.drawSelectionRow(shapes, x0 + UiTheme.SPACE_MD, selBaseline - 27f,
+            float capH = hudFont.getCapHeight();
+            UiTheme.drawSelectionRow(shapes, x0 + UiTheme.SPACE_MD,
+                    selectionRowBottomY(selBaseline, capH, lineH),
                     panelW - UiTheme.SPACE_MD * 2f, lineH);
-            drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+            drawSelectionCursor(x0 + MENU_PAD_X, selectionRowCenterY(selBaseline, capH),
                     MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
         } else {
             int sel = Math.max(0, Math.min(selectedRow, PAUSE_ROW_COUNT - 1));
             float selBaseline = pauseRowBaseline(y0, lineH, sel);
-            UiTheme.drawSelectionRow(shapes, x0 + UiTheme.SPACE_MD, selBaseline - 27f,
+            float capH = hudFont.getCapHeight();
+            UiTheme.drawSelectionRow(shapes, x0 + UiTheme.SPACE_MD,
+                    selectionRowBottomY(selBaseline, capH, lineH),
                     panelW - UiTheme.SPACE_MD * 2f, lineH);
-            drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+            drawSelectionCursor(x0 + MENU_PAD_X, selectionRowCenterY(selBaseline, capH),
                     MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
         }
         shapes.end();
@@ -1777,8 +1799,10 @@ final class MallOverlayRenderer {
         drawDivider(x0, panelW, descDividerY);
 
         float selBaseline = settingsRowBaseline(y0, lineH, sel);
-        UiTheme.drawSelectionRow(shapes, x0 + 12f, selBaseline - 27f, panelW - 24f, lineH);
-        drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+        float capH = hudFont.getCapHeight();
+        UiTheme.drawSelectionRow(shapes, x0 + 12f,
+                selectionRowBottomY(selBaseline, capH, lineH), panelW - 24f, lineH);
+        drawSelectionCursor(x0 + MENU_PAD_X, selectionRowCenterY(selBaseline, capH),
                 MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -2294,9 +2318,11 @@ final class MallOverlayRenderer {
             int selRow = selCol == 1 ? clampedSel - itemRows : clampedSel;
             float selBaseline = inventoryRowBaseline(y0, lineH, selRow);
             float colStartX = x0 + 12f + selCol * colW;
-            UiTheme.drawSelectionRow(shapes, colStartX, selBaseline - 23f, colW - 8f, lineH);
+            float capH = hudFont.getCapHeight();
+            UiTheme.drawSelectionRow(shapes, colStartX,
+                    selectionRowBottomY(selBaseline, capH, lineH), colW - 8f, lineH);
             drawSelectionCursor(x0 + MENU_PAD_X + selCol * colW,
-                    selBaseline - hudFont.getCapHeight() * 0.5f,
+                    selectionRowCenterY(selBaseline, capH),
                     MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
         }
         // タッチ用「整理」ボタン背景（Issue #501）
@@ -2415,8 +2441,10 @@ final class MallOverlayRenderer {
         if (!entries.isEmpty()) {
             int sel = Math.max(0, Math.min(selectedIndex, entries.size() - 1));
             float selBaseline = shopMenuRowBaseline(y0, lineH, sel);
-            UiTheme.drawSelectionRow(shapes, x0 + 12f, selBaseline - 25f, panelW - 24f, lineH);
-            drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+            float capH = hudFont.getCapHeight();
+            UiTheme.drawSelectionRow(shapes, x0 + 12f,
+                    selectionRowBottomY(selBaseline, capH, lineH), panelW - 24f, lineH);
+            drawSelectionCursor(x0 + MENU_PAD_X, selectionRowCenterY(selBaseline, capH),
                     MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
         }
         shapes.end();
@@ -4074,9 +4102,11 @@ final class MallOverlayRenderer {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
         drawDivider(x0, panelW, y0 - 58f);
-        // 選んでいる項目のハイライト＋▶カーソル（Issue #182 / #453）。
-        UiTheme.drawSelectionRow(shapes, x0 + 12f, selBaseline - 25f, panelW - 24f, lineH);
-        drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+        // 選んでいる項目のハイライト＋▶カーソル（Issue #182 / #453 / #500）。
+        float capH = hudFont.getCapHeight();
+        UiTheme.drawSelectionRow(shapes, x0 + 12f,
+                selectionRowBottomY(selBaseline, capH, lineH), panelW - 24f, lineH);
+        drawSelectionCursor(x0 + MENU_PAD_X, selectionRowCenterY(selBaseline, capH),
                 MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
