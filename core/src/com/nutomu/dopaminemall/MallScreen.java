@@ -4532,11 +4532,20 @@ public class MallScreen implements Screen, InputProcessor {
         return keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.H;
     }
 
-    /** 強さの内訳サブ枠切替キー（ゲームパッドR2/L2／キーボードR、Issue #511）かどうか。 */
+    /**
+     * 強さの内訳サブ枠切替キー（Issue #511 / #519）かどうか。
+     * <p>ゲームパッドのトリガー（R2/L2）・バンパー（R1/L1）、キーボード R、および
+     * Web 版ゲームパッド合成キー（{@code Keys.Y}=L1 / {@code Keys.U}=R1）を受け付ける。
+     * ゲームパッド Y ボタン（{@code BUTTON_Y} / {@code Keys.H}）は並べ替えキーのため含めない。</p>
+     */
     static boolean isInventoryStatusKey(int keycode) {
         return keycode == Input.Keys.BUTTON_R2
                 || keycode == Input.Keys.BUTTON_L2
-                || keycode == Input.Keys.R;
+                || keycode == Input.Keys.BUTTON_R1
+                || keycode == Input.Keys.BUTTON_L1
+                || keycode == Input.Keys.R
+                || keycode == Input.Keys.U
+                || keycode == Input.Keys.Y;
     }
 
     /** 現在の持ち物一覧画面の表示用統合リストを返す（Issue #482 / #501）。 */
