@@ -178,6 +178,39 @@ public class UiThemeTest {
         assertTrue("MallHudRenderer uses UiTheme.BORDER_HAIRLINE", hudSrc.contains("UiTheme.BORDER_HAIRLINE"));
     }
 
+    @Test
+    public void phase3aStartTabsLogAndHelpUseUiTheme() throws Exception {
+        File overlayFile = locateRepoFile("core/src/com/nutomu/dopaminemall/MallOverlayRenderer.java");
+        String src = new String(Files.readAllBytes(overlayFile.toPath()), StandardCharsets.UTF_8);
+
+        int tabStart = src.indexOf("void drawStartMenuTabBar(");
+        int tabEnd = src.indexOf("static String formatPlayTime(", tabStart);
+        assertTrue("drawStartMenuTabBar found", tabStart >= 0 && tabEnd > tabStart);
+        String tabMethod = src.substring(tabStart, tabEnd);
+        assertTrue("drawStartMenuTabBar uses UiTheme.drawPanel", tabMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawStartMenuTabBar uses UiTheme.drawActiveTabHighlight",
+                tabMethod.contains("UiTheme.drawActiveTabHighlight("));
+        assertTrue("drawStartMenuTabBar uses UiTheme.drawVerticalDivider",
+                tabMethod.contains("UiTheme.drawVerticalDivider("));
+
+        int logStart = src.indexOf("void drawLogHistory(");
+        int logEnd = src.indexOf("static int cycleHelpSection(", logStart);
+        assertTrue("drawLogHistory found", logStart >= 0 && logEnd > logStart);
+        String logMethod = src.substring(logStart, logEnd);
+        assertTrue("drawLogHistory uses UiTheme.drawPanel", logMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawLogHistory uses UiTheme.SELECT_TEXT", logMethod.contains("UiTheme.SELECT_TEXT"));
+        assertTrue("drawLogHistory uses UiTheme.TEXT_META", logMethod.contains("UiTheme.TEXT_META"));
+
+        int helpStart = src.indexOf("void drawHelp(boolean withStartTabs, int section,");
+        int helpEnd = src.indexOf("void drawTitle(", helpStart);
+        assertTrue("drawHelp found", helpStart >= 0 && helpEnd > helpStart);
+        String helpMethod = src.substring(helpStart, helpEnd);
+        assertTrue("drawHelp uses UiTheme.drawPanel", helpMethod.contains("UiTheme.drawPanel("));
+        assertTrue("drawHelp uses UiTheme.drawActiveTabHighlight",
+                helpMethod.contains("UiTheme.drawActiveTabHighlight("));
+        assertTrue("drawHelp uses UiTheme.TEXT_SECONDARY", helpMethod.contains("UiTheme.TEXT_SECONDARY"));
+    }
+
     private static File locateRepoFile(String relativePath) {
         File direct = new File(relativePath);
         if (direct.exists()) {
