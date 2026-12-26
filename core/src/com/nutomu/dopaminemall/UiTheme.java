@@ -8,7 +8,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 
 /**
- * ゲーム全体のUIデザインシステム共通定数・描画プリミティブ（Issue #453 第1段階）。
+ * ゲーム全体のUIデザインシステム共通定数・描画プリミティブ（Issue #453）。
  *
  * <p>基本テイストは「モールの案内表示 × レトロゲームの明快なコントラスト」。
  * 明るい下層・暗い中上層・停電フロアのいずれでも視認性を保てる半透明暗色パネルを基準とし、
@@ -77,6 +77,8 @@ public final class UiTheme {
     public static final Color PANEL_BG = new Color(0.03f, 0.04f, 0.08f, 0.92f);
     /** オーバーレイ型パネル背景（持ち物一覧など）。 */
     public static final Color PANEL_BG_OVERLAY = new Color(0.03f, 0.04f, 0.08f, 0.90f);
+    /** タイトル画面メニューパネル背景（背景イラストを活かす半透明暗色）。 */
+    public static final Color PANEL_BG_TITLE = new Color(0.03f, 0.04f, 0.08f, 0.72f);
     /** パネル上端のほのかなガラス光沢ライン。 */
     public static final Color PANEL_SHEEN = new Color(1.00f, 1.00f, 1.00f, 0.06f);
     /** 統一パネル外枠・区切り線カラー。 */

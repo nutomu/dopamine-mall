@@ -36,7 +36,7 @@ final class MallOverlayRenderer {
 
     /** 下部メッセージの最大幅・左右余白・省略記号・スクロール／影描画定数（Issue #176 / #188 / #279 / #294 / #328）。 */
     static final float STATUS_BOX_MAX_W = 768f;
-    static final float STATUS_BOX_H_PADDING = 20f;
+    static final float STATUS_BOX_H_PADDING = UiTheme.PANEL_PAD_X;
     static final String ELLIPSIS = "…";
     static final float STATUS_FONT_SIZE = 24f;
     static final float STATUS_LINE_HEIGHT_RATIO = 1.4f;
@@ -54,9 +54,9 @@ final class MallOverlayRenderer {
     static final float CENTER_TITLE_G = 0.98f;
     static final float CENTER_TITLE_B = 0.92f;
     static final float CENTER_SUBTITLE_SCALE = 0.95f;
-    static final float CENTER_SUBTITLE_R = 0.96f;
-    static final float CENTER_SUBTITLE_G = 0.80f;
-    static final float CENTER_SUBTITLE_B = 0.38f;
+    static final float CENTER_SUBTITLE_R = UiTheme.GOLD_TEXT.r;
+    static final float CENTER_SUBTITLE_G = UiTheme.GOLD_TEXT.g;
+    static final float CENTER_SUBTITLE_B = UiTheme.GOLD_TEXT.b;
     static final float CENTER_SHADOW_OFFSET_X = 2.5f;
     static final float CENTER_SHADOW_OFFSET_Y = 2.5f;
     static final float CENTER_SHADOW_ALPHA = 0.90f;
@@ -64,11 +64,11 @@ final class MallOverlayRenderer {
     static final float CENTER_SUBTITLE_SHADOW_OFFSET_Y = 1.8f;
     static final float CENTER_SUBTITLE_SHADOW_ALPHA = 0.88f;
     static final float CENTER_LINE_WIDTH = 280f;
-    static final float CENTER_LINE_HEIGHT = 1.5f;
+    static final float CENTER_LINE_HEIGHT = UiTheme.BORDER_HAIRLINE;
     static final int CENTER_LINE_SEGMENTS = 16;
-    static final float CENTER_LINE_R = 0.96f;
-    static final float CENTER_LINE_G = 0.80f;
-    static final float CENTER_LINE_B = 0.38f;
+    static final float CENTER_LINE_R = UiTheme.GOLD_TEXT.r;
+    static final float CENTER_LINE_G = UiTheme.GOLD_TEXT.g;
+    static final float CENTER_LINE_B = UiTheme.GOLD_TEXT.b;
     static final float CENTER_LINE_MAX_ALPHA = 0.85f;
     static final float CENTER_TITLE_GAP_ABOVE_LINE = 14f;
     static final float CENTER_SUBTITLE_GAP_BELOW_LINE = 14f;
@@ -130,12 +130,6 @@ final class MallOverlayRenderer {
     static final float GAME_OVER_STAT_LABEL_SCALE = 0.78f;
     static final float GAME_OVER_STAT_VALUE_SCALE = 1.10f;
     static final float GAME_OVER_STAT_LABEL_VALUE_GAP = 32f;
-    static final float GAME_OVER_STAT_LABEL_R = 0.62f;
-    static final float GAME_OVER_STAT_LABEL_G = 0.64f;
-    static final float GAME_OVER_STAT_LABEL_B = 0.68f;
-    static final float GAME_OVER_STAT_VALUE_R = 0.96f;
-    static final float GAME_OVER_STAT_VALUE_G = 0.96f;
-    static final float GAME_OVER_STAT_VALUE_B = 0.98f;
     static final float GAME_OVER_GAINED_OFFSET_Y = -28f;
     static final float GAME_OVER_GAINED_MAX_WIDTH = 860f;
     static final float GAME_OVER_GAINED_HEADER_SCALE = 0.92f;
@@ -143,20 +137,8 @@ final class MallOverlayRenderer {
     static final float GAME_OVER_GAINED_HEADER_GAP = 36f;
     static final float GAME_OVER_GAINED_ROW_PITCH = 34f;
     static final int GAME_OVER_GAINED_MAX_NAMES_PER_ROW = 4;
-    static final float GAME_OVER_GAINED_HEADER_R = 0.86f;
-    static final float GAME_OVER_GAINED_HEADER_G = 0.74f;
-    static final float GAME_OVER_GAINED_HEADER_B = 0.48f;
-    static final float GAME_OVER_GAINED_LABEL_R = 0.68f;
-    static final float GAME_OVER_GAINED_LABEL_G = 0.70f;
-    static final float GAME_OVER_GAINED_LABEL_B = 0.74f;
-    static final float GAME_OVER_GAINED_VALUE_R = 0.95f;
-    static final float GAME_OVER_GAINED_VALUE_G = 0.95f;
-    static final float GAME_OVER_GAINED_VALUE_B = 0.96f;
     static final float GAME_OVER_PROMPT_OFFSET_Y = -295f;
     static final float GAME_OVER_PROMPT_SCALE = 0.92f;
-    static final float GAME_OVER_PROMPT_R = 0.78f;
-    static final float GAME_OVER_PROMPT_G = 0.80f;
-    static final float GAME_OVER_PROMPT_B = 0.84f;
 
     /** ゲームオーバー本文のフェードインアルファ（0..1）。 */
     static float gameOverContentAlpha(float elapsed) {
@@ -365,8 +347,6 @@ final class MallOverlayRenderer {
         return ((base + delta) % START_MENU_TAB_COUNT + START_MENU_TAB_COUNT) % START_MENU_TAB_COUNT;
     }
 
-    /** タイトルメニュー選択中の文字色。 */
-    private static final Color TITLE_SELECTED_COLOR = new Color(1f, 0.92f, 0.47f, 1f);
     /** メニュー区切り線の色（情報階層と選択肢を分ける。Issue #182）。 */
     private static final Color MENU_DIVIDER_COLOR = new Color(0.45f, 0.55f, 0.72f, 0.45f);
     /** クイックアクション詳細欄の文字色定数（毎フレームの Color 生成を回避。Issue #305）。 */
@@ -2206,12 +2186,18 @@ final class MallOverlayRenderer {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.43f);
-        shapes.rect(panelX, panelY, panelW, panelH);
+        UiTheme.drawPanel(shapes, panelX, panelY, panelW, panelH, UiTheme.PANEL_BG_TITLE);
         if (titleMenuIndex >= 0 && titleMenuIndex < 4) {
             float selY = panelY + panelH - 36f - titleMenuIndex * rowStep;
-            drawSelectionCursor(panelX + 26f, selY - font.getCapHeight() * 0.5f,
-                    14f, TITLE_SELECTED_COLOR);
+            float selCenterY = selY - font.getCapHeight() * 0.5f;
+            float selRowH = rowStep - UiTheme.SPACE_SM;
+            UiTheme.drawSelectionRow(shapes,
+                    panelX + UiTheme.SPACE_SM,
+                    selCenterY - selRowH * 0.5f,
+                    panelW - UiTheme.SPACE_SM * 2f,
+                    selRowH);
+            drawSelectionCursor(panelX + 26f, selCenterY,
+                    14f, UiTheme.SELECT_TEXT);
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -2225,10 +2211,11 @@ final class MallOverlayRenderer {
         };
         for (int i = 0; i < items.length; i++) {
             font.setColor(i == titleMenuIndex
-                    ? TITLE_SELECTED_COLOR : Color.WHITE);
+                    ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
             float y = panelY + panelH - 36f - i * rowStep;
             font.draw(batch, items[i], panelX + 52f, y);
         }
+        font.setColor(Color.WHITE);
         // build情報（ハッシュ＋日時）とマスターシード：右下端、黒、小さく。
         // シードはこのプレイの世界線の識別子（?seed= で再現できる）。
         BitmapFont small = Fonts.hudSmallFont;
@@ -3138,15 +3125,15 @@ final class MallOverlayRenderer {
                     hudFont.getData().setScale(
                             origHudScaleX * GAME_OVER_STAT_LABEL_SCALE,
                             origHudScaleY * GAME_OVER_STAT_LABEL_SCALE);
-                    hudFont.setColor(GAME_OVER_STAT_LABEL_R, GAME_OVER_STAT_LABEL_G,
-                            GAME_OVER_STAT_LABEL_B, contentAlpha);
+                    hudFont.setColor(UiTheme.TEXT_MUTED.r, UiTheme.TEXT_MUTED.g,
+                            UiTheme.TEXT_MUTED.b, contentAlpha);
                     drawCentered(hudFont, statLabels[i], colCx, labelY);
 
                     hudFont.getData().setScale(
                             origHudScaleX * GAME_OVER_STAT_VALUE_SCALE,
                             origHudScaleY * GAME_OVER_STAT_VALUE_SCALE);
-                    hudFont.setColor(GAME_OVER_STAT_VALUE_R, GAME_OVER_STAT_VALUE_G,
-                            GAME_OVER_STAT_VALUE_B, contentAlpha);
+                    Color valColor = (i == 3) ? UiTheme.GOLD_TEXT : UiTheme.TEXT_PRIMARY;
+                    hudFont.setColor(valColor.r, valColor.g, valColor.b, contentAlpha);
                     drawCentered(hudFont, statValues[i], colCx, valueY);
                 }
 
@@ -3157,8 +3144,8 @@ final class MallOverlayRenderer {
                     hudFont.getData().setScale(
                             origHudScaleX * GAME_OVER_GAINED_HEADER_SCALE,
                             origHudScaleY * GAME_OVER_GAINED_HEADER_SCALE);
-                    hudFont.setColor(GAME_OVER_GAINED_HEADER_R, GAME_OVER_GAINED_HEADER_G,
-                            GAME_OVER_GAINED_HEADER_B, contentAlpha);
+                    hudFont.setColor(UiTheme.GOLD_TEXT.r, UiTheme.GOLD_TEXT.g,
+                            UiTheme.GOLD_TEXT.b, contentAlpha);
                     drawCentered(hudFont, Localization.t("over.gained_header"), cx, headerY);
 
                     hudFont.getData().setScale(
@@ -3183,11 +3170,11 @@ final class MallOverlayRenderer {
                         float valW = rowMeasurer.measure(val);
                         float totalW = prefixW + valW;
                         float startX = cx - totalW * 0.5f;
-                        hudFont.setColor(GAME_OVER_GAINED_LABEL_R, GAME_OVER_GAINED_LABEL_G,
-                                GAME_OVER_GAINED_LABEL_B, contentAlpha);
+                        hudFont.setColor(UiTheme.TEXT_META.r, UiTheme.TEXT_META.g,
+                                UiTheme.TEXT_META.b, contentAlpha);
                         hudFont.draw(batch, prefix, startX, rowY);
-                        hudFont.setColor(GAME_OVER_GAINED_VALUE_R, GAME_OVER_GAINED_VALUE_G,
-                                GAME_OVER_GAINED_VALUE_B, contentAlpha);
+                        hudFont.setColor(UiTheme.TEXT_SECONDARY.r, UiTheme.TEXT_SECONDARY.g,
+                                UiTheme.TEXT_SECONDARY.b, contentAlpha);
                         hudFont.draw(batch, val, startX + prefixW, rowY);
                         rowY -= GAME_OVER_GAINED_ROW_PITCH;
                     }
@@ -3206,8 +3193,8 @@ final class MallOverlayRenderer {
                 hudFont.getData().setScale(
                         origHudScaleX * GAME_OVER_PROMPT_SCALE,
                         origHudScaleY * GAME_OVER_PROMPT_SCALE);
-                hudFont.setColor(GAME_OVER_PROMPT_R, GAME_OVER_PROMPT_G,
-                        GAME_OVER_PROMPT_B, promptAlpha);
+                hudFont.setColor(UiTheme.TEXT_HEADER_INFO.r, UiTheme.TEXT_HEADER_INFO.g,
+                        UiTheme.TEXT_HEADER_INFO.b, promptAlpha);
                 drawCentered(hudFont, Localization.t("over.to_title"), cx, cy + GAME_OVER_PROMPT_OFFSET_Y);
             } finally {
                 hudFont.getData().setScale(origHudScaleX, origHudScaleY);
@@ -3270,13 +3257,14 @@ final class MallOverlayRenderer {
         // 毎フレーム2回の ShapeRenderer 切替を削減する（Issue #431）。
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        batch.setColor(0f, 0f, 0f, bgAlpha);
+        float borderT = UiTheme.BORDER_HAIRLINE;
+        batch.setColor(UiTheme.PANEL_BG.r, UiTheme.PANEL_BG.g, UiTheme.PANEL_BG.b, bgAlpha);
         batch.draw(whitePixel, ox - 6, oy - 6, mapW + 12, mapH + 12);
-        batch.setColor(1f, 1f, 1f, borderAlpha);
-        batch.draw(whitePixel, ox - 6, oy + mapH + 4, mapW + 12, 2);
-        batch.draw(whitePixel, ox - 6, oy - 6, mapW + 12, 2);
-        batch.draw(whitePixel, ox - 6, oy - 6, 2, mapH + 12);
-        batch.draw(whitePixel, ox + mapW + 4, oy - 6, 2, mapH + 12);
+        batch.setColor(UiTheme.BORDER_SUBTLE.r, UiTheme.BORDER_SUBTLE.g, UiTheme.BORDER_SUBTLE.b, borderAlpha);
+        batch.draw(whitePixel, ox - 6, oy + mapH + 6 - borderT, mapW + 12, borderT);
+        batch.draw(whitePixel, ox - 6, oy - 6, mapW + 12, borderT);
+        batch.draw(whitePixel, ox - 6, oy - 6, borderT, mapH + 12);
+        batch.draw(whitePixel, ox + mapW + 6 - borderT, oy - 6, borderT, mapH + 12);
 
         batch.setColor(Color.WHITE);
         batch.draw(staticTex, ox, oy, mapW, mapH);
@@ -3637,7 +3625,7 @@ final class MallOverlayRenderer {
             float triCy = viewBottom + STATUS_BOTTOM_PADDING + 8f;
             float triHalfW = 5.5f;
             float triH = 6.5f;
-            shapes.setColor(1.0f, 0.92f, 0.45f, pulse);
+            shapes.setColor(UiTheme.SELECT_ACCENT.r, UiTheme.SELECT_ACCENT.g, UiTheme.SELECT_ACCENT.b, pulse);
             shapes.triangle(
                     triCx - triHalfW, triCy + triH * 0.5f,
                     triCx + triHalfW, triCy + triH * 0.5f,
