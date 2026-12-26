@@ -10184,9 +10184,10 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_skills", true);
                 return true;
             }
+            float capH = hudFont != null ? hudFont.getCapHeight() : 18f;
             for (int i = 0; i < QuickActionSelector.DP_SKILL_COUNT; i++) {
                 float baseline = MallOverlayRenderer.skillsRowBaseline(skg[1], skg[4], i);
-                float ry = baseline - 32f;
+                float ry = MallOverlayRenderer.selectionRowBottomY(baseline, capH, skg[4] - 4f);
                 if (skv.y >= ry && skv.y < ry + skg[4] - 4f) {
                     if (i == selectedSkill) {
                         if (QuickActionSelector.isDpSkillUsable(
