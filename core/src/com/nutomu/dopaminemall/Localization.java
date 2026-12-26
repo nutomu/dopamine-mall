@@ -605,6 +605,9 @@ public final class Localization {
         put("msg.dopamine_zero", "No dopamine left! Walking hurts and HP won't recover!",
                 "ドーパミンが切れた！歩くとHPが減り、自然回復もしない！");
         put("msg.equipped", "Equipped %s!", "%sを装備した！");
+        put("msg.unequipped", "Unequipped %s.", "%sを外した！");
+        put("msg.inv_full_unequip", "Inventory is full! Cannot unequip.",
+                "持ち物がいっぱいで装備を外せない！");
         // レベルアップ（手順4：2026-12-09決定の組み合わせ案）。
         // シレン・トルネコ式：最大HPの上昇分だけ回復（全回復はしない）。
         // ジングル（SE0701）を鳴らす。既に満タンの場合は回復なしの文言。
@@ -688,7 +691,7 @@ public final class Localization {
         put("npc.claim_history_label", "Trade history:", "わらしべ交換履歴：");
         put("npc.claim_action", "Receive %s", "%sを受け取る");
         put("npc.tag_ready", "READY!", "受取!");
-        put("npc.tag_equipped", " [E]", " ［装備中］");
+        put("npc.tag_equipped", "[E]", "[E]");
         put("npc.tag_max", " [MAX]", " ［最大］");
         put("npc.tag_invalid", " [N/A]", " ［対象外］");
         put("npc.empty_bag", "You have no items to leave.", "あずけられる持ち物がない。");
