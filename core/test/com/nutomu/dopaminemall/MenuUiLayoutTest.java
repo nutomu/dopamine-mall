@@ -251,9 +251,10 @@ public class MenuUiLayoutTest {
 
         float topDividerY = y0 - MallOverlayRenderer.INVENTORY_TOP_DIVIDER_OFFSET;
         float descDividerY = MallOverlayRenderer.inventoryRowBaseline(y0, lineH, itemRows) + 8f;
-        // 装備ヘッダ2行目が上区切り線より上に収まること
-        float armBaseline = y0 - MallOverlayRenderer.INVENTORY_HEADER_ARM_OFFSET;
-        assertTrue("Armor header line must sit above top divider", armBaseline > topDividerY);
+        // タイトル行（y0 - 24f）が上区切り線より上に収まり、下部詳細が効果サブセクション用に確保されること（Issue #523）
+        assertTrue("Title line must sit above top divider", (y0 - 24f) > topDividerY);
+        assertTrue("Bottom description area must hold header + 3 effect rows + footer",
+                MallOverlayRenderer.INVENTORY_DESC_H >= 148f);
 
         // 最大24枠すべてのタップ判定矩形が上区切り線〜下区切り線に収まり、行同士が重ならないこと
         float prevBottom = topDividerY + 100f;

@@ -1007,6 +1007,9 @@ public final class Localization {
         put("inv.status_self", "Use: %s %d turns", "使う：%s %dターン");
         // 持ち物詳細のカテゴリ表示（Issue #333：レアリティ名・R数値のプレイヤー表示を廃止し、クイックアクションと分類を統一）。
         put("inv.category", "[%s]", "［%s］");
+        put("inv.effects_header", "Effects", "効果");
+        put("inv.effects_none", "None", "なし");
+        put("inv.effect_slayer_detail", "Slayer: 1.5x vs %s", "敵種特効：%sに1.5倍");
         put("inv.percent", "Throw: %d%% of max HP", "投げる：最大HPの%d%%ダメージ");
         put("inv.fixed", "Throw: fixed %d dmg", "投げる：固定%dダメージ");
         put("inv.special", " +%d%% proc +%d", " 発動%d%% 追加固定%d");
