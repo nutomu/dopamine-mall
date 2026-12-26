@@ -2328,9 +2328,16 @@ final class MallOverlayRenderer {
         if (playerMaxHp > 0) {
             String hpText = "HP " + playerHp + "/" + playerMaxHp;
             layout.setText(smallFont, hpText);
+            float hpW = layout.width;
             boolean lowHp = damageFlashing || playerHp * 4 <= playerMaxHp;
             smallFont.setColor(lowHp ? UiTheme.DANGER_TEXT : UiTheme.TEXT_HEADER_INFO);
-            smallFont.draw(batch, hpText, x0 + panelW - MENU_PAD_X - layout.width, y0 - 26f);
+            smallFont.draw(batch, hpText, x0 + panelW - MENU_PAD_X - hpW, y0 - 26f);
+            // 持ち物ヘッダは短い誘導のみに留める（強さの内訳本体はサブ枠側、Issue #511）
+            String badge = Localization.t("inv.status_badge");
+            layout.setText(smallFont, badge);
+            float badgeX = x0 + panelW - MENU_PAD_X - hpW - 22f - layout.width;
+            smallFont.setColor(UiTheme.TEXT_META);
+            smallFont.draw(batch, badge, badgeX, y0 - 26f);
         }
         float headerMaxW = panelW - MENU_PAD_X * 2f;
         TextWidthMeasurer headerMeasurer = fontWidthMeasurer(smallFont);
@@ -2391,6 +2398,181 @@ final class MallOverlayRenderer {
         smallFont.draw(batch,
                 truncateToWidth(Localization.t("inv.sort_hint"), descMaxW, smallMeasurer),
                 x0 + MENU_PAD_X, y0 - panelH + 22f);
+        hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    /** 強さ内訳サブ枠（Issue #511）の条件付き効果（計算外）リストを返す。GWT互換。 */
+    static List<String> formatStatusBreakdownConditionalLines(Item equippedWeapon, Item equippedArmor) {
+        List<String> lines = new ArrayList<String>();
+        if (equippedWeapon != null) {
+            for (int i = 0; i < equippedWeapon.effects.size(); i++) {
+                ItemEffect fx = equippedWeapon.effects.get(i);
+                if (fx.kind == ItemEffect.Kind.SLAYER || fx.kind == ItemEffect.Kind.CRIT) {
+                    lines.add(fx.label());
+                }
+            }
+            if (equippedWeapon.kind.specialWeapon) {
+                lines.add(Localization.t("inv.special",
+                        (int) Math.round(equippedWeapon.kind.procChance() * 100),
+                        equippedWeapon.kind.procFixedDamage()).trim());
+            }
+            if (equippedWeapon.comboEffect != null) {
+                lines.add(equippedWeapon.comboEffect.labelWithRate(equippedWeapon.comboBonusPercent));
+            }
+        }
+        if (equippedArmor != null && equippedArmor.comboEffect != null) {
+            lines.add(equippedArmor.comboEffect.labelWithRate(equippedArmor.comboBonusPercent));
+        }
+        if (lines.isEmpty()) {
+            lines.add(Localization.t("status.conditional_none"));
+        }
+        return lines;
+    }
+
+    /** 持ち物ヘッダ右上の「強さ内訳」誘導バッジのヒット領域（{x, y, w, h}）を返す（Issue #511）。 */
+    float[] inventoryStatusButtonBounds(int inventorySize, int playerHp, int playerMaxHp) {
+        float[] ig = inventoryGeometry(inventorySize);
+        float x0 = ig[0];
+        float y0 = ig[1];
+        float panelW = ig[2];
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        float hpW = 0f;
+        if (playerMaxHp > 0) {
+            layout.setText(smallFont, "HP " + playerHp + "/" + playerMaxHp);
+            hpW = layout.width;
+        }
+        layout.setText(smallFont, Localization.t("inv.status_badge"));
+        float badgeW = layout.width + 12f;
+        float badgeX = x0 + panelW - MENU_PAD_X - hpW - 22f - layout.width - 6f;
+        float badgeY = y0 - 44f;
+        return new float[]{badgeX, badgeY, badgeW, 28f};
+    }
+
+    /** Xメニュー内「強さの内訳」サブ枠を縦内訳で描画する（Issue #511・B案）。 */
+    void drawInventoryStatusBreakdown(GameRules.StatusBreakdown bd,
+                                      Item equippedWeapon, Item equippedArmor,
+                                      int playerHp, int playerMaxHp, float dopamine) {
+        List<String> condLines = formatStatusBreakdownConditionalLines(equippedWeapon, equippedArmor);
+        int atkLines = 2 + (bd.doubleAttack ? 1 : 0) + (bd.debugAttackOverridden ? 1 : 0);
+        int defLines = 2 + (bd.debugDefenseOverridden ? 1 : 0);
+        float rowH = 28f;
+        float sectionHeaderH = 30f;
+        float panelW = 640f;
+        float panelH = 66f
+                + sectionHeaderH + atkLines * rowH + 20f
+                + sectionHeaderH + defLines * rowH + 20f
+                + sectionHeaderH + condLines.size() * rowH + 26f
+                + 42f;
+        float cx = camera.position.x;
+        float cy = camera.position.y;
+        float x0 = cx - panelW / 2f;
+        float topLimit = cy + MallScreen.VIEW_H / 2f - 58f;
+        float y0 = Math.min(cy + panelH / 2f - 14f, topLimit);
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
+        float div1 = y0 - 54f;
+        UiTheme.drawDivider(shapes, x0, panelW, div1);
+        float div2 = div1 - 14f - sectionHeaderH - atkLines * rowH - 6f;
+        UiTheme.drawDivider(shapes, x0, panelW, div2);
+        float div3 = div2 - 14f - sectionHeaderH - defLines * rowH - 6f;
+        UiTheme.drawDivider(shapes, x0, panelW, div3);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        float leftX = x0 + MENU_PAD_X;
+        float subX = leftX + 16f;
+        float textMaxW = panelW - MENU_PAD_X * 2f - 16f;
+        TextWidthMeasurer measurer = fontWidthMeasurer(smallFont);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        // ヘッダ
+        hudFont.setColor(UiTheme.SELECT_TEXT);
+        hudFont.draw(batch, Localization.t("status.title"), leftX, y0 - 22f);
+        String meta = (playerMaxHp > 0 ? "HP " + playerHp + "/" + playerMaxHp + "  " : "")
+                + "DP " + Math.round(dopamine) + "%";
+        layout.setText(smallFont, meta);
+        smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
+        smallFont.draw(batch, meta, x0 + panelW - MENU_PAD_X - layout.width, y0 - 24f);
+
+        // 攻撃セクション
+        float curY = div1 - 16f;
+        hudFont.setColor(UiTheme.SELECT_TEXT);
+        hudFont.draw(batch, Localization.t("status.atk_header", bd.finalAttackDisplay), leftX, curY);
+        curY -= sectionHeaderH;
+        String wpnPctTag = equippedWeapon != null ? Item.formatEnhancePercentTag(equippedWeapon.enhanceLevel) : "";
+        smallFont.setColor(UiTheme.TEXT_SECONDARY);
+        smallFont.draw(batch, truncateToWidth(Localization.t("status.atk_base_line",
+                bd.baseAttack, bd.levelAttackBonus, bd.weaponAttackBonus, wpnPctTag),
+                textMaxW, measurer), subX, curY);
+        curY -= rowH;
+        String atkDpLine = bd.dopamineBoostPercent > 0
+                ? Localization.t("status.subtotal_dp_atk", bd.attackSubtotal, bd.dopamineBoostPercent,
+                        GameRules.formatDecimalOne(bd.attackAfterDopamine))
+                : Localization.t("status.subtotal_only", bd.attackSubtotal,
+                        GameRules.formatDecimalOne(bd.attackAfterDopamine));
+        smallFont.draw(batch, truncateToWidth(atkDpLine, textMaxW, measurer), subX, curY);
+        curY -= rowH;
+        if (bd.doubleAttack) {
+            smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
+            smallFont.draw(batch, truncateToWidth(Localization.t("status.double_attack",
+                    GameRules.formatDecimalOne(bd.perHitAttack)), textMaxW, measurer), subX, curY);
+            curY -= rowH;
+        }
+        if (bd.debugAttackOverridden) {
+            smallFont.setColor(UiTheme.DANGER_TEXT);
+            smallFont.draw(batch, Localization.t("status.debug_override"), subX, curY);
+        }
+
+        // 防御セクション
+        curY = div2 - 16f;
+        hudFont.setColor(UiTheme.SELECT_TEXT);
+        hudFont.draw(batch, Localization.t("status.def_header", bd.finalDefenseDisplay), leftX, curY);
+        curY -= sectionHeaderH;
+        String armPctTag = equippedArmor != null ? Item.formatEnhancePercentTag(equippedArmor.enhanceLevel) : "";
+        smallFont.setColor(UiTheme.TEXT_SECONDARY);
+        smallFont.draw(batch, truncateToWidth(Localization.t("status.def_base_line",
+                bd.baseDefense, bd.levelDefenseBonus, bd.armorDefenseBonus, armPctTag),
+                textMaxW, measurer), subX, curY);
+        curY -= rowH;
+        String defDpLine = bd.dopamineBoostPercent > 0
+                ? Localization.t("status.subtotal_dp_def", bd.defenseSubtotal, bd.dopamineBoostPercent,
+                        GameRules.formatDecimalOne(bd.defenseAfterDopamine))
+                : Localization.t("status.subtotal_only", bd.defenseSubtotal,
+                        GameRules.formatDecimalOne(bd.defenseAfterDopamine));
+        smallFont.draw(batch, truncateToWidth(defDpLine, textMaxW, measurer), subX, curY);
+        curY -= rowH;
+        if (bd.debugDefenseOverridden) {
+            smallFont.setColor(UiTheme.DANGER_TEXT);
+            smallFont.draw(batch, Localization.t("status.debug_override"), subX, curY);
+        }
+
+        // 条件付き効果セクション（計算外）
+        curY = div3 - 16f;
+        hudFont.setColor(UiTheme.TEXT_HEADER_INFO);
+        hudFont.draw(batch, Localization.t("status.conditional_title"), leftX, curY);
+        curY -= sectionHeaderH;
+        smallFont.setColor(UiTheme.TEXT_SECONDARY);
+        for (int i = 0; i < condLines.size(); i++) {
+            smallFont.draw(batch, truncateToWidth("・" + condLines.get(i), textMaxW, measurer), subX, curY);
+            curY -= rowH;
+        }
+        smallFont.setColor(UiTheme.TEXT_META);
+        smallFont.draw(batch, truncateToWidth(Localization.t("status.conditional_hint"),
+                textMaxW, measurer), subX, curY + 2f);
+
+        // フッター
+        smallFont.setColor(UiTheme.TEXT_META);
+        smallFont.draw(batch, Localization.t("status.close_hint"),
+                leftX, y0 - panelH + 22f);
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);
         batch.end();

@@ -478,6 +478,8 @@ public class MallScreen implements Screen, InputProcessor {
     /** 持ち物一覧の表示順（装備・解除で自動移動せず、明示的な整理操作で並べ替える。Issue #501）。 */
     final List<Item> inventoryDisplayOrder = new ArrayList<Item>();
     boolean showInventory = false;
+    /** 持ち物メニュー内の「強さの内訳」サブ枠表示フラグ（Issue #511）。 */
+    boolean showInventoryStatus = false;
     boolean showSkills = false;
     private int selectedSkill = 0;
     /** 持ち物一覧で現在選んでいる項目（ハイライト表示用）。 */
@@ -3897,6 +3899,7 @@ public class MallScreen implements Screen, InputProcessor {
         showHelp = false;
         showEncyclopedia = false;
         showInventory = false;
+        showInventoryStatus = false;
         showSkills = false;
         showLog = false;
         showShopMenu = false;
@@ -4527,6 +4530,13 @@ public class MallScreen implements Screen, InputProcessor {
     /** 持ち物整理キー（ゲームパッドY／キーボードH、Issue #501）かどうか。 */
     static boolean isInventorySortKey(int keycode) {
         return keycode == Input.Keys.BUTTON_Y || keycode == Input.Keys.H;
+    }
+
+    /** 強さの内訳サブ枠切替キー（ゲームパッドR2/L2／キーボードR、Issue #511）かどうか。 */
+    static boolean isInventoryStatusKey(int keycode) {
+        return keycode == Input.Keys.BUTTON_R2
+                || keycode == Input.Keys.BUTTON_L2
+                || keycode == Input.Keys.R;
     }
 
     /** 現在の持ち物一覧画面の表示用統合リストを返す（Issue #482 / #501）。 */
@@ -8722,10 +8732,30 @@ public class MallScreen implements Screen, InputProcessor {
         // 持ち物一覧が開いているとき：開閉・項目移動はターンを消費しない。
         // 数字キーでの直接選択も残す（キーボード操作）。
         if (showInventory) {
+            if (showInventoryStatus) {
+                if (isInventoryStatusKey(keycode)
+                        || keycode == Input.Keys.I
+                        || isStartMenuCommonCloseKey(keycode)
+                        || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
+                        || keycode == Input.Keys.DPAD_CENTER
+                        || keycode == Input.Keys.CENTER || keycode == Input.Keys.ENTER) {
+                    showInventoryStatus = false;
+                    sfx.playCancel();
+                    recordLastAction("close_inventory_status", true);
+                }
+                return true;
+            }
             if (keycode == Input.Keys.I || isStartMenuCommonCloseKey(keycode)) {
                 showInventory = false;
+                showInventoryStatus = false;
                 sfx.playCancel();
                 recordLastAction("close_inventory", true);
+                return true;
+            }
+            if (isInventoryStatusKey(keycode)) {
+                showInventoryStatus = true;
+                sfx.playSelect();
+                recordLastAction("open_inventory_status", true);
                 return true;
             }
             if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
@@ -9306,6 +9336,7 @@ public class MallScreen implements Screen, InputProcessor {
     private void openPauseMenu() {
         clearMenuOpenInputState(quickActionSelector, bufferedMoves);
         showInventory = false;
+        showInventoryStatus = false;
         showSkills = false;
         showLog = false;
         showEncyclopedia = false;
@@ -9476,6 +9507,7 @@ public class MallScreen implements Screen, InputProcessor {
         pauseConfirmQuit = false;
         pauseNotice = null;
         showInventory = false;
+        showInventoryStatus = false;
         showSkills = false;
         showLog = false;
         showEncyclopedia = false;
@@ -10364,11 +10396,27 @@ public class MallScreen implements Screen, InputProcessor {
             int columns = (int) g[5];
             int itemRows = (int) g[6];
             float colW = g[7];
+            if (showInventoryStatus) {
+                showInventoryStatus = false;
+                sfx.playCancel();
+                recordLastAction("close_inventory_status", true);
+                return true;
+            }
             if (v.x < x0 || v.x > x0 + panelW
                     || v.y < y0 - panelH || v.y > y0) {
                 showInventory = false;
+                showInventoryStatus = false;
                 sfx.playCancel();
                 recordLastAction("close_inventory", true);
+                return true;
+            }
+            float[] sb = overlayRenderer.inventoryStatusButtonBounds(
+                    inventoryMenuItems().size(), playerHp, playerMaxHp());
+            if (v.x >= sb[0] && v.x <= sb[0] + sb[2]
+                    && v.y >= sb[1] && v.y <= sb[1] + sb[3]) {
+                showInventoryStatus = true;
+                sfx.playSelect();
+                recordLastAction("open_inventory_status", true);
                 return true;
             }
             List<Item> displayItems = inventoryMenuItems();
@@ -13639,6 +13687,15 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     private void drawInventory() {
+        if (showInventoryStatus) {
+            GameRules.StatusBreakdown bd = GameRules.computeStatusBreakdown(
+                    PLAYER_ATTACK, PLAYER_DEFENSE, playerLevel,
+                    equippedWeapon, equippedArmor, dopamine,
+                    debugAttackOverride, debugDefenseOverride);
+            overlayRenderer.drawInventoryStatusBreakdown(
+                    bd, equippedWeapon, equippedArmor, playerHp, playerMaxHp(), dopamine);
+            return;
+        }
         overlayRenderer.drawInventory(inventoryMenuItems(), inventory.size(), selectedItem,
                 equippedWeapon, equippedArmor, playerHp, playerMaxHp(), flashTimer > 0f);
     }
