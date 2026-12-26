@@ -42,7 +42,7 @@ public class LowerMallStyleTest {
         assertEquals(LowerMallStyle.FloorTextureKind.MALL, LowerMallStyle.floorTextureKind(f, 10, 3, 8));
         assertEquals(LowerMallStyle.FloorTextureKind.CARPET, LowerMallStyle.floorTextureKind(f, 10, 3, 3));
         assertEquals(LowerMallStyle.FloorTextureKind.WOOD, LowerMallStyle.floorTextureKind(f, 10, 9, 3));
-        assertEquals(LowerMallStyle.FloorTextureKind.MALL, LowerMallStyle.floorTextureKind(f, 10, 15, 3));
+        assertEquals(LowerMallStyle.FloorTextureKind.FUNCTIONAL, LowerMallStyle.floorTextureKind(f, 10, 15, 3));
 
         float[] corridorTint = LowerMallStyle.floorTint(f, 10, 3, 8);
         float[] functionalTint = LowerMallStyle.floorTint(f, 10, 15, 3);
@@ -128,10 +128,10 @@ public class LowerMallStyleTest {
                         if (LowerMallStyle.isShopFacadeWall(f, x, y)) {
                             facadeDecalsPlaced++;
                             int d = decal1[x][y];
-                            assertTrue("Shop facade decal should be SIGN, WINDOW, or POSTER",
-                                    d == MallScreen.DECAL_SIGN
-                                            || d == MallScreen.DECAL_WINDOW
-                                            || d == MallScreen.DECAL_POSTER);
+                            assertTrue("Shop facade decal should be shop-specific sign/window or POSTER",
+                                    d == MallScreen.DECAL_POSTER
+                                            || (d >= MallScreen.DECAL_WINDOW_BOUTIQUE
+                                                    && d <= MallScreen.DECAL_SIGN_BOOKSTORE));
                         }
                     }
                 }

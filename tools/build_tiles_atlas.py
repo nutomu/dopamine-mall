@@ -14,7 +14,7 @@ ATLAS_PNG = ASSETS_DIR / "tiles.png"
 ATLAS_TXT = ASSETS_DIR / "tiles.atlas"
 
 ATLAS_W = 2048
-ATLAS_H = 1024
+ATLAS_H = 2048
 PAD = 2  # 2px edge extrusion on each side
 
 # Exact list of regions to pack (relative to sprites2d/, without .png)
@@ -27,6 +27,8 @@ REGIONS = [
     # Wall decals (10 x 204x152)
     *[f"wall_decal/{k}_modern" for k in ("poster", "door", "shutter", "sign", "window")],
     *[f"wall_decal/{k}_old" for k in ("poster", "door", "shutter", "sign", "window")],
+    *[f"wall_decal/{k}_modern" for k in ("window_boutique", "window_cafe", "window_bookstore",
+        "sign_boutique", "sign_general", "sign_cafe", "sign_bookstore")],
     # Floor tiles (6 x 160x160)
     "floor_mall_a",
     "floor_mall_b",
@@ -34,6 +36,10 @@ REGIONS = [
     "floor_wood_b",
     "floor_carpet_a",
     "floor_carpet_b",
+    "floor_functional_a",
+    "floor_functional_b",
+    "floor_supermarket_a",
+    "floor_supermarket_b",
     # Gimmick tiles (9 x 102x102)
     "gimmick_slippery",
     "gimmick_adhesive",
