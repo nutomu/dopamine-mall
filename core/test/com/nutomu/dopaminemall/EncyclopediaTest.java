@@ -274,7 +274,7 @@ public class EncyclopediaTest {
         enc.recordSeen(first);
 
         java.util.List<String> recordOpts = enc.menuOptionsForTab(0);
-        assertEquals(Enemy.Kind.values().length, recordOpts.size());
+        assertEquals(Encyclopedia.activeEnemyKinds().length, recordOpts.size());
         assertEquals(first.label(), recordOpts.get(0));
         assertEquals("???", recordOpts.get(1));
 
@@ -297,7 +297,7 @@ public class EncyclopediaTest {
         assertFalse(titleOptsAfter.contains("???"));
 
         assertEquals(0, Encyclopedia.clampCursorForTab(0, -5));
-        assertEquals(Enemy.Kind.values().length - 1, Encyclopedia.clampCursorForTab(0, 999));
+        assertEquals(Encyclopedia.activeEnemyKinds().length - 1, Encyclopedia.clampCursorForTab(0, 999));
         assertEquals(0, Encyclopedia.clampCursorForTab(1, -1));
         assertEquals(Encyclopedia.Title.values().length - 1, Encyclopedia.clampCursorForTab(1, 999));
         assertEquals(second.ordinal(), Encyclopedia.clampCursorForTab(0, second.ordinal()));
@@ -420,6 +420,7 @@ public class EncyclopediaTest {
     public void debugSetAllStagesSwitchesAllEnemiesAcross0To3AndPersistsRoundTrip() {
         Encyclopedia enc = new Encyclopedia();
         Enemy.Kind[] all = Enemy.Kind.values();
+        Enemy.Kind[] active = Encyclopedia.activeEnemyKinds();
         Enemy.Kind sample = Enemy.Kind.DOPAKID_MALE;
 
         // 初期状態は全員 UNSEEN (0)
@@ -431,7 +432,7 @@ public class EncyclopediaTest {
         // 段階1（目撃）: 全敵 SEEN、黒シルエット＋カテゴリ・出現階のみ
         assertTrue(enc.setAllStages(1));
         assertEquals(Encyclopedia.Stage.SEEN, enc.uniformStageOrNull());
-        assertEquals(all.length, enc.seenCount());
+        assertEquals(active.length, enc.seenCount());
         assertEquals(0, enc.defeatedCount());
         assertEquals(0, enc.masteredCount());
         for (Enemy.Kind k : all) {
@@ -445,7 +446,7 @@ public class EncyclopediaTest {
         // 段階2（撃破）: 全敵 DEFEATED、フルカラー＋討伐数1・基礎HP・攻撃力
         assertTrue(enc.setAllStages(2));
         assertEquals(Encyclopedia.Stage.DEFEATED, enc.uniformStageOrNull());
-        assertEquals(all.length, enc.defeatedCount());
+        assertEquals(active.length, enc.defeatedCount());
         assertEquals(0, enc.masteredCount());
         for (Enemy.Kind k : all) {
             assertEquals(Encyclopedia.Stage.DEFEATED, enc.stageOf(k));
@@ -457,7 +458,7 @@ public class EncyclopediaTest {
         // 段階3（コンプ）: 全敵 MASTERED、ドロップ解放＋全称号解放
         assertTrue(enc.setAllStages(3));
         assertEquals(Encyclopedia.Stage.MASTERED, enc.uniformStageOrNull());
-        assertEquals(all.length, enc.masteredCount());
+        assertEquals(active.length, enc.masteredCount());
         for (Enemy.Kind k : all) {
             assertEquals(Encyclopedia.Stage.MASTERED, enc.stageOf(k));
             assertEquals(Encyclopedia.DETAIL_PITY_KILLS, enc.defeatsOf(k));
@@ -473,7 +474,7 @@ public class EncyclopediaTest {
         Encyclopedia restored2 = new Encyclopedia();
         restored2.deserialize(enc.serializeEntries(), enc.selectedTitle().name());
         assertEquals(Encyclopedia.Stage.DEFEATED, restored2.uniformStageOrNull());
-        assertEquals(all.length, restored2.defeatedCount());
+        assertEquals(active.length, restored2.defeatedCount());
         assertEquals(0, restored2.masteredCount());
 
         // 段階0（初期化）: 全敵 UNSEEN、一覧は ???、右ペインは未発見表示
@@ -511,5 +512,108 @@ public class EncyclopediaTest {
         String help = DebugActions.help();
         assertTrue(help.contains("setEncyclopediaStage(n)"));
         assertTrue(help.contains("0=unseen, 1=seen, 2=defeated, 3=mastered"));
+    }
+
+    @Test
+    public void excludedSpawnEnemiesAreOmittedFromActiveListAndCompletionDenominator() {
+        Enemy.Kind[] all = Enemy.Kind.values();
+        Enemy.Kind[] active = Encyclopedia.activeEnemyKinds();
+        assertEquals(all.length - 2, active.length);
+
+        Encyclopedia enc = new Encyclopedia();
+        assertEquals(active.length, enc.totalKinds());
+        assertEquals(active.length, enc.menuOptionsForTab(0).size());
+        assertEquals(active.length - 1, Encyclopedia.clampCursorForTab(0, 999));
+        assertEquals(active.length - 1, enc.clampCursorForTabInstance(0, 999));
+
+        for (int i = 0; i < active.length; i++) {
+            Enemy.Kind k = active[i];
+            assertFalse("Excluded enemy must not appear in activeEnemyKinds: " + k,
+                    k.isExcludedFromSpawn());
+            assertTrue("activeEnemyKinds must match isCountableForTitles: " + k,
+                    Encyclopedia.isCountableForTitles(k));
+            assertEquals("Entry ID should be contiguous 1-based without gaps",
+                    Encyclopedia.formatEntryId(i + 1), Encyclopedia.formatEntryId(k));
+        }
+        assertFalse(Encyclopedia.isCountableForTitles(Enemy.Kind.TSUCHINOKO));
+        assertFalse(Encyclopedia.isCountableForTitles(Enemy.Kind.YETI));
+
+        // 出現可能な全敵種のみを登録し、TSUCHINOKO / YETI は UNSEEN のままでも 100%・uniformStageOrNull 一致となること
+        for (Enemy.Kind k : active) {
+            enc.recordSeen(k);
+        }
+        assertEquals(Encyclopedia.Stage.UNSEEN, enc.stageOf(Enemy.Kind.TSUCHINOKO));
+        assertEquals(Encyclopedia.Stage.UNSEEN, enc.stageOf(Enemy.Kind.YETI));
+        assertEquals(active.length, enc.seenCount());
+        assertEquals(100, enc.seenPercent());
+        assertEquals(Encyclopedia.Stage.SEEN, enc.uniformStageOrNull());
+
+        java.util.List<String> opts = enc.menuOptionsForTab(0);
+        assertFalse(opts.contains(Enemy.Kind.TSUCHINOKO.label()));
+        assertFalse(opts.contains(Enemy.Kind.YETI.label()));
+        assertFalse("All active enemies seen should leave no ??? entries", opts.contains("???"));
+
+        Random alwaysMiss = new FixedRandom(0.99);
+        for (Enemy.Kind k : active) {
+            enc.recordDefeat(k, alwaysMiss);
+        }
+        assertEquals(active.length, enc.defeatedCount());
+        assertEquals(100, enc.defeatedPercent());
+        assertEquals(Encyclopedia.Stage.DEFEATED, enc.uniformStageOrNull());
+
+        Random alwaysHit = new FixedRandom(0.0);
+        for (Enemy.Kind k : active) {
+            enc.recordDefeat(k, alwaysHit);
+        }
+        assertEquals(active.length, enc.masteredCount());
+        assertEquals(100, enc.masteredPercent());
+        assertEquals(Encyclopedia.Stage.MASTERED, enc.uniformStageOrNull());
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MALL_MASTER));
+    }
+
+    @Test
+    public void excludedEnemiesPreserveSaveCompatibilityWithoutAffectingCounts() {
+        Encyclopedia enc = new Encyclopedia();
+        enc.deserialize("TSUCHINOKO:3:10;YETI:2:1;DOPAKID_MALE:1:0", "NONE");
+
+        // 既存セーブの内部状態と再シリアライズ互換は維持される
+        assertEquals(Encyclopedia.Stage.MASTERED, enc.stageOf(Enemy.Kind.TSUCHINOKO));
+        assertEquals(10, enc.defeatsOf(Enemy.Kind.TSUCHINOKO));
+        assertEquals(Encyclopedia.Stage.DEFEATED, enc.stageOf(Enemy.Kind.YETI));
+        assertEquals(1, enc.defeatsOf(Enemy.Kind.YETI));
+        String reserialized = enc.serializeEntries();
+        assertTrue(reserialized.contains("TSUCHINOKO:3:10"));
+        assertTrue(reserialized.contains("YETI:2:1"));
+
+        // 一方で図鑑達成集計には含まれない（DOPAKID_MALE の 1 種目撃のみカウント）
+        assertEquals(1, enc.seenCount());
+        assertEquals(0, enc.defeatedCount());
+        assertEquals(0, enc.masteredCount());
+    }
+
+    @Test
+    public void rendererAndScreenUseActiveEnemyKindsForEncyclopedia() throws Exception {
+        java.nio.file.Path root = java.nio.file.Paths.get("").toAbsolutePath();
+        java.nio.file.Path rendererPath = root.resolve("core/src/com/nutomu/dopaminemall/MallOverlayRenderer.java");
+        if (!java.nio.file.Files.exists(rendererPath)) {
+            rendererPath = root.resolve("src/com/nutomu/dopaminemall/MallOverlayRenderer.java");
+        }
+        String renderer = new String(java.nio.file.Files.readAllBytes(rendererPath), "UTF-8");
+        int encStart = renderer.indexOf("void drawEncyclopedia(");
+        assertTrue(encStart >= 0);
+        int encEnd = renderer.indexOf("void draw", encStart + 10);
+        String encBody = encEnd > encStart ? renderer.substring(encStart, encEnd) : renderer.substring(encStart);
+        assertTrue("drawEncyclopedia must use Encyclopedia.activeEnemyKinds()",
+                encBody.contains("Encyclopedia.activeEnemyKinds()"));
+        assertFalse("drawEncyclopedia must not directly iterate Enemy.Kind.values()",
+                encBody.contains("Enemy.Kind.values()"));
+
+        java.nio.file.Path screenPath = rendererPath.getParent().resolve("MallScreen.java");
+        String screen = new String(java.nio.file.Files.readAllBytes(screenPath), "UTF-8");
+        int moveStart = screen.indexOf("private void moveEncyclopediaCursor(");
+        assertTrue(moveStart >= 0);
+        String moveBody = screen.substring(moveStart, moveStart + 350);
+        assertTrue("moveEncyclopediaCursor must use Encyclopedia.activeEnemyKinds().length",
+                moveBody.contains("Encyclopedia.activeEnemyKinds().length"));
     }
 }

@@ -9233,7 +9233,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     private void moveEncyclopediaCursor(int delta) {
         int size = encyclopediaTab == 0
-                ? Enemy.Kind.values().length
+                ? Encyclopedia.activeEnemyKinds().length
                 : encyclopedia.visibleTitles().size();
         if (size <= 0) {
             encyclopediaCursor = 0;
@@ -9667,7 +9667,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             }
             int listSize = encyclopediaTab == 0
-                    ? Enemy.Kind.values().length
+                    ? Encyclopedia.activeEnemyKinds().length
                     : encyclopedia.visibleTitles().size();
             int maxRows = MallOverlayRenderer.encyclopediaVisibleRowsForTab(encyclopediaTab);
             int windowStart = 0;
@@ -10194,7 +10194,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (target == WheelScrollTarget.ENCYCLOPEDIA) {
             int size = encyclopediaTab == 0
-                    ? Enemy.Kind.values().length
+                    ? Encyclopedia.activeEnemyKinds().length
                     : encyclopedia.visibleTitles().size();
             int next = clampScrollIndex(encyclopediaCursor, dir, size);
             if (next != encyclopediaCursor) {

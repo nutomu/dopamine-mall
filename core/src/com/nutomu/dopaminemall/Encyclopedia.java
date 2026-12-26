@@ -88,10 +88,14 @@ public final class Encyclopedia {
         return String.valueOf(n);
     }
 
-    /** 敵種別の図鑑ID（1始まり・3桁ゼロ埋め・[]なし）を返す（Issue #286）。 */
+    /** 敵種別の図鑑ID（出現対象一覧ベースの1始まり・3桁ゼロ埋め・[]なし）を返す（Issue #286 / #465）。 */
     public static String formatEntryId(Enemy.Kind kind) {
         if (kind == null) {
             return "000";
+        }
+        int activeIdx = ACTIVE_INDEX_BY_ORDINAL[kind.ordinal()];
+        if (activeIdx >= 0) {
+            return formatEntryId(activeIdx + 1);
         }
         return formatEntryId(kind.ordinal() + 1);
     }
@@ -197,14 +201,48 @@ public final class Encyclopedia {
     }
 
     /**
-     * 敵種が称号母数（出現対象）に含まれるかを返す（Issue #265）。
-     * 出現除外種（spawnWeight <= 0 かつボス専用でない種）は達成不能を避けるため母数から外す。
+     * 敵種が図鑑・称号母数（出現対象）に含まれるかを返す（Issue #265 / #465）。
+     * 出現除外種（Enemy.Kind#isExcludedFromSpawn()）は達成不能を避けるため母数から外す。
      */
     public static boolean isCountableForTitles(Enemy.Kind kind) {
         if (kind == null) {
             return false;
         }
-        return kind.spawnWeight > 0.0 || kind.isBossOnly();
+        return !kind.isExcludedFromSpawn();
+    }
+
+    private static final Enemy.Kind[] ACTIVE_ENEMY_KINDS = buildActiveEnemyKinds();
+    private static final int[] ACTIVE_INDEX_BY_ORDINAL = buildActiveIndexByOrdinal();
+
+    private static Enemy.Kind[] buildActiveEnemyKinds() {
+        Enemy.Kind[] all = Enemy.Kind.values();
+        List<Enemy.Kind> active = new ArrayList<Enemy.Kind>(all.length);
+        for (int i = 0; i < all.length; i++) {
+            if (isCountableForTitles(all[i])) {
+                active.add(all[i]);
+            }
+        }
+        return active.toArray(new Enemy.Kind[active.size()]);
+    }
+
+    private static int[] buildActiveIndexByOrdinal() {
+        Enemy.Kind[] all = Enemy.Kind.values();
+        int[] map = new int[all.length];
+        for (int i = 0; i < map.length; i++) {
+            map[i] = -1;
+        }
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            map[ACTIVE_ENEMY_KINDS[i].ordinal()] = i;
+        }
+        return map;
+    }
+
+    /**
+     * 図鑑一覧・達成率母数に含める出現対象の敵種一覧（キャッシュ済み、要素を変更しないこと、Issue #465）。
+     * Enemy.Kind#isExcludedFromSpawn() な出現除外種を含まない。
+     */
+    public static Enemy.Kind[] activeEnemyKinds() {
+        return ACTIVE_ENEMY_KINDS;
     }
 
     /** 敵種が下層（1〜50F）の称号母数に含まれるかを返す。 */
@@ -686,14 +724,14 @@ public final class Encyclopedia {
         }
     }
 
-    /** 全敵が同一の図鑑詳細度であればその段階を返し、混在していれば null を返す（Issue #292）。 */
+    /** 出現対象の全敵が同一の図鑑詳細度であればその段階を返し、混在していれば null を返す（Issue #292 / #465）。 */
     public Stage uniformStageOrNull() {
-        if (stages.length == 0) {
+        if (ACTIVE_ENEMY_KINDS.length == 0) {
             return null;
         }
-        Stage first = stages[0];
-        for (int i = 1; i < stages.length; i++) {
-            if (stages[i] != first) {
+        Stage first = stages[ACTIVE_ENEMY_KINDS[0].ordinal()];
+        for (int i = 1; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            if (stages[ACTIVE_ENEMY_KINDS[i].ordinal()] != first) {
                 return null;
             }
         }
@@ -757,13 +795,13 @@ public final class Encyclopedia {
     }
 
     public int totalKinds() {
-        return stages.length;
+        return ACTIVE_ENEMY_KINDS.length;
     }
 
     public int seenCount() {
         int c = 0;
-        for (Stage s : stages) {
-            if (s.code >= Stage.SEEN.code) {
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            if (stages[ACTIVE_ENEMY_KINDS[i].ordinal()].code >= Stage.SEEN.code) {
                 c++;
             }
         }
@@ -772,8 +810,8 @@ public final class Encyclopedia {
 
     public int defeatedCount() {
         int c = 0;
-        for (Stage s : stages) {
-            if (s.code >= Stage.DEFEATED.code) {
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            if (stages[ACTIVE_ENEMY_KINDS[i].ordinal()].code >= Stage.DEFEATED.code) {
                 c++;
             }
         }
@@ -782,8 +820,8 @@ public final class Encyclopedia {
 
     public int masteredCount() {
         int c = 0;
-        for (Stage s : stages) {
-            if (s == Stage.MASTERED) {
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            if (stages[ACTIVE_ENEMY_KINDS[i].ordinal()] == Stage.MASTERED) {
                 c++;
             }
         }
@@ -805,9 +843,8 @@ public final class Encyclopedia {
     /** 下層（1〜50F・出現対象）の敵種総数を返す。 */
     public int lowerTotalKinds() {
         int c = 0;
-        Enemy.Kind[] kinds = Enemy.Kind.values();
-        for (int i = 0; i < kinds.length; i++) {
-            if (isLowerFloorEnemy(kinds[i])) {
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            if (isLowerFloorEnemy(ACTIVE_ENEMY_KINDS[i])) {
                 c++;
             }
         }
@@ -817,9 +854,9 @@ public final class Encyclopedia {
     /** 下層の敵の目撃種数を返す。 */
     public int lowerSeenCount() {
         int c = 0;
-        Enemy.Kind[] kinds = Enemy.Kind.values();
-        for (int i = 0; i < kinds.length; i++) {
-            if (isLowerFloorEnemy(kinds[i]) && stages[i].code >= Stage.SEEN.code) {
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
+            if (isLowerFloorEnemy(k) && stages[k.ordinal()].code >= Stage.SEEN.code) {
                 c++;
             }
         }
@@ -829,9 +866,9 @@ public final class Encyclopedia {
     /** 下層の敵の撃破種数を返す。 */
     public int lowerDefeatedCount() {
         int c = 0;
-        Enemy.Kind[] kinds = Enemy.Kind.values();
-        for (int i = 0; i < kinds.length; i++) {
-            if (isLowerFloorEnemy(kinds[i]) && stages[i].code >= Stage.DEFEATED.code) {
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
+            if (isLowerFloorEnemy(k) && stages[k.ordinal()].code >= Stage.DEFEATED.code) {
                 c++;
             }
         }
@@ -841,9 +878,9 @@ public final class Encyclopedia {
     /** 下層の敵の詳細解明種数を返す。 */
     public int lowerMasteredCount() {
         int c = 0;
-        Enemy.Kind[] kinds = Enemy.Kind.values();
-        for (int i = 0; i < kinds.length; i++) {
-            if (isLowerFloorEnemy(kinds[i]) && stages[i] == Stage.MASTERED) {
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
+            if (isLowerFloorEnemy(k) && stages[k.ordinal()] == Stage.MASTERED) {
                 c++;
             }
         }
@@ -1045,9 +1082,8 @@ public final class Encyclopedia {
     public List<String> menuOptionsForTab(int tab) {
         List<String> opts = new ArrayList<String>();
         if (tab == 0) {
-            Enemy.Kind[] kinds = Enemy.Kind.values();
-            for (int i = 0; i < kinds.length; i++) {
-                Enemy.Kind k = kinds[i];
+            for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+                Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
                 opts.add(stageOf(k) == Stage.UNSEEN ? "???" : k.label());
             }
         } else {
@@ -1061,7 +1097,7 @@ public final class Encyclopedia {
 
     /** 現在の表示一覧サイズに合わせてカーソル位置をクランプする（空なら -1）。 */
     public int clampCursorForTabInstance(int tab, int cursor) {
-        int size = tab == 0 ? Enemy.Kind.values().length : visibleTitles().size();
+        int size = tab == 0 ? ACTIVE_ENEMY_KINDS.length : visibleTitles().size();
         if (size <= 0) {
             return -1;
         }
@@ -1070,7 +1106,7 @@ public final class Encyclopedia {
 
     /** 指定タブの一覧サイズに合わせてカーソル位置をクランプする（静的互換メソッド）。 */
     public static int clampCursorForTab(int tab, int cursor) {
-        int size = tab == 0 ? Enemy.Kind.values().length : Title.values().length;
+        int size = tab == 0 ? ACTIVE_ENEMY_KINDS.length : Title.values().length;
         if (size <= 0) {
             return -1;
         }
