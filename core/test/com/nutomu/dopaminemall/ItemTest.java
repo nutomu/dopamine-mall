@@ -19,9 +19,9 @@ public class ItemTest {
     @Test
     public void ratioEnhanceScalesWithPercentAndGuaranteesMinPlusMinusOne() {
         assertEquals(-5, Item.MIN_ENHANCE);
-        assertEquals(5, Item.MAX_ENHANCE);
+        assertEquals(10, Item.MAX_ENHANCE);
 
-        // ダンベル（R=80, base=12）: 10%/段で線形に変化
+        // ダンベル（R=80, base=12）: 10%/段で線形に変化（+10で約2倍）
         Item dumbbell = new Item(Item.Kind.DUMBBELL, 0, 0);
         assertEquals(12, dumbbell.effectiveAttackBonus());
         dumbbell.enhanceLevel = 1;
@@ -30,6 +30,9 @@ public class ItemTest {
         assertEquals(16, dumbbell.effectiveAttackBonus());
         dumbbell.enhanceLevel = 5;
         assertEquals(18, dumbbell.effectiveAttackBonus());
+        dumbbell.enhanceLevel = 10;
+        assertEquals(24, dumbbell.effectiveAttackBonus());
+        assertEquals(10, Item.clampEnhance(15));
         dumbbell.enhanceLevel = -1;
         assertEquals(11, dumbbell.effectiveAttackBonus());
         dumbbell.enhanceLevel = -5;

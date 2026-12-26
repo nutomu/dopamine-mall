@@ -2327,7 +2327,7 @@ public class MallScreen implements Screen, InputProcessor {
         depositNpcs.consumeFloorNpc(DepositNpc.NpcKind.BLACKSMITH);
         String fxSummary = CustomShop.formatEffectList(res.keptEffects);
         String afterEnhStr = Item.formatEnhanceSigned(res.afterEnhance);
-        npcDialog.triggerDone(DepositNpc.NpcKind.BLACKSMITH, NpcDialog.Stage.CUSTOM_DONE);
+        npcDialog.triggerDone(DepositNpc.NpcKind.BLACKSMITH, NpcDialog.stageForCustomDone(res.enhanceBonusTier));
         if (res.addedComboBonusPercent > 0) {
             setMessage(Localization.t("custom.done_overflow",
                     res.customizedBase.kind.label(), res.consumedMaterialName,

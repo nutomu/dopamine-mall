@@ -2858,8 +2858,7 @@ final class MallOverlayRenderer {
             smallFont.setColor(playerGold >= prev.fee ? UiTheme.GOLD_TEXT : UiTheme.DANGER_TEXT);
             String enhanceLine = Localization.t("custom.preview_enhance",
                     Item.formatEnhanceSigned(prev.baseEnhance),
-                    Item.formatEnhanceSigned(prev.minResultEnhance),
-                    Item.formatEnhanceSigned(prev.maxResultEnhance),
+                    Item.formatEnhanceSigned(prev.guaranteedResultEnhance),
                     Localization.formatCurrency(prev.fee));
             if (prev.canOverflow) {
                 enhanceLine += Localization.t("custom.preview_overflow");
@@ -3028,6 +3027,8 @@ final class MallOverlayRenderer {
                     selectable = CustomShop.isBaseRowSelectable(it, items.size(), playerGold, floorEvent);
                     if (!elig) {
                         statusTag = Localization.t("npc.tag_invalid");
+                    } else if (it.enhanceLevel >= Item.MAX_ENHANCE) {
+                        statusTag = Localization.t("npc.tag_max");
                     }
                 } else {
                     selectable = (i != baseIndex);
