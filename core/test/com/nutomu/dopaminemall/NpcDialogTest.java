@@ -149,6 +149,27 @@ public class NpcDialogTest {
                     y0 - panelH >= barTop);
             assertTrue("Menu top must stay inside top screen edge for rows=" + rows,
                     y0 <= viewBottom + MallScreen.VIEW_H);
+
+            // Issue #486: 説明フッター付きでも立ち絵・白バー・画面端に収まること
+            MallOverlayRenderer.computeNpcMenuGeometry(camX, camY, rows, true, geom);
+            float fx0 = geom[0];
+            float fy0 = geom[1];
+            float fPanelW = geom[2];
+            float fPanelH = geom[3];
+            float fLineH = geom[4];
+            assertTrue("Footer menu must not overlap left bust for rows=" + rows, fx0 >= bustRight);
+            assertTrue("Footer menu must stay inside right screen edge for rows=" + rows,
+                    fx0 + fPanelW <= viewLeft + MallScreen.VIEW_W);
+            assertTrue("Footer menu bottom must stay above white bar for rows=" + rows,
+                    fy0 - fPanelH >= barTop);
+            assertTrue("Footer menu top must stay inside top screen edge for rows=" + rows,
+                    fy0 <= viewBottom + MallScreen.VIEW_H);
+            float descDividerY = MallOverlayRenderer.npcMenuDescDividerY(fy0, fLineH, rows);
+            float lastRowBaseline = MallOverlayRenderer.npcDepositRowBaseline(fy0, fLineH, rows - 1);
+            assertTrue("Description divider must sit below last item row for rows=" + rows,
+                    descDividerY < lastRowBaseline);
+            assertTrue("Description footer must leave room for 2 lines above panel bottom for rows=" + rows,
+                    descDividerY - 42f > fy0 - fPanelH);
         }
     }
 }

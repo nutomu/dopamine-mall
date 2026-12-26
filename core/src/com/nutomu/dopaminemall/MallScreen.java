@@ -10017,7 +10017,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             java.util.List<Item> npcItems = npcMenuItems();
             int visibleCount = Math.min(MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS, Math.max(1, npcItems.size()));
-            float[] g = overlayRenderer.npcMenuGeometry(visibleCount);
+            float[] g = overlayRenderer.npcMenuGeometry(visibleCount, true);
             if (v.x < g[0] || v.x > g[0] + g[2] || v.y < g[1] - g[3] || v.y > g[1]) {
                 backOrCloseNpcMenu();
                 recordLastAction("close_npc", true);
