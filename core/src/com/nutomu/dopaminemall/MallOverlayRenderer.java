@@ -1671,10 +1671,12 @@ final class MallOverlayRenderer {
         drawDivider(x0, panelW, topDividerY);
         drawDivider(x0, panelW, descDividerY);
 
+        float capH = hudFont.getCapHeight();
         float selBaseline = skillsRowBaseline(y0, lineH, sel);
-        UiTheme.drawSelectionRow(shapes, x0 + 12f, selBaseline - 32f, panelW - 24f, lineH - 4f);
+        UiTheme.drawSelectionRow(shapes, x0 + 12f,
+                selectionRowBottomY(selBaseline, capH, lineH - 4f), panelW - 24f, lineH - 4f);
         // ひし形カーソル（DPスキル識別アイコン）
-        drawDiamondIcon(x0 + MENU_PAD_X + 6f, selBaseline - hudFont.getCapHeight() * 0.45f, 6.5f,
+        drawDiamondIcon(x0 + MENU_PAD_X + 6f, selectionRowCenterY(selBaseline, capH), 6.5f,
                 UiTheme.SELECT_TEXT);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);

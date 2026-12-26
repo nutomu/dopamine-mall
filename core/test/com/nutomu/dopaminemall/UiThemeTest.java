@@ -300,7 +300,7 @@ public class UiThemeTest {
     @Test
     public void listSelectionRowAlignsBackgroundTextAndCursorCenters() throws Exception {
         float[] capHeights = {16f, 18f, 20f, 22f};
-        float[] rowHeights = {32f, 34f, 40f, 44f};
+        float[] rowHeights = {32f, 34f, 40f, 44f, 50f};
         for (float capH : capHeights) {
             for (float rowH : rowHeights) {
                 float baseline = 420f;
@@ -320,6 +320,7 @@ public class UiThemeTest {
             "void drawEncyclopedia(",
             "void drawPauseMenu(",
             "void drawSettingsMenu(",
+            "void drawSkillsMenu(",
             "void drawShopMenu(",
             "void drawStairsConfirm("
         };
@@ -331,6 +332,15 @@ public class UiThemeTest {
             assertTrue(sig + " uses selectionRowBottomY", body.contains("selectionRowBottomY("));
             assertTrue(sig + " uses selectionRowCenterY", body.contains("selectionRowCenterY("));
         }
+
+        File screenFile = locateRepoFile("core/src/com/nutomu/dopaminemall/MallScreen.java");
+        String screenSrc = new String(Files.readAllBytes(screenFile.toPath()), StandardCharsets.UTF_8);
+        int skillsTouchStart = screenSrc.indexOf("overlayRenderer.skillsMenuGeometry();");
+        int skillsTouchEnd = screenSrc.indexOf("if (showLog) {", skillsTouchStart);
+        assertTrue("showSkills touch handler found", skillsTouchStart >= 0 && skillsTouchEnd > skillsTouchStart);
+        String skillsTouchBlock = screenSrc.substring(skillsTouchStart, skillsTouchEnd);
+        assertTrue("showSkills touch hit-test uses selectionRowBottomY",
+                skillsTouchBlock.contains("MallOverlayRenderer.selectionRowBottomY(baseline, capH, skg[4] - 4f)"));
     }
 
     private static File locateRepoFile(String relativePath) {
