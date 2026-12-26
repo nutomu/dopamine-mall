@@ -291,4 +291,55 @@ public class ComboEffectTest {
         assertEquals(Localization.t("msg.combo_emergency_dodge"), msgOut3[0]);
         assertEquals("combo_emergency_dodge", eventOut3[0]);
     }
+
+    @Test
+    public void resolveTierFollowsPerEffectThresholdsAndSerializerEmitsOptionalTier() {
+        // 連続攻撃の王道ライン: R<35 梅 / 35..69 竹 / 70..84 松 / R>=85 特上
+        assertEquals(ComboEffect.EffectTier.UME, ComboEffect.resolveTier(ComboEffect.Kind.WEAPON_FOLLOW_UP, 0));
+        assertEquals(ComboEffect.EffectTier.UME, ComboEffect.resolveTier(ComboEffect.Kind.WEAPON_FOLLOW_UP, 34));
+        assertEquals(ComboEffect.EffectTier.TAKE, ComboEffect.resolveTier(ComboEffect.Kind.WEAPON_FOLLOW_UP, 35));
+        assertEquals(ComboEffect.EffectTier.TAKE, ComboEffect.resolveTier(ComboEffect.Kind.WEAPON_FOLLOW_UP, 69));
+        assertEquals(ComboEffect.EffectTier.MATSU, ComboEffect.resolveTier(ComboEffect.Kind.WEAPON_FOLLOW_UP, 70));
+        assertEquals(ComboEffect.EffectTier.MATSU, ComboEffect.resolveTier(ComboEffect.Kind.WEAPON_FOLLOW_UP, 84));
+        assertEquals(ComboEffect.EffectTier.TOKUJOU, ComboEffect.resolveTier(ComboEffect.Kind.WEAPON_FOLLOW_UP, 85));
+        assertEquals(ComboEffect.EffectTier.TOKUJOU, ComboEffect.resolveTier(ComboEffect.Kind.WEAPON_FOLLOW_UP, 100));
+
+        // 通常3段階: R<35 梅 / 35..69 竹 / R>=70 松
+        assertEquals(ComboEffect.EffectTier.UME, ComboEffect.resolveTier(ComboEffect.Kind.WEAPON_VAMPIRISM, 34));
+        assertEquals(ComboEffect.EffectTier.TAKE, ComboEffect.resolveTier(ComboEffect.Kind.WEAPON_VAMPIRISM, 35));
+        assertEquals(ComboEffect.EffectTier.TAKE, ComboEffect.resolveTier(ComboEffect.Kind.WEAPON_VAMPIRISM, 69));
+        assertEquals(ComboEffect.EffectTier.MATSU, ComboEffect.resolveTier(ComboEffect.Kind.WEAPON_VAMPIRISM, 70));
+
+        // 高R帯限定（梅なし）: R<75 null / 75..84 竹 / R>=85 松
+        assertNull(ComboEffect.resolveTier(ComboEffect.Kind.ARMOR_COUNTER, 74));
+        assertEquals(ComboEffect.EffectTier.TAKE, ComboEffect.resolveTier(ComboEffect.Kind.ARMOR_COUNTER, 75));
+        assertEquals(ComboEffect.EffectTier.TAKE, ComboEffect.resolveTier(ComboEffect.Kind.ARMOR_COUNTER, 84));
+        assertEquals(ComboEffect.EffectTier.MATSU, ComboEffect.resolveTier(ComboEffect.Kind.ARMOR_COUNTER, 85));
+        assertNull(ComboEffect.resolveTier(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 0));
+        assertNull(ComboEffect.resolveTier(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 74));
+        assertEquals(ComboEffect.EffectTier.TAKE, ComboEffect.resolveTier(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 75));
+        assertEquals(ComboEffect.EffectTier.MATSU, ComboEffect.resolveTier(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 85));
+
+        // 盗難防止: R<35 梅(50%) / 35..74 竹(75%) / R>=75 松(100%)
+        assertEquals(ComboEffect.EffectTier.UME, ComboEffect.resolveTier(ComboEffect.Kind.ARMOR_ANTI_THEFT, 34));
+        assertEquals(ComboEffect.EffectTier.TAKE, ComboEffect.resolveTier(ComboEffect.Kind.ARMOR_ANTI_THEFT, 35));
+        assertEquals(ComboEffect.EffectTier.TAKE, ComboEffect.resolveTier(ComboEffect.Kind.ARMOR_ANTI_THEFT, 74));
+        assertEquals(ComboEffect.EffectTier.MATSU, ComboEffect.resolveTier(ComboEffect.Kind.ARMOR_ANTI_THEFT, 75));
+        assertEquals(50, ComboEffect.antiTheftRatePercent(ComboEffect.EffectTier.UME));
+        assertEquals(75, ComboEffect.antiTheftRatePercent(ComboEffect.EffectTier.TAKE));
+        assertEquals(100, ComboEffect.antiTheftRatePercent(ComboEffect.EffectTier.MATSU));
+
+        // GameStateSerializer: tier ありなら "tier" フィールド出力、null なら省略
+        Item withTier = new Item(Item.Kind.JACKET, 0, 0);
+        withTier.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_ANTI_THEFT, 74);
+        StringBuilder sb1 = new StringBuilder();
+        GameStateSerializer.appendComboEffect(sb1, withTier);
+        assertTrue(sb1.toString().contains("\"tier\":\"TAKE\""));
+
+        Item withoutTier = new Item(Item.Kind.JACKET, 0, 0);
+        withoutTier.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_COUNTER, 50, null);
+        StringBuilder sb2 = new StringBuilder();
+        GameStateSerializer.appendComboEffect(sb2, withoutTier);
+        assertFalse(sb2.toString().contains("\"tier\""));
+    }
 }

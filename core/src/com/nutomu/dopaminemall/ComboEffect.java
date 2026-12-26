@@ -127,13 +127,114 @@ public final class ComboEffect {
         }
     }
 
+    /** 通常3段階の竹しきい値（R >= 35）。 */
+    public static final int TIER_TAKE_MIN_RARITY = 35;
+    /** 通常3段階の松しきい値（R >= 70）。 */
+    public static final int TIER_MATSU_MIN_RARITY = 70;
+    /** 高R帯限定（カウンター・緊急回避・盗難防止の松）しきい値（R >= 75）。 */
+    public static final int HIGH_RARITY_TIER_MIN = 75;
+    /** 連続攻撃の特上／高R帯2段階の松しきい値（R >= 85）。 */
+    public static final int TIER_TOP_MIN_RARITY = 85;
+
+    /**
+     * 組み合わせ効果の段階（松竹梅＋連続攻撃用の特上・運・乱）。
+     * Issue #521 / #522 PR-A（共通基盤・挙動不変）。
+     */
+    public enum EffectTier {
+        UME("effect.tier.ume"),
+        TAKE("effect.tier.take"),
+        MATSU("effect.tier.matsu"),
+        TOKUJOU("effect.tier.tokujou"),
+        UN("effect.tier.un"),
+        RAN("effect.tier.ran");
+
+        public final String nameKey;
+
+        EffectTier(String nameKey) {
+            this.nameKey = nameKey;
+        }
+    }
+
+    /** 盗難防止の段階別無効化確率（%）。 */
+    public static final int ANTI_THEFT_UME_RATE = 50;
+    public static final int ANTI_THEFT_TAKE_RATE = 75;
+    public static final int ANTI_THEFT_MATSU_RATE = 100;
+
+    /**
+     * 効果種別と素材レアリティ R（0〜100）から、効果別の確定しきい値ルールで段階を算出する。
+     * <ul>
+     *   <li>{@link Kind#WEAPON_FOLLOW_UP}: R&lt;35 梅 / 35〜69 竹 / 70〜84 松 / R&gt;=85 特上</li>
+     *   <li>{@link Kind#ARMOR_COUNTER} / {@link Kind#ARMOR_EMERGENCY_DODGE}: R&lt;75 null（対象外） / 75〜84 竹 / R&gt;=85 松</li>
+     *   <li>{@link Kind#ARMOR_ANTI_THEFT}: R&lt;35 梅(50%) / 35〜74 竹(75%) / R&gt;=75 松(100%)</li>
+     *   <li>その他（通常3段階）: R&lt;35 梅 / 35〜69 竹 / R&gt;=70 松</li>
+     * </ul>
+     */
+    public static EffectTier resolveTier(Kind kind, int materialRarity) {
+        if (kind == null) {
+            return null;
+        }
+        int r = clampRarity(materialRarity);
+        if (kind == Kind.WEAPON_FOLLOW_UP) {
+            if (r >= TIER_TOP_MIN_RARITY) {
+                return EffectTier.TOKUJOU;
+            }
+            if (r >= TIER_MATSU_MIN_RARITY) {
+                return EffectTier.MATSU;
+            }
+            if (r >= TIER_TAKE_MIN_RARITY) {
+                return EffectTier.TAKE;
+            }
+            return EffectTier.UME;
+        }
+        if (kind == Kind.ARMOR_COUNTER || kind == Kind.ARMOR_EMERGENCY_DODGE) {
+            if (r < HIGH_RARITY_TIER_MIN) {
+                return null;
+            }
+            return r >= TIER_TOP_MIN_RARITY ? EffectTier.MATSU : EffectTier.TAKE;
+        }
+        if (kind == Kind.ARMOR_ANTI_THEFT) {
+            if (r >= HIGH_RARITY_TIER_MIN) {
+                return EffectTier.MATSU;
+            }
+            if (r >= TIER_TAKE_MIN_RARITY) {
+                return EffectTier.TAKE;
+            }
+            return EffectTier.UME;
+        }
+        if (r >= TIER_MATSU_MIN_RARITY) {
+            return EffectTier.MATSU;
+        }
+        if (r >= TIER_TAKE_MIN_RARITY) {
+            return EffectTier.TAKE;
+        }
+        return EffectTier.UME;
+    }
+
+    /** 盗難防止の段階別無効化確率（%）。 */
+    public static int antiTheftRatePercent(EffectTier tier) {
+        if (tier == EffectTier.MATSU) {
+            return ANTI_THEFT_MATSU_RATE;
+        }
+        if (tier == EffectTier.TAKE) {
+            return ANTI_THEFT_TAKE_RATE;
+        }
+        return ANTI_THEFT_UME_RATE;
+    }
+
     public final Kind kind;
     /** 組み合わせ元素材のレアリティ R（0〜100）。 */
     public final int materialRarity;
+    /** 効果の段階（旧セーブ互換・高R帯未満の防具効果は null 可）。 */
+    public final EffectTier tier;
 
     public ComboEffect(Kind kind, int materialRarity) {
+        this(kind, materialRarity, resolveTier(kind, materialRarity));
+    }
+
+    public ComboEffect(Kind kind, int materialRarity, EffectTier tier) {
         this.kind = kind;
         this.materialRarity = clampRarity(materialRarity);
+        this.tier = tier;
     }
 
     private static int clampRarity(int r) {
@@ -339,11 +440,14 @@ public final class ComboEffect {
             return false;
         }
         ComboEffect other = (ComboEffect) o;
-        return kind == other.kind && materialRarity == other.materialRarity;
+        return kind == other.kind && materialRarity == other.materialRarity && tier == other.tier;
     }
 
     @Override
     public int hashCode() {
-        return 31 * (kind != null ? kind.ordinal() + 1 : 0) + materialRarity;
+        int result = kind != null ? kind.ordinal() + 1 : 0;
+        result = 31 * result + materialRarity;
+        result = 31 * result + (tier != null ? tier.ordinal() + 1 : 0);
+        return result;
     }
 }
