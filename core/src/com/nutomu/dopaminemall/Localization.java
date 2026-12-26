@@ -1408,7 +1408,7 @@ public final class Localization {
             return null;
         }
         String text = isJapanese() ? pair[1] : pair[0];
-        return (text == null || text.isEmpty()) ? null : text;
+        return (text == null || text.isEmpty()) ? null : unescapePercent(text);
     }
 
     /** 現在の言語の文字列を返す（%s・%d などの書式指定子付き）。 */
@@ -1421,9 +1421,17 @@ public final class Localization {
             pattern = isJapanese() ? pair[1] : pair[0];
         }
         if (args == null || args.length == 0) {
-            return pattern;
+            return unescapePercent(pattern);
         }
         return format(pattern, args);
+    }
+
+    /**
+     * 引数なし呼び出し時に %% を % へエスケープ解除する（Issue #527）。
+     * %% を含まない通常キーは文字列をそのまま返し、余分なアロケーションを避ける。
+     */
+    private static String unescapePercent(String text) {
+        return text.indexOf("%%") >= 0 ? text.replace("%%", "%") : text;
     }
 
     /**
@@ -1503,5 +1511,10 @@ public final class Localization {
             result.add(pair[1]);
         }
         return result;
+    }
+
+    /** 翻訳テーブルに登録された全キーを返す（テスト検証用）。 */
+    static List<String> allKeys() {
+        return new ArrayList<String>(STRINGS.keySet());
     }
 }
