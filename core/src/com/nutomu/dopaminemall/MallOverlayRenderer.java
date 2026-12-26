@@ -520,13 +520,56 @@ final class MallOverlayRenderer {
         return Localization.t("inv.category", it.kind.category().label());
     }
 
-    /** 持ち物画面ヘッダ高さ（タイトル＋武器行＋防具行＋区切り、装備の有無によらず固定。Issue #237）。 */
-    static final float INVENTORY_HEADER_H = 128f;
-    /** 持ち物画面下部説明エリア高さ（区切り含む）。 */
-    static final float INVENTORY_DESC_H = 86f;
+    /** 持ち物下部説明エリア：基本ステータス行（カテゴリ＋攻撃／防御または消費効果。Issue #523）。 */
+    static String formatInventoryBaseStatsLine(Item it) {
+        String cat = Localization.t("inv.category", it.kind.category().label());
+        if (it.kind.type == Item.Type.WEAPON) {
+            return cat + "  " + Localization.t("inv.atk", it.effectiveAttackBonus())
+                    + Item.formatEnhancePercentTag(it.enhanceLevel);
+        }
+        if (it.kind.type == Item.Type.ARMOR) {
+            return cat + "  " + Localization.t("inv.def", it.effectiveDefenseBonus())
+                    + Item.formatEnhancePercentTag(it.enhanceLevel);
+        }
+        return cat + "  " + formatInventoryEffectLine(it);
+    }
+
+    /**
+     * 持ち物下部説明エリアの「効果」サブセクション行リスト（Issue #523）。
+     * 効果の出自（合成効果／付与効果）や期待値はユーザーへ表示しない。
+     * 既存 {@link #formatInventoryEffectLine(Item)} は他画面と共用のため変更しない。
+     */
+    static List<String> formatInventoryDetailEffectLines(Item it) {
+        List<String> lines = new ArrayList<String>();
+        if (it == null || (it.kind.type != Item.Type.WEAPON && it.kind.type != Item.Type.ARMOR)) {
+            return lines;
+        }
+        for (int i = 0; i < it.effects.size(); i++) {
+            ItemEffect fx = it.effects.get(i);
+            if (fx.kind == ItemEffect.Kind.SLAYER && fx.targetCategory != null) {
+                lines.add(Localization.t("inv.effect_slayer_detail", fx.targetCategory.label()));
+            } else {
+                lines.add(fx.label());
+            }
+        }
+        if (it.kind.type == Item.Type.WEAPON && it.kind.specialWeapon) {
+            lines.add(Localization.t("inv.special",
+                    (int) Math.round(it.kind.procChance() * 100),
+                    it.kind.procFixedDamage()).trim());
+        }
+        if (it.comboEffect != null) {
+            lines.add(it.comboEffect.labelWithRate(it.comboBonusPercent));
+        }
+        return lines;
+    }
+
+    /** 持ち物画面ヘッダ高さ（タイトル＋HP／強さ内訳バッジ＋区切り。上部装備2行を削除、Issue #523）。 */
+    static final float INVENTORY_HEADER_H = 66f;
+    /** 持ち物画面下部説明エリア高さ（基本情報＋効果サブセクション＋フッター、Issue #523）。 */
+    static final float INVENTORY_DESC_H = 148f;
     /** 持ち物画面ヘッダの区切り線 Y オフセット（上端 y0 からの距離）。 */
-    static final float INVENTORY_TOP_DIVIDER_OFFSET = 108f;
-    /** 持ち物画面ヘッダ 武器行／防具行のベースライン Y オフセット。 */
+    static final float INVENTORY_TOP_DIVIDER_OFFSET = 54f;
+    /** 持ち物画面ヘッダ 武器行／防具行のベースライン Y オフセット（互換定数）。 */
     static final float INVENTORY_HEADER_WPN_OFFSET = 54f;
     static final float INVENTORY_HEADER_ARM_OFFSET = 78f;
 
@@ -603,7 +646,7 @@ final class MallOverlayRenderer {
     }
 
     static float inventoryRowBaseline(float y0, float lineH, int row) {
-        return y0 - 132f - row * lineH;
+        return y0 - 70f - row * lineH;
     }
 
     static float encyclopediaRowBaseline(float y0, float lineH, int row) {
@@ -2339,18 +2382,6 @@ final class MallOverlayRenderer {
             smallFont.setColor(UiTheme.TEXT_META);
             smallFont.draw(batch, badge, badgeX, y0 - 26f);
         }
-        float headerMaxW = panelW - MENU_PAD_X * 2f;
-        TextWidthMeasurer headerMeasurer = fontWidthMeasurer(smallFont);
-        String wpnLine = formatEquippedHeaderLine(
-                Localization.t("hud.wpn"), equippedWeapon, headerMaxW, headerMeasurer);
-        String armLine = formatEquippedHeaderLine(
-                Localization.t("hud.arm"), equippedArmor, headerMaxW, headerMeasurer);
-        smallFont.setColor((equippedWeapon != null && equippedWeapon.enhanceLevel < 0)
-                ? UiTheme.DANGER_TEXT : UiTheme.TEXT_HEADER_INFO);
-        smallFont.draw(batch, wpnLine, x0 + MENU_PAD_X, y0 - INVENTORY_HEADER_WPN_OFFSET);
-        smallFont.setColor((equippedArmor != null && equippedArmor.enhanceLevel < 0)
-                ? UiTheme.DANGER_TEXT : UiTheme.TEXT_HEADER_INFO);
-        smallFont.draw(batch, armLine, x0 + MENU_PAD_X, y0 - INVENTORY_HEADER_ARM_OFFSET);
 
         // 選択肢階層（アイテム一覧）：固定X座標で名前・強化・個数・装備マークのみ表示
         final BitmapFont listFont = hudFont;
@@ -2382,17 +2413,47 @@ final class MallOverlayRenderer {
                     x0 + MENU_TEXT_X_OFFSET, inventoryRowBaseline(y0, lineH, 0));
         }
 
-        // 情報階層（下部説明エリア）：選択中アイテムの効果とカテゴリ＋フッター操作ヒント（Issue #501 / #507）
+        // 情報階層（下部説明エリア）：選択中アイテムの基本情報＋効果サブセクション＋フッター操作ヒント（Issue #501 / #507 / #523）
         float descMaxW = panelW - MENU_PAD_X * 2f;
         TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
         if (clampedSel >= 0) {
             Item selIt = inventory.get(clampedSel);
-            String effectLine = truncateToWidth(formatInventoryEffectLine(selIt), descMaxW, smallMeasurer);
-            String metaLine = truncateToWidth(formatInventoryMetaLine(selIt), descMaxW, smallMeasurer);
+            String baseLine = truncateToWidth(formatInventoryBaseStatsLine(selIt), descMaxW, smallMeasurer);
             smallFont.setColor(selIt.enhanceLevel < 0 ? UiTheme.DANGER_TEXT : UiTheme.TEXT_SECONDARY);
-            smallFont.draw(batch, effectLine, x0 + MENU_PAD_X, descDividerY - 14f);
-            smallFont.setColor(UiTheme.TEXT_META);
-            smallFont.draw(batch, metaLine, x0 + MENU_PAD_X, descDividerY - 38f);
+            smallFont.draw(batch, baseLine, x0 + MENU_PAD_X, descDividerY - 10f);
+            if (selIt.kind.type == Item.Type.WEAPON || selIt.kind.type == Item.Type.ARMOR) {
+                smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
+                smallFont.draw(batch, Localization.t("inv.effects_header"),
+                        x0 + MENU_PAD_X, descDividerY - 32f);
+                List<String> effectLines = formatInventoryDetailEffectLines(selIt);
+                float effX = x0 + MENU_PAD_X + 16f;
+                float effMaxW = Math.max(40f, descMaxW - 16f);
+                if (effectLines.isEmpty()) {
+                    smallFont.setColor(UiTheme.TEXT_MUTED);
+                    smallFont.draw(batch, Localization.t("inv.effects_none"),
+                            effX, descDividerY - 53f);
+                } else {
+                    smallFont.setColor(UiTheme.TEXT_SECONDARY);
+                    int maxVisible = 3;
+                    for (int i = 0; i < Math.min(maxVisible, effectLines.size()); i++) {
+                        String line;
+                        if (i == maxVisible - 1 && effectLines.size() > maxVisible) {
+                            StringBuilder sb = new StringBuilder();
+                            for (int j = i; j < effectLines.size(); j++) {
+                                if (j > i) {
+                                    sb.append(" / ");
+                                }
+                                sb.append(effectLines.get(j));
+                            }
+                            line = sb.toString();
+                        } else {
+                            line = effectLines.get(i);
+                        }
+                        smallFont.draw(batch, truncateToWidth(line, effMaxW, smallMeasurer),
+                                effX, descDividerY - 53f - i * 21f);
+                    }
+                }
+            }
         }
         smallFont.setColor(UiTheme.TEXT_META);
         smallFont.draw(batch,

@@ -323,4 +323,37 @@ public class InventoryEquipAndMarkerTest {
         assertTrue("装備2枠＋持ち物24枠でも画面高さ720px以内に収まること: " + panelH,
                 panelH + 58f <= MallScreen.VIEW_H);
     }
+
+    @Test
+    public void inventoryDetailEffectsHideOriginAndExpectedValueAndFormatSlayer() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        Item sword = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        sword.enhanceLevel = 1;
+        sword.effects.clear();
+        sword.effects.add(ItemEffect.slayer(Enemy.Category.CUSTOMER));
+        sword.comboEffect = ComboEffect.fromCustomization(sword, new Item(Item.Kind.DRINK, 0, 0));
+        sword.comboBonusPercent = 10;
+
+        String baseLine = MallOverlayRenderer.formatInventoryBaseStatsLine(sword);
+        assertTrue("基本情報行にカテゴリと攻撃値が含まれること: " + baseLine,
+                baseLine.contains("［") && baseLine.contains("攻撃 +"));
+
+        List<String> lines = MallOverlayRenderer.formatInventoryDetailEffectLines(sword);
+        assertEquals("特効＋組み合わせ効果の2行になること: " + lines, 2, lines.size());
+        assertEquals("敵種特効：客系に1.5倍", lines.get(0));
+        assertFalse("出自（合成効果/付与効果）を出さないこと: " + lines,
+                lines.toString().contains("合成効果") || lines.toString().contains("付与効果"));
+        assertFalse("期待値を出さないこと: " + lines, lines.toString().contains("期待"));
+        assertFalse("詳細サブセクションでは角括弧で囲まないこと: " + lines.get(1),
+                lines.get(1).startsWith("["));
+
+        // 他画面共用の formatInventoryEffectLine は従来どおり [combo] を維持すること
+        String shared = MallOverlayRenderer.formatInventoryEffectLine(sword);
+        assertTrue("共用1行サマリは壊さないこと: " + shared, shared.contains("["));
+
+        // 消耗品では効果サブセクション行を返さない
+        Item drink = new Item(Item.Kind.DRINK, 0, 0);
+        assertTrue(MallOverlayRenderer.formatInventoryDetailEffectLines(drink).isEmpty());
+        assertTrue(MallOverlayRenderer.formatInventoryBaseStatsLine(drink).contains("回復"));
+    }
 }
