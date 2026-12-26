@@ -48,6 +48,7 @@ public final class CustomShopSession {
     private int materialIndex = -1;
     private boolean replaceCombo = true;
     private int comboCursor = 0;
+    private ComboEffect lockedCandidateCombo = null;
     private boolean[] effectMask = new boolean[0];
     private int effectCursor = 0;
     private NpcDialog.Stage lastDoneStage = null;
@@ -64,6 +65,7 @@ public final class CustomShopSession {
         materialIndex = -1;
         replaceCombo = true;
         comboCursor = 0;
+        lockedCandidateCombo = null;
         effectMask = new boolean[0];
         effectCursor = 0;
         lastDoneStage = null;
@@ -138,6 +140,11 @@ public final class CustomShopSession {
         comboCursor = Math.max(0, cursor);
     }
 
+    /** Step3 プレビュー生成時点で確定済みの合成効果候補（未確定なら null）。 */
+    public ComboEffect lockedCandidateCombo() {
+        return lockedCandidateCombo;
+    }
+
     public boolean[] effectMask() {
         return effectMask;
     }
@@ -192,7 +199,8 @@ public final class CustomShopSession {
                 || materialIndex < 0 || materialIndex >= allItems.size()) {
             return null;
         }
-        return CustomShop.preview(allItems.get(baseIndex), allItems.get(materialIndex), event);
+        return CustomShop.preview(allItems.get(baseIndex), allItems.get(materialIndex), event,
+                lockedCandidateCombo, null);
     }
 
     /** 入口メニューから「魔改造する」へ遷移する。 */
@@ -237,6 +245,7 @@ public final class CustomShopSession {
         }
         baseIndex = index;
         materialIndex = -1;
+        lockedCandidateCombo = null;
         itemCursor = (index == 0) ? 1 : 0;
         screen = Screen.STEP2_MATERIAL;
         return CustomShop.Status.OK;
@@ -247,6 +256,11 @@ public final class CustomShopSession {
      * 選択肢が1択でも飛ばさず必ずステップ3を表示する（Issue #492）。
      */
     public CustomShop.Status confirmMaterial(int index, List<Item> allItems, FloorEvent event) {
+        return confirmMaterial(index, allItems, event, null);
+    }
+
+    public CustomShop.Status confirmMaterial(int index, List<Item> allItems, FloorEvent event,
+                                             java.util.Random rng) {
         if (screen != Screen.STEP2_MATERIAL || allItems == null || index < 0 || index >= allItems.size()) {
             return CustomShop.Status.INVALID_MATERIAL;
         }
@@ -254,9 +268,12 @@ public final class CustomShopSession {
             return CustomShop.Status.SAME_ITEM;
         }
         materialIndex = index;
+        lockedCandidateCombo = ComboEffect.fromCustomization(
+                allItems.get(baseIndex), allItems.get(materialIndex), rng);
         CustomShop.Preview prev = currentPreview(allItems, event);
         if (prev == null) {
             materialIndex = -1;
+            lockedCandidateCombo = null;
             return CustomShop.Status.INVALID_MATERIAL;
         }
         if (prev.canChooseComboKeepOrReplace) {

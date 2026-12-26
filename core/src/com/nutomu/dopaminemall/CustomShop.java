@@ -531,8 +531,14 @@ public final class CustomShop {
         return sb.toString();
     }
 
-    /** 確定前プレビューを生成する。ベースまたはくっつけるアイテムが不正なら null を返す。 */
+    /** 確定前プレビューを生成する（決定論版）。ベースまたはくっつけるアイテムが不正なら null を返す。 */
     public static Preview preview(Item base, Item material, FloorEvent event) {
+        return preview(base, material, event, null, null);
+    }
+
+    /** 確定前プレビューを生成する（乱数または確定済み候補を指定可能、Issue #521 案A）。 */
+    public static Preview preview(Item base, Item material, FloorEvent event,
+                                  ComboEffect presetCandidateCombo, Random rng) {
         if (!isEligibleBase(base) || material == null || base == material) {
             return null;
         }
@@ -557,7 +563,9 @@ public final class CustomShop {
         List<List<ItemEffect>> choices = buildEffectChoices(base, material);
         int carriedBonus = Math.min(MAX_OVERFLOW_BONUS_PERCENT,
                 Math.max(0, base.comboBonusPercent) + Math.max(0, material.comboBonusPercent));
-        ComboEffect candidateCombo = ComboEffect.fromCustomization(base, material);
+        ComboEffect candidateCombo = presetCandidateCombo != null
+                ? presetCandidateCombo
+                : ComboEffect.fromCustomization(base, material, rng);
         return new Preview(base, material, fee, sameEquip,
                 base.enhanceLevel, guaranteedGain, guaranteedResult, guaranteedOverflow,
                 candidates, candidateEntries, choices,
@@ -609,7 +617,7 @@ public final class CustomShop {
             return Result.error(Status.INVALID_CHOICE);
         }
         return executeCore(inventory, baseIndex, materialIndex, choices.get(effectChoiceIndex),
-                replaceComboEffect, equippedWeapon, equippedArmor, playerGold, event, rng);
+                replaceComboEffect, null, equippedWeapon, equippedArmor, playerGold, event, rng);
     }
 
     /**
@@ -618,6 +626,19 @@ public final class CustomShop {
      */
     public static Result executeWithSelectedEffects(List<Item> inventory, int baseIndex, int materialIndex,
                                                     boolean[] selectedMask, boolean replaceComboEffect,
+                                                    Item equippedWeapon, Item equippedArmor,
+                                                    int playerGold, FloorEvent event, Random rng) {
+        return executeWithSelectedEffects(inventory, baseIndex, materialIndex,
+                selectedMask, replaceComboEffect, null,
+                equippedWeapon, equippedArmor, playerGold, event, rng);
+    }
+
+    /**
+     * Step3 プレビューで確定した合成効果候補（{@code presetCandidateCombo}）を指定して即時カスタムを実行する（Issue #521 案A）。
+     */
+    public static Result executeWithSelectedEffects(List<Item> inventory, int baseIndex, int materialIndex,
+                                                    boolean[] selectedMask, boolean replaceComboEffect,
+                                                    ComboEffect presetCandidateCombo,
                                                     Item equippedWeapon, Item equippedArmor,
                                                     int playerGold, FloorEvent event, Random rng) {
         if (inventory == null || baseIndex < 0 || baseIndex >= inventory.size()) {
@@ -648,7 +669,7 @@ public final class CustomShop {
                 }
             }
             return executeCore(inventory, baseIndex, materialIndex, Collections.<ItemEffect>emptyList(),
-                    replaceComboEffect, equippedWeapon, equippedArmor, playerGold, event, rng);
+                    replaceComboEffect, presetCandidateCombo, equippedWeapon, equippedArmor, playerGold, event, rng);
         }
         if (selectedMask == null || selectedMask.length != candidateCount) {
             return Result.error(Status.INVALID_CHOICE);
@@ -663,11 +684,12 @@ public final class CustomShop {
             return Result.error(Status.INVALID_CHOICE);
         }
         return executeCore(inventory, baseIndex, materialIndex, chosenEffects,
-                replaceComboEffect, equippedWeapon, equippedArmor, playerGold, event, rng);
+                replaceComboEffect, presetCandidateCombo, equippedWeapon, equippedArmor, playerGold, event, rng);
     }
 
     private static Result executeCore(List<Item> inventory, int baseIndex, int materialIndex,
                                       List<ItemEffect> chosenEffects, boolean replaceComboEffect,
+                                      ComboEffect presetCandidateCombo,
                                       Item equippedWeapon, Item equippedArmor,
                                       int playerGold, FloorEvent event, Random rng) {
         Item base = inventory.get(baseIndex);
@@ -712,7 +734,9 @@ public final class CustomShop {
                     carriedBonus + overflowPoints * OVERFLOW_BONUS_PER_POINT);
         }
         int addedBonus = Math.max(0, newBonus - prevBonus);
-        ComboEffect candidateCombo = ComboEffect.fromCustomization(base, material);
+        ComboEffect candidateCombo = presetCandidateCombo != null
+                ? presetCandidateCombo
+                : ComboEffect.fromCustomization(base, material, rng);
         ComboEffect finalCombo = (base.comboEffect == null || replaceComboEffect)
                 ? candidateCombo : base.comboEffect;
 

@@ -33,16 +33,26 @@ public final class ComboEffect {
     public static final double VAMPIRISM_RATIO = 0.20;
     /** 吸血の1回あたり回復上限（HP）。 */
     public static final int VAMPIRISM_MAX_HEAL = 5;
-    /** 高揚（武器＋DP系）のDP回復量。 */
+    /** 高揚（武器＋DP系）→ DP回復のDP回復量（仮値・調整前提）。 */
     public static final int ELATION_DP_GAIN = 8;
-    /** 衝撃波（武器＋投げ物）の追加固定ダメージ最小・最大。 */
+    /** 衝撃波（武器＋投げ物）→ 固定ダメージの追加固定ダメージ最小・最大。 */
     public static final int SHOCKWAVE_MIN_DAMAGE = 3;
     public static final int SHOCKWAVE_MAX_DAMAGE = 5;
-    /** 武器＋その他の撃破時ゴールドドロップ最小・最大。 */
+    /** スリ（武器＋その他）の獲得金額最小・最大（命中時抽選・1個体上限2回）。 */
     public static final int GOLD_DROP_MIN = 10;
     public static final int GOLD_DROP_MAX = 30;
-    /** 連撃の追風（武器＋武器）の追撃倍率。 */
+    /** スリの同一敵個体あたり発動上限回数（Issue #521 合意）。 */
+    public static final int STEAL_MAX_PER_ENEMY = 2;
+    /** 連撃の追風（武器＋武器）の追撃倍率（旧互換用）。 */
     public static final double FOLLOW_UP_SCALE = 0.5;
+    /** 連続攻撃ロマン枠の確率分岐定数（案A: 調整前提）。R>=75 で 乱15% / 運10%、R<75 で 運10%。 */
+    public static final double FOLLOW_UP_HIGH_R_RAN_CHANCE = 0.15;
+    public static final double FOLLOW_UP_HIGH_R_UN_CHANCE = 0.10;
+    public static final double FOLLOW_UP_LOW_R_UN_CHANCE = 0.10;
+    /** 追加ダメージ（攻撃力比例）の段階別係数（PR-B では定数定義のみ・新規付与なし）。 */
+    public static final double BONUS_ATTACK_DAMAGE_UME = 0.15;
+    public static final double BONUS_ATTACK_DAMAGE_TAKE = 0.25;
+    public static final double BONUS_ATTACK_DAMAGE_MATSU = 0.35;
     /** しびれ（武器＋ガジェット）の行動不能ターン数。 */
     public static final int PARALYZE_DURATION = 1;
 
@@ -153,6 +163,10 @@ public final class ComboEffect {
         EffectTier(String nameKey) {
             this.nameKey = nameKey;
         }
+
+        public String label() {
+            return Localization.t(nameKey);
+        }
     }
 
     /** 盗難防止の段階別無効化確率（%）。 */
@@ -221,6 +235,92 @@ public final class ComboEffect {
         return ANTI_THEFT_UME_RATE;
     }
 
+    /** 追加ダメージ（攻撃力比例）の段階別係数（PR-B では定数定義のみ・新規付与は割り当て決定後）。 */
+    public static double bonusAttackDamageRatio(EffectTier tier) {
+        if (tier == EffectTier.MATSU) {
+            return BONUS_ATTACK_DAMAGE_MATSU;
+        }
+        if (tier == EffectTier.TAKE) {
+            return BONUS_ATTACK_DAMAGE_TAKE;
+        }
+        return BONUS_ATTACK_DAMAGE_UME;
+    }
+
+    /**
+     * 連続攻撃（{@link Kind#WEAPON_FOLLOW_UP}）の段階を確率分岐（案A）で確定する。
+     * Step3 プレビュー生成時に呼び出し、実行結果と一致させる。
+     * <ul>
+     *   <li>{@code R >= 75}: 乱 15% / 運 10% / それ以外は王道ライン（松 or 特上）</li>
+     *   <li>{@code R < 75}: 運 10% / それ以外は王道ライン（梅 / 竹 / 松）</li>
+     * </ul>
+     */
+    public static EffectTier resolveFollowUpTier(int materialRarity, Random rng) {
+        int r = clampRarity(materialRarity);
+        if (rng != null) {
+            double roll = rng.nextDouble();
+            if (r >= HIGH_RARITY_TIER_MIN) {
+                if (roll < FOLLOW_UP_HIGH_R_RAN_CHANCE) {
+                    return EffectTier.RAN;
+                }
+                if (roll < FOLLOW_UP_HIGH_R_RAN_CHANCE + FOLLOW_UP_HIGH_R_UN_CHANCE) {
+                    return EffectTier.UN;
+                }
+            } else if (roll < FOLLOW_UP_LOW_R_UN_CHANCE) {
+                return EffectTier.UN;
+            }
+        }
+        return resolveTier(Kind.WEAPON_FOLLOW_UP, r);
+    }
+
+    /**
+     * 連続攻撃（{@link Kind#WEAPON_FOLLOW_UP}）の攻撃回数を段階別確率テーブルから抽選する（Issue #521）。
+     * <ul>
+     *   <li>梅: 1回90%・2回10%（期待1.10）</li>
+     *   <li>竹: 1回80%・2回20%（期待1.20）</li>
+     *   <li>松: 1回80%・2回10%・3回10%（期待1.30）</li>
+     *   <li>特上: 1回70%・2回20%・3回10%（期待1.40）</li>
+     *   <li>運: 1回95%・4回4%・5回1%（期待1.16）</li>
+     *   <li>乱: 1回90%・2回4%・3回3%・4回2%・5回1%（期待1.23）</li>
+     * </ul>
+     */
+    public static int rollFollowUpHitCount(EffectTier tier, Random rng) {
+        if (rng == null || tier == null) {
+            return 1;
+        }
+        int p = rng.nextInt(100);
+        switch (tier) {
+            case UME:
+                return p < 90 ? 1 : 2;
+            case TAKE:
+                return p < 80 ? 1 : 2;
+            case MATSU:
+                if (p < 80) return 1;
+                if (p < 90) return 2;
+                return 3;
+            case TOKUJOU:
+                if (p < 70) return 1;
+                if (p < 90) return 2;
+                return 3;
+            case UN:
+                if (p < 95) return 1;
+                if (p < 99) return 4;
+                return 5;
+            case RAN:
+                if (p < 90) return 1;
+                if (p < 94) return 2;
+                if (p < 97) return 3;
+                if (p < 99) return 4;
+                return 5;
+            default:
+                return 1;
+        }
+    }
+
+    /** スリが同一敵個体へさらに発動可能か判定する（上限 {@link #STEAL_MAX_PER_ENEMY} 回）。 */
+    public static boolean canTriggerStealOn(Enemy target) {
+        return target != null && target.comboStealCount < STEAL_MAX_PER_ENEMY;
+    }
+
     public final Kind kind;
     /** 組み合わせ元素材のレアリティ R（0〜100）。 */
     public final int materialRarity;
@@ -286,8 +386,16 @@ public final class ComboEffect {
         return MaterialCategory.OTHER;
     }
 
-    /** ベース装備と素材アイテムから付与される組み合わせ効果を生成する（不正なら null）。 */
+    /** ベース装備と素材アイテムから付与される組み合わせ効果を生成する（決定論版、不正なら null）。 */
     public static ComboEffect fromCustomization(Item base, Item material) {
+        return fromCustomization(base, material, null);
+    }
+
+    /**
+     * ベース装備と素材アイテムから付与される組み合わせ効果を生成する（不正なら null）。
+     * {@code rng != null} のとき、連続攻撃（{@link Kind#WEAPON_FOLLOW_UP}）は案Aの確率分岐で段階を確定する。
+     */
+    public static ComboEffect fromCustomization(Item base, Item material, Random rng) {
         if (base == null || material == null || base.kind == null || material.kind == null) {
             return null;
         }
@@ -299,7 +407,10 @@ public final class ComboEffect {
         if (kind == null) {
             return null;
         }
-        return new ComboEffect(kind, material.kind.rarity);
+        EffectTier resolvedTier = (kind == Kind.WEAPON_FOLLOW_UP)
+                ? resolveFollowUpTier(material.kind.rarity, rng)
+                : resolveTier(kind, material.kind.rarity);
+        return new ComboEffect(kind, material.kind.rarity, resolvedTier);
     }
 
     /**
@@ -418,6 +529,9 @@ public final class ComboEffect {
     }
 
     public String label() {
+        if (kind != null && kind.baseType == Item.Type.WEAPON && tier != null) {
+            return Localization.t("effect.with_tier", kind.label(), tier.label());
+        }
         return kind.label();
     }
 
@@ -426,9 +540,12 @@ public final class ComboEffect {
         return kind.description();
     }
 
-    /** 例: {@code 吸血(22%)} */
+    /** 例: {@code HP吸収（梅）(18%)} / 防具は {@code 緊急回避(30%)} */
     public String labelWithRate(int comboBonusPercent) {
-        return kind.label() + "(" + displayRatePercent(comboBonusPercent) + "%)";
+        if (kind == Kind.WEAPON_FOLLOW_UP && tier != null) {
+            return label();
+        }
+        return label() + "(" + displayRatePercent(comboBonusPercent) + "%)";
     }
 
     @Override
