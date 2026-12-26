@@ -226,15 +226,16 @@ public class UiThemeTest {
         assertTrue("drawNpcDepositMenu uses UiTheme.rowTextColor", depMethod.contains("UiTheme.rowTextColor("));
         assertTrue("drawNpcDepositMenu highlights negative enhanceLevel (Issue #486)",
                 depMethod.contains("it.enhanceLevel < 0"));
-        assertTrue("drawNpcDepositMenu renders item description footer (Issue #486)",
-                depMethod.contains("drawNpcItemDescriptionFooter("));
+        assertTrue("drawNpcDepositMenu renders item detail box (Issue #486 / #497)",
+                depMethod.contains("drawCustomDetailBoxText("));
 
         int claimStart = src.indexOf("void drawNpcClaimMenu(");
         int claimEnd = src.indexOf("void drawCustomShopMenu(", claimStart);
         assertTrue("drawNpcClaimMenu found", claimStart >= 0 && claimEnd > claimStart);
         String claimMethod = src.substring(claimStart, claimEnd);
         assertTrue("drawNpcClaimMenu uses UiTheme.drawPanel", claimMethod.contains("UiTheme.drawPanel("));
-        assertTrue("drawNpcClaimMenu uses UiTheme.drawSelectionRow", claimMethod.contains("UiTheme.drawSelectionRow("));
+        assertTrue("drawNpcClaimMenu uses single CTA button (Issue #497)",
+                claimMethod.contains("drawCustomShopButtonShape("));
 
         int customStart = src.indexOf("void drawCustomShopMenu(");
         int customEnd = src.indexOf("private static String shopEntryDescription(", customStart);

@@ -10230,9 +10230,7 @@ public class MallScreen implements Screen, InputProcessor {
             Vector3 v = new Vector3(screenX, screenY, 0);
             viewport.unproject(v);
             if (activeNpc != null && activeNpc.returning) {
-                DepositNpc.DepositOrder order = depositNpcs.getOrder(activeNpc.kind);
-                boolean hasHistory = order != null && !order.tradeHistory.isEmpty();
-                float[] g = overlayRenderer.npcMenuGeometry(hasHistory ? 4 : 2);
+                float[] g = overlayRenderer.customShopPanelGeometry();
                 if (v.x < g[0] || v.x > g[0] + g[2] || v.y < g[1] - g[3] || v.y > g[1]) {
                     showNpcMenu = false;
                     activeNpc = null;
@@ -10240,27 +10238,31 @@ public class MallScreen implements Screen, InputProcessor {
                     recordLastAction("close_npc", true);
                     return true;
                 }
-                recordLastAction("npc_claim", confirmNpcClaim());
+                MallOverlayRenderer.customSingleButtonBounds(g[0], g[1], g[2], g[3], customTouchBtnGeom);
+                if (MallOverlayRenderer.isPointInRect(v.x, v.y,
+                        customTouchBtnGeom[0], customTouchBtnGeom[1],
+                        customTouchBtnGeom[2], customTouchBtnGeom[3])) {
+                    recordLastAction("npc_claim", confirmNpcClaim());
+                }
                 return true;
             }
             if (isCustomShopOpen()) {
                 return handleCustomShopTouch(v.x, v.y);
             }
             java.util.List<Item> npcItems = npcMenuItems();
-            int visibleCount = Math.min(MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS, Math.max(1, npcItems.size()));
-            float[] g = overlayRenderer.npcMenuGeometry(visibleCount, true);
+            float[] g = overlayRenderer.customShopPanelGeometry();
             if (v.x < g[0] || v.x > g[0] + g[2] || v.y < g[1] - g[3] || v.y > g[1]) {
                 backOrCloseNpcMenu();
                 recordLastAction("close_npc", true);
                 return true;
             }
-            int start = MallOverlayRenderer.npcDepositWindowStart(selectedNpcItem, npcItems.size());
-            int end = Math.min(npcItems.size(), start + MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS);
+            int start = MallOverlayRenderer.customShopWindowStart(
+                    selectedNpcItem, npcItems.size(), MallOverlayRenderer.RESELLER_DEPOSIT_VISIBLE_ROWS);
+            int end = Math.min(npcItems.size(), start + MallOverlayRenderer.RESELLER_DEPOSIT_VISIBLE_ROWS);
             for (int i = start; i < end; i++) {
                 int visIdx = i - start;
-                float baseline = MallOverlayRenderer.npcDepositRowBaseline(g[1], g[4], visIdx);
-                float ry = baseline - 23f;
-                if (v.y >= ry && v.y < ry + g[4]) {
+                float ry = MallOverlayRenderer.resellerDepositRowY(g[1], visIdx);
+                if (v.y >= ry && v.y < ry + MallOverlayRenderer.RESELLER_LIST_ROW_H) {
                     if (i == selectedNpcItem) {
                         recordLastAction("npc_deposit", confirmNpcDeposit(selectedNpcItem));
                     } else {
@@ -10821,7 +10823,12 @@ public class MallScreen implements Screen, InputProcessor {
                 overlayRenderer.drawCustomShopMenu(inventory, equippedWeapon, equippedArmor,
                         customShop, ev, playerGold);
             } else if (activeNpc.returning) {
-                overlayRenderer.drawNpcClaimMenu(depositNpcs.getOrder(activeNpc.kind));
+                DepositNpc.DepositOrder order = depositNpcs.getOrder(activeNpc.kind);
+                ShopMenu.PurchaseStatus claimFit = (order != null && order.resultItem != null)
+                        ? ShopMenu.checkInventoryFit(inventory, order.resultItem.kind,
+                                order.resultItem.count, MAX_INVENTORY)
+                        : ShopMenu.PurchaseStatus.OK;
+                overlayRenderer.drawNpcClaimMenu(order, claimFit);
             } else {
                 overlayRenderer.drawNpcDepositMenu(activeNpc.kind, inventory,
                         equippedWeapon, equippedArmor, selectedNpcItem,

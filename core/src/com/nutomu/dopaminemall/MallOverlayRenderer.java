@@ -2596,6 +2596,24 @@ final class MallOverlayRenderer {
         return out;
     }
 
+    // ---- 転売ヤー新UIレイアウト定数・ジオメトリ計算（Issue #497） ----
+    static final int RESELLER_DEPOSIT_VISIBLE_ROWS = 6;
+    static final float RESELLER_LIST_ROW_H = CUSTOM_LIST_ROW_H;
+    static final float RESELLER_HISTORY_STEP_X = 28f;
+    static final float RESELLER_HISTORY_ROW_H = 34f;
+
+    /** 転売ヤー預ける画面のアイテム行の下端Y座標（Issue #497）。 */
+    static float resellerDepositRowY(float y0, int visIdx) {
+        return y0 - 170f - visIdx * RESELLER_LIST_ROW_H;
+    }
+
+    /** 転売ヤー受取画面のわらしべ交換履歴の階段状インデントX座標（Issue #497）。 */
+    static float resellerHistoryStepX(float x0, float panelW, int stepIndex) {
+        float base = x0 + MENU_PAD_X + 16f + Math.max(0, stepIndex) * RESELLER_HISTORY_STEP_X;
+        float maxX = x0 + panelW - MENU_PAD_X - 200f;
+        return Math.min(base, maxX);
+    }
+
     static boolean isPointInRect(float px, float py, float rx, float ry, float rw, float rh) {
         return px >= rx && px <= rx + rw && py >= ry && py <= ry + rh;
     }
@@ -2789,26 +2807,31 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
-    /** 預かりNPCの預け入れメニュー描画（Issue #151 / #182 / #486）。 */
+    /** 預かりNPC（転売ヤー）の預け入れメニュー描画（カスタム屋統一テイスト、Issue #151 / #182 / #486 / #497）。 */
     void drawNpcDepositMenu(DepositNpc.NpcKind kind, List<Item> inventory,
                             Item equippedWeapon, Item equippedArmor,
                             int selectedIndex, FloorEvent floorEvent,
                             int playerGold) {
         List<Item> items = DepositNpc.buildMenuItems(inventory, equippedWeapon, equippedArmor);
-        int visibleCount = Math.min(NPC_DEPOSIT_MAX_ROWS, Math.max(1, items.size()));
-        float[] g = npcMenuGeometry(visibleCount, true);
+        float[] g = customShopPanelGeometry();
         float x0 = g[0];
         float y0 = g[1];
         float panelW = g[2];
         float panelH = g[3];
-        float lineH = g[4];
-        float descDividerY = npcMenuDescDividerY(y0, lineH, visibleCount);
 
-        int start = npcDepositWindowStart(selectedIndex, items.size());
-        Item highlighted = !items.isEmpty()
-                ? items.get(Math.max(0, Math.min(selectedIndex, items.size() - 1)))
-                : null;
+        int sel = items.isEmpty() ? 0 : Math.max(0, Math.min(selectedIndex, items.size() - 1));
+        int start = customShopWindowStart(sel, items.size(), RESELLER_DEPOSIT_VISIBLE_ROWS);
+        int end = Math.min(items.size(), start + RESELLER_DEPOSIT_VISIBLE_ROWS);
+        Item highlighted = !items.isEmpty() ? items.get(sel) : null;
+
         int fee = kind.effectiveFee(highlighted, floorEvent);
+        int rawFee = kind.effectiveFee(highlighted, FloorEvent.NONE);
+        boolean isSale = floorEvent == FloorEvent.SALE && rawFee > fee;
+        boolean canAfford = playerGold >= fee;
+
+        float detailBoxH = 122f;
+        float detailBoxBottom = y0 - panelH + CUSTOM_FOOTER_DIVIDER_FROM_BOTTOM + 12f;
+
         BitmapFont hudFont = Fonts.hudFont;
         BitmapFont smallFont = Fonts.hudSmallFont;
 
@@ -2817,50 +2840,91 @@ final class MallOverlayRenderer {
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
-        drawDivider(x0, panelW, y0 - 108f);
-        drawDivider(x0, panelW, descDividerY);
+        drawDivider(x0, panelW, y0 - CUSTOM_TITLE_DIVIDER_OFFSET);
+        drawDivider(x0, panelW, y0 - panelH + CUSTOM_FOOTER_DIVIDER_FROM_BOTTOM);
         if (!items.isEmpty()) {
-            int sel = Math.max(0, Math.min(selectedIndex, items.size() - 1));
-            int visIdx = sel - start;
-            if (visIdx >= 0 && visIdx < visibleCount) {
-                float selBaseline = npcDepositRowBaseline(y0, lineH, visIdx);
-                UiTheme.drawSelectionRow(shapes, x0 + 12f, selBaseline - 23f, panelW - 24f, lineH);
-                drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+            int visSel = sel - start;
+            if (visSel >= 0 && visSel < RESELLER_DEPOSIT_VISIBLE_ROWS) {
+                float ry = resellerDepositRowY(y0, visSel);
+                UiTheme.drawSelectionRow(shapes, x0 + 14f, ry, panelW - 28f, RESELLER_LIST_ROW_H);
+                drawSelectionCursor(x0 + MENU_PAD_X + 2f, ry + RESELLER_LIST_ROW_H * 0.5f,
                         MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
             }
+            for (int i = start; i < end; i++) {
+                if (CustomShop.isCustomized(items.get(i))) {
+                    float ry = resellerDepositRowY(y0, i - start);
+                    drawCustomizedBadgeShape(x0 + panelW - MENU_PAD_X - 4f,
+                            ry + RESELLER_LIST_ROW_H * 0.5f, 76f);
+                }
+            }
         }
+        drawCustomDetailBoxShape(x0, detailBoxBottom, panelW, detailBoxH, highlighted);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
+        float strikeX = 0f;
+        float strikeY = 0f;
+        float strikeW = 0f;
+
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
         hudFont.setColor(kind.r, kind.g, kind.b, 1f);
-        String title = kind.label()
-                + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
-        hudFont.draw(batch, title, x0 + MENU_PAD_X, y0 - 24f);
+        hudFont.draw(batch, kind.label(), x0 + MENU_PAD_X, y0 - 16f);
+        smallFont.setColor(UiTheme.TEXT_MUTED);
+        smallFont.draw(batch,
+                truncateToWidth(Localization.t("npc.footer_deposit"), panelW - MENU_PAD_X * 2f, smallMeasurer),
+                x0 + MENU_PAD_X, y0 - panelH + 23f);
+
         smallFont.setColor(UiTheme.TEXT_SECONDARY);
-        smallFont.draw(batch, kind.description(), x0 + MENU_PAD_X, y0 - 56f);
-        smallFont.setColor(playerGold >= fee ? UiTheme.GOLD_TEXT : UiTheme.DANGER_TEXT);
-        smallFont.draw(batch, Localization.t("npc.header",
-                Localization.formatCurrency(playerGold), Localization.formatCurrency(fee),
-                inventory.size(), MallScreen.MAX_INVENTORY), x0 + MENU_PAD_X, y0 - 82f);
+        smallFont.draw(batch,
+                truncateToWidth(kind.description(), panelW - MENU_PAD_X * 2f, smallMeasurer),
+                x0 + MENU_PAD_X, y0 - 66f);
+
+        // 費用表示（所持金・持ち物数は表示せずカスタム屋に合わせる）
+        float feeY = y0 - 94f;
+        String feeLabel = Localization.t("custom.confirm_fee");
+        smallFont.setColor(UiTheme.GOLD_TEXT);
+        smallFont.draw(batch, feeLabel, x0 + MENU_PAD_X, feeY - 4f);
+        float feeX = x0 + MENU_PAD_X + Math.max(56f, smallMeasurer.measure(feeLabel) + 16f);
+        String feeStr = Localization.formatCurrency(fee);
+        hudFont.setColor(canAfford ? (isSale ? UiTheme.DANGER_TEXT : UiTheme.GOLD_TEXT) : UiTheme.DANGER_TEXT);
+        hudFont.draw(batch, feeStr, feeX, feeY);
+        if (isSale) {
+            layout.setText(hudFont, feeStr);
+            smallFont.setColor(UiTheme.DANGER_TEXT);
+            smallFont.draw(batch, Localization.t("custom.sale_inline"), feeX + layout.width + 12f, feeY - 4f);
+            String regPrice = Localization.formatCurrency(rawFee);
+            float regY = feeY - 24f;
+            smallFont.setColor(UiTheme.TEXT_MUTED);
+            smallFont.draw(batch, regPrice, feeX, regY);
+            strikeX = feeX;
+            strikeW = smallMeasurer.measure(regPrice);
+            strikeY = regY - smallFont.getCapHeight() * 0.42f;
+        }
+        if (!canAfford) {
+            String noGold = Localization.t("npc.no_gold");
+            layout.setText(smallFont, noGold);
+            smallFont.setColor(UiTheme.DANGER_TEXT);
+            smallFont.draw(batch, noGold, x0 + panelW - MENU_PAD_X - layout.width, feeY - 4f);
+        }
 
         float textX = x0 + MENU_TEXT_X_OFFSET;
         if (items.isEmpty()) {
             hudFont.setColor(UiTheme.TEXT_MUTED);
-            hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, npcDepositRowBaseline(y0, lineH, 0));
+            hudFont.draw(batch, Localization.t("npc.empty_bag"), textX,
+                    resellerDepositRowY(y0, 0) + RESELLER_LIST_ROW_H * 0.5f + hudFont.getCapHeight() * 0.5f);
         } else {
-            final BitmapFont listFont = hudFont;
-            TextWidthMeasurer listMeasurer = fontWidthMeasurer(listFont);
+            TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
             String equippedTag = Localization.t("npc.tag_equipped");
             float prefixW = listMeasurer.measure(equippedTag + " ");
-            float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW);
-            int end = Math.min(items.size(), start + NPC_DEPOSIT_MAX_ROWS);
             for (int i = start; i < end; i++) {
-                float rowY = npcDepositRowBaseline(y0, lineH, i - start);
                 Item it = items.get(i);
-                boolean selected = (i == selectedIndex);
+                float ry = resellerDepositRowY(y0, i - start);
+                float baseline = ry + RESELLER_LIST_ROW_H * 0.5f + hudFont.getCapHeight() * 0.5f;
+                boolean selected = (i == sel);
                 boolean equipped = (it == equippedWeapon || it == equippedArmor);
+                boolean customized = CustomShop.isCustomized(it);
                 DepositNpc.ActionStatus elig = kind == DepositNpc.NpcKind.BLACKSMITH
                         ? DepositNpc.checkBlacksmithEligibility(it)
                         : DepositNpc.ActionStatus.OK;
@@ -2872,75 +2936,147 @@ final class MallOverlayRenderer {
                 } else if (elig == DepositNpc.ActionStatus.NOT_ENHANCEABLE) {
                     statusTag = Localization.t("npc.tag_invalid");
                 }
+                float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW) - (customized ? 86f : 0f);
                 String rowText = formatNpcItemRowText(it, statusTag, maxBodyW, listMeasurer);
                 hudFont.setColor(selectable
                         ? UiTheme.rowTextColor(selected, it.enhanceLevel < 0, equipped, false)
                         : UiTheme.TEXT_DISABLED);
                 if (equipped) {
-                    hudFont.draw(batch, equippedTag, textX, rowY);
+                    hudFont.draw(batch, equippedTag, textX, baseline);
                 }
-                hudFont.draw(batch, rowText, textX + prefixW, rowY);
+                hudFont.draw(batch, rowText, textX + prefixW, baseline);
+                if (customized) {
+                    drawCustomizedBadgeText(x0 + panelW - MENU_PAD_X - 4f,
+                            ry + RESELLER_LIST_ROW_H * 0.5f, 76f);
+                }
             }
-            drawNpcItemDescriptionFooter(smallFont, highlighted, x0, panelW, descDividerY);
+            drawCustomDetailBoxText(x0, detailBoxBottom, panelW, detailBoxH, highlighted);
         }
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);
         batch.end();
+
+        if (isSale && strikeW > 0f) {
+            shapes.setProjectionMatrix(camera.combined);
+            shapes.begin(ShapeRenderer.ShapeType.Filled);
+            shapes.setColor(UiTheme.TEXT_MUTED);
+            shapes.rect(strikeX, strikeY, strikeW, 1.5f);
+            shapes.end();
+        }
     }
 
-    /** 預かりNPCの受取メニュー描画（転売ヤーのわらしべ交換履歴を含む、Issue #151 / #182 / #198）。 */
+    /** 預かりNPC（転売ヤー）の受取メニュー描画（持ち物空き前提の後方互換オーバーロード）。 */
     void drawNpcClaimMenu(DepositNpc.DepositOrder order) {
-        boolean hasHistory = order != null && !order.tradeHistory.isEmpty();
-        int bodyRows = hasHistory ? 4 : 2;
-        float[] g = npcMenuGeometry(bodyRows);
+        drawNpcClaimMenu(order, ShopMenu.PurchaseStatus.OK);
+    }
+
+    /** 預かりNPC（転売ヤー）の受取メニュー描画（階段状交換履歴・満杯保持表示・カスタム屋統一テイスト、Issue #497）。 */
+    void drawNpcClaimMenu(DepositNpc.DepositOrder order, ShopMenu.PurchaseStatus claimFit) {
+        float[] g = customShopPanelGeometry();
         float x0 = g[0];
         float y0 = g[1];
         float panelW = g[2];
         float panelH = g[3];
-        float lineH = g[4];
 
-        DepositNpc.NpcKind kind = order != null ? order.npcKind : DepositNpc.NpcKind.BLACKSMITH;
+        DepositNpc.NpcKind kind = order != null ? order.npcKind : DepositNpc.NpcKind.TRADER;
+        boolean hasHistory = order != null && !order.tradeHistory.isEmpty();
+        ShopMenu.PurchaseStatus effectiveFit = claimFit != null ? claimFit : ShopMenu.PurchaseStatus.OK;
+        boolean canClaim = (order != null && effectiveFit == ShopMenu.PurchaseStatus.OK);
         BitmapFont hudFont = Fonts.hudFont;
-        float actionBaseline = y0 - 82f - (hasHistory ? 4 : 2) * lineH;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+
+        float warnBoxBottom = y0 - 414f;
+        float warnBoxH = 56f;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
-        drawDivider(x0, panelW, y0 - 58f);
-        UiTheme.drawSelectionRow(shapes, x0 + 12f, actionBaseline - 23f, panelW - 24f, lineH);
-        drawSelectionCursor(x0 + MENU_PAD_X, actionBaseline - hudFont.getCapHeight() * 0.5f,
-                MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
+        drawDivider(x0, panelW, y0 - CUSTOM_TITLE_DIVIDER_OFFSET);
+        drawDivider(x0, panelW, y0 - panelH + CUSTOM_FOOTER_DIVIDER_FROM_BOTTOM);
+        if (order != null && !canClaim) {
+            float wx = x0 + MENU_PAD_X;
+            float ww = panelW - MENU_PAD_X * 2f;
+            shapes.setColor(CUSTOM_SUBPANEL_BG);
+            shapes.rect(wx, warnBoxBottom, ww, warnBoxH);
+            shapes.setColor(UiTheme.DANGER_TEXT);
+            shapes.rect(wx, warnBoxBottom + warnBoxH - 1.5f, ww, 1.5f);
+            shapes.rect(wx, warnBoxBottom, ww, 1.5f);
+            shapes.rect(wx, warnBoxBottom, 1.5f, warnBoxH);
+            shapes.rect(wx + ww - 1.5f, warnBoxBottom, 1.5f, warnBoxH);
+        }
+        customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
+        drawCustomShopButtonShape(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                true, canClaim, canClaim);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        TextWidthMeasurer hudMeasurer = fontWidthMeasurer(hudFont);
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        float maxContentW = panelW - MENU_PAD_X * 2f;
+
         hudFont.setColor(kind.r, kind.g, kind.b, 1f);
-        hudFont.draw(batch, Localization.t("npc.claim_title", kind.label()), x0 + MENU_PAD_X, y0 - 24f);
+        hudFont.draw(batch, Localization.t("npc.claim_title", kind.label()), x0 + MENU_PAD_X, y0 - 16f);
+        smallFont.setColor(UiTheme.TEXT_MUTED);
+        smallFont.draw(batch,
+                truncateToWidth(Localization.t("npc.footer_claim"), maxContentW, smallMeasurer),
+                x0 + MENU_PAD_X, y0 - panelH + 23f);
+
         if (order != null) {
-            float ty = y0 - 82f;
+            String depositedLine = Localization.t("npc.claim_deposited",
+                    order.depositFloor, DepositNpc.formatItemName(order.depositedItem));
             hudFont.setColor(UiTheme.TEXT_PRIMARY);
-            hudFont.draw(batch, Localization.t("npc.claim_deposited",
-                    order.depositFloor, DepositNpc.formatItemName(order.depositedItem)), x0 + MENU_PAD_X, ty);
+            hudFont.draw(batch, truncateToWidth(depositedLine, maxContentW, hudMeasurer),
+                    x0 + MENU_PAD_X, y0 - 74f);
+
             if (hasHistory) {
-                ty -= lineH;
-                hudFont.setColor(UiTheme.HEAL_TEXT);
-                hudFont.draw(batch, Localization.t("npc.claim_history_label"), x0 + MENU_PAD_X, ty);
-                ty -= lineH;
-                hudFont.setColor(UiTheme.TEXT_PRIMARY);
-                hudFont.draw(batch, "  " + order.formatTradeHistory(), x0 + MENU_PAD_X, ty);
+                smallFont.setColor(UiTheme.HEAL_TEXT);
+                smallFont.draw(batch, Localization.t("npc.claim_history_label"),
+                        x0 + MENU_PAD_X, y0 - 114f);
+                int histSize = order.tradeHistory.size();
+                for (int i = 0; i < histSize; i++) {
+                    float sx = resellerHistoryStepX(x0, panelW, i);
+                    float sy = y0 - 148f - i * RESELLER_HISTORY_ROW_H;
+                    boolean isFinal = (i == histSize - 1);
+                    String stepText = (i == 0 ? "" : "→ ") + order.tradeHistory.get(i).label();
+                    float stepMaxW = (x0 + panelW - MENU_PAD_X) - sx;
+                    hudFont.setColor(isFinal ? UiTheme.GOLD_TEXT : UiTheme.TEXT_PRIMARY);
+                    hudFont.draw(batch, truncateToWidth(stepText, stepMaxW, hudMeasurer), sx, sy);
+                }
             }
-            ty -= lineH;
+
+            float resultY = hasHistory ? (y0 - 306f) : (y0 - 134f);
+            String resultLine = Localization.t("npc.claim_result",
+                    DepositNpc.formatItemName(order.resultItem));
             hudFont.setColor(UiTheme.GOLD_TEXT);
-            hudFont.draw(batch, Localization.t("npc.claim_result",
-                    DepositNpc.formatItemName(order.resultItem)), x0 + MENU_PAD_X, ty);
-            hudFont.setColor(UiTheme.SELECT_TEXT);
-            hudFont.draw(batch, Localization.t("npc.claim_action",
-                    DepositNpc.formatItemName(order.resultItem)), x0 + MENU_TEXT_X_OFFSET, actionBaseline);
+            hudFont.draw(batch, truncateToWidth(resultLine, maxContentW, hudMeasurer),
+                    x0 + MENU_PAD_X, resultY);
+
+            if (!canClaim) {
+                String holdMsg = effectiveFit == ShopMenu.PurchaseStatus.MAX_CARRY
+                        ? Localization.t("npc.claim_max_carry_hold")
+                        : Localization.t("npc.claim_inv_full_hold");
+                smallFont.setColor(UiTheme.DANGER_TEXT);
+                smallFont.draw(batch, truncateToWidth(holdMsg, maxContentW - 24f, smallMeasurer),
+                        x0 + MENU_PAD_X + 12f, warnBoxBottom + warnBoxH - 12f);
+                smallFont.setColor(UiTheme.TEXT_SECONDARY);
+                smallFont.draw(batch,
+                        truncateToWidth(Localization.t("npc.claim_make_room_hint"), maxContentW - 24f, smallMeasurer),
+                        x0 + MENU_PAD_X + 12f, warnBoxBottom + warnBoxH - 36f);
+            }
+
+            String actionLabel = Localization.t("npc.claim_action",
+                    DepositNpc.formatItemName(order.resultItem));
+            customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
+            drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                    truncateToWidth(actionLabel, customBtnGeom[2] - 24f, hudMeasurer),
+                    true, canClaim, canClaim);
         }
         hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
         batch.end();
     }
 
