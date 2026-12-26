@@ -207,7 +207,7 @@ public class ComboEffectTest {
         weapon.comboEffect = new ComboEffect(ComboEffect.Kind.WEAPON_VAMPIRISM, 20);
         weapon.comboBonusPercent = 5;
         String wLine = MallOverlayRenderer.formatInventoryEffectLine(weapon);
-        assertTrue("Expected combo label in weapon detail: " + wLine, wLine.contains("[吸血(18%)]"));
+        assertTrue("Expected combo label in weapon detail: " + wLine, wLine.contains("[HP吸収（梅）(18%)]"));
 
         Item armor = new Item(Item.Kind.JACKET, 0, 0);
         armor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 100);
@@ -341,5 +341,116 @@ public class ComboEffectTest {
         StringBuilder sb2 = new StringBuilder();
         GameStateSerializer.appendComboEffect(sb2, withoutTier);
         assertFalse(sb2.toString().contains("\"tier\""));
+    }
+
+    @Test
+    public void followUpHitCountMatchesAllSixDistributions() {
+        int[][] cases = {
+                // {tierOrdinal, p, expectedHits}
+                {ComboEffect.EffectTier.UME.ordinal(), 0, 1},
+                {ComboEffect.EffectTier.UME.ordinal(), 89, 1},
+                {ComboEffect.EffectTier.UME.ordinal(), 90, 2},
+                {ComboEffect.EffectTier.UME.ordinal(), 99, 2},
+                {ComboEffect.EffectTier.TAKE.ordinal(), 79, 1},
+                {ComboEffect.EffectTier.TAKE.ordinal(), 80, 2},
+                {ComboEffect.EffectTier.MATSU.ordinal(), 79, 1},
+                {ComboEffect.EffectTier.MATSU.ordinal(), 80, 2},
+                {ComboEffect.EffectTier.MATSU.ordinal(), 89, 2},
+                {ComboEffect.EffectTier.MATSU.ordinal(), 90, 3},
+                {ComboEffect.EffectTier.TOKUJOU.ordinal(), 69, 1},
+                {ComboEffect.EffectTier.TOKUJOU.ordinal(), 70, 2},
+                {ComboEffect.EffectTier.TOKUJOU.ordinal(), 89, 2},
+                {ComboEffect.EffectTier.TOKUJOU.ordinal(), 90, 3},
+                {ComboEffect.EffectTier.UN.ordinal(), 94, 1},
+                {ComboEffect.EffectTier.UN.ordinal(), 95, 4},
+                {ComboEffect.EffectTier.UN.ordinal(), 98, 4},
+                {ComboEffect.EffectTier.UN.ordinal(), 99, 5},
+                {ComboEffect.EffectTier.RAN.ordinal(), 89, 1},
+                {ComboEffect.EffectTier.RAN.ordinal(), 90, 2},
+                {ComboEffect.EffectTier.RAN.ordinal(), 94, 3},
+                {ComboEffect.EffectTier.RAN.ordinal(), 97, 4},
+                {ComboEffect.EffectTier.RAN.ordinal(), 99, 5},
+        };
+        ComboEffect.EffectTier[] tiers = ComboEffect.EffectTier.values();
+        for (int i = 0; i < cases.length; i++) {
+            final int p = cases[i][1];
+            Random fixed = new Random(0L) {
+                @Override
+                public int nextInt(int bound) {
+                    return p;
+                }
+            };
+            ComboEffect.EffectTier tier = tiers[cases[i][0]];
+            assertEquals("tier=" + tier + " p=" + p, cases[i][2],
+                    ComboEffect.rollFollowUpHitCount(tier, fixed));
+        }
+    }
+
+    @Test
+    public void followUpRomanTierLocksAtPreviewAndMatchesExecution() {
+        // R >= 75: roll=0.05 -> RAN, roll=0.20 -> UN, roll=0.50 -> royal line
+        Random ranRng = new Random(0L) {
+            @Override public double nextDouble() { return 0.05; }
+        };
+        Random unRng = new Random(0L) {
+            @Override public double nextDouble() { return 0.20; }
+        };
+        Random royalRng = new Random(0L) {
+            @Override public double nextDouble() { return 0.50; }
+        };
+        assertEquals(ComboEffect.EffectTier.RAN, ComboEffect.resolveFollowUpTier(80, ranRng));
+        assertEquals(ComboEffect.EffectTier.UN, ComboEffect.resolveFollowUpTier(80, unRng));
+        assertEquals(ComboEffect.EffectTier.MATSU, ComboEffect.resolveFollowUpTier(80, royalRng));
+        assertEquals(ComboEffect.EffectTier.TOKUJOU, ComboEffect.resolveFollowUpTier(90, royalRng));
+        // R < 75: roll=0.05 -> UN, roll=0.20 -> royal line (never RAN)
+        assertEquals(ComboEffect.EffectTier.UN, ComboEffect.resolveFollowUpTier(40, ranRng));
+        assertEquals(ComboEffect.EffectTier.TAKE, ComboEffect.resolveFollowUpTier(40, unRng));
+
+        // Step3 プレビューで確定した候補が実行結果と一致することを確認
+        Item base = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        Item mat = new Item(Item.Kind.UMBRELLA, 0, 0);
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(base);
+        inv.add(mat);
+        CustomShopSession session = new CustomShopSession();
+        session.enterCustomize(inv);
+        assertEquals(CustomShop.Status.OK, session.confirmBase(0, inv));
+        assertEquals(CustomShop.Status.OK, session.confirmMaterial(1, inv, FloorEvent.NONE, ranRng));
+        ComboEffect locked = session.lockedCandidateCombo();
+        assertNotNull(locked);
+        assertEquals(ComboEffect.Kind.WEAPON_FOLLOW_UP, locked.kind);
+        assertEquals(ComboEffect.EffectTier.UN, locked.tier);
+
+        // 何度 currentPreview を呼んでも同じ段階が返る
+        CustomShop.Preview p1 = session.currentPreview(inv, FloorEvent.NONE);
+        CustomShop.Preview p2 = session.currentPreview(inv, FloorEvent.NONE);
+        assertEquals(locked, p1.candidateComboEffect);
+        assertEquals(locked, p2.candidateComboEffect);
+
+        // 実行時にも同じ候補（presetCandidateCombo）が適用される
+        boolean[] mask = CustomShop.initialEffectSelection(p1.effectCandidates);
+        CustomShop.Result res = CustomShop.executeWithSelectedEffects(
+                inv, 0, 1, mask, true, locked, base, null, 5000, FloorEvent.NONE, royalRng);
+        assertEquals(CustomShop.Status.OK, res.status);
+        assertEquals(locked, base.comboEffect);
+    }
+
+    @Test
+    public void stealPerEnemyCapAndWeaponTierLabelsWork() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        Enemy enemy = new Enemy(Enemy.Kind.DOPAKID_MALE, 1, 1, 1, false);
+        assertTrue(ComboEffect.canTriggerStealOn(enemy));
+        enemy.comboStealCount = 1;
+        assertTrue(ComboEffect.canTriggerStealOn(enemy));
+        enemy.comboStealCount = ComboEffect.STEAL_MAX_PER_ENEMY;
+        assertFalse(ComboEffect.canTriggerStealOn(enemy));
+
+        ComboEffect followUp = new ComboEffect(ComboEffect.Kind.WEAPON_FOLLOW_UP, 90, ComboEffect.EffectTier.TOKUJOU);
+        assertEquals("連続攻撃（特上）", followUp.label());
+        assertEquals("連続攻撃（特上）", followUp.labelWithRate(0));
+
+        assertEquals(0.15, ComboEffect.bonusAttackDamageRatio(ComboEffect.EffectTier.UME), 1e-6);
+        assertEquals(0.25, ComboEffect.bonusAttackDamageRatio(ComboEffect.EffectTier.TAKE), 1e-6);
+        assertEquals(0.35, ComboEffect.bonusAttackDamageRatio(ComboEffect.EffectTier.MATSU), 1e-6);
     }
 }

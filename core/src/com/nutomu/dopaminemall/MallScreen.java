@@ -2252,7 +2252,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
 
         if (screen == CustomShopSession.Screen.STEP2_MATERIAL) {
-            CustomShop.Status st = customShop.confirmMaterial(customShop.itemCursor(), items, ev);
+            CustomShop.Status st = customShop.confirmMaterial(customShop.itemCursor(), items, ev, playRng);
             if (st == CustomShop.Status.OK) {
                 sfx.playSelect();
                 return true;
@@ -2313,6 +2313,7 @@ public class MallScreen implements Screen, InputProcessor {
         Item material = (matIdx >= 0 && matIdx < items.size()) ? items.get(matIdx) : null;
         CustomShop.Result res = CustomShop.executeWithSelectedEffects(
                 items, baseIdx, matIdx, customShop.effectMask(), customShop.replaceCombo(),
+                customShop.lockedCandidateCombo(),
                 equippedWeapon, equippedArmor, playerGold, ev, playRng);
         if (res.status != CustomShop.Status.OK) {
             sfx.playCancel();
@@ -3465,11 +3466,16 @@ public class MallScreen implements Screen, InputProcessor {
         if (outcome.hits.size() >= 2) {
             recordEvent("double_attack");
         }
-        // 武器の組み合わせ効果（Issue #201）：1発以上命中した攻撃アクションで1ターン最大1回判定。
-        // 発動メッセージは通常攻撃・撃破メッセージで上書きされないよう後段で表示する（PR #207指摘①）。
+        // 武器の組み合わせ効果（Issue #201 / #521）：
+        // 連続攻撃（WEAPON_FOLLOW_UP）は WeaponCombat 側で攻撃回数として解決済み。
+        // その他の攻撃系効果は命中回数分（landedHits 回）抽選・発動する（麻痺CD/ボス半減・スリ上限2回維持）。
         String[] weaponComboMsg = new String[1];
         if (outcome.landedHits > 0) {
-            damage += applyWeaponComboEffect(target, partMult, damage, weaponComboMsg);
+            for (int hitIdx = 0; hitIdx < outcome.landedHits; hitIdx++) {
+                int hitDmg = hitIdx < outcome.hits.size() ? outcome.hits.get(hitIdx).damage : 0;
+                int bonusDmg = applyWeaponComboEffect(target, partMult, hitDmg, weaponComboMsg);
+                damage += bonusDmg;
+            }
         }
         // ボス戦DP獲得（2026-12-13決定）：攻撃が当たるたびに昂る。
         if (target.isBoss && damage > 0) {
@@ -7686,19 +7692,7 @@ public class MallScreen implements Screen, InputProcessor {
         int bonus = equippedWeapon.comboBonusPercent;
         switch (ce.kind) {
             case WEAPON_FOLLOW_UP:
-                if (!target.isAlive() || partMult <= 0.0) {
-                    return 0;
-                }
-                if (ce.rollTrigger(bonus, playRng)) {
-                    int extra = ComboEffect.calcFollowUpDamage(
-                            playerAttackEffective(), target.defense, partMult, playRng);
-                    if (extra > 0) {
-                        target.hp = Math.max(0, target.hp - extra);
-                        msgOut[0] = Localization.t("msg.combo_follow_up", target.label(), extra);
-                        recordEvent("combo_follow_up");
-                        return extra;
-                    }
-                }
+                // 連続攻撃は WeaponCombat.resolveAttackAction 側で攻撃回数として解決済み（Issue #521）。
                 return 0;
             case WEAPON_GUARD_BREAK:
                 if (!target.isAlive() || partMult <= 0.0) {
@@ -7757,12 +7751,13 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 return 0;
             case WEAPON_GOLD_DROP:
-                if (target.isAlive()) {
+                if (!ComboEffect.canTriggerStealOn(target)) {
                     return 0;
                 }
                 if (ce.rollTrigger(bonus, playRng)) {
                     int gold = ComboEffect.rollGoldDrop(playRng);
                     playerGold += gold;
+                    target.comboStealCount++;
                     recordTitleGoldGained(gold);
                     msgOut[0] = Localization.t("msg.combo_gold_drop", Localization.formatCurrency(gold));
                     recordEvent("combo_gold_drop");

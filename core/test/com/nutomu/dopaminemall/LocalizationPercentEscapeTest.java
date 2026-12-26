@@ -34,7 +34,7 @@ public class LocalizationPercentEscapeTest {
         assertEquals("タイムセール -20%", Localization.t("custom.sale_inline"));
         assertEquals("1打62.5%×2（効果抽選2回）", Localization.t("effect.double_attack.desc"));
         assertEquals("1打62.5%×2（効果抽選2回）", ItemEffect.doubleAttack().description());
-        assertEquals("攻撃時に50%威力で追撃する", ComboEffect.Kind.WEAPON_FOLLOW_UP.description());
+        assertEquals("確率で攻撃回数が増える（威力減衰なし）", ComboEffect.Kind.WEAPON_FOLLOW_UP.description());
         assertEquals("与ダメージの20%（最大5）HP回復", ComboEffect.Kind.WEAPON_VAMPIRISM.description());
         assertEquals("被弾時に125%威力で反撃する", ComboEffect.Kind.ARMOR_COUNTER.description());
         assertEquals("被弾時のダメージを30%軽減する", ComboEffect.Kind.ARMOR_IRON_WALL.description());
@@ -45,7 +45,7 @@ public class LocalizationPercentEscapeTest {
         assertEquals("Time Sale -20%", Localization.t("custom.sale_inline"));
         assertEquals("Hits twice (62.5% x2, 2 effect rolls)", Localization.t("effect.double_attack.desc"));
         assertEquals("Hits twice (62.5% x2, 2 effect rolls)", ItemEffect.doubleAttack().description());
-        assertEquals("Follows up with a 50% power strike", ComboEffect.Kind.WEAPON_FOLLOW_UP.description());
+        assertEquals("Chance to strike multiple times at full power", ComboEffect.Kind.WEAPON_FOLLOW_UP.description());
         assertEquals("Heals 20% of damage dealt (max 5 HP)", ComboEffect.Kind.WEAPON_VAMPIRISM.description());
         assertEquals("Counters for 125% damage when hit", ComboEffect.Kind.ARMOR_COUNTER.description());
         assertEquals("Reduces incoming damage by 30%", ComboEffect.Kind.ARMOR_IRON_WALL.description());

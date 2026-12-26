@@ -120,7 +120,13 @@ public final class WeaponCombat {
      */
     public static ActionOutcome resolveAttackAction(double playerAttack, Item weapon,
                                                     Enemy target, double partMult, Random rng) {
-        int maxHits = (weapon != null && weapon.hasDoubleAttack()) ? 2 : 1;
+        int baseHits = (weapon != null && weapon.hasDoubleAttack()) ? 2 : 1;
+        int comboHits = 1;
+        if (weapon != null && weapon.comboEffect != null
+                && weapon.comboEffect.kind == ComboEffect.Kind.WEAPON_FOLLOW_UP) {
+            comboHits = ComboEffect.rollFollowUpHitCount(weapon.comboEffect.tier, rng);
+        }
+        int maxHits = Math.max(baseHits, comboHits);
         List<HitOutcome> hits = new ArrayList<HitOutcome>(maxHits);
         int totalDamage = 0;
         int landedHits = 0;

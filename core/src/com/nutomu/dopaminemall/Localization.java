@@ -806,14 +806,22 @@ public final class Localization {
         put("custom.footer_step3", "Customize 3/4  [A/Enter] Confirm  [B] Back  [Select] Exit", "魔改造 3/4  [A/Enter]決定  [B]戻る  [Select]終了");
         put("custom.footer_step4", "Customize 4/4  [A/Enter] Check/Confirm  [B] Back  [Select] Exit", "魔改造 4/4  [A/Enter]チェック/決定  [B]戻る  [Select]終了");
         put("custom.footer_confirm", "Confirm  [A/Enter] Confirm  [B] Back  [Select] Exit", "確認  [A/Enter]確定  [B]戻る  [Select]終了");
-        // 魔改造の組み合わせ効果 14セル（Issue #201）
-        put("combo.weapon_follow_up", "Tailwind Follow-up", "連撃の追風");
+        // 効果段階（松竹梅＋連続攻撃用 特上・運・乱、Issue #521 / #522）
+        put("effect.tier.ume", "Ume", "梅");
+        put("effect.tier.take", "Take", "竹");
+        put("effect.tier.matsu", "Matsu", "松");
+        put("effect.tier.tokujou", "Supreme", "特上");
+        put("effect.tier.un", "Luck", "運");
+        put("effect.tier.ran", "Chaos", "乱");
+        put("effect.with_tier", "%s (%s)", "%s（%s）");
+        // 魔改造の組み合わせ効果 14セル（Issue #201 / #521 武器効果名称整理）
+        put("combo.weapon_follow_up", "Multi-Strike", "連続攻撃");
         put("combo.weapon_guard_break", "Guard Break", "ガードブレイク");
-        put("combo.weapon_vampirism", "Vampirism", "吸血");
-        put("combo.weapon_elation", "Elation", "高揚");
-        put("combo.weapon_shockwave", "Shockwave", "衝撃波");
-        put("combo.weapon_paralyze", "Shock", "しびれ");
-        put("combo.weapon_gold_drop", "Coin Drop", "小銭拾い");
+        put("combo.weapon_vampirism", "HP Drain", "HP吸収");
+        put("combo.weapon_elation", "DP Recovery", "DP回復");
+        put("combo.weapon_shockwave", "Fixed Damage", "固定ダメージ");
+        put("combo.weapon_paralyze", "Paralyze", "麻痺");
+        put("combo.weapon_gold_drop", "Steal", "スリ");
         put("combo.armor_counter", "Counter", "カウンター");
         put("combo.armor_iron_wall", "Iron Wall", "鉄壁");
         put("combo.armor_auto_regen", "Auto Regen", "自動再生");
@@ -821,13 +829,13 @@ public final class Localization {
         put("combo.armor_thorns", "Thorns", "トゲ反射");
         put("combo.armor_emergency_dodge", "Emergency Dodge", "緊急回避");
         put("combo.armor_anti_theft", "Anti-Theft", "盗難防止");
-        put("combo.weapon_follow_up.desc", "Follows up with a 50%% power strike", "攻撃時に50%%威力で追撃する");
-        put("combo.weapon_guard_break.desc", "Ignores enemy defense on attack", "攻撃時に敵の防御を貫通する");
+        put("combo.weapon_follow_up.desc", "Chance to strike multiple times at full power", "確率で攻撃回数が増える（威力減衰なし）");
+        put("combo.weapon_guard_break.desc", "Deals bonus armor-piercing damage on hit", "命中時に敵の防御を貫通する追加ダメージ");
         put("combo.weapon_vampirism.desc", "Heals 20%% of damage dealt (max 5 HP)", "与ダメージの20%%（最大5）HP回復");
-        put("combo.weapon_elation.desc", "Restores +8 Dopamine on attack", "攻撃時にドーパミン+8回復");
-        put("combo.weapon_shockwave.desc", "Deals 3-5 bonus fixed damage on hit", "攻撃時に固定3〜5の追加ダメージ");
-        put("combo.weapon_paralyze.desc", "Paralyzes enemy for 1 turn on hit", "攻撃時に敵を1ターン行動不能にする");
-        put("combo.weapon_gold_drop.desc", "Drops 10-30 extra gold on defeat", "敵撃破時に10〜30円を追加ドロップ");
+        put("combo.weapon_elation.desc", "Restores +8 Dopamine on hit", "命中時にドーパミン+8回復");
+        put("combo.weapon_shockwave.desc", "Deals 3-5 bonus fixed damage on hit", "命中時に固定3〜5の追加ダメージ");
+        put("combo.weapon_paralyze.desc", "Paralyzes enemy for 1 turn on hit", "命中時に敵を1ターン行動不能にする");
+        put("combo.weapon_gold_drop.desc", "Steals 10-30 gold on hit (max 2/enemy)", "命中時に10〜30円を盗む（1体2回まで）");
         put("combo.armor_counter.desc", "Counters for 125%% damage when hit", "被弾時に125%%威力で反撃する");
         put("combo.armor_iron_wall.desc", "Reduces incoming damage by 30%%", "被弾時のダメージを30%%軽減する");
         put("combo.armor_auto_regen.desc", "Restores 3 HP when hit", "被弾時にHPを3回復する");
@@ -835,14 +843,14 @@ public final class Localization {
         put("combo.armor_thorns.desc", "Reflects 25%% of incoming damage", "被弾ダメージの25%%を反射する");
         put("combo.armor_emergency_dodge.desc", "Evades or halves incoming damage", "被弾ダメージを回避・半減する");
         put("combo.armor_anti_theft.desc", "Prevents item theft by thieves", "スリ・万引きの盗みを防ぐ");
-        // 組み合わせ効果の発動メッセージ（Issue #201）
-        put("msg.combo_follow_up", "Tailwind Follow-up! +%d extra damage to %s!", "連撃の追風！ %sに+%dの追撃ダメージ！");
+        // 組み合わせ効果の発動メッセージ（Issue #201 / #521）
+        put("msg.combo_follow_up", "Multi-Strike! +%d extra damage to %s!", "連続攻撃！ %sに+%dの追撃ダメージ！");
         put("msg.combo_guard_break", "Guard Break! +%d armor-piercing damage!", "ガードブレイク！ 防御を貫いて+%dダメージ！");
-        put("msg.combo_vampirism", "Vampirism! Restored %d HP!", "吸血！ HPが%d回復した！");
-        put("msg.combo_elation", "Elation! Restored %d DP!", "高揚！ ドーパミンが%d回復した！");
-        put("msg.combo_shockwave", "Shockwave! +%d fixed damage to %s!", "衝撃波！ %sに+%dの追加ダメージ！");
-        put("msg.combo_paralyze", "Shock! %s is stunned!", "しびれ！ %sはしびれて動けない！");
-        put("msg.combo_gold_drop", "Coin Drop! Found %s!", "小銭拾い！ %sを手に入れた！");
+        put("msg.combo_vampirism", "HP Drain! Restored %d HP!", "HP吸収！ HPが%d回復した！");
+        put("msg.combo_elation", "DP Recovery! Restored %d DP!", "DP回復！ ドーパミンが%d回復した！");
+        put("msg.combo_shockwave", "Fixed Damage! +%d damage to %s!", "固定ダメージ！ %sに+%dの追加ダメージ！");
+        put("msg.combo_paralyze", "Paralyze! %s is stunned!", "麻痺！ %sはしびれて動けない！");
+        put("msg.combo_gold_drop", "Steal! Took %s!", "スリ！ %sを抜き取った！");
         put("msg.combo_counter", "Counter! Dealt %d damage to %s!", "カウンター！ %sに%dの反撃ダメージ！");
         put("msg.combo_iron_wall", "Iron Wall reduced the damage!", "鉄壁がダメージを軽減した！");
         put("msg.combo_auto_regen", "Auto Regen! Restored %d HP!", "自動再生！ HPが%d回復した！");

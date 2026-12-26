@@ -643,6 +643,8 @@ public class Enemy {
     public final StatusEffect.Holder status = new StatusEffect.Holder();
     /** 組み合わせ効果「しびれ」が最後に発動したターン（連続発動防止・1ターン空ける、Issue #201）。 */
     public int lastComboStunTurn = -99;
+    /** 組み合わせ効果「スリ」がこの敵個体へ発動した累計回数（上限2回、Issue #521）。 */
+    public int comboStealCount = 0;
     /** 吸着床にハマっている段階（2026-12-13決定）。0=ハマっていない。
      * 1以上は次に抜けようとする回数で、抜ける確率は
      * Floor.adhesiveEscapeChance(stage)（1回目10%・2回目30%・
