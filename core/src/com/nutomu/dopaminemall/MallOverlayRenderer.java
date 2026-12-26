@@ -722,6 +722,39 @@ final class MallOverlayRenderer {
         storyTotalElapsed = 0f;
     }
 
+    /** BitmapFont と共有 GlyphLayout を紐付ける再利用可能な幅計測器（Issue #491）。 */
+    private static final class FontTextWidthMeasurer implements TextWidthMeasurer {
+        private final BitmapFont font;
+        private final GlyphLayout layout;
+
+        FontTextWidthMeasurer(BitmapFont font, GlyphLayout layout) {
+            this.font = font;
+            this.layout = layout;
+        }
+
+        @Override
+        public float measure(String text) {
+            layout.setText(font, text);
+            return layout.width;
+        }
+    }
+
+    /** BitmapFont ごとにキャッシュした TextWidthMeasurer（描画ループの毎フレーム生成削減、Issue #491）。 */
+    private final List<FontTextWidthMeasurer> fontMeasurerCache = new ArrayList<FontTextWidthMeasurer>(4);
+
+    /** drawQuickActionSelector() で毎フレーム再利用するワークバッファ（Issue #491）。 */
+    private final QuickActionLayout quickLayoutBuf = new QuickActionLayout();
+    @SuppressWarnings("unchecked")
+    private final ArrayList<Item>[] quickSlotLists = new ArrayList[QuickActionSelector.SLOT_COUNT];
+    private final String[] quickSkillLabels = new String[QuickActionSelector.DP_SKILL_COUNT];
+    private final boolean[] quickSkillUsable = new boolean[QuickActionSelector.DP_SKILL_COUNT];
+    private final String[] quickGroupLabels = new String[QuickActionSelector.SLOT_COUNT];
+    private final float[] quickChipX = new float[QuickActionSelector.SLOT_COUNT];
+    private final float[] quickChipY = new float[QuickActionSelector.SLOT_COUNT];
+    private final float[] quickChipW = new float[QuickActionSelector.SLOT_COUNT];
+    private final int[] quickItemBeltBuf = new int[3];
+    private final int[] quickSkillBeltBuf = new int[3];
+
     /** ミニマップ静的レイヤーのテクスチャキャッシュ（Issue #305）。 */
     private Pixmap minimapPixmap;
     private Texture minimapTexture;
@@ -735,11 +768,18 @@ final class MallOverlayRenderer {
         this.batch = batch;
         this.shapes = shapes;
         this.layout = layout;
+        for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
+            this.quickSlotLists[s] = new ArrayList<Item>();
+        }
     }
 
-    /** キャッシュ用に確保した GPU / Pixmap リソースを解放する（Issue #305）。 */
+    /** キャッシュ用に確保した GPU / Pixmap リソースおよびワークバッファ参照を解放する（Issue #305 / #491）。 */
     void dispose() {
         disposeMinimapCache();
+        fontMeasurerCache.clear();
+        for (int s = 0; s < quickSlotLists.length; s++) {
+            quickSlotLists[s].clear();
+        }
     }
 
     private void disposeMinimapCache() {
@@ -1083,13 +1123,7 @@ final class MallOverlayRenderer {
 
         if (tab == 0) {
             final float maxListTextW = ENCYCLOPEDIA_LIST_W - MENU_TEXT_X_OFFSET - 14f;
-            TextWidthMeasurer listMeasurer = new TextWidthMeasurer() {
-                @Override
-                public float measure(String s) {
-                    layout.setText(hudFont, s);
-                    return layout.width;
-                }
-            };
+            TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
             int end = Math.min(kinds.length, windowStart + ENCYCLOPEDIA_VISIBLE_ROWS);
             for (int i = windowStart; i < end; i++) {
                 float rowY = encyclopediaRowBaseline(y0, lineH, i - windowStart);
@@ -1188,20 +1222,8 @@ final class MallOverlayRenderer {
                 smallFont.draw(batch, Localization.t("enc.title_col_cond"), condX, headerY);
             }
 
-            TextWidthMeasurer hudMeasurer = new TextWidthMeasurer() {
-                @Override
-                public float measure(String s) {
-                    layout.setText(hudFont, s);
-                    return layout.width;
-                }
-            };
-            TextWidthMeasurer smallMeasurer = new TextWidthMeasurer() {
-                @Override
-                public float measure(String s) {
-                    layout.setText(smallFont, s);
-                    return layout.width;
-                }
-            };
+            TextWidthMeasurer hudMeasurer = fontWidthMeasurer(hudFont);
+            TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
             Texture whitePixel = sprites != null ? sprites.whitePixel : null;
             int end = Math.min(visibleTitles.size(), windowStart + maxRows);
             for (int i = windowStart; i < end; i++) {
@@ -1865,13 +1887,7 @@ final class MallOverlayRenderer {
             float tagX = x0 + UiTheme.SPACE_LG;
             float textX = x0 + 96f;
             float maxRowTextW = panelW - (textX - x0) - UiTheme.SPACE_LG;
-            TextWidthMeasurer rowMeasurer = new TextWidthMeasurer() {
-                @Override
-                public float measure(String s) {
-                    layout.setText(rowFont, s);
-                    return layout.width;
-                }
-            };
+            TextWidthMeasurer rowMeasurer = fontWidthMeasurer(rowFont);
             int visibleCount = Math.min(LOG_VISIBLE_ROWS, total - clampedTop);
             for (int i = 0; i < visibleCount; i++) {
                 ty -= lineH;
@@ -2139,13 +2155,7 @@ final class MallOverlayRenderer {
         // 本文行（行間・余白を確保し、幅超過時は安全に省略）
         float textX = x0 + MENU_PAD_X + 12f;
         float maxBodyW = panelW - (textX - x0) - MENU_PAD_X;
-        TextWidthMeasurer measurer = new TextWidthMeasurer() {
-            @Override
-            public float measure(String s) {
-                layout.setText(bodyFont, s);
-                return layout.width;
-            }
-        };
+        TextWidthMeasurer measurer = fontWidthMeasurer(bodyFont);
         float ty = y0 - HELP_BODY_TOP_OFFSET;
         for (int i = 0; i < rows.length; i++) {
             bodyFont.setColor(UiTheme.TEXT_SECONDARY);
@@ -2295,13 +2305,7 @@ final class MallOverlayRenderer {
             smallFont.draw(batch, hpText, x0 + panelW - MENU_PAD_X - layout.width, y0 - 26f);
         }
         float headerMaxW = panelW - MENU_PAD_X * 2f;
-        TextWidthMeasurer headerMeasurer = new TextWidthMeasurer() {
-            @Override
-            public float measure(String s) {
-                layout.setText(smallFont, s);
-                return layout.width;
-            }
-        };
+        TextWidthMeasurer headerMeasurer = fontWidthMeasurer(smallFont);
         String wpnLine = formatEquippedHeaderLine(
                 Localization.t("hud.wpn"), equippedWeapon, headerMaxW, headerMeasurer);
         String armLine = formatEquippedHeaderLine(
@@ -2315,13 +2319,7 @@ final class MallOverlayRenderer {
 
         // 選択肢階層（アイテム一覧）：固定X座標で名前・強化・個数・装備マークのみ表示
         final BitmapFont listFont = hudFont;
-        TextWidthMeasurer listMeasurer = new TextWidthMeasurer() {
-            @Override
-            public float measure(String s) {
-                layout.setText(listFont, s);
-                return layout.width;
-            }
-        };
+        TextWidthMeasurer listMeasurer = fontWidthMeasurer(listFont);
         float maxColTextW = colW - MENU_CURSOR_GUTTER - 24f;
         String equippedTag = Localization.t("npc.tag_equipped");
         float prefixW = listMeasurer.measure(equippedTag + " ");
@@ -2350,13 +2348,7 @@ final class MallOverlayRenderer {
         if (clampedSel >= 0) {
             Item selIt = inventory.get(clampedSel);
             float descMaxW = panelW - MENU_PAD_X * 2f;
-            TextWidthMeasurer smallMeasurer = new TextWidthMeasurer() {
-                @Override
-                public float measure(String s) {
-                    layout.setText(smallFont, s);
-                    return layout.width;
-                }
-            };
+            TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
             String effectLine = truncateToWidth(formatInventoryEffectLine(selIt), descMaxW, smallMeasurer);
             String metaLine = truncateToWidth(formatInventoryMetaLine(selIt), descMaxW, smallMeasurer);
             smallFont.setColor(selIt.enhanceLevel < 0 ? UiTheme.DANGER_TEXT : UiTheme.TEXT_SECONDARY);
@@ -2565,13 +2557,7 @@ final class MallOverlayRenderer {
             return;
         }
         float descMaxW = panelW - MENU_PAD_X * 2f;
-        TextWidthMeasurer smallMeasurer = new TextWidthMeasurer() {
-            @Override
-            public float measure(String s) {
-                layout.setText(smallFont, s);
-                return layout.width;
-            }
-        };
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
         String effectLine = truncateToWidth(formatInventoryEffectLine(selIt), descMaxW, smallMeasurer);
         String metaLine = truncateToWidth(formatInventoryMetaLine(selIt), descMaxW, smallMeasurer);
         smallFont.setColor(selIt.enhanceLevel < 0 ? UiTheme.DANGER_TEXT : UiTheme.TEXT_SECONDARY);
@@ -2719,13 +2705,7 @@ final class MallOverlayRenderer {
             hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, npcDepositRowBaseline(y0, lineH, 0));
         } else {
             final BitmapFont listFont = hudFont;
-            TextWidthMeasurer listMeasurer = new TextWidthMeasurer() {
-                @Override
-                public float measure(String s) {
-                    layout.setText(listFont, s);
-                    return layout.width;
-                }
-            };
+            TextWidthMeasurer listMeasurer = fontWidthMeasurer(listFont);
             String equippedTag = Localization.t("npc.tag_equipped");
             float prefixW = listMeasurer.measure(equippedTag + " ");
             float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW);
@@ -2884,22 +2864,9 @@ final class MallOverlayRenderer {
             if (prev.canOverflow) {
                 enhanceLine += Localization.t("custom.preview_overflow");
             }
-            final BitmapFont smallMeasFont = smallFont;
-            TextWidthMeasurer smallMeasurer = new TextWidthMeasurer() {
-                @Override
-                public float measure(String s) {
-                    layout.setText(smallMeasFont, s);
-                    return layout.width;
-                }
-            };
+            TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
             final BitmapFont listFont = hudFont;
-            TextWidthMeasurer listMeasurer = new TextWidthMeasurer() {
-                @Override
-                public float measure(String s) {
-                    layout.setText(listFont, s);
-                    return layout.width;
-                }
-            };
+            TextWidthMeasurer listMeasurer = fontWidthMeasurer(listFont);
             float fullLineMaxW = npcMenuFullLineMaxWidth(panelW);
             float choiceRowMaxW = npcMenuBodyMaxWidth(panelW, 0f);
             smallFont.draw(batch, truncateToWidth(enhanceLine, fullLineMaxW, smallMeasurer),
@@ -3044,13 +3011,7 @@ final class MallOverlayRenderer {
             hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, npcDepositRowBaseline(y0, lineH, 0));
         } else {
             final BitmapFont listFont = hudFont;
-            TextWidthMeasurer listMeasurer = new TextWidthMeasurer() {
-                @Override
-                public float measure(String s) {
-                    layout.setText(listFont, s);
-                    return layout.width;
-                }
-            };
+            TextWidthMeasurer listMeasurer = fontWidthMeasurer(listFont);
             String equippedTag = Localization.t("npc.tag_equipped");
             float prefixW = listMeasurer.measure(equippedTag + " ");
             float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW);
@@ -3273,13 +3234,7 @@ final class MallOverlayRenderer {
                             origHudScaleX * GAME_OVER_GAINED_ROW_SCALE,
                             origHudScaleY * GAME_OVER_GAINED_ROW_SCALE);
                     final BitmapFont rowFont = hudFont;
-                    TextWidthMeasurer rowMeasurer = new TextWidthMeasurer() {
-                        @Override
-                        public float measure(String s) {
-                            layout.setText(rowFont, s);
-                            return layout.width;
-                        }
-                    };
+                    TextWidthMeasurer rowMeasurer = fontWidthMeasurer(rowFont);
                     float rowY = headerY - GAME_OVER_GAINED_HEADER_GAP;
                     String colon = Localization.isJapanese() ? "：" : ": ";
                     for (int i = 0; i < gainedRows.size(); i++) {
@@ -3897,13 +3852,7 @@ final class MallOverlayRenderer {
         if (slot >= 0 && slot < cachedStatusRaw.length && raw.equals(cachedStatusRaw[slot])) {
             return cachedStatusFitted[slot];
         }
-        String fitted = truncateToWidth(raw, maxWidth, new TextWidthMeasurer() {
-            @Override
-            public float measure(String s) {
-                layout.setText(font, s);
-                return layout.width;
-            }
-        });
+        String fitted = truncateToWidth(raw, maxWidth, fontWidthMeasurer(font));
         if (slot >= 0 && slot < cachedStatusRaw.length) {
             cachedStatusRaw[slot] = raw;
             cachedStatusFitted[slot] = fitted;
@@ -4162,18 +4111,25 @@ final class MallOverlayRenderer {
     }
 
 
-    /** クイックアクションUI（帯スクロール＋青L／赤逆L）のレイアウト座標（Issue #319）。 */
+    /** クイックアクションUI（帯スクロール＋青L／赤逆L）のレイアウト座標（再利用可能バッファ対応、Issue #319 / #491）。 */
     static final class QuickActionLayout {
-        final float panelX, panelY, panelW, panelH;
-        final float leftX, leftY, leftW, leftH;
-        final float rightX, rightY, rightW, rightH;
-        final float bottomX, bottomY, bottomW, bottomH;
-        final float crossCx, crossCy;
+        float panelX, panelY, panelW, panelH;
+        float leftX, leftY, leftW, leftH;
+        float rightX, rightY, rightW, rightH;
+        float bottomX, bottomY, bottomW, bottomH;
+        float crossCx, crossCy;
         final float[] slotX, slotY, slotW, slotH;
-        final float skillBoxX, skillBoxY, skillBoxW, skillBoxH;
-        final float detailLeftX, detailLeftW;
-        final float detailMidX, detailMidW;
-        final float confirmCx, confirmCy, confirmR;
+        float skillBoxX, skillBoxY, skillBoxW, skillBoxH;
+        float detailLeftX, detailLeftW;
+        float detailMidX, detailMidW;
+        float confirmCx, confirmCy, confirmR;
+
+        QuickActionLayout() {
+            this.slotX = new float[QuickActionSelector.SLOT_COUNT];
+            this.slotY = new float[QuickActionSelector.SLOT_COUNT];
+            this.slotW = new float[QuickActionSelector.SLOT_COUNT];
+            this.slotH = new float[QuickActionSelector.SLOT_COUNT];
+        }
 
         QuickActionLayout(float panelX, float panelY, float panelW, float panelH,
                           float leftX, float leftY, float leftW, float leftH,
@@ -4226,6 +4182,15 @@ final class MallOverlayRenderer {
      * レイアウトを算出する（Issue #319）。
      */
     static QuickActionLayout computeQuickActionLayout(float cx, float cy) {
+        return computeQuickActionLayout(cx, cy, null);
+    }
+
+    /**
+     * 画面中心 (cx, cy) からクイックアクションのレイアウトを算出し、呼び出し側バッファ {@code out} へ書き込む
+     * （{@code out == null} の場合は新規生成、Issue #491）。
+     */
+    static QuickActionLayout computeQuickActionLayout(float cx, float cy, QuickActionLayout out) {
+        QuickActionLayout target = (out != null) ? out : new QuickActionLayout();
         float panelW = 980f;
         float panelH = 564f;
         float panelX = Math.round(cx - panelW / 2f);
@@ -4253,20 +4218,22 @@ final class MallOverlayRenderer {
         float vSlotH = 138f;
         float vGap = 16f;
 
-        float[] slotW = new float[] { vSlotW, hSlotW, vSlotW, hSlotW };
-        float[] slotH = new float[] { vSlotH, hSlotH, vSlotH, hSlotH };
-        float[] slotX = new float[] {
-            crossCx - vSlotW / 2f,           // UP: 武器
-            crossCx + hGap / 2f,             // RIGHT: 投擲
-            crossCx - vSlotW / 2f,           // DOWN: 消耗品
-            crossCx - hGap / 2f - hSlotW     // LEFT: ガジェット
-        };
-        float[] slotY = new float[] {
-            crossCy + hSlotH / 2f + vGap,
-            crossCy - hSlotH / 2f,
-            crossCy - hSlotH / 2f - vGap - vSlotH,
-            crossCy - hSlotH / 2f
-        };
+        target.slotW[0] = vSlotW;
+        target.slotW[1] = hSlotW;
+        target.slotW[2] = vSlotW;
+        target.slotW[3] = hSlotW;
+        target.slotH[0] = vSlotH;
+        target.slotH[1] = hSlotH;
+        target.slotH[2] = vSlotH;
+        target.slotH[3] = hSlotH;
+        target.slotX[0] = crossCx - vSlotW / 2f;          // UP: 武器
+        target.slotX[1] = crossCx + hGap / 2f;            // RIGHT: 投擲
+        target.slotX[2] = crossCx - vSlotW / 2f;          // DOWN: 消耗品
+        target.slotX[3] = crossCx - hGap / 2f - hSlotW;   // LEFT: ガジェット
+        target.slotY[0] = crossCy + hSlotH / 2f + vGap;
+        target.slotY[1] = crossCy - hSlotH / 2f;
+        target.slotY[2] = crossCy - hSlotH / 2f - vGap - vSlotH;
+        target.slotY[3] = crossCy - hSlotH / 2f;
 
         // 右エリア：スキル縦リスト枠
         float skillBoxW = 318f;
@@ -4283,17 +4250,36 @@ final class MallOverlayRenderer {
         float confirmCy = bottomY + bottomH / 2f;
         float confirmR = 25f;
 
-        return new QuickActionLayout(
-                panelX, panelY, panelW, panelH,
-                leftX, upperY, leftW, upperH,
-                rightX, upperY, rightW, upperH,
-                bottomX, bottomY, bottomW, bottomH,
-                crossCx, crossCy,
-                slotX, slotY, slotW, slotH,
-                skillBoxX, skillBoxY, skillBoxW, skillBoxH,
-                detailLeftX, detailLeftW,
-                detailMidX, detailMidW,
-                confirmCx, confirmCy, confirmR);
+        target.panelX = panelX;
+        target.panelY = panelY;
+        target.panelW = panelW;
+        target.panelH = panelH;
+        target.leftX = leftX;
+        target.leftY = upperY;
+        target.leftW = leftW;
+        target.leftH = upperH;
+        target.rightX = rightX;
+        target.rightY = upperY;
+        target.rightW = rightW;
+        target.rightH = upperH;
+        target.bottomX = bottomX;
+        target.bottomY = bottomY;
+        target.bottomW = bottomW;
+        target.bottomH = bottomH;
+        target.crossCx = crossCx;
+        target.crossCy = crossCy;
+        target.skillBoxX = skillBoxX;
+        target.skillBoxY = skillBoxY;
+        target.skillBoxW = skillBoxW;
+        target.skillBoxH = skillBoxH;
+        target.detailLeftX = detailLeftX;
+        target.detailLeftW = detailLeftW;
+        target.detailMidX = detailMidX;
+        target.detailMidW = detailMidW;
+        target.confirmCx = confirmCx;
+        target.confirmCy = confirmCy;
+        target.confirmR = confirmR;
+        return target;
     }
 
     /**
@@ -4302,20 +4288,29 @@ final class MallOverlayRenderer {
      * 選択時はアンカーに選択中アイテムを置き、キー方向奥へ一方向巡回で次・次の次を重複なく並べる。
      */
     static int[] buildItemBeltIndices(int listSize, int selectedIndex, boolean slotSelected) {
+        int[] out = new int[3];
+        fillItemBeltIndices(listSize, selectedIndex, slotSelected, out);
+        return out;
+    }
+
+    /** アイテム帯3枠 [anchorIdx, next1Idx, next2Idx] を呼び出し側配列へ書き込む（毎フレーム生成削減、Issue #491）。 */
+    static void fillItemBeltIndices(int listSize, int selectedIndex, boolean slotSelected, int[] out) {
         if (listSize <= 0) {
-            return new int[] { -1, -1, -1 };
+            out[0] = -1;
+            out[1] = -1;
+            out[2] = -1;
+            return;
         }
         if (!slotSelected) {
-            return new int[] {
-                -1,
-                0,
-                listSize >= 2 ? 1 : -1
-            };
+            out[0] = -1;
+            out[1] = 0;
+            out[2] = listSize >= 2 ? 1 : -1;
+            return;
         }
         int sel = ((selectedIndex % listSize) + listSize) % listSize;
-        int next1 = listSize >= 2 ? (sel + 1) % listSize : -1;
-        int next2 = listSize >= 3 ? (sel + 2) % listSize : -1;
-        return new int[] { sel, next1, next2 };
+        out[0] = sel;
+        out[1] = listSize >= 2 ? (sel + 1) % listSize : -1;
+        out[2] = listSize >= 3 ? (sel + 2) % listSize : -1;
     }
 
     /**
@@ -4323,22 +4318,35 @@ final class MallOverlayRenderer {
      * 未選択時は中央を空（-1）にし、上に先頭（Xで選ばれる項目）、下に末尾（Yで選ばれる項目）を並べる。
      */
     static int[] buildSkillBeltIndices(int skillCount, int selectedSkill, boolean skillMode) {
+        int[] out = new int[3];
+        fillSkillBeltIndices(skillCount, selectedSkill, skillMode, out);
+        return out;
+    }
+
+    /** スキル縦リスト3枠 [prevIdx, centerIdx, nextIdx] を呼び出し側配列へ書き込む（毎フレーム生成削減、Issue #491）。 */
+    static void fillSkillBeltIndices(int skillCount, int selectedSkill, boolean skillMode, int[] out) {
         if (skillCount <= 0) {
-            return new int[] { -1, -1, -1 };
+            out[0] = -1;
+            out[1] = -1;
+            out[2] = -1;
+            return;
         }
         if (!skillMode) {
-            if (skillCount == 1) {
-                return new int[] { 0, -1, -1 };
-            }
-            return new int[] { 0, -1, skillCount - 1 };
+            out[0] = 0;
+            out[1] = -1;
+            out[2] = skillCount == 1 ? -1 : skillCount - 1;
+            return;
         }
         int sel = ((selectedSkill % skillCount) + skillCount) % skillCount;
         if (skillCount == 1) {
-            return new int[] { -1, sel, -1 };
+            out[0] = -1;
+            out[1] = sel;
+            out[2] = -1;
+            return;
         }
-        int prev = (sel - 1 + skillCount) % skillCount;
-        int next = (sel + 1) % skillCount;
-        return new int[] { prev, sel, next };
+        out[0] = (sel - 1 + skillCount) % skillCount;
+        out[1] = sel;
+        out[2] = (sel + 1) % skillCount;
     }
 
     /** 帯スクロールの残り比率 [0..1] を2次イーズアウトで補間する純粋ヘルパー（Issue #319）。 */
@@ -4547,23 +4555,23 @@ final class MallOverlayRenderer {
 
         float cx = camera.position.x;
         float cy = camera.position.y;
-        QuickActionLayout lay = computeQuickActionLayout(cx, cy);
+        QuickActionLayout lay = computeQuickActionLayout(cx, cy, quickLayoutBuf);
 
-        // スロットごとのアイテム一覧と選択可能状態
-        @SuppressWarnings("unchecked")
-        List<Item>[] slotLists = new List[QuickActionSelector.SLOT_COUNT];
+        // スロットごとのアイテム一覧（スロット別4バッファ再利用）と選択可能状態
+        ArrayList<Item>[] slotLists = quickSlotLists;
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
-            slotLists[s] = QuickActionSelector.itemsForSlot(s, inventory, equippedWeapon);
+            QuickActionSelector.fillItemsForSlot(s, inventory, equippedWeapon, slotLists[s]);
         }
-        Item selectedItem = isItemMode ? selector.selectedItem(inventory, equippedWeapon) : null;
+        Item selectedItem = (isItemMode && selSlot >= 0 && selSlot < QuickActionSelector.SLOT_COUNT)
+                ? selector.selectedItemFromSlotList(slotLists[selSlot])
+                : null;
         boolean selectedItemUsable = selectedItem != null
                 && QuickActionSelector.isItemUsable(selectedItem, equippedWeapon, hasAdjacentTarget);
 
-        String[] skillLabels = new String[] {
-            Localization.t("quick.dp.hit_and_away"),
-            Localization.t("quick.dp.tackle")
-        };
-        boolean[] skillUsable = new boolean[QuickActionSelector.DP_SKILL_COUNT];
+        String[] skillLabels = quickSkillLabels;
+        skillLabels[0] = Localization.t("quick.dp.hit_and_away");
+        skillLabels[1] = Localization.t("quick.dp.tackle");
+        boolean[] skillUsable = quickSkillUsable;
         for (int i = 0; i < QuickActionSelector.DP_SKILL_COUNT; i++) {
             skillUsable[i] = QuickActionSelector.isDpSkillUsable(
                     i, currentDopamine, hasHitAndAwayTarget, hasTackleTarget);
@@ -4575,11 +4583,11 @@ final class MallOverlayRenderer {
         BitmapFont headFont = Fonts.hudFont;
         BitmapFont smallFont = Fonts.hudSmallFont;
 
-        // グループ名チップの配置計算（枠線を一部消す位置とテキスト描画で共有）
-        String[] groupLabels = new String[QuickActionSelector.SLOT_COUNT];
-        float[] chipX = new float[QuickActionSelector.SLOT_COUNT];
-        float[] chipY = new float[QuickActionSelector.SLOT_COUNT];
-        float[] chipW = new float[QuickActionSelector.SLOT_COUNT];
+        // グループ名チップの配置計算（枠線を一部消す位置とテキスト描画で共有・ワーク配列再利用）
+        String[] groupLabels = quickGroupLabels;
+        float[] chipX = quickChipX;
+        float[] chipY = quickChipY;
+        float[] chipW = quickChipW;
         float chipH = 22f;
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
             groupLabels[s] = quickActionSlotGroupLabel(s);
@@ -4814,7 +4822,8 @@ final class MallOverlayRenderer {
             float sh = lay.slotH[s];
             boolean selected = (s == selSlot);
             List<Item> list = slotLists[s];
-            int[] belt = buildItemBeltIndices(list.size(), selected ? selector.selectedIndex() : 0, selected);
+            int[] belt = quickItemBeltBuf;
+            fillItemBeltIndices(list.size(), selected ? selector.selectedIndex() : 0, selected, belt);
             float scrollOff = selected ? itemScrollProgress : 0f;
 
             // グループ名テキスト（枠に被せたチップ内）
@@ -4901,7 +4910,8 @@ final class MallOverlayRenderer {
         drawCentered(headFont, "X", xBadgeCx, xBadgeCy + headFont.getCapHeight() / 2f);
         drawCentered(headFont, "Y", yBadgeCx, yBadgeCy + headFont.getCapHeight() / 2f);
 
-        int[] skillBelt = buildSkillBeltIndices(QuickActionSelector.DP_SKILL_COUNT, selSkill, isSkillMode);
+        int[] skillBelt = quickSkillBeltBuf;
+        fillSkillBeltIndices(QuickActionSelector.DP_SKILL_COUNT, selSkill, isSkillMode, skillBelt);
         float skillCenterX = sbX + sbW / 2f;
         float skillCenterY = skPillY + skPillH / 2f;
         float skillShiftY = isSkillMode ? (quickSkillScrollDir * 24f * skillScrollProgress) : 0f;
@@ -5020,14 +5030,16 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
-    private TextWidthMeasurer fontWidthMeasurer(final BitmapFont font) {
-        return new TextWidthMeasurer() {
-            @Override
-            public float measure(String text) {
-                layout.setText(font, text);
-                return layout.width;
+    TextWidthMeasurer fontWidthMeasurer(BitmapFont font) {
+        for (int i = 0; i < fontMeasurerCache.size(); i++) {
+            FontTextWidthMeasurer cached = fontMeasurerCache.get(i);
+            if (cached.font == font) {
+                return cached;
             }
-        };
+        }
+        FontTextWidthMeasurer created = new FontTextWidthMeasurer(font, layout);
+        fontMeasurerCache.add(created);
+        return created;
     }
 
     /** 透過済みスプラッシュの上半身（上部58%）を左下基準で描画する（Issue #280）。 */

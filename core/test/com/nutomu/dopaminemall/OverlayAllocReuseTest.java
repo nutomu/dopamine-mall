@@ -1,0 +1,172 @@
+package com.nutomu.dopaminemall;
+
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import org.junit.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+
+/**
+ * オーバーレイ描画ループ内の毎フレームオブジェクト生成削減（Issue #491）の回帰テスト。
+ */
+public class OverlayAllocReuseTest {
+
+    @Test
+    public void fontWidthMeasurerCachesPerFontInstanceAndClearsOnDispose() {
+        MallOverlayRenderer renderer = new MallOverlayRenderer(null, null, null, null);
+        BitmapFont fontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont fontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+        MallOverlayRenderer.TextWidthMeasurer mA1 = renderer.fontWidthMeasurer(fontA);
+        MallOverlayRenderer.TextWidthMeasurer mA2 = renderer.fontWidthMeasurer(fontA);
+        MallOverlayRenderer.TextWidthMeasurer mB1 = renderer.fontWidthMeasurer(fontB);
+        MallOverlayRenderer.TextWidthMeasurer mB2 = renderer.fontWidthMeasurer(fontB);
+
+        assertSame("同一BitmapFontは同じTextWidthMeasurerを再利用すること", mA1, mA2);
+        assertSame("別フォントも自身のTextWidthMeasurerを再利用すること", mB1, mB2);
+        assertNotSame("異なるBitmapFontには別のTextWidthMeasurerを返すこと", mA1, mB1);
+
+        renderer.dispose();
+        MallOverlayRenderer.TextWidthMeasurer mA3 = renderer.fontWidthMeasurer(fontA);
+        assertNotSame("dispose()後はキャッシュがクリアされること", mA1, mA3);
+    }
+
+    @Test
+    public void computeQuickActionLayoutReusesBufferAndMatchesFreshAllocation() {
+        MallOverlayRenderer.QuickActionLayout buf = new MallOverlayRenderer.QuickActionLayout();
+        float[] origSlotX = buf.slotX;
+        float[] origSlotY = buf.slotY;
+        float[] origSlotW = buf.slotW;
+        float[] origSlotH = buf.slotH;
+
+        float[][] centers = new float[][] {
+            { 640f, 360f },
+            { 900f, 512.5f },
+            { 120f, 240f }
+        };
+        for (int i = 0; i < centers.length; i++) {
+            float cx = centers[i][0];
+            float cy = centers[i][1];
+            MallOverlayRenderer.QuickActionLayout expected =
+                    MallOverlayRenderer.computeQuickActionLayout(cx, cy);
+            MallOverlayRenderer.QuickActionLayout actual =
+                    MallOverlayRenderer.computeQuickActionLayout(cx, cy, buf);
+
+            assertSame(buf, actual);
+            assertSame(origSlotX, actual.slotX);
+            assertSame(origSlotY, actual.slotY);
+            assertSame(origSlotW, actual.slotW);
+            assertSame(origSlotH, actual.slotH);
+
+            assertEquals(expected.panelX, actual.panelX, 0.001f);
+            assertEquals(expected.panelY, actual.panelY, 0.001f);
+            assertEquals(expected.panelW, actual.panelW, 0.001f);
+            assertEquals(expected.panelH, actual.panelH, 0.001f);
+            assertEquals(expected.leftX, actual.leftX, 0.001f);
+            assertEquals(expected.leftY, actual.leftY, 0.001f);
+            assertEquals(expected.rightX, actual.rightX, 0.001f);
+            assertEquals(expected.rightY, actual.rightY, 0.001f);
+            assertEquals(expected.bottomX, actual.bottomX, 0.001f);
+            assertEquals(expected.bottomY, actual.bottomY, 0.001f);
+            assertEquals(expected.crossCx, actual.crossCx, 0.001f);
+            assertEquals(expected.crossCy, actual.crossCy, 0.001f);
+            assertArrayEquals(expected.slotX, actual.slotX, 0.001f);
+            assertArrayEquals(expected.slotY, actual.slotY, 0.001f);
+            assertArrayEquals(expected.slotW, actual.slotW, 0.001f);
+            assertArrayEquals(expected.slotH, actual.slotH, 0.001f);
+            assertEquals(expected.skillBoxX, actual.skillBoxX, 0.001f);
+            assertEquals(expected.skillBoxY, actual.skillBoxY, 0.001f);
+            assertEquals(expected.detailLeftX, actual.detailLeftX, 0.001f);
+            assertEquals(expected.detailMidX, actual.detailMidX, 0.001f);
+            assertEquals(expected.confirmCx, actual.confirmCx, 0.001f);
+            assertEquals(expected.confirmCy, actual.confirmCy, 0.001f);
+            assertEquals(expected.confirmR, actual.confirmR, 0.001f);
+        }
+    }
+
+    @Test
+    public void fillBeltIndicesMatchesBuildBeltIndicesAcrossEdgeCases() {
+        int[] buf = new int[3];
+        for (int size = 0; size <= 4; size++) {
+            for (int sel = -1; sel <= 4; sel++) {
+                MallOverlayRenderer.fillItemBeltIndices(size, sel, false, buf);
+                assertArrayEquals(
+                        MallOverlayRenderer.buildItemBeltIndices(size, sel, false), buf);
+                MallOverlayRenderer.fillItemBeltIndices(size, sel, true, buf);
+                assertArrayEquals(
+                        MallOverlayRenderer.buildItemBeltIndices(size, sel, true), buf);
+
+                MallOverlayRenderer.fillSkillBeltIndices(size, sel, false, buf);
+                assertArrayEquals(
+                        MallOverlayRenderer.buildSkillBeltIndices(size, sel, false), buf);
+                MallOverlayRenderer.fillSkillBeltIndices(size, sel, true, buf);
+                assertArrayEquals(
+                        MallOverlayRenderer.buildSkillBeltIndices(size, sel, true), buf);
+            }
+        }
+    }
+
+    @Test
+    public void fillItemsForSlotSelectedFromListAndCountKindMatchLegacyApi() {
+        Item equipped = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        Item spareWeapon = new Item(Item.Kind.UMBRELLA, 0, 0);
+        Item darts1 = new Item(Item.Kind.DARTS, 0, 0);
+        darts1.count = 3;
+        Item darts2 = new Item(Item.Kind.DARTS, 0, 0);
+        darts2.count = 2;
+        Item potion = new Item(Item.Kind.DRINK, 0, 0);
+        Item gadget = new Item(Item.Kind.BUZZER, 0, 0);
+        Item armor = new Item(Item.Kind.APRON, 0, 0);
+
+        List<Item> inv = Arrays.asList(equipped, spareWeapon, darts1, darts2, potion, gadget, armor);
+        List<Item> buf = new ArrayList<Item>();
+        buf.add(armor); // 事前ゴミ要素が clear() されることも検証
+
+        for (int slot = 0; slot < QuickActionSelector.SLOT_COUNT; slot++) {
+            QuickActionSelector.fillItemsForSlot(slot, inv, equipped, buf);
+            assertEquals(QuickActionSelector.itemsForSlot(slot, inv, equipped), buf);
+        }
+
+        // countKindInSlot が装備中武器除外・スタック合算・別カテゴリ0を正しく返すこと
+        assertEquals(0, QuickActionSelector.countKindInSlot(
+                QuickActionSelector.DIR_UP, Item.Kind.FRYING_PAN, inv, equipped));
+        assertEquals(1, QuickActionSelector.countKindInSlot(
+                QuickActionSelector.DIR_UP, Item.Kind.UMBRELLA, inv, equipped));
+        assertEquals(5, QuickActionSelector.countKindInSlot(
+                QuickActionSelector.DIR_RIGHT, Item.Kind.DARTS, inv, equipped));
+        assertEquals(0, QuickActionSelector.countKindInSlot(
+                QuickActionSelector.DIR_UP, Item.Kind.DARTS, inv, equipped));
+
+        // selectedItemFromSlotList が selectedItem と一致すること
+        QuickActionSelector selector = new QuickActionSelector();
+        assertNull(selector.selectedItemFromSlotList(buf));
+        selector.open();
+        selector.onDirection(1, 0, inv, equipped);
+        QuickActionSelector.fillItemsForSlot(QuickActionSelector.DIR_RIGHT, inv, equipped, buf);
+        assertSame(selector.selectedItem(inv, equipped), selector.selectedItemFromSlotList(buf));
+    }
+
+    @Test
+    public void mallOverlayRendererHasNoAnonymousTextWidthMeasurerAllocations() throws Exception {
+        Path path = Paths.get("src/com/nutomu/dopaminemall/MallOverlayRenderer.java");
+        if (!Files.exists(path)) {
+            path = Paths.get("core/src/com/nutomu/dopaminemall/MallOverlayRenderer.java");
+        }
+        String source = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+        assertFalse("MallOverlayRenderer に無名 TextWidthMeasurer 生成が残っていないこと",
+                source.contains("new TextWidthMeasurer()"));
+    }
+}

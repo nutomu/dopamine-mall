@@ -227,9 +227,22 @@ public final class QuickActionSelector {
      */
     public static List<Item> itemsForSlot(int slot, List<Item> inventory, Item equippedWeapon) {
         List<Item> result = new ArrayList<Item>();
+        fillItemsForSlot(slot, inventory, equippedWeapon, result);
+        return result;
+    }
+
+    /**
+     * 指定スロットに属するアイテム一覧を呼び出し側バッファへ詰め替える（毎フレーム生成削減、Issue #491）。
+     * 呼び出し前に {@code out} を {@code clear()} するため、スロット別の専用バッファを渡すこと。
+     */
+    public static void fillItemsForSlot(int slot, List<Item> inventory, Item equippedWeapon, List<Item> out) {
+        if (out == null) {
+            return;
+        }
+        out.clear();
         Item.Category targetCategory = categoryForSlot(slot);
         if (targetCategory == null || inventory == null) {
-            return result;
+            return;
         }
         for (int i = 0; i < inventory.size(); i++) {
             Item it = inventory.get(i);
@@ -239,9 +252,8 @@ public final class QuickActionSelector {
             if (targetCategory == Item.Category.WEAPON && it == equippedWeapon) {
                 continue;
             }
-            result.add(it);
+            out.add(it);
         }
-        return result;
     }
 
     /** 現在アイテム選択モードで選択中のアイテムを返す（未選択・スキルモード・空スロットなら null）。 */
@@ -250,25 +262,37 @@ public final class QuickActionSelector {
             return null;
         }
         List<Item> list = itemsForSlot(selectedSlot, inventory, equippedWeapon);
-        if (list.isEmpty()) {
-            return null;
-        }
-        int idx = Math.max(0, Math.min(selectedIndex, list.size() - 1));
-        return list.get(idx);
+        return selectedItemFromSlotList(list);
     }
 
-    /** 同一種別のアイテム残数（所持数）を返す。 */
+    /** 既に抽出済みの選択スロット一覧から現在選択中のアイテムを返す（追加アロケーション回避、Issue #491）。 */
+    public Item selectedItemFromSlotList(List<Item> slotList) {
+        if (mode != Mode.ITEM || selectedSlot < 0 || slotList == null || slotList.isEmpty()) {
+            return null;
+        }
+        int idx = Math.max(0, Math.min(selectedIndex, slotList.size() - 1));
+        return slotList.get(idx);
+    }
+
+    /** 同一種別のアイテム残数（所持数）を返す（中間リスト非生成、Issue #491）。 */
     public static int countKindInSlot(int slot, Item.Kind kind, List<Item> inventory, Item equippedWeapon) {
-        if (kind == null) {
+        if (kind == null || inventory == null) {
             return 0;
         }
-        List<Item> list = itemsForSlot(slot, inventory, equippedWeapon);
+        Item.Category targetCategory = categoryForSlot(slot);
+        if (targetCategory == null || kind.category() != targetCategory) {
+            return 0;
+        }
         int count = 0;
-        for (int i = 0; i < list.size(); i++) {
-            Item it = list.get(i);
-            if (it.kind == kind) {
-                count += Math.max(0, it.count);
+        for (int i = 0; i < inventory.size(); i++) {
+            Item it = inventory.get(i);
+            if (it == null || it.kind != kind) {
+                continue;
             }
+            if (targetCategory == Item.Category.WEAPON && it == equippedWeapon) {
+                continue;
+            }
+            count += Math.max(0, it.count);
         }
         return count;
     }
