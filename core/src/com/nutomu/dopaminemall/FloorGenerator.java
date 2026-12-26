@@ -387,8 +387,13 @@ public class FloorGenerator {
         double r = random.nextDouble();
         int count = r < 0.25 ? 0 : (r < 0.75 ? 1 : 2);
         List<Floor.GimmickKind> pool = new ArrayList<Floor.GimmickKind>();
+        boolean bossFloor = Enemy.isBossFloor(floorNumber);
         for (Floor.GimmickKind kind : Floor.GimmickKind.values()) {
             if (kind.middleTierOnly() && floorNumber < 51) {
+                continue;
+            }
+            // Issue #487: ボスフロアではボス撃破前の強制昇階・素通りを防ぐため跳ね上げ床を置かない
+            if (bossFloor && kind == Floor.GimmickKind.LAUNCH) {
                 continue;
             }
             pool.add(kind);
