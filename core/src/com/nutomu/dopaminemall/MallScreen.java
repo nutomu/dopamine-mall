@@ -6403,6 +6403,8 @@ public class MallScreen implements Screen, InputProcessor {
             int dmg = Enemy.calcDamage(e.attack * LIGHTNING_BOLT_ATK_SCALE,
                     playerDefenseEffective(), playRng);
             playerHp -= dmg;
+            recordLightningBoltDamage(dmg, playerX, playerY, e.centerX(), e.centerY(),
+                    playerHp, playerMaxHp(), encyclopedia.titleStats(), combatEffects);
             if (playerHp > 0 && dmg > 0) {
                 wakePlayerFromSleep();
             }
@@ -6775,15 +6777,47 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
+     * 麒麟の遠距離雷撃ダメージを受けた際の称号被弾フラグおよび戦闘被弾エフェクトを記録する（Issue #466）。
+     */
+    static void recordLightningBoltDamage(int damage, float px, float py,
+            float enemyCenterX, float enemyCenterY, int hpAfter, int maxHp,
+            TitleStats titleStats, CombatEffectSystem combatEffects) {
+        if (damage <= 0) {
+            return;
+        }
+        if (titleStats != null) {
+            titleStats.onPlayerDamaged();
+        }
+        if (combatEffects != null) {
+            combatEffects.spawnPlayerDamageEffect(px, py,
+                    sign(px - enemyCenterX), sign(py - enemyCenterY),
+                    damage, hpAfter, maxHp);
+        }
+    }
+
+    /**
      * 主人公の毒ダメージ・状態異常持続・倍速解除時のトグルリセットを1行動分進める（Issue #388）。
      */
     static PlayerStatusTickResult tickPlayerStatusOnce(
             StatusEffect.Holder status, int currentHp, int maxHp, boolean currentHasteToggle) {
+        return tickPlayerStatusOnce(status, currentHp, maxHp, currentHasteToggle, null);
+    }
+
+    /**
+     * 主人公の毒ダメージ・状態異常持続・倍速解除時のトグルリセットを1行動分進め、
+     * 毒ダメージ発生時は {@link TitleStats#onPlayerDamaged()} を記録する（Issue #388 / #466）。
+     */
+    static PlayerStatusTickResult tickPlayerStatusOnce(
+            StatusEffect.Holder status, int currentHp, int maxHp, boolean currentHasteToggle,
+            TitleStats titleStats) {
         int damage = 0;
         int hp = currentHp;
         if (status.has(StatusEffect.Kind.POISON)) {
             damage = StatusEffect.poisonDamage(maxHp);
             hp -= damage;
+            if (damage > 0 && titleStats != null) {
+                titleStats.onPlayerDamaged();
+            }
             if (hp <= 0) {
                 return new PlayerStatusTickResult(damage, hp, true,
                         java.util.Collections.<StatusEffect.Kind>emptyList(),
@@ -6840,7 +6874,8 @@ public class MallScreen implements Screen, InputProcessor {
      */
     private void tickPlayerStatusEffects() {
         PlayerStatusTickResult result = tickPlayerStatusOnce(
-                playerStatus, playerHp, playerMaxHp(), playerHasteToggle);
+                playerStatus, playerHp, playerMaxHp(), playerHasteToggle,
+                encyclopedia.titleStats());
         playerHp = result.nextHp;
         playerHasteToggle = result.nextHasteToggle;
         if (result.poisonDamage > 0) {
