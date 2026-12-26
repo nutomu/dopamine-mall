@@ -123,7 +123,7 @@ public final class Localization {
         put("enc.unseen", "Undiscovered", "未発見");
         put("enc.floor_range", "Floors: %dF-%dF", "出現: %dF〜%dF");
         put("enc.category", "Category: %s", "系統: %s");
-        // 敵カテゴリ・武器固有効果（Issue #199）。
+        // 敵カテゴリ・武器の付与効果（Issue #199）。
         put("enemy.cat.customer", "Customer", "客系");
         put("enemy.cat.staff", "Staff", "スタッフ系");
         put("enemy.cat.animal_mascot", "Animal/Mascot", "動物・着ぐるみ系");

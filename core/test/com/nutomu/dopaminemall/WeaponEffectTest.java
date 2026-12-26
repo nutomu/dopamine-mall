@@ -14,7 +14,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Issue #199（武器固有効果の基盤と会心・特効・2回攻撃）の単体テスト。
+ * Issue #199（武器の付与効果の基盤と会心・特効・2回攻撃）の単体テスト。
  * クリティカル発生率と上限・基礎攻撃力25%下限保証・特効1.5倍・
  * 2回攻撃の基礎値調整と1ターン1回フック分離・敵4カテゴリ分類・ドロップ重み・
  * UI詳細表示および GameStateSerializer 出力を検証する。
