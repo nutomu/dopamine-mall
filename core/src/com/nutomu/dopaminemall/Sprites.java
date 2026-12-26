@@ -69,6 +69,10 @@ public class Sprites {
     public final TextureRegion floorWoodB;
     public final TextureRegion floorCarpetA;
     public final TextureRegion floorCarpetB;
+    public final TextureRegion floorFunctionalA;
+    public final TextureRegion floorFunctionalB;
+    public final TextureRegion floorSupermarketA;
+    public final TextureRegion floorSupermarketB;
     public final Texture wall;
     /** 壁のオートタイル（上面の露出辺を暗くした8バリアント）。
      * ビット：0=北が露出、1=東が露出、2=西が露出。南は上面と前面の
@@ -82,6 +86,8 @@ public class Sprites {
      * [種類0=ポスター、1=ドア、2=シャッター、3=看板、4=窓]。
      * 壁帯102x76px（前面48＋上面28）に位置込みで配置した204x152画像。 */
     public final TextureRegion[][] wallDecal = new TextureRegion[2][5];
+    /** 店種別デカール（ハナ）。添字は MallScreen.DECAL_* の5〜11に対応。 */
+    public final TextureRegion[] shopDecal = new TextureRegion[7];
     /** 床ギミックのタイル画像（tilesAtlas から取得）。 */
     private final TextureRegion gimmickSlippery;
     private final TextureRegion gimmickAdhesive;
@@ -143,6 +149,10 @@ public class Sprites {
         floorWoodB = atlasRegion("floor_wood_b");
         floorCarpetA = atlasRegion("floor_carpet_a");
         floorCarpetB = atlasRegion("floor_carpet_b");
+        floorFunctionalA = atlasRegion("floor_functional_a");
+        floorFunctionalB = atlasRegion("floor_functional_b");
+        floorSupermarketA = atlasRegion("floor_supermarket_a");
+        floorSupermarketB = atlasRegion("floor_supermarket_b");
         wall = load("wall");
         for (int i = 0; i < wallAuto.length; i++) {
             wallAuto[i] = atlasRegion("wall_auto/wall_" + i);
@@ -155,6 +165,11 @@ public class Sprites {
         for (int i = 0; i < decalKinds.length; i++) {
             wallDecal[0][i] = atlasRegion("wall_decal/" + decalKinds[i] + "_modern");
             wallDecal[1][i] = atlasRegion("wall_decal/" + decalKinds[i] + "_old");
+        }
+        String[] shopDecalKinds = {"window_boutique", "window_cafe", "window_bookstore",
+                "sign_boutique", "sign_general", "sign_cafe", "sign_bookstore"};
+        for (int i = 0; i < shopDecalKinds.length; i++) {
+            shopDecal[i] = atlasRegion("wall_decal/" + shopDecalKinds[i] + "_modern");
         }
         gimmickSlippery = atlasRegion("gimmick_slippery");
         gimmickAdhesive = atlasRegion("gimmick_adhesive");
@@ -538,6 +553,9 @@ public class Sprites {
     /** 壁デカール（modern=下層の現代版、kind 0=ポスター、1=ドア、
      * 2=シャッター、3=看板、4=窓）。 */
     public TextureRegion wallDecalTexture(boolean modern, int kind) {
+        if (kind >= 5) {
+            return shopDecal[kind - 5];
+        }
         return wallDecal[modern ? 0 : 1][kind];
     }
 
@@ -563,6 +581,10 @@ public class Sprites {
                 return b ? floorWoodB : floorWoodA;
             case CARPET:
                 return b ? floorCarpetB : floorCarpetA;
+            case FUNCTIONAL:
+                return b ? floorFunctionalB : floorFunctionalA;
+            case SUPERMARKET:
+                return b ? floorSupermarketB : floorSupermarketA;
             case MALL:
             default:
                 return b ? floorMallB : floorMallA;

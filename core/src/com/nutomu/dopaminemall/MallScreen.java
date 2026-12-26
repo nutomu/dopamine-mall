@@ -157,6 +157,14 @@ public class MallScreen implements Screen, InputProcessor {
     static final int DECAL_SHUTTER = 2;
     static final int DECAL_SIGN = 3;
     static final int DECAL_WINDOW = 4;
+    // 店種別デカール（ハナ、下層現代モール）。5〜7=ショーウィンドウ、8〜11=サイン看板。
+    static final int DECAL_WINDOW_BOUTIQUE = 5;
+    static final int DECAL_WINDOW_CAFE = 6;
+    static final int DECAL_WINDOW_BOOKSTORE = 7;
+    static final int DECAL_SIGN_BOUTIQUE = 8;
+    static final int DECAL_SIGN_GENERAL = 9;
+    static final int DECAL_SIGN_CAFE = 10;
+    static final int DECAL_SIGN_BOOKSTORE = 11;
     static final int VIEW_W = 1280;
     /** 画面の高さ（Q40・決定73で 800 → 720 に変更。16:9）。 */
     static final int VIEW_H = 720;

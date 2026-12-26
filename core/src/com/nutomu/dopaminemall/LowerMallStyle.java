@@ -30,7 +30,9 @@ public final class LowerMallStyle {
     public enum FloorTextureKind {
         MALL,
         WOOD,
-        CARPET
+        CARPET,
+        FUNCTIONAL,
+        SUPERMARKET
     }
 
     /** 壁の役割カテゴリ（下層の壁色調分けに使用）。 */
@@ -177,9 +179,11 @@ public final class LowerMallStyle {
             case GAME_CENTER:
             case EVENT_PLAZA:
                 return FloorTextureKind.CARPET;
-            case CORRIDOR:
             case SUPERMARKET:
+                return FloorTextureKind.SUPERMARKET;
             case FUNCTIONAL:
+                return FloorTextureKind.FUNCTIONAL;
+            case CORRIDOR:
             default:
                 return FloorTextureKind.MALL;
         }
@@ -267,20 +271,21 @@ public final class LowerMallStyle {
     public static int shopFacadeDecalKind(Floor floor, RoomInfo shopRoom, int x, int y) {
         boolean nearDoor = (x > 0 && floor.doors[x - 1][y])
                 || (x < floor.w - 1 && floor.doors[x + 1][y]);
-        if (nearDoor) {
-            return MallScreen.DECAL_SIGN;
-        }
         int offset = Math.abs(x - shopRoom.x0) & 1;
         switch (shopRoom.shopType) {
             case BOUTIQUE:
-                return offset == 0 ? MallScreen.DECAL_WINDOW : MallScreen.DECAL_POSTER;
+                return nearDoor ? MallScreen.DECAL_SIGN_BOUTIQUE
+                        : (offset == 0 ? MallScreen.DECAL_WINDOW_BOUTIQUE : MallScreen.DECAL_POSTER);
             case CAFE:
-                return offset == 0 ? MallScreen.DECAL_WINDOW : MallScreen.DECAL_SIGN;
+                return nearDoor ? MallScreen.DECAL_SIGN_CAFE
+                        : (offset == 0 ? MallScreen.DECAL_WINDOW_CAFE : MallScreen.DECAL_SIGN_CAFE);
             case BOOKSTORE:
-                return offset == 0 ? MallScreen.DECAL_POSTER : MallScreen.DECAL_WINDOW;
+                return nearDoor ? MallScreen.DECAL_SIGN_BOOKSTORE
+                        : (offset == 0 ? MallScreen.DECAL_POSTER : MallScreen.DECAL_WINDOW_BOOKSTORE);
             case GENERAL_STORE:
             default:
-                return offset == 0 ? MallScreen.DECAL_POSTER : MallScreen.DECAL_SIGN;
+                return nearDoor ? MallScreen.DECAL_SIGN_GENERAL
+                        : (offset == 0 ? MallScreen.DECAL_POSTER : MallScreen.DECAL_SIGN_GENERAL);
         }
     }
 
