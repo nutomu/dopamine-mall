@@ -2179,7 +2179,20 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
-    /** カスタム屋メニューで「ひとつ前に戻る」／入口メニューまたは他NPCなら閉じる（Issue #492）。 */
+    /** NPCメニューを即座に終了する Select キー（BUTTON_SELECT / SPACE）かどうか（Issue #498）。 */
+    static boolean isNpcSelectCloseKey(int keycode) {
+        return keycode == Input.Keys.BUTTON_SELECT || keycode == Input.Keys.SPACE;
+    }
+
+    /** NPC会話を未確定のまま一気に終了する（Selectボタン用。費用・アイテム消費は発生しない。Issue #498）。 */
+    private void closeNpcMenuDirectly() {
+        showNpcMenu = false;
+        activeNpc = null;
+        customShop.reset();
+        sfx.playCancel();
+    }
+
+    /** カスタム屋メニューで「ひとつ前に戻る」／入口メニューまたは他NPCなら閉じる（Issue #492 / #498）。 */
     private void backOrCloseNpcMenu() {
         if (isCustomShopOpen()) {
             if (customShop.back(npcMenuItems())) {
@@ -2187,10 +2200,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return;
             }
         }
-        showNpcMenu = false;
-        activeNpc = null;
-        customShop.reset();
-        sfx.playCancel();
+        closeNpcMenuDirectly();
     }
 
     /** カスタム屋新UIの決定操作（入口・修理・4ステップ・確認画面、Issue #492）。 */
@@ -2219,10 +2229,6 @@ public class MallScreen implements Screen, InputProcessor {
         }
 
         if (screen == CustomShopSession.Screen.REPAIR) {
-            if (customShop.repairAction() == CustomShopSession.ACTION_BACK) {
-                backOrCloseNpcMenu();
-                return true;
-            }
             return executeRepairInCustomShop();
         }
 
@@ -2281,10 +2287,6 @@ public class MallScreen implements Screen, InputProcessor {
         }
 
         // CONFIRM
-        if (customShop.confirmAction() == CustomShopSession.ACTION_BACK) {
-            backOrCloseNpcMenu();
-            return true;
-        }
         return executeCustomizeInCustomShop();
     }
 
@@ -2413,21 +2415,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
 
         if (cs == CustomShopSession.Screen.REPAIR) {
-            MallOverlayRenderer.customTwoButtonBounds(x0, y0, panelW, panelH,
-                    CustomShopSession.ACTION_PRIMARY, customTouchBtnGeom);
+            MallOverlayRenderer.customSingleButtonBounds(x0, y0, panelW, panelH, customTouchBtnGeom);
             if (MallOverlayRenderer.isPointInRect(wx, wy, customTouchBtnGeom[0], customTouchBtnGeom[1],
                     customTouchBtnGeom[2], customTouchBtnGeom[3])) {
-                customShop.setRepairAction(CustomShopSession.ACTION_PRIMARY);
                 recordLastAction("custom_repair", confirmCustomShop());
-                return true;
-            }
-            MallOverlayRenderer.customTwoButtonBounds(x0, y0, panelW, panelH,
-                    CustomShopSession.ACTION_BACK, customTouchBtnGeom);
-            if (MallOverlayRenderer.isPointInRect(wx, wy, customTouchBtnGeom[0], customTouchBtnGeom[1],
-                    customTouchBtnGeom[2], customTouchBtnGeom[3])) {
-                customShop.setRepairAction(CustomShopSession.ACTION_BACK);
-                backOrCloseNpcMenu();
-                recordLastAction("custom_back", true);
                 return true;
             }
             java.util.List<Item> repairable = customShop.collectRepairableItems(items);
@@ -2525,21 +2516,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
 
         // CONFIRM
-        MallOverlayRenderer.customTwoButtonBounds(x0, y0, panelW, panelH,
-                CustomShopSession.ACTION_PRIMARY, customTouchBtnGeom);
+        MallOverlayRenderer.customSingleButtonBounds(x0, y0, panelW, panelH, customTouchBtnGeom);
         if (MallOverlayRenderer.isPointInRect(wx, wy, customTouchBtnGeom[0], customTouchBtnGeom[1],
                 customTouchBtnGeom[2], customTouchBtnGeom[3])) {
-            customShop.setConfirmAction(CustomShopSession.ACTION_PRIMARY);
             recordLastAction("custom_shop", confirmCustomShop());
-            return true;
-        }
-        MallOverlayRenderer.customTwoButtonBounds(x0, y0, panelW, panelH,
-                CustomShopSession.ACTION_BACK, customTouchBtnGeom);
-        if (MallOverlayRenderer.isPointInRect(wx, wy, customTouchBtnGeom[0], customTouchBtnGeom[1],
-                customTouchBtnGeom[2], customTouchBtnGeom[3])) {
-            customShop.setConfirmAction(CustomShopSession.ACTION_BACK);
-            backOrCloseNpcMenu();
-            recordLastAction("custom_back", true);
             return true;
         }
         return true;
@@ -8668,8 +8648,13 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // NPCメニュー（カスタム屋即時カスタム・転売ヤー預かり、Issue #151 / #198 / #200）：
+        // NPCメニュー（カスタム屋即時カスタム・転売ヤー預かり、Issue #151 / #198 / #200 / #498）：
         if (showNpcMenu) {
+            if (isNpcSelectCloseKey(keycode)) {
+                closeNpcMenuDirectly();
+                recordLastAction("close_npc_select", true);
+                return true;
+            }
             if (keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
                     || keycode == Input.Keys.I) {

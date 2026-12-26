@@ -2559,23 +2559,11 @@ final class MallOverlayRenderer {
         return firstBottom - idx * CUSTOM_EFFECT_ROW_H;
     }
 
-    /** ステップ3・4下部の単独「決定」ボタン矩形 {x, yBottom, w, h}。 */
+    /** ステップ3・4・修理・確認画面下部の単独主ボタン矩形 {x, yBottom, w, h}。 */
     static float[] customSingleButtonBounds(float x0, float y0, float panelW, float panelH, float[] out) {
         out[0] = x0 + MENU_PAD_X;
         out[1] = y0 - panelH + CUSTOM_BUTTON_BOTTOM_GAP;
         out[2] = panelW - MENU_PAD_X * 2f;
-        out[3] = CUSTOM_BUTTON_H;
-        return out;
-    }
-
-    /** 修理画面・確認画面下部の2ボタン矩形（btnIdx: 0=主ボタン, 1=ひとつ前に戻る）{x, yBottom, w, h}。 */
-    static float[] customTwoButtonBounds(float x0, float y0, float panelW, float panelH, int btnIdx, float[] out) {
-        float gap = 16f;
-        float totalW = panelW - MENU_PAD_X * 2f;
-        float bw = (totalW - gap) * 0.5f;
-        out[0] = x0 + MENU_PAD_X + (btnIdx == 1 ? (bw + gap) : 0f);
-        out[1] = y0 - panelH + CUSTOM_BUTTON_BOTTOM_GAP;
-        out[2] = bw;
         out[3] = CUSTOM_BUTTON_H;
         return out;
     }
@@ -3298,12 +3286,9 @@ final class MallOverlayRenderer {
         }
         drawCustomDetailBoxShape(x0, detailBoxBottom, panelW, detailBoxH, selected);
 
-        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_PRIMARY, customBtnGeom);
+        customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
         drawCustomShopButtonShape(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
-                true, session.repairAction() == CustomShopSession.ACTION_PRIMARY, canRepair);
-        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_BACK, customBtnGeom);
-        drawCustomShopButtonShape(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
-                false, session.repairAction() == CustomShopSession.ACTION_BACK, true);
+                true, canRepair, canRepair);
 
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -3383,14 +3368,9 @@ final class MallOverlayRenderer {
             smallFont.draw(batch, goldStr, x0 + panelW - MENU_PAD_X - layout.width, costY - 4f);
         }
 
-        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_PRIMARY, customBtnGeom);
+        customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
         drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
-                Localization.t("custom.btn_do_repair"), true,
-                session.repairAction() == CustomShopSession.ACTION_PRIMARY, canRepair);
-        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_BACK, customBtnGeom);
-        drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
-                Localization.t("custom.btn_back"), false,
-                session.repairAction() == CustomShopSession.ACTION_BACK, true);
+                Localization.t("custom.btn_do_repair"), true, canRepair, canRepair);
 
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);
@@ -3802,12 +3782,9 @@ final class MallOverlayRenderer {
         drawCustomShopPanelFrameShapes(x0, y0, panelW, panelH);
         drawDivider(x0, panelW, costDividerY);
 
-        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_PRIMARY, customBtnGeom);
+        customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
         drawCustomShopButtonShape(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
-                true, session.confirmAction() == CustomShopSession.ACTION_PRIMARY, canAfford);
-        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_BACK, customBtnGeom);
-        drawCustomShopButtonShape(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
-                false, session.confirmAction() == CustomShopSession.ACTION_BACK, true);
+                true, canAfford, canAfford);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
@@ -3878,14 +3855,9 @@ final class MallOverlayRenderer {
         smallFont.setColor(canAfford ? UiTheme.TEXT_META : UiTheme.DANGER_TEXT);
         smallFont.draw(batch, goldStr, x0 + panelW - MENU_PAD_X - layout.width, costY - 8f);
 
-        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_PRIMARY, customBtnGeom);
+        customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
         drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
-                Localization.t("custom.btn_do_customize"), true,
-                session.confirmAction() == CustomShopSession.ACTION_PRIMARY, canAfford);
-        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_BACK, customBtnGeom);
-        drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
-                Localization.t("custom.btn_back"), false,
-                session.confirmAction() == CustomShopSession.ACTION_BACK, true);
+                Localization.t("custom.btn_do_customize"), true, canAfford, canAfford);
 
         headingFont.setColor(Color.WHITE);
         hudFont.setColor(Color.WHITE);

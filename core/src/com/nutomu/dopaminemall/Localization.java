@@ -739,7 +739,6 @@ public final class Localization {
         put("custom.entry_customize", "Customize", "魔改造する");
         put("custom.entry_repair", "Repair", "修理する");
         put("custom.entry_leave", "Leave", "やめる");
-        put("custom.btn_back", "Back", "ひとつ前に戻る");
         put("custom.btn_decide", "Confirm", "決定");
         put("custom.btn_do_customize", "Customize", "魔改造する");
         put("custom.btn_do_repair", "Repair", "修理する");
@@ -783,13 +782,13 @@ public final class Localization {
         put("custom.confirm_gold", "Gold: %s", "所持金: %s");
         put("custom.sale_inline", "Time Sale -20%%", "タイムセール -20%%");
         put("custom.regular_price_label", "List", "定価");
-        put("custom.footer_entry", "Entry  [A/Enter] Select  [B] Close", "入口  [A/Enter]決定  [B]閉じる");
-        put("custom.footer_repair", "Repair  [A/Enter] Confirm  [B] Back", "修理  [A/Enter]決定  [B]戻る");
-        put("custom.footer_step1", "Customize 1/4  [A/Enter] Select  [B] Back", "魔改造 1/4  [A/Enter]決定  [B]戻る");
-        put("custom.footer_step2", "Customize 2/4  [A/Enter] Select  [B] Back", "魔改造 2/4  [A/Enter]決定  [B]戻る");
-        put("custom.footer_step3", "Customize 3/4  [A/Enter] Confirm  [B] Back", "魔改造 3/4  [A/Enter]決定  [B]戻る");
-        put("custom.footer_step4", "Customize 4/4  [A/Enter] Check/Confirm  [B] Back", "魔改造 4/4  [A/Enter]チェック/決定  [B]戻る");
-        put("custom.footer_confirm", "Confirm  [A/Enter] Confirm  [B] Back", "確認  [A/Enter]確定  [B]戻る");
+        put("custom.footer_entry", "Entry  [A/Enter] Select  [B/Select] Close", "入口  [A/Enter]決定  [B/Select]閉じる");
+        put("custom.footer_repair", "Repair  [A/Enter] Repair  [B] Back  [Select] Exit", "修理  [A/Enter]修理  [B]戻る  [Select]終了");
+        put("custom.footer_step1", "Customize 1/4  [A/Enter] Select  [B] Back  [Select] Exit", "魔改造 1/4  [A/Enter]決定  [B]戻る  [Select]終了");
+        put("custom.footer_step2", "Customize 2/4  [A/Enter] Select  [B] Back  [Select] Exit", "魔改造 2/4  [A/Enter]決定  [B]戻る  [Select]終了");
+        put("custom.footer_step3", "Customize 3/4  [A/Enter] Confirm  [B] Back  [Select] Exit", "魔改造 3/4  [A/Enter]決定  [B]戻る  [Select]終了");
+        put("custom.footer_step4", "Customize 4/4  [A/Enter] Check/Confirm  [B] Back  [Select] Exit", "魔改造 4/4  [A/Enter]チェック/決定  [B]戻る  [Select]終了");
+        put("custom.footer_confirm", "Confirm  [A/Enter] Confirm  [B] Back  [Select] Exit", "確認  [A/Enter]確定  [B]戻る  [Select]終了");
         // 魔改造の組み合わせ効果 14セル（Issue #201）
         put("combo.weapon_follow_up", "Tailwind Follow-up", "連撃の追風");
         put("combo.weapon_guard_break", "Guard Break", "ガードブレイク");
