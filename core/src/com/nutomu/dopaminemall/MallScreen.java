@@ -674,16 +674,9 @@ public class MallScreen implements Screen, InputProcessor {
     boolean showNpcMenu = false;
     DepositNpc.FloorNpc activeNpc = null;
     private final NpcDialog npcDialog = new NpcDialog();
-    private boolean customRepairJustDone = false;
     private int selectedNpcItem = 0;
-    private static final int CUSTOM_STEP_BASE = 0;
-    private static final int CUSTOM_STEP_MATERIAL = 1;
-    private static final int CUSTOM_STEP_PREVIEW = 2;
-    private int customStep = CUSTOM_STEP_BASE;
-    private int customBaseIndex = -1;
-    private int customMaterialIndex = -1;
-    private int customEffectChoice = 0;
-    private boolean customReplaceCombo = true;
+    private final CustomShopSession customShop = new CustomShopSession();
+    private final float[] customTouchBtnGeom = new float[4];
     /** 防具の組み合わせ効果判定は1ターン最大1回に制限するための最終判定ターン（Issue #201）。 */
     private int lastArmorComboTurn = -1;
     /** 値引きシール等で直前に劣化した装備部位（0=武器, 1=防具, -1=なし。連続直撃緩和用、Issue #222）。 */
@@ -986,7 +979,7 @@ public class MallScreen implements Screen, InputProcessor {
         showShopMenu = false;
         showNpcMenu = false;
         activeNpc = null;
-        customRepairJustDone = false;
+        customShop.reset();
         npcDialog.clearDone();
         showEncyclopedia = false;
         showLog = false;
@@ -2146,11 +2139,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         activeNpc = npc;
         selectedNpcItem = 0;
-        customStep = CUSTOM_STEP_BASE;
-        customBaseIndex = -1;
-        customMaterialIndex = -1;
-        customEffectChoice = 0;
-        customRepairJustDone = false;
+        customShop.reset();
         npcDialog.clearDone();
         showNpcMenu = true;
         sfx.playSelect();
@@ -2168,121 +2157,142 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     private CustomShop.Preview currentCustomPreview() {
-        if (!isCustomShopOpen() || customStep != CUSTOM_STEP_PREVIEW) {
-            return null;
-        }
-        java.util.List<Item> items = npcMenuItems();
-        if (customBaseIndex < 0 || customBaseIndex >= items.size()
-                || customMaterialIndex < 0 || customMaterialIndex >= items.size()) {
+        if (!isCustomShopOpen()) {
             return null;
         }
         FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
-        return CustomShop.preview(items.get(customBaseIndex), items.get(customMaterialIndex), ev);
+        return customShop.currentPreview(npcMenuItems(), ev);
     }
 
-    /** NPCメニューのカーソルを上下に動かす（カスタム屋プレビュー時は効果候補を移動）。 */
+    /** NPCメニューのカーソルを上下に動かす（カスタム屋は全7画面の状態マシンへ委譲）。 */
     private boolean moveNpcSelection(int delta) {
-        if (isCustomShopOpen() && customStep == CUSTOM_STEP_PREVIEW) {
-            CustomShop.Preview prev = currentCustomPreview();
-            if (prev == null || prev.effectChoices.isEmpty()) {
-                return false;
-            }
-            customEffectChoice = (customEffectChoice + delta + prev.effectChoices.size()) % prev.effectChoices.size();
-            return true;
+        if (isCustomShopOpen()) {
+            java.util.List<Item> items = npcMenuItems();
+            FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
+            return customShop.moveVertical(delta, items, customShop.currentPreview(items, ev));
         }
         java.util.List<Item> items = npcMenuItems();
         if (items.isEmpty()) {
             return false;
         }
         selectedNpcItem = (selectedNpcItem + delta + items.size()) % items.size();
-        customRepairJustDone = false;
         return true;
     }
 
-    /** カスタム屋メニューで1段階戻る／ベース選択中なら閉じる（Issue #200）。 */
+    /** カスタム屋メニューで「ひとつ前に戻る」／入口メニューまたは他NPCなら閉じる（Issue #492）。 */
     private void backOrCloseNpcMenu() {
         if (isCustomShopOpen()) {
-            java.util.List<Item> items = npcMenuItems();
-            if (customStep == CUSTOM_STEP_PREVIEW) {
-                customStep = CUSTOM_STEP_MATERIAL;
-                selectedNpcItem = Math.max(0, Math.min(customMaterialIndex, Math.max(0, items.size() - 1)));
-                customMaterialIndex = -1;
-                customEffectChoice = 0;
-                sfx.playCancel();
-                return;
-            }
-            if (customStep == CUSTOM_STEP_MATERIAL) {
-                customStep = CUSTOM_STEP_BASE;
-                selectedNpcItem = Math.max(0, Math.min(customBaseIndex, Math.max(0, items.size() - 1)));
-                customBaseIndex = -1;
+            if (customShop.back(npcMenuItems())) {
                 sfx.playCancel();
                 return;
             }
         }
         showNpcMenu = false;
         activeNpc = null;
-        customStep = CUSTOM_STEP_BASE;
-        customBaseIndex = -1;
-        customMaterialIndex = -1;
-        customEffectChoice = 0;
-        customRepairJustDone = false;
+        customShop.reset();
         sfx.playCancel();
     }
 
-    /** カスタム屋の3段階即時カスタム（ベース選択→素材選択→保持効果確定、Issue #200）。 */
-    private boolean confirmCustomShop(int index) {
+    /** カスタム屋新UIの決定操作（入口・修理・4ステップ・確認画面、Issue #492）。 */
+    private boolean confirmCustomShop() {
         if (!isCustomShopOpen()) {
             return false;
         }
         java.util.List<Item> items = npcMenuItems();
         FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
-        if (customStep == CUSTOM_STEP_BASE) {
-            if (items.size() < 2) {
+        CustomShopSession.Screen screen = customShop.screen();
+
+        if (screen == CustomShopSession.Screen.ENTRY) {
+            int opt = customShop.entryCursor();
+            if (opt == CustomShopSession.ENTRY_CUSTOMIZE) {
+                customShop.enterCustomize(items);
+                sfx.playSelect();
+                return true;
+            }
+            if (opt == CustomShopSession.ENTRY_REPAIR) {
+                customShop.enterRepair(items);
+                sfx.playSelect();
+                return true;
+            }
+            backOrCloseNpcMenu();
+            return true;
+        }
+
+        if (screen == CustomShopSession.Screen.REPAIR) {
+            if (customShop.repairAction() == CustomShopSession.ACTION_BACK) {
+                backOrCloseNpcMenu();
+                return true;
+            }
+            return executeRepairInCustomShop();
+        }
+
+        if (screen == CustomShopSession.Screen.STEP1_BASE) {
+            CustomShop.Status st = customShop.confirmBase(customShop.itemCursor(), items);
+            if (st == CustomShop.Status.OK) {
+                sfx.playSelect();
+                return true;
+            }
+            if (st == CustomShop.Status.INVALID_MATERIAL) {
                 setMessage(Localization.t("custom.need_two_items"));
-                sfx.playCancel();
-                return false;
-            }
-            if (index < 0 || index >= items.size()) {
-                sfx.playCancel();
-                return false;
-            }
-            Item base = items.get(index);
-            if (!CustomShop.isEligibleBase(base)) {
+            } else {
                 setMessage(Localization.t("npc.not_enhanceable"));
-                sfx.playCancel();
-                return false;
             }
-            int fee = CustomShop.feeFor(base, ev);
-            if (playerGold < fee) {
-                setMessage(Localization.t("npc.no_gold"));
-                sfx.playCancel();
-                return false;
-            }
-            customBaseIndex = index;
-            customStep = CUSTOM_STEP_MATERIAL;
-            selectedNpcItem = (index == 0) ? 1 : 0;
-            sfx.playSelect();
-            return true;
+            sfx.playCancel();
+            return false;
         }
-        if (customStep == CUSTOM_STEP_MATERIAL) {
-            if (index < 0 || index >= items.size()) {
-                sfx.playCancel();
-                return false;
+
+        if (screen == CustomShopSession.Screen.STEP2_MATERIAL) {
+            CustomShop.Status st = customShop.confirmMaterial(customShop.itemCursor(), items, ev);
+            if (st == CustomShop.Status.OK) {
+                sfx.playSelect();
+                return true;
             }
-            if (index == customBaseIndex) {
+            if (st == CustomShop.Status.SAME_ITEM) {
                 setMessage(Localization.t("custom.same_item"));
+            }
+            sfx.playCancel();
+            return false;
+        }
+
+        if (screen == CustomShopSession.Screen.STEP3_COMBO) {
+            CustomShop.Preview prev = customShop.currentPreview(items, ev);
+            if (prev == null) {
                 sfx.playCancel();
                 return false;
             }
-            customMaterialIndex = index;
-            customEffectChoice = 0;
-            customReplaceCombo = true;
-            customStep = CUSTOM_STEP_PREVIEW;
+            customShop.confirmComboStep(prev);
             sfx.playSelect();
             return true;
         }
-        // CUSTOM_STEP_PREVIEW: 確定実行
-        CustomShop.Preview prev = currentCustomPreview();
+
+        if (screen == CustomShopSession.Screen.STEP4_EFFECTS) {
+            int cursor = customShop.effectCursor();
+            if (cursor < customShop.effectMask().length) {
+                customShop.toggleEffect(cursor);
+                sfx.playSelect();
+                return true;
+            }
+            if (customShop.advanceFromEffectsToConfirm()) {
+                sfx.playSelect();
+                return true;
+            }
+            sfx.playCancel();
+            return false;
+        }
+
+        // CONFIRM
+        if (customShop.confirmAction() == CustomShopSession.ACTION_BACK) {
+            backOrCloseNpcMenu();
+            return true;
+        }
+        return executeCustomizeInCustomShop();
+    }
+
+    /** 魔改造を確定実行し、完了台詞（係数ボーナス段階別）付きで入口メニューへ戻る（Issue #492）。 */
+    private boolean executeCustomizeInCustomShop() {
+        java.util.List<Item> items = npcMenuItems();
+        FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
+        CustomShop.Preview prev = customShop.currentPreview(items, ev);
         if (prev == null) {
             sfx.playCancel();
             return false;
@@ -2292,23 +2302,11 @@ public class MallScreen implements Screen, InputProcessor {
             sfx.playCancel();
             return false;
         }
-        int baseIdx = customBaseIndex;
-        int matIdx = customMaterialIndex;
+        int baseIdx = customShop.baseIndex();
+        int matIdx = customShop.materialIndex();
         Item material = (matIdx >= 0 && matIdx < items.size()) ? items.get(matIdx) : null;
-        int choiceIdx = Math.max(0, Math.min(customEffectChoice, prev.effectChoices.size() - 1));
-        showNpcMenu = false;
-        activeNpc = null;
-        customStep = CUSTOM_STEP_BASE;
-        customBaseIndex = -1;
-        customMaterialIndex = -1;
-        boolean replaceCombo = customReplaceCombo;
-        customEffectChoice = 0;
-        customReplaceCombo = true;
-        if (!beginPlayerAction()) {
-            return false;
-        }
-        CustomShop.Result res = CustomShop.execute(
-                items, baseIdx, matIdx, choiceIdx, replaceCombo,
+        CustomShop.Result res = CustomShop.executeWithSelectedEffects(
+                items, baseIdx, matIdx, customShop.effectMask(), customShop.replaceCombo(),
                 equippedWeapon, equippedArmor, playerGold, ev, playRng);
         if (res.status != CustomShop.Status.OK) {
             sfx.playCancel();
@@ -2324,10 +2322,10 @@ public class MallScreen implements Screen, InputProcessor {
         if (material != null && !DepositNpc.containsIdentity(items, material)) {
             DepositNpc.removeByIdentity(inventory, material);
         }
-        depositNpcs.consumeFloorNpc(DepositNpc.NpcKind.BLACKSMITH);
         String fxSummary = CustomShop.formatEffectList(res.keptEffects);
         String afterEnhStr = Item.formatEnhanceSigned(res.afterEnhance);
-        npcDialog.triggerDone(DepositNpc.NpcKind.BLACKSMITH, NpcDialog.stageForCustomDone(res.enhanceBonusTier));
+        NpcDialog.Stage doneStage = NpcDialog.stageForCustomDone(res.enhanceBonusTier);
+        customShop.returnToEntry(doneStage);
         if (res.addedComboBonusPercent > 0) {
             setMessage(Localization.t("custom.done_overflow",
                     res.customizedBase.kind.label(), res.consumedMaterialName,
@@ -2346,34 +2344,20 @@ public class MallScreen implements Screen, InputProcessor {
             encyclopedia.titleStats().recordCustomShopUse();
             syncAndSaveTitleProgress(titlesBefore);
         }
-        turn++;
-        pendingTurnAction = TURN_ACTION_OTHER;
-        enemyTurn();
         return true;
     }
 
-    /** カスタム屋でマイナス強化値の装備を 0 まで修理する（Issue #222）。 */
-    private boolean repairInCustomShop(int index) {
-        if (!isCustomShopOpen() || customStep != CUSTOM_STEP_BASE) {
-            return false;
-        }
+    /** 修理画面で選択中のマイナス強化装備を 0 まで修理し、入口メニューへ戻る（Issue #492）。 */
+    private boolean executeRepairInCustomShop() {
         java.util.List<Item> items = npcMenuItems();
-        if (index < 0 || index >= items.size()) {
-            sfx.playCancel();
-            return false;
-        }
-        Item target = items.get(index);
-        FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
-        if (!CustomShop.isEligibleBase(target)) {
-            setMessage(Localization.t("npc.not_enhanceable"));
-            sfx.playCancel();
-            return false;
-        }
-        if (!CustomShop.isRepairable(target)) {
+        java.util.List<Item> repairable = customShop.collectRepairableItems(items);
+        if (repairable.isEmpty()) {
             setMessage(Localization.t("custom.repair_not_needed"));
             sfx.playCancel();
             return false;
         }
+        Item target = repairable.get(customShop.repairCursor());
+        FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
         int fee = CustomShop.repairFeeFor(target, ev);
         if (playerGold < fee) {
             setMessage(Localization.t("npc.no_gold"));
@@ -2386,13 +2370,178 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         playerGold -= res.feePaid;
-        customRepairJustDone = true;
+        customShop.returnToEntry(NpcDialog.Stage.CUSTOM_REPAIR_DONE);
         setImportantMessage(Localization.t("custom.repair_done",
                 target.kind.label(),
                 Item.formatEnhanceSigned(res.beforeEnhance),
                 Localization.formatCurrency(res.feePaid)));
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("custom_repair");
+        return true;
+    }
+
+    /** カスタム屋新UIのタッチ入力処理（全7画面共通パネル座標、Issue #492）。 */
+    private boolean handleCustomShopTouch(float wx, float wy) {
+        float[] g = overlayRenderer.customShopPanelGeometry();
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        if (wx < x0 || wx > x0 + panelW || wy < y0 - panelH || wy > y0) {
+            backOrCloseNpcMenu();
+            recordLastAction("close_npc", true);
+            return true;
+        }
+        java.util.List<Item> items = npcMenuItems();
+        CustomShopSession.Screen cs = customShop.screen();
+
+        if (cs == CustomShopSession.Screen.ENTRY) {
+            for (int i = 0; i < CustomShopSession.ENTRY_OPTION_COUNT; i++) {
+                float ry = MallOverlayRenderer.customEntryRowY(y0, i);
+                if (wy >= ry && wy <= ry + MallOverlayRenderer.CUSTOM_ENTRY_ROW_H) {
+                    if (i == customShop.entryCursor()) {
+                        recordLastAction("custom_shop", confirmCustomShop());
+                    } else {
+                        customShop.setEntryCursor(i);
+                        sfx.playSelect();
+                        recordLastAction("npc_select", true);
+                    }
+                    return true;
+                }
+            }
+            return true;
+        }
+
+        if (cs == CustomShopSession.Screen.REPAIR) {
+            MallOverlayRenderer.customTwoButtonBounds(x0, y0, panelW, panelH,
+                    CustomShopSession.ACTION_PRIMARY, customTouchBtnGeom);
+            if (MallOverlayRenderer.isPointInRect(wx, wy, customTouchBtnGeom[0], customTouchBtnGeom[1],
+                    customTouchBtnGeom[2], customTouchBtnGeom[3])) {
+                customShop.setRepairAction(CustomShopSession.ACTION_PRIMARY);
+                recordLastAction("custom_repair", confirmCustomShop());
+                return true;
+            }
+            MallOverlayRenderer.customTwoButtonBounds(x0, y0, panelW, panelH,
+                    CustomShopSession.ACTION_BACK, customTouchBtnGeom);
+            if (MallOverlayRenderer.isPointInRect(wx, wy, customTouchBtnGeom[0], customTouchBtnGeom[1],
+                    customTouchBtnGeom[2], customTouchBtnGeom[3])) {
+                customShop.setRepairAction(CustomShopSession.ACTION_BACK);
+                backOrCloseNpcMenu();
+                recordLastAction("custom_back", true);
+                return true;
+            }
+            java.util.List<Item> repairable = customShop.collectRepairableItems(items);
+            int start = MallOverlayRenderer.customShopWindowStart(
+                    customShop.repairCursor(), repairable.size(), MallOverlayRenderer.CUSTOM_REPAIR_VISIBLE_ROWS);
+            int end = Math.min(repairable.size(), start + MallOverlayRenderer.CUSTOM_REPAIR_VISIBLE_ROWS);
+            for (int i = start; i < end; i++) {
+                float ry = MallOverlayRenderer.customListRowY(y0, false, i - start);
+                if (wy >= ry && wy <= ry + MallOverlayRenderer.CUSTOM_LIST_ROW_H) {
+                    customShop.setRepairCursor(i, repairable.size());
+                    sfx.playSelect();
+                    recordLastAction("npc_select", true);
+                    return true;
+                }
+            }
+            return true;
+        }
+
+        if (cs == CustomShopSession.Screen.STEP1_BASE || cs == CustomShopSession.Screen.STEP2_MATERIAL) {
+            int start = MallOverlayRenderer.customShopWindowStart(
+                    customShop.itemCursor(), items.size(), MallOverlayRenderer.CUSTOM_LIST_VISIBLE_ROWS);
+            int end = Math.min(items.size(), start + MallOverlayRenderer.CUSTOM_LIST_VISIBLE_ROWS);
+            for (int i = start; i < end; i++) {
+                float ry = MallOverlayRenderer.customListRowY(y0, true, i - start);
+                if (wy >= ry && wy <= ry + MallOverlayRenderer.CUSTOM_LIST_ROW_H) {
+                    if (i == customShop.itemCursor()) {
+                        recordLastAction("custom_shop", confirmCustomShop());
+                    } else {
+                        customShop.setItemCursor(i, items.size());
+                        sfx.playSelect();
+                        recordLastAction("npc_select", true);
+                    }
+                    return true;
+                }
+            }
+            return true;
+        }
+
+        if (cs == CustomShopSession.Screen.STEP3_COMBO) {
+            CustomShop.Preview prev = currentCustomPreview();
+            if (prev == null) {
+                return true;
+            }
+            int radioCount = CustomShopSession.comboRadioOptionCount(prev);
+            for (int i = 0; i < radioCount; i++) {
+                float cy = MallOverlayRenderer.customComboCardY(y0, i);
+                if (wy >= cy && wy <= cy + MallOverlayRenderer.CUSTOM_COMBO_CARD_H) {
+                    if (prev.canChooseComboKeepOrReplace) {
+                        customShop.setReplaceCombo(i == 1);
+                    }
+                    customShop.setComboCursor(i);
+                    sfx.playSelect();
+                    recordLastAction("custom_combo_toggle", true);
+                    return true;
+                }
+            }
+            MallOverlayRenderer.customSingleButtonBounds(x0, y0, panelW, panelH, customTouchBtnGeom);
+            if (MallOverlayRenderer.isPointInRect(wx, wy, customTouchBtnGeom[0], customTouchBtnGeom[1],
+                    customTouchBtnGeom[2], customTouchBtnGeom[3])) {
+                customShop.setComboCursor(radioCount);
+                customShop.advanceFromComboToEffects(prev);
+                sfx.playSelect();
+                recordLastAction("custom_shop", true);
+                return true;
+            }
+            return true;
+        }
+
+        if (cs == CustomShopSession.Screen.STEP4_EFFECTS) {
+            int candCount = Math.min(4, customShop.effectMask().length);
+            for (int i = 0; i < candCount; i++) {
+                float ry = MallOverlayRenderer.customEffectRowY(y0, i);
+                if (wy >= ry && wy <= ry + MallOverlayRenderer.CUSTOM_EFFECT_ROW_H) {
+                    customShop.setEffectCursor(i);
+                    customShop.toggleEffect(i);
+                    sfx.playSelect();
+                    recordLastAction("custom_effect_toggle", true);
+                    return true;
+                }
+            }
+            MallOverlayRenderer.customSingleButtonBounds(x0, y0, panelW, panelH, customTouchBtnGeom);
+            if (MallOverlayRenderer.isPointInRect(wx, wy, customTouchBtnGeom[0], customTouchBtnGeom[1],
+                    customTouchBtnGeom[2], customTouchBtnGeom[3])) {
+                customShop.setEffectCursor(customShop.effectMask().length);
+                boolean ok = customShop.advanceFromEffectsToConfirm();
+                if (ok) {
+                    sfx.playSelect();
+                } else {
+                    sfx.playCancel();
+                }
+                recordLastAction("custom_shop", ok);
+                return true;
+            }
+            return true;
+        }
+
+        // CONFIRM
+        MallOverlayRenderer.customTwoButtonBounds(x0, y0, panelW, panelH,
+                CustomShopSession.ACTION_PRIMARY, customTouchBtnGeom);
+        if (MallOverlayRenderer.isPointInRect(wx, wy, customTouchBtnGeom[0], customTouchBtnGeom[1],
+                customTouchBtnGeom[2], customTouchBtnGeom[3])) {
+            customShop.setConfirmAction(CustomShopSession.ACTION_PRIMARY);
+            recordLastAction("custom_shop", confirmCustomShop());
+            return true;
+        }
+        MallOverlayRenderer.customTwoButtonBounds(x0, y0, panelW, panelH,
+                CustomShopSession.ACTION_BACK, customTouchBtnGeom);
+        if (MallOverlayRenderer.isPointInRect(wx, wy, customTouchBtnGeom[0], customTouchBtnGeom[1],
+                customTouchBtnGeom[2], customTouchBtnGeom[3])) {
+            customShop.setConfirmAction(CustomShopSession.ACTION_BACK);
+            backOrCloseNpcMenu();
+            recordLastAction("custom_back", true);
+            return true;
+        }
         return true;
     }
 
@@ -3771,12 +3920,7 @@ public class MallScreen implements Screen, InputProcessor {
         showShopMenu = false;
         showNpcMenu = false;
         activeNpc = null;
-        customStep = CUSTOM_STEP_BASE;
-        customBaseIndex = -1;
-        customMaterialIndex = -1;
-        customEffectChoice = 0;
-        customRepairJustDone = false;
-        customReplaceCombo = false;
+        customShop.reset();
         showStairsConfirm = false;
         debugMenu = false;
         spriteDebug = false;
@@ -8559,25 +8703,19 @@ public class MallScreen implements Screen, InputProcessor {
             }
             if ((keycode == Input.Keys.LEFT || keycode == Input.Keys.RIGHT
                     || keycode == Input.Keys.A || keycode == Input.Keys.D)
-                    && isCustomShopOpen() && customStep == CUSTOM_STEP_PREVIEW) {
-                CustomShop.Preview prev = currentCustomPreview();
-                if (prev != null && prev.canChooseComboKeepOrReplace) {
-                    customReplaceCombo = !customReplaceCombo;
+                    && isCustomShopOpen()) {
+                int hDelta = (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) ? -1 : 1;
+                if (customShop.moveHorizontal(hDelta, currentCustomPreview())) {
                     sfx.playSelect();
-                    recordLastAction("custom_combo_toggle", true);
+                    recordLastAction("custom_horizontal", true);
                     return true;
                 }
-            }
-            if ((keycode == Input.Keys.R || keycode == Input.Keys.BUTTON_X)
-                    && isCustomShopOpen() && customStep == CUSTOM_STEP_BASE) {
-                recordLastAction("custom_repair", repairInCustomShop(selectedNpcItem));
-                return true;
             }
             if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                     || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
                     || keycode == Input.Keys.DPAD_CENTER) {
                 if (isCustomShopOpen()) {
-                    recordLastAction("custom_shop", confirmCustomShop(selectedNpcItem));
+                    recordLastAction("custom_shop", confirmCustomShop());
                 } else {
                     recordLastAction("npc_deposit", confirmNpcDeposit(selectedNpcItem));
                 }
@@ -8586,15 +8724,22 @@ public class MallScreen implements Screen, InputProcessor {
             int index = numberKeyIndex(keycode);
             int npcItemCount = npcMenuItems().size();
             if (isCustomShopOpen()) {
-                if (customStep == CUSTOM_STEP_PREVIEW) {
-                    CustomShop.Preview prev = currentCustomPreview();
-                    if (prev != null && index >= 0 && index < prev.effectChoices.size()) {
-                        customEffectChoice = index;
-                        recordLastAction("custom_shop", confirmCustomShop(index));
-                    }
-                } else if (index >= 0 && index < npcItemCount) {
-                    selectedNpcItem = index;
-                    recordLastAction("custom_shop", confirmCustomShop(index));
+                CustomShopSession.Screen cs = customShop.screen();
+                if (cs == CustomShopSession.Screen.ENTRY && index >= 0
+                        && index < CustomShopSession.ENTRY_OPTION_COUNT) {
+                    customShop.setEntryCursor(index);
+                    recordLastAction("custom_shop", confirmCustomShop());
+                } else if ((cs == CustomShopSession.Screen.STEP1_BASE
+                        || cs == CustomShopSession.Screen.STEP2_MATERIAL)
+                        && index >= 0 && index < npcItemCount) {
+                    customShop.setItemCursor(index, npcItemCount);
+                    recordLastAction("custom_shop", confirmCustomShop());
+                } else if (cs == CustomShopSession.Screen.STEP4_EFFECTS
+                        && index >= 0 && index < customShop.effectMask().length) {
+                    customShop.setEffectCursor(index);
+                    customShop.toggleEffect(index);
+                    sfx.playSelect();
+                    recordLastAction("custom_effect_toggle", true);
                 }
             } else if (index >= 0 && index < npcItemCount) {
                 selectedNpcItem = index;
@@ -9453,7 +9598,7 @@ public class MallScreen implements Screen, InputProcessor {
         hasSuspendSave = false;
         showNpcMenu = false;
         activeNpc = null;
-        customRepairJustDone = false;
+        customShop.reset();
         npcDialog.clearDone();
         runTitle = encyclopedia.selectedTitle();
         playerGold = runTitle.bonusStartGold;
@@ -9977,43 +10122,8 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("npc_claim", confirmNpcClaim());
                 return true;
             }
-            if (isCustomShopOpen() && customStep == CUSTOM_STEP_PREVIEW) {
-                CustomShop.Preview prev = currentCustomPreview();
-                int choiceRows = prev != null ? Math.max(1, prev.effectChoices.size()) : 1;
-                int visibleCount = Math.min(MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS, choiceRows + 2);
-                float[] g = overlayRenderer.npcMenuGeometry(visibleCount);
-                if (v.x < g[0] || v.x > g[0] + g[2] || v.y < g[1] - g[3] || v.y > g[1]) {
-                    backOrCloseNpcMenu();
-                    recordLastAction("close_npc", true);
-                    return true;
-                }
-                if (prev != null) {
-                    if (prev.canChooseComboKeepOrReplace) {
-                        float comboBase = MallOverlayRenderer.npcDepositRowBaseline(g[1], g[4], 1);
-                        float comboRy = comboBase - 23f;
-                        if (v.y >= comboRy && v.y < comboRy + g[4]) {
-                            customReplaceCombo = !customReplaceCombo;
-                            sfx.playSelect();
-                            recordLastAction("custom_combo_toggle", true);
-                            return true;
-                        }
-                    }
-                    for (int i = 0; i < prev.effectChoices.size(); i++) {
-                        float baseline = MallOverlayRenderer.npcDepositRowBaseline(g[1], g[4], i + 2);
-                        float ry = baseline - 23f;
-                        if (v.y >= ry && v.y < ry + g[4]) {
-                            if (i == customEffectChoice) {
-                                recordLastAction("custom_shop", confirmCustomShop(i));
-                            } else {
-                                customEffectChoice = i;
-                                sfx.playSelect();
-                                recordLastAction("npc_select", true);
-                            }
-                            return true;
-                        }
-                    }
-                }
-                return true;
+            if (isCustomShopOpen()) {
+                return handleCustomShopTouch(v.x, v.y);
             }
             java.util.List<Item> npcItems = npcMenuItems();
             int visibleCount = Math.min(MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS, Math.max(1, npcItems.size()));
@@ -10023,15 +10133,6 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_npc", true);
                 return true;
             }
-            if (isCustomShopOpen() && customStep == CUSTOM_STEP_BASE && !npcItems.isEmpty()) {
-                int sel = Math.max(0, Math.min(selectedNpcItem, npcItems.size() - 1));
-                Item selected = npcItems.get(sel);
-                if (CustomShop.isRepairable(selected)
-                        && MallOverlayRenderer.isCustomShopRepairButtonHit(g[0], g[1], g[2], v.x, v.y)) {
-                    recordLastAction("custom_repair", repairInCustomShop(sel));
-                    return true;
-                }
-            }
             int start = MallOverlayRenderer.npcDepositWindowStart(selectedNpcItem, npcItems.size());
             int end = Math.min(npcItems.size(), start + MallOverlayRenderer.NPC_DEPOSIT_MAX_ROWS);
             for (int i = start; i < end; i++) {
@@ -10040,14 +10141,9 @@ public class MallScreen implements Screen, InputProcessor {
                 float ry = baseline - 23f;
                 if (v.y >= ry && v.y < ry + g[4]) {
                     if (i == selectedNpcItem) {
-                        if (isCustomShopOpen()) {
-                            recordLastAction("custom_shop", confirmCustomShop(selectedNpcItem));
-                        } else {
-                            recordLastAction("npc_deposit", confirmNpcDeposit(selectedNpcItem));
-                        }
+                        recordLastAction("npc_deposit", confirmNpcDeposit(selectedNpcItem));
                     } else {
                         selectedNpcItem = i;
-                        customRepairJustDone = false;
                         sfx.playSelect();
                         recordLastAction("npc_select", true);
                     }
@@ -10373,12 +10469,9 @@ public class MallScreen implements Screen, InputProcessor {
             if (activeNpc != null && activeNpc.returning) {
                 return true;
             }
-            if (isCustomShopOpen() && customStep == CUSTOM_STEP_PREVIEW) {
-                CustomShop.Preview prev = currentCustomPreview();
-                int size = prev != null ? prev.effectChoices.size() : 0;
-                int next = clampScrollIndex(customEffectChoice, dir, size);
-                if (next != customEffectChoice) {
-                    customEffectChoice = next;
+            if (isCustomShopOpen()) {
+                boolean moved = moveNpcSelection(dir);
+                if (moved) {
                     sfx.playSelect();
                     recordLastAction(dir < 0 ? "npc_up" : "npc_down", true);
                 }
@@ -10387,7 +10480,6 @@ public class MallScreen implements Screen, InputProcessor {
             int next = clampScrollIndex(selectedNpcItem, dir, npcMenuItems().size());
             if (next != selectedNpcItem) {
                 selectedNpcItem = next;
-                customRepairJustDone = false;
                 sfx.playSelect();
                 recordLastAction(dir < 0 ? "npc_up" : "npc_down", true);
             }
@@ -10589,14 +10681,14 @@ public class MallScreen implements Screen, InputProcessor {
             npcDialog.clearDone();
         }
         if (showNpcMenu && activeNpc != null) {
-            NpcDialog.Stage dialogStage = NpcDialog.resolveMenuStage(
-                    activeNpc.kind, activeNpc.returning, customStep, customRepairJustDone);
+            NpcDialog.Stage dialogStage = activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH
+                    ? NpcDialog.resolveCustomShopStage(customShop.screen(), customShop.lastDoneStage())
+                    : NpcDialog.resolveMenuStage(activeNpc.kind, activeNpc.returning, 0, false);
             overlayRenderer.drawNpcDialogBar(activeNpc.kind, dialogStage, sprites, true, 1f);
             FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
             if (activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH) {
                 overlayRenderer.drawCustomShopMenu(inventory, equippedWeapon, equippedArmor,
-                        customStep, customBaseIndex, customMaterialIndex,
-                        selectedNpcItem, customEffectChoice, customReplaceCombo, ev, playerGold);
+                        customShop, ev, playerGold);
             } else if (activeNpc.returning) {
                 overlayRenderer.drawNpcClaimMenu(depositNpcs.getOrder(activeNpc.kind));
             } else {

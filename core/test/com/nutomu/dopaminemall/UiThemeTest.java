@@ -245,8 +245,8 @@ public class UiThemeTest {
         assertTrue("drawCustomShopMenu uses UiTheme.rowTextColor", customMethod.contains("UiTheme.rowTextColor("));
         assertTrue("drawCustomShopMenu highlights negative enhanceLevel (Issue #486)",
                 customMethod.contains("it.enhanceLevel < 0"));
-        assertTrue("drawCustomShopMenu renders item description footer (Issue #486)",
-                customMethod.contains("drawNpcItemDescriptionFooter("));
+        assertTrue("drawCustomShopMenu renders item detail box (Issue #486 / #492)",
+                customMethod.contains("drawCustomDetailBoxText("));
     }
 
     @Test

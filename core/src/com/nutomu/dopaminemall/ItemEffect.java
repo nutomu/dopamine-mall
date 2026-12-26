@@ -100,6 +100,17 @@ public final class ItemEffect {
         return Localization.t("effect.double_attack");
     }
 
+    /** 付与効果の簡潔な説明文（現在言語、Issue #492）。 */
+    public String description() {
+        if (kind == Kind.CRIT) {
+            return Localization.t("effect.crit.desc", (int) Math.round(critChance() * 100.0));
+        }
+        if (kind == Kind.SLAYER && targetCategory != null) {
+            return Localization.t("effect.slayer.desc", targetCategory.label());
+        }
+        return Localization.t("effect.double_attack.desc");
+    }
+
     /** GameStateSerializer 向けのコンパクトな識別トークン。 */
     public String serializeToken() {
         if (kind == Kind.CRIT) {

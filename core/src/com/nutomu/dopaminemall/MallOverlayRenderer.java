@@ -2454,6 +2454,136 @@ final class MallOverlayRenderer {
                 && wy >= by && wy <= by + CUSTOM_REPAIR_BTN_H;
     }
 
+    // ---- カスタム屋新UIレイアウト定数・ジオメトリ計算（Issue #492 第2PR） ----
+    static final float CUSTOM_PANEL_W = 780f;
+    static final float CUSTOM_PANEL_H = 516f;
+    static final float CUSTOM_TITLE_DIVIDER_OFFSET = 50f;
+    static final float CUSTOM_FOOTER_DIVIDER_FROM_BOTTOM = 34f;
+    static final int CUSTOM_LIST_VISIBLE_ROWS = 5;
+    static final int CUSTOM_REPAIR_VISIBLE_ROWS = 4;
+    static final float CUSTOM_LIST_ROW_H = 32f;
+    static final float CUSTOM_ENTRY_ROW_H = 44f;
+    static final float CUSTOM_COMBO_CARD_H = 86f;
+    static final float CUSTOM_COMBO_CARD_GAP = 12f;
+    static final float CUSTOM_EFFECT_ROW_H = 52f;
+    static final float CUSTOM_BUTTON_H = 42f;
+    static final float CUSTOM_BUTTON_BOTTOM_GAP = 46f;
+
+    private static final Color CUSTOM_SUBPANEL_BG = new Color(0.06f, 0.08f, 0.14f, 0.92f);
+    private static final Color CUSTOM_FLOW_ACTIVE_BG = new Color(0.55f, 0.42f, 0.08f, 0.78f);
+    private static final Color CUSTOM_FLOW_INACTIVE_BG = new Color(0.08f, 0.10f, 0.16f, 0.86f);
+    private static final Color CUSTOM_CTA_BG = new Color(0.96f, 0.80f, 0.24f, 1.00f);
+    private static final Color CUSTOM_CTA_INACTIVE_BG = new Color(0.32f, 0.27f, 0.12f, 0.90f);
+    private static final Color CUSTOM_CTA_DISABLED_BG = new Color(0.16f, 0.18f, 0.24f, 0.85f);
+    private static final Color CUSTOM_CTA_INK = new Color(0.08f, 0.09f, 0.12f, 1.00f);
+    private static final Color CUSTOM_SECONDARY_BG = new Color(0.13f, 0.16f, 0.24f, 0.92f);
+    private static final Color CUSTOM_BADGE_BG = new Color(0.45f, 0.34f, 0.08f, 0.58f);
+    private static final Color CUSTOM_RADIO_ACTIVE_BG = new Color(0.38f, 0.29f, 0.08f, 0.72f);
+    private static final Color CUSTOM_RADIO_INACTIVE_BG = new Color(0.07f, 0.09f, 0.15f, 0.90f);
+
+    private final float[] customPanelGeom = new float[4];
+    private final float[] customBtnGeom = new float[4];
+    private final java.util.List<ItemEffect> customConfirmEffectsScratch =
+            new java.util.ArrayList<ItemEffect>(CustomShop.MAX_EFFECTS);
+    private final String[] customConfirmLabelsScratch = new String[6];
+    private final String[] customConfirmValuesScratch = new String[6];
+
+    /**
+     * カスタム屋新UIパネルの矩形を計算する（OpenGL非依存の純粋計算、Issue #492）。
+     * 画面左の立ち絵と下部白バーに重ならない右側領域へ配置する。
+     * 戻り値: {左端x, 上端y, 幅, 高さ}。
+     */
+    static float[] computeCustomShopPanelGeometry(float camX, float camY, float[] out) {
+        float viewLeft = camX - MallScreen.VIEW_W / 2f;
+        float viewBottom = camY - MallScreen.VIEW_H / 2f;
+        float x0 = viewLeft + MallScreen.VIEW_W - CUSTOM_PANEL_W - NPC_MENU_RIGHT_MARGIN;
+        float availBottom = viewBottom + NPC_DIALOG_BAR_H + NPC_MENU_BOTTOM_GAP;
+        float availTop = viewBottom + MallScreen.VIEW_H - NPC_MENU_TOP_MARGIN;
+        float centerY = (availBottom + availTop) * 0.5f;
+        float y0 = centerY + CUSTOM_PANEL_H * 0.5f;
+        if (y0 > availTop) {
+            y0 = availTop;
+        }
+        if (y0 - CUSTOM_PANEL_H < availBottom) {
+            y0 = availBottom + CUSTOM_PANEL_H;
+        }
+        out[0] = x0;
+        out[1] = y0;
+        out[2] = CUSTOM_PANEL_W;
+        out[3] = CUSTOM_PANEL_H;
+        return out;
+    }
+
+    float[] customShopPanelGeometry() {
+        return computeCustomShopPanelGeometry(camera.position.x, camera.position.y, customPanelGeom);
+    }
+
+    /** カスタム屋リストの表示開始インデックスを計算する。 */
+    static int customShopWindowStart(int selectedIndex, int itemCount, int maxVisible) {
+        if (itemCount <= maxVisible) {
+            return 0;
+        }
+        int sel = Math.max(0, Math.min(selectedIndex, itemCount - 1));
+        int half = maxVisible / 2;
+        int start = sel - half;
+        if (start < 0) {
+            start = 0;
+        }
+        int maxStart = itemCount - maxVisible;
+        if (start > maxStart) {
+            start = maxStart;
+        }
+        return start;
+    }
+
+    /** 入口メニューの各項目行の下端Y座標。 */
+    static float customEntryRowY(float y0, int index) {
+        return y0 - 144f - index * (CUSTOM_ENTRY_ROW_H + 8f);
+    }
+
+    /** リスト行の下端Y座標（withFlowchart=true: 魔改造1/2、false: 修理画面）。 */
+    static float customListRowY(float y0, boolean withFlowchart, int visIdx) {
+        float firstBottom = withFlowchart ? (y0 - 190f) : (y0 - 118f);
+        return firstBottom - visIdx * CUSTOM_LIST_ROW_H;
+    }
+
+    /** ステップ3の合成効果ラジオカードの下端Y座標。 */
+    static float customComboCardY(float y0, int cardIdx) {
+        float firstBottom = y0 - 248f;
+        return firstBottom - cardIdx * (CUSTOM_COMBO_CARD_H + CUSTOM_COMBO_CARD_GAP);
+    }
+
+    /** ステップ4の付与効果チェックボックス行の下端Y座標。 */
+    static float customEffectRowY(float y0, int idx) {
+        float firstBottom = y0 - 210f;
+        return firstBottom - idx * CUSTOM_EFFECT_ROW_H;
+    }
+
+    /** ステップ3・4下部の単独「決定」ボタン矩形 {x, yBottom, w, h}。 */
+    static float[] customSingleButtonBounds(float x0, float y0, float panelW, float panelH, float[] out) {
+        out[0] = x0 + MENU_PAD_X;
+        out[1] = y0 - panelH + CUSTOM_BUTTON_BOTTOM_GAP;
+        out[2] = panelW - MENU_PAD_X * 2f;
+        out[3] = CUSTOM_BUTTON_H;
+        return out;
+    }
+
+    /** 修理画面・確認画面下部の2ボタン矩形（btnIdx: 0=主ボタン, 1=ひとつ前に戻る）{x, yBottom, w, h}。 */
+    static float[] customTwoButtonBounds(float x0, float y0, float panelW, float panelH, int btnIdx, float[] out) {
+        float gap = 16f;
+        float totalW = panelW - MENU_PAD_X * 2f;
+        float bw = (totalW - gap) * 0.5f;
+        out[0] = x0 + MENU_PAD_X + (btnIdx == 1 ? (bw + gap) : 0f);
+        out[1] = y0 - panelH + CUSTOM_BUTTON_BOTTOM_GAP;
+        out[2] = bw;
+        out[3] = CUSTOM_BUTTON_H;
+        return out;
+    }
+
+    static boolean isPointInRect(float px, float py, float rx, float ry, float rw, float rh) {
+        return px >= rx && px <= rx + rw && py >= ry && py <= ry + rh;
+    }
+
     /** 預かりNPC預け入れメニューの表示開始インデックスを計算する。 */
     static int npcDepositWindowStart(int selectedIndex, int itemCount) {
         if (itemCount <= NPC_DEPOSIT_MAX_ROWS) {
@@ -2799,257 +2929,976 @@ final class MallOverlayRenderer {
     }
 
     /**
-     * カスタム屋の即時カスタム3段階メニュー描画（Issue #200）。
-     * step 0: ベース装備選択、step 1: 素材選択、step 2: 確定前プレビュー（保持効果選択）。
+     * カスタム屋の新UI描画（入口メニュー・修理・4ステップフローチャート・確認画面、Issue #492 第2PR）。
      */
     void drawCustomShopMenu(List<Item> inventory,
                             Item equippedWeapon, Item equippedArmor,
-                            int step, int baseIndex, int materialIndex,
-                            int selectedIndex, int effectChoiceIndex,
-                            boolean replaceCombo,
+                            CustomShopSession session,
                             FloorEvent floorEvent, int playerGold) {
-        DepositNpc.NpcKind kind = DepositNpc.NpcKind.BLACKSMITH;
-        List<Item> items = DepositNpc.buildMenuItems(inventory, equippedWeapon, equippedArmor);
-        BitmapFont hudFont = Fonts.hudFont;
-        BitmapFont smallFont = Fonts.hudSmallFont;
-
-        if (step == 2 && baseIndex >= 0 && baseIndex < items.size()
-                && materialIndex >= 0 && materialIndex < items.size()) {
-            Item base = items.get(baseIndex);
-            Item material = items.get(materialIndex);
-            CustomShop.Preview prev = CustomShop.preview(base, material, floorEvent);
-            if (prev == null) {
-                return;
-            }
-            int choiceRows = Math.max(1, prev.effectChoices.size());
-            int visibleCount = Math.min(NPC_DEPOSIT_MAX_ROWS, choiceRows + 2);
-            float[] g = npcMenuGeometry(visibleCount);
-            float x0 = g[0];
-            float y0 = g[1];
-            float panelW = g[2];
-            float panelH = g[3];
-            float lineH = g[4];
-
-            int selChoice = Math.max(0, Math.min(effectChoiceIndex, prev.effectChoices.size() - 1));
-            float selBaseline = npcDepositRowBaseline(y0, lineH, selChoice + 2);
-
-            Gdx.gl.glEnable(GL20.GL_BLEND);
-            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
-            shapes.setProjectionMatrix(camera.combined);
-            shapes.begin(ShapeRenderer.ShapeType.Filled);
-            UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
-            drawDivider(x0, panelW, y0 - 108f);
-            UiTheme.drawSelectionRow(shapes, x0 + 12f, selBaseline - 23f, panelW - 24f, lineH);
-            drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
-                    MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
-            shapes.end();
-            Gdx.gl.glDisable(GL20.GL_BLEND);
-
-            batch.setProjectionMatrix(camera.combined);
-            batch.begin();
-            hudFont.setColor(kind.r, kind.g, kind.b, 1f);
-            String title = kind.label()
-                    + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
-            hudFont.draw(batch, title, x0 + MENU_PAD_X, y0 - 24f);
-            smallFont.setColor(UiTheme.TEXT_SECONDARY);
-            smallFont.draw(batch, Localization.t("custom.step_preview",
-                    DepositNpc.formatItemName(base), DepositNpc.formatItemName(material)),
-                    x0 + MENU_PAD_X, y0 - 56f);
-            smallFont.setColor(playerGold >= prev.fee ? UiTheme.GOLD_TEXT : UiTheme.DANGER_TEXT);
-            String enhanceLine = Localization.t("custom.preview_enhance",
-                    Item.formatEnhanceSigned(prev.baseEnhance),
-                    Item.formatEnhanceSigned(prev.guaranteedResultEnhance),
-                    Localization.formatCurrency(prev.fee));
-            if (prev.canOverflow) {
-                enhanceLine += Localization.t("custom.preview_overflow");
-            }
-            TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
-            final BitmapFont listFont = hudFont;
-            TextWidthMeasurer listMeasurer = fontWidthMeasurer(listFont);
-            float fullLineMaxW = npcMenuFullLineMaxWidth(panelW);
-            float choiceRowMaxW = npcMenuBodyMaxWidth(panelW, 0f);
-            smallFont.draw(batch, truncateToWidth(enhanceLine, fullLineMaxW, smallMeasurer),
-                    x0 + MENU_PAD_X, y0 - 82f);
-
-            float textX = x0 + MENU_TEXT_X_OFFSET;
-            smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
-            smallFont.draw(batch,
-                    truncateToWidth(Localization.t("custom.choice_hint"), fullLineMaxW, smallMeasurer),
-                    x0 + MENU_PAD_X, npcDepositRowBaseline(y0, lineH, 0));
-            if (prev.candidateComboEffect != null) {
-                String comboLine;
-                if (prev.canChooseComboKeepOrReplace) {
-                    comboLine = replaceCombo
-                            ? Localization.t("custom.preview_combo_replace",
-                                    prev.candidateComboEffect.label(), prev.candidateComboRatePercent,
-                                    prev.existingComboEffect.label(), prev.existingComboRatePercent)
-                            : Localization.t("custom.preview_combo_keep",
-                                    prev.existingComboEffect.label(), prev.existingComboRatePercent,
-                                    prev.candidateComboEffect.label(), prev.candidateComboRatePercent);
-                } else {
-                    comboLine = Localization.t("custom.preview_combo",
-                            prev.candidateComboEffect.label(), prev.candidateComboRatePercent);
-                }
-                smallFont.setColor(UiTheme.WARNING_TEXT);
-                smallFont.draw(batch, truncateToWidth(comboLine, fullLineMaxW, smallMeasurer),
-                        x0 + MENU_PAD_X, npcDepositRowBaseline(y0, lineH, 1));
-            }
-            hudFont.setColor(UiTheme.TEXT_PRIMARY);
-            for (int i = 0; i < prev.effectChoices.size(); i++) {
-                float rowY = npcDepositRowBaseline(y0, lineH, i + 2);
-                String fxLabel = CustomShop.formatEffectList(prev.effectChoices.get(i));
-                String rowText = prev.effectChoices.size() == 1
-                        ? Localization.t("custom.choice_single", fxLabel)
-                        : fxLabel;
-                hudFont.setColor(i == selChoice ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
-                hudFont.draw(batch, truncateToWidth(rowText, choiceRowMaxW, listMeasurer), textX, rowY);
-            }
-            hudFont.setColor(Color.WHITE);
-            smallFont.setColor(Color.WHITE);
-            batch.end();
+        if (session == null) {
             return;
         }
-
-        int visibleCount = Math.min(NPC_DEPOSIT_MAX_ROWS, Math.max(1, items.size()));
-        float[] g = npcMenuGeometry(visibleCount, true);
+        List<Item> items = DepositNpc.buildMenuItems(inventory, equippedWeapon, equippedArmor);
+        float[] g = customShopPanelGeometry();
         float x0 = g[0];
         float y0 = g[1];
         float panelW = g[2];
         float panelH = g[3];
-        float lineH = g[4];
-        float descDividerY = npcMenuDescDividerY(y0, lineH, visibleCount);
 
-        int start = npcDepositWindowStart(selectedIndex, items.size());
-        Item highlighted = !items.isEmpty()
-                ? items.get(Math.max(0, Math.min(selectedIndex, items.size() - 1)))
-                : null;
-        Item feeRef = null;
-        if (step == 1 && baseIndex >= 0 && baseIndex < items.size()) {
-            feeRef = items.get(baseIndex);
-        } else if (!items.isEmpty()) {
-            int sel = Math.max(0, Math.min(selectedIndex, items.size() - 1));
-            Item cand = items.get(sel);
-            if (CustomShop.isEligibleBase(cand)) {
-                feeRef = cand;
+        CustomShopSession.Screen screen = session.screen();
+        if (screen == CustomShopSession.Screen.ENTRY) {
+            drawCustomShopEntry(x0, y0, panelW, panelH, session, floorEvent);
+        } else if (screen == CustomShopSession.Screen.REPAIR) {
+            drawCustomShopRepair(x0, y0, panelW, panelH, items, equippedWeapon, equippedArmor,
+                    session, floorEvent, playerGold);
+        } else if (screen == CustomShopSession.Screen.STEP1_BASE
+                || screen == CustomShopSession.Screen.STEP2_MATERIAL) {
+            drawCustomShopItemSelect(x0, y0, panelW, panelH, items, equippedWeapon, equippedArmor,
+                    session, screen == CustomShopSession.Screen.STEP2_MATERIAL);
+        } else if (screen == CustomShopSession.Screen.STEP3_COMBO) {
+            drawCustomShopComboStep(x0, y0, panelW, panelH, items, session, floorEvent);
+        } else if (screen == CustomShopSession.Screen.STEP4_EFFECTS) {
+            drawCustomShopEffectsStep(x0, y0, panelW, panelH, items, session, floorEvent);
+        } else {
+            drawCustomShopConfirm(x0, y0, panelW, panelH, items, session, floorEvent, playerGold);
+        }
+    }
+
+    private void drawCustomShopHeaderAndFooter(float x0, float y0, float panelW, float panelH,
+                                               String titleText, String footerText) {
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        hudFont.setColor(DepositNpc.NpcKind.BLACKSMITH.r, DepositNpc.NpcKind.BLACKSMITH.g,
+                DepositNpc.NpcKind.BLACKSMITH.b, 1f);
+        hudFont.draw(batch, titleText, x0 + MENU_PAD_X, y0 - 16f);
+        smallFont.setColor(UiTheme.TEXT_MUTED);
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        smallFont.draw(batch,
+                truncateToWidth(footerText, panelW - MENU_PAD_X * 2f, smallMeasurer),
+                x0 + MENU_PAD_X, y0 - panelH + 23f);
+    }
+
+    private void drawCustomShopPanelFrameShapes(float x0, float y0, float panelW, float panelH) {
+        UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
+        drawDivider(x0, panelW, y0 - CUSTOM_TITLE_DIVIDER_OFFSET);
+        drawDivider(x0, panelW, y0 - panelH + CUSTOM_FOOTER_DIVIDER_FROM_BOTTOM);
+    }
+
+    private void drawCustomShopButtonShape(float bx, float by, float bw, float bh,
+                                           boolean primary, boolean focused, boolean enabled) {
+        if (!enabled) {
+            shapes.setColor(CUSTOM_CTA_DISABLED_BG);
+        } else if (primary) {
+            shapes.setColor(focused ? CUSTOM_CTA_BG : CUSTOM_CTA_INACTIVE_BG);
+        } else {
+            shapes.setColor(focused ? UiTheme.TAB_ACTIVE_BG : CUSTOM_SECONDARY_BG);
+        }
+        shapes.rect(bx, by, bw, bh);
+        Color border = !enabled ? UiTheme.BORDER_SUBTLE
+                : (focused ? UiTheme.SELECT_ACCENT : UiTheme.BORDER_SUBTLE);
+        shapes.setColor(border);
+        float bwLine = focused ? 2f : 1.5f;
+        shapes.rect(bx, by + bh - bwLine, bw, bwLine);
+        shapes.rect(bx, by, bw, bwLine);
+        shapes.rect(bx, by, bwLine, bh);
+        shapes.rect(bx + bw - bwLine, by, bwLine, bh);
+    }
+
+    private void drawCustomShopButtonLabel(float bx, float by, float bw, float bh,
+                                           String label, boolean primary, boolean focused, boolean enabled) {
+        BitmapFont hudFont = Fonts.hudFont;
+        layout.setText(hudFont, label);
+        float tx = bx + (bw - layout.width) * 0.5f;
+        float ty = by + bh * 0.5f + hudFont.getCapHeight() * 0.5f;
+        if (!enabled) {
+            hudFont.setColor(UiTheme.TEXT_DISABLED);
+        } else if (primary && focused) {
+            hudFont.setColor(CUSTOM_CTA_INK);
+        } else if (focused) {
+            hudFont.setColor(UiTheme.SELECT_TEXT);
+        } else {
+            hudFont.setColor(UiTheme.TEXT_PRIMARY);
+        }
+        hudFont.draw(batch, label, tx, ty);
+    }
+
+    /** 魔改造4ステップのフローチャート（図形パス）：現在ステップを強調、他をグレーアウト。 */
+    private void drawCustomShopFlowchartShapes(float x0, float y0, float panelW, int activeStep) {
+        float pad = MENU_PAD_X;
+        float arrowGap = 18f;
+        float boxW = (panelW - pad * 2f - arrowGap * 3f) * 0.25f;
+        float boxH = 44f;
+        float boxBottom = y0 - 104f;
+        for (int i = 0; i < 4; i++) {
+            float bx = x0 + pad + i * (boxW + arrowGap);
+            boolean active = (i + 1 == activeStep);
+            shapes.setColor(active ? CUSTOM_FLOW_ACTIVE_BG : CUSTOM_FLOW_INACTIVE_BG);
+            shapes.rect(bx, boxBottom, boxW, boxH);
+            shapes.setColor(active ? UiTheme.SELECT_ACCENT : UiTheme.BORDER_SUBTLE);
+            float b = active ? 2f : 1.2f;
+            shapes.rect(bx, boxBottom + boxH - b, boxW, b);
+            shapes.rect(bx, boxBottom, boxW, b);
+            shapes.rect(bx, boxBottom, b, boxH);
+            shapes.rect(bx + boxW - b, boxBottom, b, boxH);
+            if (i < 3) {
+                float ax = bx + boxW + 5f;
+                float ay = boxBottom + boxH * 0.5f;
+                shapes.setColor(UiTheme.TEXT_MUTED);
+                shapes.triangle(ax, ay + 5f, ax, ay - 5f, ax + 7f, ay);
             }
         }
-        int fee = CustomShop.feeFor(feeRef, floorEvent);
-        boolean showRepairBtn = (step == 0 && CustomShop.isRepairable(feeRef));
-        int repairFee = showRepairBtn ? CustomShop.repairFeeFor(feeRef, floorEvent) : 0;
-        boolean canAffordRepair = showRepairBtn && playerGold >= repairFee;
+    }
+
+    /** 魔改造4ステップのフローチャート（文字パス）：選択値はフローチャートの下にのみ表示する。 */
+    private void drawCustomShopFlowchartText(float x0, float y0, float panelW, int activeStep,
+                                             String val1, String val2, String val3, String val4) {
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        float pad = MENU_PAD_X;
+        float arrowGap = 18f;
+        float boxW = (panelW - pad * 2f - arrowGap * 3f) * 0.25f;
+        float boxH = 44f;
+        float boxBottom = y0 - 104f;
+        float labelMaxW = boxW - 8f;
+        for (int i = 0; i < 4; i++) {
+            float bx = x0 + pad + i * (boxW + arrowGap);
+            boolean active = (i + 1 == activeStep);
+            String stepTitle;
+            String val;
+            if (i == 0) {
+                stepTitle = Localization.t("custom.flow_1");
+                val = val1;
+            } else if (i == 1) {
+                stepTitle = Localization.t("custom.flow_2");
+                val = val2;
+            } else if (i == 2) {
+                stepTitle = Localization.t("custom.flow_3");
+                val = val3;
+            } else {
+                stepTitle = Localization.t("custom.flow_4");
+                val = val4;
+            }
+            String fittedTitle = truncateToWidth(stepTitle, labelMaxW, smallMeasurer);
+            layout.setText(smallFont, fittedTitle);
+            float tx = bx + (boxW - layout.width) * 0.5f;
+            float ty = boxBottom + boxH * 0.5f + smallFont.getCapHeight() * 0.5f;
+            smallFont.setColor(active ? UiTheme.SELECT_TEXT : UiTheme.TEXT_DISABLED);
+            smallFont.draw(batch, fittedTitle, tx, ty);
+
+            String displayVal = (val != null && !val.isEmpty()) ? val : "-";
+            String fittedVal = truncateToWidth(displayVal, boxW, smallMeasurer);
+            layout.setText(smallFont, fittedVal);
+            float vx = bx + (boxW - layout.width) * 0.5f;
+            float vy = boxBottom - 8f;
+            smallFont.setColor((val != null && !val.isEmpty()) ? UiTheme.GOLD_TEXT : UiTheme.TEXT_DISABLED);
+            smallFont.draw(batch, fittedVal, vx, vy);
+        }
+    }
+
+    /** 魔改造済ピルバッジ（図形パス）。 */
+    private void drawCustomizedBadgeShape(float rightEdgeX, float centerY, float badgeW) {
+        float bh = 20f;
+        float bx = rightEdgeX - badgeW;
+        float by = centerY - bh * 0.5f;
+        shapes.setColor(CUSTOM_BADGE_BG);
+        shapes.rect(bx, by, badgeW, bh);
+        shapes.setColor(UiTheme.SELECT_ACCENT);
+        shapes.rect(bx, by + bh - 1f, badgeW, 1f);
+        shapes.rect(bx, by, badgeW, 1f);
+        shapes.rect(bx, by, 1f, bh);
+        shapes.rect(bx + badgeW - 1f, by, 1f, bh);
+    }
+
+    /** 魔改造済ピルバッジ（文字パス）。 */
+    private void drawCustomizedBadgeText(float rightEdgeX, float centerY, float badgeW) {
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        String badge = Localization.t("custom.badge_customized");
+        layout.setText(smallFont, badge);
+        float tx = rightEdgeX - badgeW + (badgeW - layout.width) * 0.5f;
+        float ty = centerY + smallFont.getCapHeight() * 0.5f;
+        smallFont.setColor(UiTheme.GOLD_TEXT);
+        smallFont.draw(batch, badge, tx, ty);
+    }
+
+    /** アイテム詳細枠の背景描画（図形パス）。 */
+    private void drawCustomDetailBoxShape(float x0, float boxBottom, float panelW, float boxH, Item item) {
+        float bx = x0 + MENU_PAD_X;
+        float bw = panelW - MENU_PAD_X * 2f;
+        shapes.setColor(CUSTOM_SUBPANEL_BG);
+        shapes.rect(bx, boxBottom, bw, boxH);
+        shapes.setColor(UiTheme.BORDER_SUBTLE);
+        shapes.rect(bx, boxBottom + boxH - 1.2f, bw, 1.2f);
+        shapes.rect(bx, boxBottom, bw, 1.2f);
+        shapes.rect(bx, boxBottom, 1.2f, boxH);
+        shapes.rect(bx + bw - 1.2f, boxBottom, 1.2f, boxH);
+        if (CustomShop.isCustomized(item)) {
+            drawCustomizedBadgeShape(bx + bw - 10f, boxBottom + boxH - 18f, 76f);
+        }
+    }
+
+    /** アイテム詳細枠の文字描画（名前・カテゴリ・性能・強化値・付与効果・合成効果・説明）。 */
+    private void drawCustomDetailBoxText(float x0, float boxBottom, float panelW, float boxH, Item item) {
+        if (item == null) {
+            return;
+        }
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        float bx = x0 + MENU_PAD_X;
+        float bw = panelW - MENU_PAD_X * 2f;
+        float tx = bx + 12f;
+        float maxW = bw - 24f;
+        float topY = boxBottom + boxH - 10f;
+
+        // 1行目: 詳細 <アイテム名> + [魔改造済]
+        String headerPrefix = Localization.t("custom.detail_header") + "  ";
+        float prefixW = smallMeasurer.measure(headerPrefix);
+        float nameMaxW = maxW - prefixW - (CustomShop.isCustomized(item) ? 84f : 0f);
+        smallFont.setColor(UiTheme.GOLD_TEXT);
+        smallFont.draw(batch, headerPrefix, tx, topY);
+        smallFont.setColor(UiTheme.TEXT_PRIMARY);
+        smallFont.draw(batch, truncateToWidth(item.kind.label(), nameMaxW, smallMeasurer), tx + prefixW, topY);
+        if (CustomShop.isCustomized(item)) {
+            drawCustomizedBadgeText(bx + bw - 10f, boxBottom + boxH - 18f, 76f);
+        }
+
+        // 2行目: カテゴリ・性能・強化値
+        float line2Y = topY - 24f;
+        String statsLine;
+        if (item.kind.type == Item.Type.WEAPON) {
+            statsLine = item.kind.category().label() + "  ATK +" + item.effectiveAttackBonus()
+                    + "  " + Localization.t("custom.detail_enhance", Item.formatEnhanceSigned(item.enhanceLevel));
+        } else if (item.kind.type == Item.Type.ARMOR) {
+            statsLine = item.kind.category().label() + "  DEF +" + item.effectiveDefenseBonus()
+                    + "  " + Localization.t("custom.detail_enhance", Item.formatEnhanceSigned(item.enhanceLevel));
+        } else {
+            statsLine = item.kind.category().label() + "  " + formatInventoryEffectLine(item);
+        }
+        smallFont.setColor(item.enhanceLevel < 0 ? UiTheme.DANGER_TEXT : UiTheme.TEXT_SECONDARY);
+        smallFont.draw(batch, truncateToWidth(statsLine, maxW, smallMeasurer), tx, line2Y);
+
+        // 3行目: 付与効果
+        float line3Y = topY - 48f;
+        String fxStr = item.effects.isEmpty()
+                ? Localization.t("custom.detail_none")
+                : CustomShop.formatEffectList(item.effects);
+        String effectsLine = Localization.t("custom.detail_effects", fxStr);
+        smallFont.setColor(item.effects.isEmpty() ? UiTheme.TEXT_MUTED : UiTheme.TEXT_SECONDARY);
+        smallFont.draw(batch, truncateToWidth(effectsLine, maxW, smallMeasurer), tx, line3Y);
+
+        // 4行目: 合成効果（あれば効果名＋発動率＋説明）
+        float line4Y = topY - 72f;
+        if (item.comboEffect != null) {
+            String comboInfo = Localization.t("custom.detail_combo",
+                    item.comboEffect.labelWithRate(item.comboBonusPercent))
+                    + "  " + item.comboEffect.description();
+            smallFont.setColor(UiTheme.WARNING_TEXT);
+            smallFont.draw(batch, truncateToWidth(comboInfo, maxW, smallMeasurer), tx, line4Y);
+        } else {
+            String comboNone = Localization.t("custom.detail_combo", Localization.t("custom.detail_none"));
+            smallFont.setColor(UiTheme.TEXT_MUTED);
+            smallFont.draw(batch, truncateToWidth(comboNone, maxW, smallMeasurer), tx, line4Y);
+        }
+
+        // 5行目: 説明・メタ情報（高さに余裕がある場合）
+        float line5Y = topY - 96f;
+        if (line5Y - 14f >= boxBottom) {
+            String meta = (item.kind.type == Item.Type.WEAPON || item.kind.type == Item.Type.ARMOR)
+                    ? formatInventoryEffectLine(item) + "  " + formatInventoryMetaLine(item)
+                    : formatInventoryMetaLine(item);
+            smallFont.setColor(UiTheme.TEXT_META);
+            smallFont.draw(batch, truncateToWidth(meta, maxW, smallMeasurer), tx, line5Y);
+        }
+    }
+
+    /** 1. 入口メニュー（魔改造する／修理する／やめる）。 */
+    private void drawCustomShopEntry(float x0, float y0, float panelW, float panelH,
+                                     CustomShopSession session, FloorEvent floorEvent) {
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        int sel = session.entryCursor();
+        float selY = customEntryRowY(y0, sel);
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
-        drawDivider(x0, panelW, y0 - 108f);
-        drawDivider(x0, panelW, descDividerY);
-        if (showRepairBtn) {
-            float bx = customShopRepairButtonX(x0, panelW);
-            float by = customShopRepairButtonY(y0);
-            if (canAffordRepair) {
-                shapes.setColor(UiTheme.TAB_ACTIVE_BG);
-            } else {
-                shapes.setColor(0.95f, 0.48f, 0.44f, 0.18f);
-            }
-            shapes.rect(bx, by, CUSTOM_REPAIR_BTN_W, CUSTOM_REPAIR_BTN_H);
-            if (canAffordRepair) {
-                shapes.setColor(UiTheme.SELECT_ACCENT);
-            } else {
-                shapes.setColor(UiTheme.DANGER_TEXT);
-            }
-            shapes.rect(bx, by, CUSTOM_REPAIR_BTN_W, 2f);
-            shapes.rect(bx, by + CUSTOM_REPAIR_BTN_H - 2f, CUSTOM_REPAIR_BTN_W, 2f);
-            shapes.rect(bx, by, 2f, CUSTOM_REPAIR_BTN_H);
-            shapes.rect(bx + CUSTOM_REPAIR_BTN_W - 2f, by, 2f, CUSTOM_REPAIR_BTN_H);
+        drawCustomShopPanelFrameShapes(x0, y0, panelW, panelH);
+        UiTheme.drawSelectionRow(shapes, x0 + 16f, selY, panelW - 32f, CUSTOM_ENTRY_ROW_H);
+        drawSelectionCursor(x0 + MENU_PAD_X + 6f, selY + CUSTOM_ENTRY_ROW_H * 0.5f,
+                MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        String title = DepositNpc.NpcKind.BLACKSMITH.label()
+                + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
+        drawCustomShopHeaderAndFooter(x0, y0, panelW, panelH, title, Localization.t("custom.footer_entry"));
+
+        smallFont.setColor(UiTheme.TEXT_SECONDARY);
+        smallFont.draw(batch, Localization.t("custom.entry_prompt"), x0 + MENU_PAD_X, y0 - 74f);
+
+        float textX = x0 + MENU_TEXT_X_OFFSET + 6f;
+        for (int i = 0; i < CustomShopSession.ENTRY_OPTION_COUNT; i++) {
+            float ry = customEntryRowY(y0, i);
+            float baseline = ry + CUSTOM_ENTRY_ROW_H * 0.5f + hudFont.getCapHeight() * 0.5f;
+            String label = (i == CustomShopSession.ENTRY_CUSTOMIZE)
+                    ? Localization.t("custom.entry_customize")
+                    : (i == CustomShopSession.ENTRY_REPAIR
+                            ? Localization.t("custom.entry_repair")
+                            : Localization.t("custom.entry_leave"));
+            hudFont.setColor(i == sel ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
+            hudFont.draw(batch, label, textX, baseline);
         }
-        if (!items.isEmpty()) {
-            int sel = Math.max(0, Math.min(selectedIndex, items.size() - 1));
-            int visIdx = sel - start;
-            if (visIdx >= 0 && visIdx < visibleCount) {
-                float selBaseline = npcDepositRowBaseline(y0, lineH, visIdx);
-                UiTheme.drawSelectionRow(shapes, x0 + 12f, selBaseline - 23f, panelW - 24f, lineH);
-                drawSelectionCursor(x0 + MENU_PAD_X, selBaseline - hudFont.getCapHeight() * 0.5f,
+        hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    /** 2. 修理画面（マイナス強化値装備リスト＋詳細枠＋修理費用＋修理する／ひとつ前に戻る）。 */
+    private void drawCustomShopRepair(float x0, float y0, float panelW, float panelH,
+                                      List<Item> allItems, Item equippedWeapon, Item equippedArmor,
+                                      CustomShopSession session, FloorEvent floorEvent, int playerGold) {
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        List<Item> repairable = session.collectRepairableItems(allItems);
+        int sel = session.repairCursor();
+        Item selected = !repairable.isEmpty() ? repairable.get(sel) : null;
+        int start = customShopWindowStart(sel, repairable.size(), CUSTOM_REPAIR_VISIBLE_ROWS);
+        int end = Math.min(repairable.size(), start + CUSTOM_REPAIR_VISIBLE_ROWS);
+
+        int repairFee = selected != null ? CustomShop.repairFeeFor(selected, floorEvent) : 0;
+        int rawFee = selected != null ? CustomShop.repairFeeFor(selected, FloorEvent.NONE) : 0;
+        boolean isSale = floorEvent == FloorEvent.SALE && selected != null && rawFee > repairFee;
+        boolean canRepair = selected != null && playerGold >= repairFee;
+
+        float detailBoxH = 122f;
+        float detailBoxBottom = y0 - 344f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        drawCustomShopPanelFrameShapes(x0, y0, panelW, panelH);
+
+        if (!repairable.isEmpty()) {
+            int visSel = sel - start;
+            if (visSel >= 0 && visSel < CUSTOM_REPAIR_VISIBLE_ROWS) {
+                float ry = customListRowY(y0, false, visSel);
+                UiTheme.drawSelectionRow(shapes, x0 + 14f, ry, panelW - 28f, CUSTOM_LIST_ROW_H);
+                drawSelectionCursor(x0 + MENU_PAD_X + 2f, ry + CUSTOM_LIST_ROW_H * 0.5f,
                         MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
             }
+            for (int i = start; i < end; i++) {
+                if (CustomShop.isCustomized(repairable.get(i))) {
+                    float ry = customListRowY(y0, false, i - start);
+                    drawCustomizedBadgeShape(x0 + panelW - MENU_PAD_X - 4f, ry + CUSTOM_LIST_ROW_H * 0.5f, 76f);
+                }
+            }
+        }
+        drawCustomDetailBoxShape(x0, detailBoxBottom, panelW, detailBoxH, selected);
+
+        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_PRIMARY, customBtnGeom);
+        drawCustomShopButtonShape(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                true, session.repairAction() == CustomShopSession.ACTION_PRIMARY, canRepair);
+        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_BACK, customBtnGeom);
+        drawCustomShopButtonShape(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                false, session.repairAction() == CustomShopSession.ACTION_BACK, true);
+
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        // 文字描画
+        float strikeX = 0f;
+        float strikeY = 0f;
+        float strikeW = 0f;
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        drawCustomShopHeaderAndFooter(x0, y0, panelW, panelH,
+                Localization.t("custom.title_repair"), Localization.t("custom.footer_repair"));
+
+        smallFont.setColor(UiTheme.TEXT_SECONDARY);
+        smallFont.draw(batch, Localization.t("custom.repair_prompt"), x0 + MENU_PAD_X, y0 - 66f);
+
+        float textX = x0 + MENU_TEXT_X_OFFSET;
+        if (repairable.isEmpty()) {
+            hudFont.setColor(UiTheme.TEXT_MUTED);
+            hudFont.draw(batch, Localization.t("custom.repair_empty"), textX, y0 - 110f);
+        } else {
+            TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
+            String equippedTag = Localization.t("npc.tag_equipped");
+            float prefixW = listMeasurer.measure(equippedTag + " ");
+            for (int i = start; i < end; i++) {
+                Item it = repairable.get(i);
+                float ry = customListRowY(y0, false, i - start);
+                float baseline = ry + CUSTOM_LIST_ROW_H * 0.5f + hudFont.getCapHeight() * 0.5f;
+                boolean isSel = (i == sel);
+                boolean equipped = (it == equippedWeapon || it == equippedArmor);
+                boolean customized = CustomShop.isCustomized(it);
+                float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW) - (customized ? 86f : 0f);
+                String rowText = formatNpcItemRowText(it, "", maxBodyW, listMeasurer);
+                hudFont.setColor(UiTheme.rowTextColor(isSel, true, equipped, false));
+                if (equipped) {
+                    hudFont.draw(batch, equippedTag, textX, baseline);
+                }
+                hudFont.draw(batch, rowText, textX + prefixW, baseline);
+                if (customized) {
+                    drawCustomizedBadgeText(x0 + panelW - MENU_PAD_X - 4f, ry + CUSTOM_LIST_ROW_H * 0.5f, 76f);
+                }
+            }
+            drawCustomDetailBoxText(x0, detailBoxBottom, panelW, detailBoxH, selected);
+
+            // 修理費用表示エリア
+            float costY = detailBoxBottom - 16f;
+            TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+            smallFont.setColor(UiTheme.TEXT_MUTED);
+            smallFont.draw(batch, Localization.t("custom.repair_cost_label"), x0 + MENU_PAD_X, costY - 4f);
+
+            String feeStr = Localization.formatCurrency(repairFee);
+            hudFont.setColor(canRepair ? (isSale ? UiTheme.DANGER_TEXT : UiTheme.GOLD_TEXT) : UiTheme.DANGER_TEXT);
+            float feeX = x0 + MENU_PAD_X + 104f;
+            hudFont.draw(batch, feeStr, feeX, costY);
+            if (isSale) {
+                layout.setText(hudFont, feeStr);
+                smallFont.setColor(UiTheme.DANGER_TEXT);
+                smallFont.draw(batch, Localization.t("custom.sale_inline"), feeX + layout.width + 12f, costY - 4f);
+                String regPrefix = Localization.t("custom.regular_price_label") + " ";
+                String regPrice = Localization.formatCurrency(rawFee);
+                float regY = costY - 26f;
+                smallFont.setColor(UiTheme.TEXT_MUTED);
+                smallFont.draw(batch, regPrefix + regPrice, feeX, regY);
+                strikeX = feeX + smallMeasurer.measure(regPrefix);
+                strikeW = smallMeasurer.measure(regPrice);
+                strikeY = regY - smallFont.getCapHeight() * 0.42f;
+            }
+            String restoreNote = Localization.t("custom.repair_restore_note",
+                    Item.formatEnhanceSigned(selected.enhanceLevel));
+            smallFont.setColor(UiTheme.TEXT_SECONDARY);
+            smallFont.draw(batch, restoreNote, x0 + MENU_PAD_X, costY - (isSale ? 48f : 32f));
+
+            String goldStr = Localization.t("custom.confirm_gold", Localization.formatCurrency(playerGold));
+            layout.setText(smallFont, goldStr);
+            smallFont.setColor(canRepair ? UiTheme.TEXT_META : UiTheme.DANGER_TEXT);
+            smallFont.draw(batch, goldStr, x0 + panelW - MENU_PAD_X - layout.width, costY - 4f);
+        }
+
+        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_PRIMARY, customBtnGeom);
+        drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                Localization.t("custom.btn_do_repair"), true,
+                session.repairAction() == CustomShopSession.ACTION_PRIMARY, canRepair);
+        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_BACK, customBtnGeom);
+        drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                Localization.t("custom.btn_back"), false,
+                session.repairAction() == CustomShopSession.ACTION_BACK, true);
+
+        hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
+        batch.end();
+
+        if (isSale && strikeW > 0f) {
+            shapes.setProjectionMatrix(camera.combined);
+            shapes.begin(ShapeRenderer.ShapeType.Filled);
+            shapes.setColor(UiTheme.TEXT_MUTED);
+            shapes.rect(strikeX, strikeY, strikeW, 1.5f);
+            shapes.end();
+        }
+    }
+
+    /** 3・4. 魔改造 ステップ1（ベース選択）・ステップ2（くっつけるアイテム選択）。費用・強化変化タグは表示しない。 */
+    private void drawCustomShopItemSelect(float x0, float y0, float panelW, float panelH,
+                                          List<Item> items, Item equippedWeapon, Item equippedArmor,
+                                          CustomShopSession session, boolean isStep2) {
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        int sel = items.isEmpty() ? 0 : Math.max(0, Math.min(session.itemCursor(), items.size() - 1));
+        Item highlighted = !items.isEmpty() ? items.get(sel) : null;
+        int start = customShopWindowStart(sel, items.size(), CUSTOM_LIST_VISIBLE_ROWS);
+        int end = Math.min(items.size(), start + CUSTOM_LIST_VISIBLE_ROWS);
+        int baseIdx = session.baseIndex();
+        String baseVal = (isStep2 && baseIdx >= 0 && baseIdx < items.size())
+                ? items.get(baseIdx).kind.label() : "";
+
+        float detailBoxH = 122f;
+        float detailBoxBottom = y0 - panelH + CUSTOM_FOOTER_DIVIDER_FROM_BOTTOM + 8f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        drawCustomShopPanelFrameShapes(x0, y0, panelW, panelH);
+        drawCustomShopFlowchartShapes(x0, y0, panelW, isStep2 ? 2 : 1);
+
+        if (!items.isEmpty()) {
+            int visSel = sel - start;
+            if (visSel >= 0 && visSel < CUSTOM_LIST_VISIBLE_ROWS) {
+                float ry = customListRowY(y0, true, visSel);
+                UiTheme.drawSelectionRow(shapes, x0 + 14f, ry, panelW - 28f, CUSTOM_LIST_ROW_H);
+                drawSelectionCursor(x0 + MENU_PAD_X + 2f, ry + CUSTOM_LIST_ROW_H * 0.5f,
+                        MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
+            }
+            for (int i = start; i < end; i++) {
+                if (CustomShop.isCustomized(items.get(i))) {
+                    float ry = customListRowY(y0, true, i - start);
+                    drawCustomizedBadgeShape(x0 + panelW - MENU_PAD_X - 4f, ry + CUSTOM_LIST_ROW_H * 0.5f, 76f);
+                }
+            }
+        }
+        drawCustomDetailBoxShape(x0, detailBoxBottom, panelW, detailBoxH, highlighted);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        drawCustomShopHeaderAndFooter(x0, y0, panelW, panelH,
+                Localization.t("custom.title_customize"),
+                Localization.t(isStep2 ? "custom.footer_step2" : "custom.footer_step1"));
+        drawCustomShopFlowchartText(x0, y0, panelW, isStep2 ? 2 : 1, baseVal, "", "", "");
+
+        smallFont.setColor(UiTheme.TEXT_SECONDARY);
+        smallFont.draw(batch,
+                Localization.t(isStep2 ? "custom.step2_prompt" : "custom.step1_prompt"),
+                x0 + MENU_PAD_X, y0 - 136f);
+
+        float textX = x0 + MENU_TEXT_X_OFFSET;
+        if (items.isEmpty()) {
+            hudFont.setColor(UiTheme.TEXT_MUTED);
+            hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, y0 - 178f);
+        } else {
+            TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
+            String equippedTag = Localization.t("npc.tag_equipped");
+            float prefixW = listMeasurer.measure(equippedTag + " ");
+            for (int i = start; i < end; i++) {
+                Item it = items.get(i);
+                float ry = customListRowY(y0, true, i - start);
+                float baseline = ry + CUSTOM_LIST_ROW_H * 0.5f + hudFont.getCapHeight() * 0.5f;
+                boolean isSel = (i == sel);
+                boolean equipped = (it == equippedWeapon || it == equippedArmor);
+                boolean customized = CustomShop.isCustomized(it);
+                boolean selectable;
+                String statusTag = "";
+                if (!isStep2) {
+                    selectable = CustomShop.isEligibleBase(it) && items.size() >= 2;
+                    if (!CustomShop.isEligibleBase(it)) {
+                        statusTag = Localization.t("npc.tag_invalid");
+                    } else if (it.enhanceLevel >= Item.MAX_ENHANCE) {
+                        statusTag = Localization.t("npc.tag_max");
+                    }
+                } else {
+                    selectable = (i != baseIdx);
+                    if (i == baseIdx) {
+                        statusTag = Localization.t("custom.tag_base");
+                    }
+                }
+                float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW) - (customized ? 86f : 0f);
+                String rowText = formatNpcItemRowText(it, statusTag, maxBodyW, listMeasurer);
+                hudFont.setColor(selectable
+                        ? UiTheme.rowTextColor(isSel, it.enhanceLevel < 0, equipped, false)
+                        : UiTheme.TEXT_DISABLED);
+                if (equipped) {
+                    hudFont.draw(batch, equippedTag, textX, baseline);
+                }
+                hudFont.draw(batch, rowText, textX + prefixW, baseline);
+                if (customized) {
+                    drawCustomizedBadgeText(x0 + panelW - MENU_PAD_X - 4f, ry + CUSTOM_LIST_ROW_H * 0.5f, 76f);
+                }
+            }
+            drawCustomDetailBoxText(x0, detailBoxBottom, panelW, detailBoxH, highlighted);
+        }
+        hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    /** 5. 魔改造 ステップ3（合成効果を選択：ラジオボタン形式＋決定ボタン）。 */
+    private void drawCustomShopComboStep(float x0, float y0, float panelW, float panelH,
+                                         List<Item> items, CustomShopSession session, FloorEvent floorEvent) {
+        CustomShop.Preview prev = session.currentPreview(items, floorEvent);
+        if (prev == null) {
+            return;
+        }
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        boolean hasTwo = prev.canChooseComboKeepOrReplace;
+        int radioCount = hasTwo ? 2 : 1;
+        int cursor = session.comboCursor();
+        boolean replace = session.replaceCombo();
+
+        String baseVal = prev.base.kind.label();
+        String matVal = prev.material.kind.label();
+        String comboVal = (hasTwo && !replace)
+                ? Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label())
+                : (hasTwo
+                        ? Localization.t("custom.combo_replace_tag", prev.candidateComboEffect.label())
+                        : Localization.t("custom.combo_new_tag", prev.candidateComboEffect.label()));
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        drawCustomShopPanelFrameShapes(x0, y0, panelW, panelH);
+        drawCustomShopFlowchartShapes(x0, y0, panelW, 3);
+
+        float cardX = x0 + MENU_PAD_X;
+        float cardW = panelW - MENU_PAD_X * 2f;
+        for (int i = 0; i < radioCount; i++) {
+            float cy = customComboCardY(y0, i);
+            boolean checked = hasTwo ? (i == 0 ? !replace : replace) : true;
+            boolean focused = (cursor == i);
+            shapes.setColor(checked ? CUSTOM_RADIO_ACTIVE_BG : CUSTOM_RADIO_INACTIVE_BG);
+            shapes.rect(cardX, cy, cardW, CUSTOM_COMBO_CARD_H);
+            Color border = (focused || checked) ? UiTheme.SELECT_ACCENT : UiTheme.BORDER_SUBTLE;
+            float b = focused ? 2.5f : 1.5f;
+            shapes.setColor(border);
+            shapes.rect(cardX, cy + CUSTOM_COMBO_CARD_H - b, cardW, b);
+            shapes.rect(cardX, cy, cardW, b);
+            shapes.rect(cardX, cy, b, CUSTOM_COMBO_CARD_H);
+            shapes.rect(cardX + cardW - b, cy, b, CUSTOM_COMBO_CARD_H);
+
+            // ラジオ丸アイコン
+            float rx = cardX + 22f;
+            float ry = cy + CUSTOM_COMBO_CARD_H - 22f;
+            shapes.setColor(checked ? UiTheme.SELECT_ACCENT : UiTheme.TEXT_MUTED);
+            shapes.circle(rx, ry, 8f, 16);
+            shapes.setColor(checked ? CUSTOM_RADIO_ACTIVE_BG : CUSTOM_RADIO_INACTIVE_BG);
+            shapes.circle(rx, ry, 5.5f, 16);
+            if (checked) {
+                shapes.setColor(UiTheme.SELECT_ACCENT);
+                shapes.circle(rx, ry, 3.8f, 14);
+            }
+        }
+
+        customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
+        boolean decideFocused = (cursor == radioCount);
+        drawCustomShopButtonShape(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                true, decideFocused, true);
+        if (decideFocused) {
+            drawSelectionCursor(customBtnGeom[0] + 18f, customBtnGeom[1] + customBtnGeom[3] * 0.5f,
+                    MENU_CURSOR_SIZE, CUSTOM_CTA_INK);
         }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        hudFont.setColor(kind.r, kind.g, kind.b, 1f);
-        String title = kind.label()
-                + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
-        hudFont.draw(batch, title, x0 + MENU_PAD_X, y0 - 24f);
-        smallFont.setColor(UiTheme.TEXT_SECONDARY);
-        String stepDesc = step == 1 && feeRef != null
-                ? Localization.t("custom.step_material", DepositNpc.formatItemName(feeRef))
-                : Localization.t("custom.step_base");
-        smallFont.draw(batch, stepDesc, x0 + MENU_PAD_X, y0 - 56f);
-        if (showRepairBtn) {
-            float bx = customShopRepairButtonX(x0, panelW);
-            float by = customShopRepairButtonY(y0);
-            String repairLabel = Localization.t("custom.repair_button",
-                    Localization.formatCurrency(repairFee));
-            layout.setText(smallFont, repairLabel);
-            float rx = bx + (CUSTOM_REPAIR_BTN_W - layout.width) / 2f;
-            float ry = by + CUSTOM_REPAIR_BTN_H / 2f + smallFont.getCapHeight() / 2f;
-            smallFont.setColor(canAffordRepair ? UiTheme.GOLD_TEXT : UiTheme.DANGER_TEXT);
-            smallFont.draw(batch, repairLabel, rx, ry);
-        }
-        smallFont.setColor(playerGold >= fee ? UiTheme.GOLD_TEXT : UiTheme.DANGER_TEXT);
-        smallFont.draw(batch, Localization.t("npc.header",
-                Localization.formatCurrency(playerGold), Localization.formatCurrency(fee),
-                inventory.size(), MallScreen.MAX_INVENTORY), x0 + MENU_PAD_X, y0 - 82f);
+        drawCustomShopHeaderAndFooter(x0, y0, panelW, panelH,
+                Localization.t("custom.title_customize"), Localization.t("custom.footer_step3"));
+        drawCustomShopFlowchartText(x0, y0, panelW, 3, baseVal, matVal, comboVal, "");
 
-        float textX = x0 + MENU_TEXT_X_OFFSET;
-        if (items.isEmpty()) {
-            hudFont.setColor(UiTheme.TEXT_MUTED);
-            hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, npcDepositRowBaseline(y0, lineH, 0));
-        } else {
-            final BitmapFont listFont = hudFont;
-            TextWidthMeasurer listMeasurer = fontWidthMeasurer(listFont);
-            String equippedTag = Localization.t("npc.tag_equipped");
-            float prefixW = listMeasurer.measure(equippedTag + " ");
-            float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW);
-            int end = Math.min(items.size(), start + NPC_DEPOSIT_MAX_ROWS);
-            for (int i = start; i < end; i++) {
-                float rowY = npcDepositRowBaseline(y0, lineH, i - start);
-                Item it = items.get(i);
-                boolean selected = (i == selectedIndex);
-                boolean equipped = (it == equippedWeapon || it == equippedArmor);
-                boolean selectable;
-                String statusTag = "";
-                if (step == 0) {
-                    boolean elig = CustomShop.isEligibleBase(it);
-                    selectable = CustomShop.isBaseRowSelectable(it, items.size(), playerGold, floorEvent);
-                    if (!elig) {
-                        statusTag = Localization.t("npc.tag_invalid");
-                    } else if (it.enhanceLevel >= Item.MAX_ENHANCE) {
-                        statusTag = Localization.t("npc.tag_max");
-                    }
-                } else {
-                    selectable = (i != baseIndex);
-                    if (i == baseIndex) {
-                        statusTag = Localization.t("custom.tag_base");
-                    }
-                }
-                String rowText = formatNpcItemRowText(it, statusTag, maxBodyW, listMeasurer);
-                hudFont.setColor(selectable
-                        ? UiTheme.rowTextColor(selected, it.enhanceLevel < 0, equipped, false)
-                        : UiTheme.TEXT_DISABLED);
-                if (equipped) {
-                    hudFont.draw(batch, equippedTag, textX, rowY);
-                }
-                hudFont.draw(batch, rowText, textX + prefixW, rowY);
+        smallFont.setColor(UiTheme.TEXT_SECONDARY);
+        smallFont.draw(batch, Localization.t("custom.step3_prompt"), x0 + MENU_PAD_X, y0 - 136f);
+
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
+        float textMaxW = cardW - 56f;
+        for (int i = 0; i < radioCount; i++) {
+            float cy = customComboCardY(y0, i);
+            boolean checked = hasTwo ? (i == 0 ? !replace : replace) : true;
+            String radioTitle;
+            ComboEffect effect;
+            int rate;
+            if (hasTwo && i == 0) {
+                radioTitle = Localization.t("custom.combo_keep_radio");
+                effect = prev.existingComboEffect;
+                rate = prev.existingComboRatePercent;
+            } else if (hasTwo) {
+                radioTitle = Localization.t("custom.combo_replace_radio");
+                effect = prev.candidateComboEffect;
+                rate = prev.candidateComboRatePercent;
+            } else {
+                radioTitle = Localization.t("custom.combo_new_radio");
+                effect = prev.candidateComboEffect;
+                rate = prev.candidateComboRatePercent;
             }
-            drawNpcItemDescriptionFooter(smallFont, highlighted, x0, panelW, descDividerY);
+            hudFont.setColor(checked ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
+            String comboLine = radioTitle;
+            hudFont.draw(batch, truncateToWidth(comboLine, textMaxW, listMeasurer),
+                    cardX + 40f, cy + CUSTOM_COMBO_CARD_H - 12f);
+
+            if (effect != null) {
+                String rateText = Localization.t("custom.combo_rate", rate);
+                layout.setText(smallFont, rateText);
+                float rateW = layout.width;
+                smallFont.setColor(UiTheme.GOLD_TEXT);
+                smallFont.draw(batch, truncateToWidth(effect.label(), textMaxW - rateW - 16f, smallMeasurer),
+                        cardX + 40f, cy + CUSTOM_COMBO_CARD_H - 42f);
+                smallFont.setColor(UiTheme.TEXT_SECONDARY);
+                smallFont.draw(batch, rateText, cardX + cardW - 16f - rateW, cy + CUSTOM_COMBO_CARD_H - 42f);
+                smallFont.setColor(UiTheme.TEXT_META);
+                smallFont.draw(batch, truncateToWidth(effect.description(), textMaxW, smallMeasurer),
+                        cardX + 40f, cy + CUSTOM_COMBO_CARD_H - 64f);
+            }
         }
+
+        customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
+        drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                Localization.t("custom.btn_decide"), true, decideFocused, true);
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);
         batch.end();
+    }
+
+    /** 6. 魔改造 ステップ4（付与効果を選択：チェックボックス形式＋選択中件数＋決定ボタン）。合成効果・費用は載せない。 */
+    private void drawCustomShopEffectsStep(float x0, float y0, float panelW, float panelH,
+                                           List<Item> items, CustomShopSession session, FloorEvent floorEvent) {
+        CustomShop.Preview prev = session.currentPreview(items, floorEvent);
+        if (prev == null) {
+            return;
+        }
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        List<CustomShop.EffectCandidate> cands = prev.effectCandidates;
+        int candCount = cands.size();
+        boolean[] mask = session.effectMask();
+        int selCount = session.selectedEffectCount();
+        int required = CustomShop.requiredEffectSelectionCount(candCount);
+        boolean ready = session.isEffectSelectionReady();
+        int cursor = session.effectCursor();
+        boolean decideFocused = (cursor == candCount);
+
+        boolean hasTwo = prev.canChooseComboKeepOrReplace;
+        String baseVal = prev.base.kind.label();
+        String matVal = prev.material.kind.label();
+        String comboVal = (hasTwo && !session.replaceCombo())
+                ? Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label())
+                : (prev.candidateComboEffect != null ? prev.candidateComboEffect.label() : "");
+        String fxFlowVal = candCount == 0
+                ? Localization.t("custom.no_effects")
+                : Localization.t("custom.effects_flow_count", selCount);
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        drawCustomShopPanelFrameShapes(x0, y0, panelW, panelH);
+        drawCustomShopFlowchartShapes(x0, y0, panelW, 4);
+
+        float rowX = x0 + MENU_PAD_X;
+        float rowW = panelW - MENU_PAD_X * 2f;
+        int drawCount = Math.min(4, candCount);
+        for (int i = 0; i < drawCount; i++) {
+            float ry = customEffectRowY(y0, i);
+            boolean checked = i < mask.length && mask[i];
+            boolean focused = (cursor == i);
+            if (focused) {
+                UiTheme.drawSelectionRow(shapes, rowX - 4f, ry + 2f, rowW + 8f, CUSTOM_EFFECT_ROW_H - 4f);
+            }
+            // チェックボックス枠
+            float cbSize = 20f;
+            float cbX = rowX + 6f;
+            float cbY = ry + CUSTOM_EFFECT_ROW_H - 28f;
+            shapes.setColor(checked ? CUSTOM_FLOW_ACTIVE_BG : CUSTOM_SUBPANEL_BG);
+            shapes.rect(cbX, cbY, cbSize, cbSize);
+            shapes.setColor(checked ? UiTheme.SELECT_ACCENT : UiTheme.BORDER_SUBTLE);
+            shapes.rect(cbX, cbY + cbSize - 1.5f, cbSize, 1.5f);
+            shapes.rect(cbX, cbY, cbSize, 1.5f);
+            shapes.rect(cbX, cbY, 1.5f, cbSize);
+            shapes.rect(cbX + cbSize - 1.5f, cbY, 1.5f, cbSize);
+            if (checked) {
+                shapes.setColor(UiTheme.SELECT_TEXT);
+                shapes.rect(cbX + 5f, cbY + 5f, cbSize - 10f, cbSize - 10f);
+            }
+        }
+
+        customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
+        drawCustomShopButtonShape(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                true, decideFocused, ready);
+        if (decideFocused && ready) {
+            drawSelectionCursor(customBtnGeom[0] + 18f, customBtnGeom[1] + customBtnGeom[3] * 0.5f,
+                    MENU_CURSOR_SIZE, CUSTOM_CTA_INK);
+        }
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        drawCustomShopHeaderAndFooter(x0, y0, panelW, panelH,
+                Localization.t("custom.title_customize"), Localization.t("custom.footer_step4"));
+        drawCustomShopFlowchartText(x0, y0, panelW, 4, baseVal, matVal, comboVal, fxFlowVal);
+
+        smallFont.setColor(UiTheme.TEXT_SECONDARY);
+        smallFont.draw(batch, Localization.t("custom.step4_prompt"), x0 + MENU_PAD_X, y0 - 136f);
+
+        TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        float textMaxW = rowW - 44f;
+        if (candCount == 0) {
+            hudFont.setColor(UiTheme.TEXT_MUTED);
+            hudFont.draw(batch, Localization.t("custom.effects_empty"), rowX + 10f, y0 - 190f);
+        } else {
+            for (int i = 0; i < drawCount; i++) {
+                CustomShop.EffectCandidate cand = cands.get(i);
+                float ry = customEffectRowY(y0, i);
+                boolean checked = i < mask.length && mask[i];
+                String rowText = cand.effect.label() + "（" + cand.sourceItemName + "）";
+                hudFont.setColor(checked ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
+                hudFont.draw(batch, truncateToWidth(rowText, textMaxW, listMeasurer),
+                        rowX + 36f, ry + CUSTOM_EFFECT_ROW_H - 9f);
+                smallFont.setColor(UiTheme.TEXT_META);
+                smallFont.draw(batch, truncateToWidth(cand.effect.description(), textMaxW, smallMeasurer),
+                        rowX + 36f, ry + 15f);
+            }
+        }
+
+        // 選択中件数
+        String countText = Localization.t("custom.effects_selected_count", selCount, required);
+        smallFont.setColor(ready ? UiTheme.HEAL_TEXT : UiTheme.DANGER_TEXT);
+        smallFont.draw(batch, countText, rowX, y0 - panelH + CUSTOM_BUTTON_BOTTOM_GAP + CUSTOM_BUTTON_H + 22f);
+
+        customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
+        drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                Localization.t("custom.btn_decide"), true, decideFocused, ready);
+        hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
+    /** 7. 確認画面（フローチャート非表示・2列ラベル＋値・費用大＋セール時定価取り消し線・魔改造する／ひとつ前に戻る）。 */
+    private void drawCustomShopConfirm(float x0, float y0, float panelW, float panelH,
+                                       List<Item> items, CustomShopSession session,
+                                       FloorEvent floorEvent, int playerGold) {
+        CustomShop.Preview prev = session.currentPreview(items, floorEvent);
+        if (prev == null) {
+            return;
+        }
+        BitmapFont headingFont = Fonts.font;
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+
+        int fee = prev.fee;
+        int rawFee = CustomShop.feeFor(prev.base, FloorEvent.NONE);
+        boolean isSale = floorEvent == FloorEvent.SALE && rawFee > fee;
+        boolean canAfford = playerGold >= fee;
+
+        session.fillSelectedEffects(prev, customConfirmEffectsScratch);
+        String fx1 = customConfirmEffectsScratch.size() >= 1
+                ? customConfirmEffectsScratch.get(0).label() : Localization.t("custom.detail_none");
+        String fx2 = customConfirmEffectsScratch.size() >= 2
+                ? customConfirmEffectsScratch.get(1).label() : Localization.t("custom.detail_none");
+
+        boolean hasTwo = prev.canChooseComboKeepOrReplace;
+        String comboSummary;
+        if (hasTwo && !session.replaceCombo()) {
+            comboSummary = Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label());
+        } else if (hasTwo) {
+            comboSummary = Localization.t("custom.combo_replace_tag", prev.candidateComboEffect.label());
+        } else if (prev.candidateComboEffect != null) {
+            comboSummary = prev.candidateComboEffect.label();
+        } else {
+            comboSummary = Localization.t("custom.detail_none");
+        }
+
+        String enhanceSummary = prev.sameEquipment
+                ? Item.formatEnhanceSigned(prev.baseEnhance) + " → "
+                        + Item.formatEnhanceSigned(prev.guaranteedResultEnhance)
+                : Localization.t("custom.confirm_enhance_keep", Item.formatEnhanceSigned(prev.baseEnhance));
+
+        float costDividerY = y0 - 294f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        drawCustomShopPanelFrameShapes(x0, y0, panelW, panelH);
+        drawDivider(x0, panelW, costDividerY);
+
+        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_PRIMARY, customBtnGeom);
+        drawCustomShopButtonShape(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                true, session.confirmAction() == CustomShopSession.ACTION_PRIMARY, canAfford);
+        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_BACK, customBtnGeom);
+        drawCustomShopButtonShape(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                false, session.confirmAction() == CustomShopSession.ACTION_BACK, true);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        float strikeX = 0f;
+        float strikeY = 0f;
+        float strikeW = 0f;
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        drawCustomShopHeaderAndFooter(x0, y0, panelW, panelH,
+                Localization.t("custom.title_customize"), Localization.t("custom.footer_confirm"));
+
+        float labelX = x0 + MENU_PAD_X + 4f;
+        float valueX = x0 + 180f;
+        float valueMaxW = panelW - 180f - MENU_PAD_X;
+        float rowStartY = y0 - 74f;
+        float rowStep = 36f;
+        TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+
+        String[] labels = customConfirmLabelsScratch;
+        labels[0] = Localization.t("custom.confirm_base");
+        labels[1] = Localization.t("custom.confirm_material");
+        labels[2] = Localization.t("custom.confirm_enhance");
+        labels[3] = Localization.t("custom.confirm_combo");
+        labels[4] = Localization.t("custom.confirm_effect1");
+        labels[5] = Localization.t("custom.confirm_effect2");
+        String[] values = customConfirmValuesScratch;
+        values[0] = prev.base.kind.label();
+        values[1] = Localization.t("custom.confirm_consumed", prev.material.kind.label());
+        values[2] = enhanceSummary;
+        values[3] = comboSummary;
+        values[4] = fx1;
+        values[5] = fx2;
+        for (int i = 0; i < 6; i++) {
+            float ry = rowStartY - i * rowStep;
+            smallFont.setColor(UiTheme.TEXT_MUTED);
+            smallFont.draw(batch, labels[i], labelX, ry - 4f);
+            hudFont.setColor(UiTheme.TEXT_PRIMARY);
+            hudFont.draw(batch, truncateToWidth(values[i], valueMaxW, listMeasurer), valueX, ry);
+        }
+
+        // 費用セクション（大きく表示、タイムセール時は赤文字＋定価取り消し線）
+        float costY = costDividerY - 22f;
+        smallFont.setColor(UiTheme.TEXT_MUTED);
+        smallFont.draw(batch, Localization.t("custom.confirm_fee"), labelX, costY - 8f);
+
+        String feeStr = Localization.formatCurrency(fee);
+        Color feeColor = !canAfford ? UiTheme.DANGER_TEXT
+                : (isSale ? UiTheme.DANGER_TEXT : UiTheme.GOLD_TEXT);
+        headingFont.setColor(feeColor);
+        headingFont.draw(batch, feeStr, valueX, costY);
+        if (isSale) {
+            layout.setText(headingFont, feeStr);
+            smallFont.setColor(UiTheme.DANGER_TEXT);
+            smallFont.draw(batch, Localization.t("custom.sale_inline"), valueX + layout.width + 14f, costY - 8f);
+            String regPrefix = Localization.t("custom.regular_price_label") + " ";
+            String regPrice = Localization.formatCurrency(rawFee);
+            float regY = costY - 38f;
+            smallFont.setColor(UiTheme.TEXT_MUTED);
+            smallFont.draw(batch, regPrefix + regPrice, valueX, regY);
+            strikeX = valueX + smallMeasurer.measure(regPrefix);
+            strikeW = smallMeasurer.measure(regPrice);
+            strikeY = regY - smallFont.getCapHeight() * 0.42f;
+        }
+        String goldStr = Localization.t("custom.confirm_gold", Localization.formatCurrency(playerGold));
+        layout.setText(smallFont, goldStr);
+        smallFont.setColor(canAfford ? UiTheme.TEXT_META : UiTheme.DANGER_TEXT);
+        smallFont.draw(batch, goldStr, x0 + panelW - MENU_PAD_X - layout.width, costY - 8f);
+
+        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_PRIMARY, customBtnGeom);
+        drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                Localization.t("custom.btn_do_customize"), true,
+                session.confirmAction() == CustomShopSession.ACTION_PRIMARY, canAfford);
+        customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_BACK, customBtnGeom);
+        drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                Localization.t("custom.btn_back"), false,
+                session.confirmAction() == CustomShopSession.ACTION_BACK, true);
+
+        headingFont.setColor(Color.WHITE);
+        hudFont.setColor(Color.WHITE);
+        smallFont.setColor(Color.WHITE);
+        batch.end();
+
+        if (isSale && strikeW > 0f) {
+            shapes.setProjectionMatrix(camera.combined);
+            shapes.begin(ShapeRenderer.ShapeType.Filled);
+            shapes.setColor(UiTheme.TEXT_MUTED);
+            shapes.rect(strikeX, strikeY, strikeW, 1.5f);
+            shapes.end();
+        }
     }
 
     private static String shopEntryDescription(ShopMenu.Entry entry) {

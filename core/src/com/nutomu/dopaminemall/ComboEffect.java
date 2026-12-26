@@ -108,6 +108,10 @@ public final class ComboEffect {
             return Localization.t(nameKey);
         }
 
+        public String description() {
+            return Localization.t(nameKey + ".desc");
+        }
+
         /** ベース種別と素材カテゴリから該当する組み合わせ効果種別を返す（該当なしなら null）。 */
         public static Kind lookup(Item.Type baseType, MaterialCategory category) {
             if (baseType == null || category == null) {
@@ -314,6 +318,11 @@ public final class ComboEffect {
 
     public String label() {
         return kind.label();
+    }
+
+    /** 表示用の合成効果説明（現在言語、Issue #492）。 */
+    public String description() {
+        return kind.description();
     }
 
     /** 例: {@code 吸血(22%)} */

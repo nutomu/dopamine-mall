@@ -19,11 +19,19 @@ public final class NpcDialog {
 
     /** NPC会話バーの台詞段階。 */
     public enum Stage {
-        /** カスタム屋：ステップ0（ベース装備選択）。 */
+        /** カスタム屋：入口メニュー（Issue #492）。 */
+        CUSTOM_ENTRY("npc.dialog.custom_entry"),
+        /** カスタム屋：修理画面（Issue #492）。 */
+        CUSTOM_REPAIR("npc.dialog.custom_repair"),
+        /** カスタム屋：ステップ1（ベース装備選択）。 */
         CUSTOM_BASE("npc.dialog.custom_base"),
         /** カスタム屋：ステップ1（素材選択）。 */
         CUSTOM_MATERIAL("npc.dialog.custom_material"),
-        /** カスタム屋：ステップ2（確定前プレビュー）。 */
+        /** カスタム屋：ステップ3（合成効果選択、Issue #492）。 */
+        CUSTOM_COMBO("npc.dialog.custom_combo"),
+        /** カスタム屋：ステップ4（付与効果選択、Issue #492）。 */
+        CUSTOM_EFFECTS("npc.dialog.custom_effects"),
+        /** カスタム屋：確認画面（確定前プレビュー）。 */
         CUSTOM_PREVIEW("npc.dialog.custom_preview"),
         /** カスタム屋：カスタム完了時の一言（通常）。 */
         CUSTOM_DONE("npc.dialog.custom_done"),
@@ -76,6 +84,29 @@ public final class NpcDialog {
             return Stage.TRADER_CLAIM;
         }
         return Stage.TRADER_DEPOSIT;
+    }
+
+    /** カスタム屋新UIの画面モードから会話バー台詞段階を解決する（Issue #492）。 */
+    public static Stage resolveCustomShopStage(CustomShopSession.Screen screen, Stage lastDoneStage) {
+        if (screen == null || screen == CustomShopSession.Screen.ENTRY) {
+            return lastDoneStage != null ? lastDoneStage : Stage.CUSTOM_ENTRY;
+        }
+        if (screen == CustomShopSession.Screen.REPAIR) {
+            return Stage.CUSTOM_REPAIR;
+        }
+        if (screen == CustomShopSession.Screen.STEP1_BASE) {
+            return Stage.CUSTOM_BASE;
+        }
+        if (screen == CustomShopSession.Screen.STEP2_MATERIAL) {
+            return Stage.CUSTOM_MATERIAL;
+        }
+        if (screen == CustomShopSession.Screen.STEP3_COMBO) {
+            return Stage.CUSTOM_COMBO;
+        }
+        if (screen == CustomShopSession.Screen.STEP4_EFFECTS) {
+            return Stage.CUSTOM_EFFECTS;
+        }
+        return Stage.CUSTOM_PREVIEW;
     }
 
     /** 魔改造の強化値係数ボーナス段階に対応する完了台詞段階を返す（Issue #492）。 */
