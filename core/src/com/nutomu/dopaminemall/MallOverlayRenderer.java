@@ -2718,9 +2718,17 @@ final class MallOverlayRenderer {
             hudFont.setColor(UiTheme.TEXT_MUTED);
             hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, npcDepositRowBaseline(y0, lineH, 0));
         } else {
+            final BitmapFont listFont = hudFont;
+            TextWidthMeasurer listMeasurer = new TextWidthMeasurer() {
+                @Override
+                public float measure(String s) {
+                    layout.setText(listFont, s);
+                    return layout.width;
+                }
+            };
             String equippedTag = Localization.t("npc.tag_equipped");
-            layout.setText(hudFont, equippedTag + " ");
-            float prefixW = layout.width;
+            float prefixW = listMeasurer.measure(equippedTag + " ");
+            float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW);
             int end = Math.min(items.size(), start + NPC_DEPOSIT_MAX_ROWS);
             for (int i = start; i < end; i++) {
                 float rowY = npcDepositRowBaseline(y0, lineH, i - start);
@@ -2732,20 +2740,20 @@ final class MallOverlayRenderer {
                         : DepositNpc.ActionStatus.OK;
                 int itemFee = kind.effectiveFee(it, floorEvent);
                 boolean selectable = (elig == DepositNpc.ActionStatus.OK && playerGold >= itemFee);
-                StringBuilder line = new StringBuilder();
-                line.append(DepositNpc.formatItemName(it));
+                String statusTag = "";
                 if (elig == DepositNpc.ActionStatus.MAX_ENHANCED) {
-                    line.append(Localization.t("npc.tag_max"));
+                    statusTag = Localization.t("npc.tag_max");
                 } else if (elig == DepositNpc.ActionStatus.NOT_ENHANCEABLE) {
-                    line.append(Localization.t("npc.tag_invalid"));
+                    statusTag = Localization.t("npc.tag_invalid");
                 }
+                String rowText = formatNpcItemRowText(it, statusTag, maxBodyW, listMeasurer);
                 hudFont.setColor(selectable
                         ? UiTheme.rowTextColor(selected, it.enhanceLevel < 0, equipped, false)
                         : UiTheme.TEXT_DISABLED);
                 if (equipped) {
                     hudFont.draw(batch, equippedTag, textX, rowY);
                 }
-                hudFont.draw(batch, line.toString(), textX + prefixW, rowY);
+                hudFont.draw(batch, rowText, textX + prefixW, rowY);
             }
             drawNpcItemDescriptionFooter(smallFont, highlighted, x0, panelW, descDividerY);
         }
@@ -2876,11 +2884,31 @@ final class MallOverlayRenderer {
             if (prev.canOverflow) {
                 enhanceLine += Localization.t("custom.preview_overflow");
             }
-            smallFont.draw(batch, enhanceLine, x0 + MENU_PAD_X, y0 - 82f);
+            final BitmapFont smallMeasFont = smallFont;
+            TextWidthMeasurer smallMeasurer = new TextWidthMeasurer() {
+                @Override
+                public float measure(String s) {
+                    layout.setText(smallMeasFont, s);
+                    return layout.width;
+                }
+            };
+            final BitmapFont listFont = hudFont;
+            TextWidthMeasurer listMeasurer = new TextWidthMeasurer() {
+                @Override
+                public float measure(String s) {
+                    layout.setText(listFont, s);
+                    return layout.width;
+                }
+            };
+            float fullLineMaxW = npcMenuFullLineMaxWidth(panelW);
+            float choiceRowMaxW = npcMenuBodyMaxWidth(panelW, 0f);
+            smallFont.draw(batch, truncateToWidth(enhanceLine, fullLineMaxW, smallMeasurer),
+                    x0 + MENU_PAD_X, y0 - 82f);
 
             float textX = x0 + MENU_TEXT_X_OFFSET;
             smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
-            smallFont.draw(batch, Localization.t("custom.choice_hint"),
+            smallFont.draw(batch,
+                    truncateToWidth(Localization.t("custom.choice_hint"), fullLineMaxW, smallMeasurer),
                     x0 + MENU_PAD_X, npcDepositRowBaseline(y0, lineH, 0));
             if (prev.candidateComboEffect != null) {
                 String comboLine;
@@ -2897,7 +2925,7 @@ final class MallOverlayRenderer {
                             prev.candidateComboEffect.label(), prev.candidateComboRatePercent);
                 }
                 smallFont.setColor(UiTheme.WARNING_TEXT);
-                smallFont.draw(batch, comboLine,
+                smallFont.draw(batch, truncateToWidth(comboLine, fullLineMaxW, smallMeasurer),
                         x0 + MENU_PAD_X, npcDepositRowBaseline(y0, lineH, 1));
             }
             hudFont.setColor(UiTheme.TEXT_PRIMARY);
@@ -2908,7 +2936,7 @@ final class MallOverlayRenderer {
                         ? Localization.t("custom.choice_single", fxLabel)
                         : fxLabel;
                 hudFont.setColor(i == selChoice ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
-                hudFont.draw(batch, rowText, textX, rowY);
+                hudFont.draw(batch, truncateToWidth(rowText, choiceRowMaxW, listMeasurer), textX, rowY);
             }
             hudFont.setColor(Color.WHITE);
             smallFont.setColor(Color.WHITE);
@@ -3015,9 +3043,17 @@ final class MallOverlayRenderer {
             hudFont.setColor(UiTheme.TEXT_MUTED);
             hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, npcDepositRowBaseline(y0, lineH, 0));
         } else {
+            final BitmapFont listFont = hudFont;
+            TextWidthMeasurer listMeasurer = new TextWidthMeasurer() {
+                @Override
+                public float measure(String s) {
+                    layout.setText(listFont, s);
+                    return layout.width;
+                }
+            };
             String equippedTag = Localization.t("npc.tag_equipped");
-            layout.setText(hudFont, equippedTag + " ");
-            float prefixW = layout.width;
+            float prefixW = listMeasurer.measure(equippedTag + " ");
+            float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW);
             int end = Math.min(items.size(), start + NPC_DEPOSIT_MAX_ROWS);
             for (int i = start; i < end; i++) {
                 float rowY = npcDepositRowBaseline(y0, lineH, i - start);
@@ -3025,27 +3061,27 @@ final class MallOverlayRenderer {
                 boolean selected = (i == selectedIndex);
                 boolean equipped = (it == equippedWeapon || it == equippedArmor);
                 boolean selectable;
-                StringBuilder line = new StringBuilder();
-                line.append(DepositNpc.formatItemName(it));
+                String statusTag = "";
                 if (step == 0) {
                     boolean elig = CustomShop.isEligibleBase(it);
                     selectable = CustomShop.isBaseRowSelectable(it, items.size(), playerGold, floorEvent);
                     if (!elig) {
-                        line.append(Localization.t("npc.tag_invalid"));
+                        statusTag = Localization.t("npc.tag_invalid");
                     }
                 } else {
                     selectable = (i != baseIndex);
                     if (i == baseIndex) {
-                        line.append(Localization.t("custom.tag_base"));
+                        statusTag = Localization.t("custom.tag_base");
                     }
                 }
+                String rowText = formatNpcItemRowText(it, statusTag, maxBodyW, listMeasurer);
                 hudFont.setColor(selectable
                         ? UiTheme.rowTextColor(selected, it.enhanceLevel < 0, equipped, false)
                         : UiTheme.TEXT_DISABLED);
                 if (equipped) {
                     hudFont.draw(batch, equippedTag, textX, rowY);
                 }
-                hudFont.draw(batch, line.toString(), textX + prefixW, rowY);
+                hudFont.draw(batch, rowText, textX + prefixW, rowY);
             }
             drawNpcItemDescriptionFooter(smallFont, highlighted, x0, panelW, descDividerY);
         }
@@ -3776,6 +3812,75 @@ final class MallOverlayRenderer {
             }
         }
         return lo == 0 ? ELLIPSIS : text.substring(0, lo) + ELLIPSIS;
+    }
+
+    /** NPC・カスタム屋メニューのアイテム行本体（行頭タグの右側）の最大描画幅を返す（Issue #490）。 */
+    static float npcMenuBodyMaxWidth(float panelW, float prefixW) {
+        return Math.max(40f, panelW - MENU_TEXT_X_OFFSET - MENU_PAD_X - prefixW);
+    }
+
+    /** NPC・カスタム屋メニューの行全体（左右パディング内側）の最大描画幅を返す（Issue #490）。 */
+    static float npcMenuFullLineMaxWidth(float panelW) {
+        return Math.max(40f, panelW - MENU_PAD_X * 2f);
+    }
+
+    /**
+     * 後置サフィックス（強化値・個数・状態タグ等）を欠損させずに、
+     * 本体テキストのみを幅上限に合わせて "…" で省略する（Issue #490）。
+     */
+    static String truncateWithPreservedSuffix(String baseText, String suffix,
+                                              float maxWidth, TextWidthMeasurer measurer) {
+        String safeBase = baseText != null ? baseText : "";
+        String safeSuffix = suffix != null ? suffix : "";
+        if (safeSuffix.isEmpty()) {
+            return truncateToWidth(safeBase, maxWidth, measurer);
+        }
+        String full = safeBase + safeSuffix;
+        if (maxWidth <= 0f || measurer.measure(full) <= maxWidth) {
+            return full;
+        }
+        if (measurer.measure(safeSuffix) > maxWidth) {
+            return truncateToWidth(full, maxWidth, measurer);
+        }
+        if (measurer.measure(ELLIPSIS + safeSuffix) > maxWidth) {
+            return safeSuffix;
+        }
+        int lo = 0;
+        int hi = safeBase.length();
+        while (lo < hi) {
+            int mid = (lo + hi + 1) / 2;
+            String candidate = safeBase.substring(0, mid) + ELLIPSIS + safeSuffix;
+            if (measurer.measure(candidate) <= maxWidth) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return (lo == 0 ? ELLIPSIS : safeBase.substring(0, lo) + ELLIPSIS) + safeSuffix;
+    }
+
+    /**
+     * 転売ヤー・鍛冶屋・カスタム屋のアイテム一覧行テキストを生成し、
+     * 強化値・個数・後置状態タグ（[MAX]/[N/A]/(base)等）を保持したまま幅内に省略する（Issue #490）。
+     */
+    static String formatNpcItemRowText(Item item, String statusTag,
+                                       float maxWidth, TextWidthMeasurer measurer) {
+        String safeTag = statusTag != null ? statusTag : "";
+        if (item == null) {
+            return truncateWithPreservedSuffix("-", safeTag, maxWidth, measurer);
+        }
+        StringBuilder suffix = new StringBuilder();
+        String enhTag = Item.formatEnhanceTag(item.enhanceLevel);
+        if (!enhTag.isEmpty()) {
+            suffix.append(enhTag);
+        }
+        if (item.count > 1) {
+            suffix.append(" x").append(item.count);
+        }
+        if (!safeTag.isEmpty()) {
+            suffix.append(safeTag);
+        }
+        return truncateWithPreservedSuffix(item.kind.label(), suffix.toString(), maxWidth, measurer);
     }
 
     private String fitStatusLine(int slot, final BitmapFont font, String raw, float maxWidth) {
