@@ -581,6 +581,17 @@ final class MallOverlayRenderer {
         return fittedPrefix + suffix;
     }
 
+    /** 持ち物パネル右下のタッチ用「整理」ボタン矩形 {x, yBottom, w, h}（Issue #501）。 */
+    static float[] inventorySortButtonBounds(float x0, float y0, float panelW, float panelH, float[] out) {
+        float bw = 112f;
+        float bh = 28f;
+        out[0] = x0 + panelW - MENU_PAD_X - bw;
+        out[1] = y0 - panelH + 10f;
+        out[2] = bw;
+        out[3] = bh;
+        return out;
+    }
+
     /** 持ち物パネルの合計高さを計算する（装備の有無によらず一定。Issue #237）。 */
     static float inventoryPanelHeight(int itemRows, float lineH) {
         return INVENTORY_HEADER_H + itemRows * lineH + INVENTORY_DESC_H;
@@ -2288,6 +2299,11 @@ final class MallOverlayRenderer {
                     selBaseline - hudFont.getCapHeight() * 0.5f,
                     MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
         }
+        // タッチ用「整理」ボタン背景（Issue #501）
+        inventorySortButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
+        boolean canSort = inventory.size() >= 2;
+        drawCustomShopButtonShape(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
+                false, false, canSort);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
@@ -2332,10 +2348,12 @@ final class MallOverlayRenderer {
             Item it = inventory.get(i);
             boolean equipped = (it == equippedWeapon || it == equippedArmor);
             String bodyText = truncateToWidth(formatInventoryItemBody(it), maxBodyW, listMeasurer);
-            hudFont.setColor(UiTheme.rowTextColor(i == clampedSel, it.enhanceLevel < 0, equipped, false));
+            boolean sel = (i == clampedSel);
             if (equipped) {
+                hudFont.setColor(UiTheme.EQUIPPED_TEXT);
                 hudFont.draw(batch, equippedTag, textX, rowY);
             }
+            hudFont.setColor(UiTheme.rowTextColor(sel, it.enhanceLevel < 0, false, false));
             hudFont.draw(batch, bodyText, textX + prefixW, rowY);
         }
         if (inventory.isEmpty()) {
@@ -2344,18 +2362,28 @@ final class MallOverlayRenderer {
                     x0 + MENU_TEXT_X_OFFSET, inventoryRowBaseline(y0, lineH, 0));
         }
 
-        // 情報階層（下部説明エリア）：選択中アイテムの効果とカテゴリを1〜2行で表示
+        // 情報階層（下部説明エリア）：選択中アイテムの効果とカテゴリ＋フッター整理ヒント・ボタン（Issue #501）
+        inventorySortButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
         if (clampedSel >= 0) {
             Item selIt = inventory.get(clampedSel);
             float descMaxW = panelW - MENU_PAD_X * 2f;
+            float metaMaxW = Math.max(80f, descMaxW - customBtnGeom[2] - 12f);
             TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
             String effectLine = truncateToWidth(formatInventoryEffectLine(selIt), descMaxW, smallMeasurer);
-            String metaLine = truncateToWidth(formatInventoryMetaLine(selIt), descMaxW, smallMeasurer);
+            String metaLine = truncateToWidth(formatInventoryMetaLine(selIt), metaMaxW, smallMeasurer);
             smallFont.setColor(selIt.enhanceLevel < 0 ? UiTheme.DANGER_TEXT : UiTheme.TEXT_SECONDARY);
-            smallFont.draw(batch, effectLine, x0 + MENU_PAD_X, descDividerY - 16f);
+            smallFont.draw(batch, effectLine, x0 + MENU_PAD_X, descDividerY - 14f);
             smallFont.setColor(UiTheme.TEXT_META);
-            smallFont.draw(batch, metaLine, x0 + MENU_PAD_X, descDividerY - 42f);
+            smallFont.draw(batch, metaLine, x0 + MENU_PAD_X, descDividerY - 38f);
         }
+        smallFont.setColor(UiTheme.TEXT_META);
+        smallFont.draw(batch, Localization.t("inv.sort_hint"), x0 + MENU_PAD_X, y0 - panelH + 22f);
+        String sortBtnLabel = Localization.t("inv.sort_btn");
+        layout.setText(smallFont, sortBtnLabel);
+        smallFont.setColor(canSort ? UiTheme.TEXT_PRIMARY : UiTheme.TEXT_DISABLED);
+        smallFont.draw(batch, sortBtnLabel,
+                customBtnGeom[0] + (customBtnGeom[2] - layout.width) * 0.5f,
+                customBtnGeom[1] + customBtnGeom[3] * 0.5f + smallFont.getCapHeight() * 0.5f);
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);
         batch.end();
