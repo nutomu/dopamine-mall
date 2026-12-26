@@ -48,7 +48,8 @@ public class CustomShopUiFlowTest {
         CustomShopSession session = new CustomShopSession();
         session.enterRepair(items);
         assertEquals(CustomShopSession.Screen.REPAIR, session.screen());
-        assertEquals(CustomShopSession.ACTION_PRIMARY, session.repairAction());
+        assertFalse("修理画面の左右入力は戻るボタン削除済みのため反応しないこと",
+                session.moveHorizontal(1, null));
         assertEquals(NpcDialog.Stage.CUSTOM_REPAIR,
                 NpcDialog.resolveCustomShopStage(session.screen(), session.lastDoneStage()));
 
@@ -132,7 +133,10 @@ public class CustomShopUiFlowTest {
         assertTrue(session.isEffectSelectionReady());
         assertTrue(session.advanceFromEffectsToConfirm());
         assertEquals(CustomShopSession.Screen.CONFIRM, session.screen());
-        assertEquals(CustomShopSession.ACTION_PRIMARY, session.confirmAction());
+        assertFalse("確認画面の左右入力は戻るボタン削除済みのため反応しないこと",
+                session.moveHorizontal(1, prev));
+        assertFalse("確認画面の上下入力は戻るボタン削除済みのため反応しないこと",
+                session.moveVertical(1, items, prev));
 
         // 選択中効果スナップショットの確認
         List<ItemEffect> selectedFx = new ArrayList<ItemEffect>();
@@ -210,22 +214,54 @@ public class CustomShopUiFlowTest {
         assertTrue("下部白バーと重ならないこと", y0 - panelH >= barTop);
         assertTrue("画面上端内に収まること", y0 <= MallScreen.VIEW_H);
 
-        float[] b0 = new float[4];
-        float[] b1 = new float[4];
-        MallOverlayRenderer.customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_PRIMARY, b0);
-        MallOverlayRenderer.customTwoButtonBounds(x0, y0, panelW, panelH, CustomShopSession.ACTION_BACK, b1);
-        assertTrue("2ボタンが左右に重ならないこと", b0[0] + b0[2] < b1[0]);
-        assertTrue("左ボタンがパネル内であること", b0[0] >= x0);
-        assertTrue("右ボタンがパネル内であること", b1[0] + b1[2] <= x0 + panelW);
-        assertTrue("ボタンがフッター区切り線より上であること",
-                b0[1] >= y0 - panelH + MallOverlayRenderer.CUSTOM_FOOTER_DIVIDER_FROM_BOTTOM);
-
-        // ステップ4の4行目と単独決定ボタンが重ならないこと
         float[] singleBtn = new float[4];
         MallOverlayRenderer.customSingleButtonBounds(x0, y0, panelW, panelH, singleBtn);
+        assertTrue("単独ボタンがパネル左端内であること", singleBtn[0] >= x0);
+        assertTrue("単独ボタンがパネル右端内であること", singleBtn[0] + singleBtn[2] <= x0 + panelW);
+        assertTrue("ボタンがフッター区切り線より上であること",
+                singleBtn[1] >= y0 - panelH + MallOverlayRenderer.CUSTOM_FOOTER_DIVIDER_FROM_BOTTOM);
+
+        // ステップ4の4行目と単独決定ボタンが重ならないこと
         float lastEffectRowBottom = MallOverlayRenderer.customEffectRowY(y0, 3);
         assertTrue("付与効果4件目と決定ボタンが重ならないこと",
                 lastEffectRowBottom > singleBtn[1] + singleBtn[3] + 16f);
+    }
+
+    @Test
+    public void selectKeyClosesConversationDirectlyWithoutConsumingTransaction() {
+        assertTrue("BUTTON_SELECT でNPC会話終了できること",
+                MallScreen.isNpcSelectCloseKey(com.badlogic.gdx.Input.Keys.BUTTON_SELECT));
+        assertTrue("キーボード SPACE（Select相当）でNPC会話終了できること",
+                MallScreen.isNpcSelectCloseKey(com.badlogic.gdx.Input.Keys.SPACE));
+        assertFalse("Bボタンは1段階戻りでありSelect即時終了キーではないこと",
+                MallScreen.isNpcSelectCloseKey(com.badlogic.gdx.Input.Keys.BUTTON_B));
+        assertFalse("ENTER はSelect即時終了キーではないこと",
+                MallScreen.isNpcSelectCloseKey(com.badlogic.gdx.Input.Keys.ENTER));
+
+        Item base = new Item(Item.Kind.UMBRELLA, 0, 0);
+        base.enhanceLevel = 2;
+        Item mat = new Item(Item.Kind.UMBRELLA, 0, 0);
+        mat.enhanceLevel = 1;
+        List<Item> items = new ArrayList<Item>(Arrays.asList(base, mat));
+
+        CustomShopSession session = new CustomShopSession();
+        session.enterCustomize(items);
+        assertEquals(CustomShop.Status.OK, session.confirmBase(0, items));
+        assertEquals(CustomShop.Status.OK, session.confirmMaterial(1, items, FloorEvent.NONE));
+        CustomShop.Preview prev = session.currentPreview(items, FloorEvent.NONE);
+        assertTrue(session.confirmComboStep(prev));
+        assertTrue(session.advanceFromEffectsToConfirm());
+        assertEquals(CustomShopSession.Screen.CONFIRM, session.screen());
+
+        // Selectで会話終了（reset）しても未確定のアイテム・強化値は一切消費・変更されない
+        session.reset();
+        assertEquals(CustomShopSession.Screen.ENTRY, session.screen());
+        assertEquals(-1, session.baseIndex());
+        assertEquals(-1, session.materialIndex());
+        assertEquals(2, items.size());
+        assertEquals(2, base.enhanceLevel);
+        assertEquals(1, mat.enhanceLevel);
+        assertNull(base.comboEffect);
     }
 
     @Test

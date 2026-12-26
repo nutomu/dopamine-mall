@@ -9,7 +9,8 @@ import java.util.List;
  *   <li>入口メニュー（魔改造する／修理する／やめる）を起点とし、魔改造・修理の完了後は入口メニューへ戻る。</li>
  *   <li>魔改造は4ステップ（ベース→くっつけるアイテム→合成効果→付与効果）＋確認画面で構成し、
  *       選択肢が1つしかないステップも飛ばさず表示する。</li>
- *   <li>Bボタン（戻る操作）は全画面で「ひとつ前に戻る」に統一する（入口メニューのみ閉じる）。</li>
+ *   <li>Bボタン（戻る操作）は全画面で「ひとつ前に戻る」に統一し（入口メニューのみ閉じる）、
+ *       Selectボタンで会話自体を即時終了する（Issue #498）。</li>
  * </ul>
  * OpenGL 非依存・GWT 互換（Java 8）で単体テスト可能。
  */
@@ -19,7 +20,7 @@ public final class CustomShopSession {
     public enum Screen {
         /** 入口メニュー（魔改造する／修理する／やめる）。 */
         ENTRY,
-        /** 修理画面（マイナス強化値装備リスト＋詳細＋修理費用＋修理する／ひとつ前に戻る）。 */
+        /** 修理画面（マイナス強化値装備リスト＋詳細＋修理費用＋修理する）。 */
         REPAIR,
         /** 魔改造 1/4：ベースを選択。 */
         STEP1_BASE,
@@ -39,14 +40,9 @@ public final class CustomShopSession {
     public static final int ENTRY_LEAVE = 2;
     public static final int ENTRY_OPTION_COUNT = 3;
 
-    /** 下部2ボタン（修理する／魔改造する vs ひとつ前に戻る）のインデックス。 */
-    public static final int ACTION_PRIMARY = 0;
-    public static final int ACTION_BACK = 1;
-
     private Screen screen = Screen.ENTRY;
     private int entryCursor = ENTRY_CUSTOMIZE;
     private int repairCursor = 0;
-    private int repairAction = ACTION_PRIMARY;
     private int itemCursor = 0;
     private int baseIndex = -1;
     private int materialIndex = -1;
@@ -54,7 +50,6 @@ public final class CustomShopSession {
     private int comboCursor = 0;
     private boolean[] effectMask = new boolean[0];
     private int effectCursor = 0;
-    private int confirmAction = ACTION_PRIMARY;
     private NpcDialog.Stage lastDoneStage = null;
 
     private final List<Item> repairableScratch = new ArrayList<Item>();
@@ -64,7 +59,6 @@ public final class CustomShopSession {
         screen = Screen.ENTRY;
         entryCursor = ENTRY_CUSTOMIZE;
         repairCursor = 0;
-        repairAction = ACTION_PRIMARY;
         itemCursor = 0;
         baseIndex = -1;
         materialIndex = -1;
@@ -72,7 +66,6 @@ public final class CustomShopSession {
         comboCursor = 0;
         effectMask = new boolean[0];
         effectCursor = 0;
-        confirmAction = ACTION_PRIMARY;
         lastDoneStage = null;
     }
 
@@ -107,14 +100,6 @@ public final class CustomShopSession {
             return;
         }
         repairCursor = Math.max(0, Math.min(index, repairableCount - 1));
-    }
-
-    public int repairAction() {
-        return repairAction;
-    }
-
-    public void setRepairAction(int action) {
-        repairAction = (action == ACTION_BACK) ? ACTION_BACK : ACTION_PRIMARY;
     }
 
     public int itemCursor() {
@@ -163,14 +148,6 @@ public final class CustomShopSession {
 
     public void setEffectCursor(int cursor) {
         effectCursor = Math.max(0, cursor);
-    }
-
-    public int confirmAction() {
-        return confirmAction;
-    }
-
-    public void setConfirmAction(int action) {
-        confirmAction = (action == ACTION_BACK) ? ACTION_BACK : ACTION_PRIMARY;
     }
 
     public NpcDialog.Stage lastDoneStage() {
@@ -239,9 +216,8 @@ public final class CustomShopSession {
     public void enterRepair(List<Item> allItems) {
         lastDoneStage = null;
         screen = Screen.REPAIR;
-        List<Item> repairable = collectRepairableItems(allItems);
+        collectRepairableItems(allItems);
         repairCursor = 0;
-        repairAction = repairable.isEmpty() ? ACTION_BACK : ACTION_PRIMARY;
     }
 
     /**
@@ -394,7 +370,6 @@ public final class CustomShopSession {
         if (screen != Screen.STEP4_EFFECTS || !isEffectSelectionReady()) {
             return false;
         }
-        confirmAction = ACTION_PRIMARY;
         screen = Screen.CONFIRM;
         return true;
     }
@@ -464,25 +439,15 @@ public final class CustomShopSession {
                 return true;
             }
             case CONFIRM:
-                confirmAction = (confirmAction == ACTION_PRIMARY) ? ACTION_BACK : ACTION_PRIMARY;
-                return true;
             default:
                 return false;
         }
     }
 
-    /** 左右入力によるアクションボタン切替（修理画面・確認画面・ステップ3）。 */
+    /** 左右入力による切替（ステップ3の合成効果ラジオのみ。修理・確認画面は戻るボタン削除済み、Issue #498）。 */
     public boolean moveHorizontal(int delta, CustomShop.Preview prev) {
         if (delta == 0) {
             return false;
-        }
-        if (screen == Screen.REPAIR) {
-            repairAction = (repairAction == ACTION_PRIMARY) ? ACTION_BACK : ACTION_PRIMARY;
-            return true;
-        }
-        if (screen == Screen.CONFIRM) {
-            confirmAction = (confirmAction == ACTION_PRIMARY) ? ACTION_BACK : ACTION_PRIMARY;
-            return true;
         }
         if (screen == Screen.STEP3_COMBO && prev != null && prev.canChooseComboKeepOrReplace) {
             replaceCombo = !replaceCombo;
