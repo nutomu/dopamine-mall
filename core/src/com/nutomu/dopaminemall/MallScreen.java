@@ -2793,8 +2793,8 @@ public class MallScreen implements Screen, InputProcessor {
                 boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
                 encyclopedia.titleStats().onFloorCleared(floorNumber, dopamine);
                 syncAndSaveTitleProgress(titlesBefore);
-                floorNumber++;
                 addDopamine(DOPAMINE_PER_FLOOR);
+                floorNumber++;
                 loadFloor();
                 setMessage(Localization.t("msg.gimmick_launch", floorNumber));
                 recordEvent("gimmick_launch");
@@ -3665,7 +3665,7 @@ public class MallScreen implements Screen, InputProcessor {
                 Encyclopedia.Title title = unlocked.get(i);
                 runRecord.recordTitleUnlocked(title);
                 if (!titleScreen) {
-                    setMessage(Localization.t("enc.title_unlocked_msg", title.label()));
+                    setImportantMessage(Localization.t("enc.title_unlocked_msg", title.label()));
                 }
             }
         } else {
