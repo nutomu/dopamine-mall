@@ -1023,7 +1023,7 @@ final class MallOverlayRenderer {
         float panelH = g[3];
         float lineH = g[4];
 
-        Enemy.Kind[] kinds = Enemy.Kind.values();
+        Enemy.Kind[] kinds = Encyclopedia.activeEnemyKinds();
         List<Encyclopedia.Title> visibleTitles = enc.visibleTitles();
         int listSize = tab == 0 ? kinds.length : visibleTitles.size();
         int clampedCursor = listSize > 0 ? Math.max(0, Math.min(cursor, listSize - 1)) : 0;
