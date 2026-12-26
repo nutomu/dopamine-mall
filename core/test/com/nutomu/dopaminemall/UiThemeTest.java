@@ -105,7 +105,8 @@ public class UiThemeTest {
         String invMethod = src.substring(invStart, invEnd);
         assertTrue("drawInventory uses UiTheme.drawPanel", invMethod.contains("UiTheme.drawPanel("));
         assertTrue("drawInventory uses UiTheme.drawSelectionRow", invMethod.contains("UiTheme.drawSelectionRow("));
-        assertTrue("drawInventory uses UiTheme.rowTextColor", invMethod.contains("UiTheme.rowTextColor("));
+        assertTrue("drawInventory uses UiTheme.equippedMarkerColor", invMethod.contains("UiTheme.equippedMarkerColor("));
+        assertTrue("drawInventory uses UiTheme.itemRowBodyColor", invMethod.contains("UiTheme.itemRowBodyColor("));
 
         File designDoc = locateRepoFile("docs/UI_DESIGN.md");
         assertTrue("docs/UI_DESIGN.md must exist", designDoc.isFile());
@@ -223,7 +224,8 @@ public class UiThemeTest {
         String depMethod = src.substring(depStart, depEnd);
         assertTrue("drawNpcDepositMenu uses UiTheme.drawPanel", depMethod.contains("UiTheme.drawPanel("));
         assertTrue("drawNpcDepositMenu uses UiTheme.drawSelectionRow", depMethod.contains("UiTheme.drawSelectionRow("));
-        assertTrue("drawNpcDepositMenu uses UiTheme.rowTextColor", depMethod.contains("UiTheme.rowTextColor("));
+        assertTrue("drawNpcDepositMenu uses UiTheme.equippedMarkerColor", depMethod.contains("UiTheme.equippedMarkerColor("));
+        assertTrue("drawNpcDepositMenu uses UiTheme.itemRowBodyColor", depMethod.contains("UiTheme.itemRowBodyColor("));
         assertTrue("drawNpcDepositMenu highlights negative enhanceLevel (Issue #486)",
                 depMethod.contains("it.enhanceLevel < 0"));
         assertTrue("drawNpcDepositMenu renders item detail box (Issue #486 / #497)",
@@ -243,7 +245,8 @@ public class UiThemeTest {
         String customMethod = src.substring(customStart, customEnd);
         assertTrue("drawCustomShopMenu uses UiTheme.drawPanel", customMethod.contains("UiTheme.drawPanel("));
         assertTrue("drawCustomShopMenu uses UiTheme.drawSelectionRow", customMethod.contains("UiTheme.drawSelectionRow("));
-        assertTrue("drawCustomShopMenu uses UiTheme.rowTextColor", customMethod.contains("UiTheme.rowTextColor("));
+        assertTrue("drawCustomShopMenu uses UiTheme.equippedMarkerColor", customMethod.contains("UiTheme.equippedMarkerColor("));
+        assertTrue("drawCustomShopMenu uses UiTheme.itemRowBodyColor", customMethod.contains("UiTheme.itemRowBodyColor("));
         assertTrue("drawCustomShopMenu highlights negative enhanceLevel (Issue #486)",
                 customMethod.contains("it.enhanceLevel < 0"));
         assertTrue("drawCustomShopMenu renders item detail box (Issue #486 / #492)",
@@ -341,6 +344,68 @@ public class UiThemeTest {
         String skillsTouchBlock = screenSrc.substring(skillsTouchStart, skillsTouchEnd);
         assertTrue("showSkills touch hit-test uses selectionRowBottomY",
                 skillsTouchBlock.contains("MallOverlayRenderer.selectionRowBottomY(baseline, capH, skg[4] - 4f)"));
+    }
+
+    @Test
+    public void itemListEquippedMarkerAndBodyColorAreUnified() throws Exception {
+        // 選択可能行: [E] は常に青/シアン、選択不可行（A案）: [E] もグレー
+        assertSame(UiTheme.EQUIPPED_TEXT, UiTheme.equippedMarkerColor(true));
+        assertSame(UiTheme.TEXT_DISABLED, UiTheme.equippedMarkerColor(false));
+
+        // 本体名: 選択可能行は 選択(黄) > 劣化(赤) > 通常(白)、選択不可行は常にグレー
+        assertSame(UiTheme.SELECT_TEXT, UiTheme.itemRowBodyColor(true, false, true));
+        assertSame(UiTheme.SELECT_TEXT, UiTheme.itemRowBodyColor(true, true, true));
+        assertSame(UiTheme.DANGER_TEXT, UiTheme.itemRowBodyColor(false, true, true));
+        assertSame(UiTheme.TEXT_PRIMARY, UiTheme.itemRowBodyColor(false, false, true));
+        assertSame(UiTheme.TEXT_DISABLED, UiTheme.itemRowBodyColor(true, false, false));
+        assertSame(UiTheme.TEXT_DISABLED, UiTheme.itemRowBodyColor(true, true, false));
+        assertSame(UiTheme.TEXT_DISABLED, UiTheme.itemRowBodyColor(false, true, false));
+        assertSame(UiTheme.TEXT_DISABLED, UiTheme.itemRowBodyColor(false, false, false));
+
+        File overlayFile = locateRepoFile("core/src/com/nutomu/dopaminemall/MallOverlayRenderer.java");
+        String src = new String(Files.readAllBytes(overlayFile.toPath()), StandardCharsets.UTF_8);
+
+        // 持ち物一覧: 選択不可行が存在しない例外のため selectable=true 固定
+        int invStart = src.indexOf("void drawInventory(");
+        int invEnd = src.indexOf("void drawShopMenu(", invStart);
+        String invBody = src.substring(invStart, invEnd);
+        assertTrue("drawInventory fixes equippedMarkerColor(true) (no unselectable rows)",
+                invBody.contains("UiTheme.equippedMarkerColor(true)"));
+        assertTrue("drawInventory fixes itemRowBodyColor(..., true) (no unselectable rows)",
+                invBody.contains("UiTheme.itemRowBodyColor(sel, it.enhanceLevel < 0, true)"));
+
+        // 転売ヤー預かり一覧: 選択不可行あり（A案で selectable をそのまま渡す）
+        int depStart = src.indexOf("void drawNpcDepositMenu(");
+        int depEnd = src.indexOf("void drawNpcClaimMenu(", depStart);
+        String depBody = src.substring(depStart, depEnd);
+        assertTrue("drawNpcDepositMenu passes selectable to equippedMarkerColor (Option A)",
+                depBody.contains("UiTheme.equippedMarkerColor(selectable)"));
+        assertTrue("drawNpcDepositMenu passes selectable to itemRowBodyColor",
+                depBody.contains("UiTheme.itemRowBodyColor(selected, it.enhanceLevel < 0, selectable)"));
+        assertFalse("drawNpcDepositMenu does not mix equipped into rowTextColor",
+                depBody.contains("UiTheme.rowTextColor("));
+
+        // カスタム屋 修理一覧: 劣化装備一覧で全行選択可能（danger=true, selectable=true）
+        int repStart = src.indexOf("private void drawCustomShopRepair(");
+        int repEnd = src.indexOf("private void drawCustomShopItemSelect(", repStart);
+        String repBody = src.substring(repStart, repEnd);
+        assertTrue("drawCustomShopRepair uses equippedMarkerColor(true)",
+                repBody.contains("UiTheme.equippedMarkerColor(true)"));
+        assertTrue("drawCustomShopRepair uses itemRowBodyColor(isSel, true, true)",
+                repBody.contains("UiTheme.itemRowBodyColor(isSel, true, true)"));
+        assertFalse("drawCustomShopRepair does not mix equipped into rowTextColor",
+                repBody.contains("UiTheme.rowTextColor("));
+
+        // カスタム屋 ステップ1・2一覧: 選択不可行あり（A案で selectable をそのまま渡す）
+        int stepStart = src.indexOf("private void drawCustomShopItemSelect(");
+        int stepEnd = src.indexOf("private void drawCustomShopComboStep(", stepStart);
+        String stepBody = src.substring(stepStart, stepEnd);
+        assertTrue("drawCustomShopItemSelect passes selectable to equippedMarkerColor (Option A)",
+                stepBody.contains("UiTheme.equippedMarkerColor(selectable)"));
+        assertTrue("drawCustomShopItemSelect passes selectable to itemRowBodyColor",
+                stepBody.contains("UiTheme.itemRowBodyColor(isSel, it.enhanceLevel < 0, selectable)"));
+        assertFalse("drawCustomShopItemSelect does not mix equipped into rowTextColor",
+                stepBody.contains("UiTheme.rowTextColor("));
     }
 
     private static File locateRepoFile(String relativePath) {
