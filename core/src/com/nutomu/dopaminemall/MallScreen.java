@@ -187,6 +187,16 @@ public class MallScreen implements Screen, InputProcessor {
     static final int MESSAGE_LOG_MAX = MessageLog.DEFAULT_CAPACITY;
     /** 視界の広さ（プレイヤーから歩いて何マス先まで「行った場所」にするか）。 */
     static final int SIGHT = 8;
+    static final int SIGHT_GRID_SIZE = SIGHT * 2 + 1;
+    static final int SIGHT_GRID_LEN = SIGHT_GRID_SIZE * SIGHT_GRID_SIZE;
+    static final int[] SIGHT_DX = {1, 1, 0, -1, -1, -1, 0, 1};
+    static final int[] SIGHT_DY = {1, 0, 1, 1, -1, 0, -1, -1};
+
+    private final int[] sightVisitedStamp = new int[SIGHT_GRID_LEN];
+    private int sightStamp = 0;
+    private final int[] sightQueueX = new int[SIGHT_GRID_LEN];
+    private final int[] sightQueueY = new int[SIGHT_GRID_LEN];
+    private final int[] sightQueueDist = new int[SIGHT_GRID_LEN];
 
     /** タイル座標 tx を画面 X 座標（タイル中心）に変換する。 */
     static float tileX(float tx) {
@@ -1444,30 +1454,10 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             }
         }
-        int[][] dist = sightDistances();
-        for (int x = 0; x < floor.w; x++) {
-            for (int y = 0; y < floor.h; y++) {
-                if (dist[x][y] >= 0 && dist[x][y] <= SIGHT) {
-                    floor.markVisited(x, y);
-                    for (int dx = -1; dx <= 1; dx++) {
-                        for (int dy = -1; dy <= 1; dy++) {
-                            int nx = x + dx;
-                            int ny = y + dy;
-                            if (!floor.inBounds(nx, ny)) {
-                                continue;
-                            }
-                            // 未入室の部屋の中身は隣接でも記録しない
-                            // （壁の輪郭だけはミニマップに出てよい）。
-                            if (floor.isInUnenteredRoom(nx, ny)
-                                    && floor.tiles[nx][ny] != Floor.Tile.WALL) {
-                                continue;
-                            }
-                            floor.markVisited(nx, ny);
-                        }
-                    }
-                }
-            }
-        }
+        sightStamp = updateSightVisited(
+                floor, playerX, playerY,
+                sightVisitedStamp, sightStamp,
+                sightQueueX, sightQueueY, sightQueueDist);
         // 図鑑①目撃登録（視界内に入った敵を全階層共通で永続記録、Issue #150）。
         if (enemies != null && !enemies.isEmpty()) {
             boolean seenChanged = false;
@@ -1486,44 +1476,80 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * プレイヤーからの歩行距離（8方向BFS）。未入室の部屋の中へは進まない
-     * （ドアのタイルまでは進める）。到達不能・未入室の部屋の中は -1。
+     * プレイヤーから歩行距離 SIGHT 以内の到達タイルを局所固定バッファ（17×17）＋世代スタンプの
+     * 8方向BFSで辿り、その場で floor.markVisited() と周囲3×3の壁輪郭記録を行う（Issue #612）。
+     * 未入室の部屋の中へは進まず、非壁タイルは隣接でも記録しない。
+     * 更新後の世代スタンプ値を返す。
      */
-    private int[][] sightDistances() {
-        int[][] dist = new int[floor.w][floor.h];
-        for (int x = 0; x < floor.w; x++) {
-            for (int y = 0; y < floor.h; y++) {
-                dist[x][y] = -1;
-            }
+    static int updateSightVisited(
+            Floor floor,
+            int playerX,
+            int playerY,
+            int[] visitedStamp,
+            int currentStamp,
+            int[] queueX,
+            int[] queueY,
+            int[] queueDist) {
+        int stamp = currentStamp + 1;
+        if (stamp <= 0) {
+            java.util.Arrays.fill(visitedStamp, 0);
+            stamp = 1;
         }
         if (!floor.isWalkable(playerX, playerY)) {
-            return dist;
+            return stamp;
         }
-        java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<int[]>();
-        dist[playerX][playerY] = 0;
-        queue.add(new int[]{playerX, playerY});
-        int[] dx = {1, 1, 0, -1, -1, -1, 0, 1};
-        int[] dy = {1, 0, 1, 1, -1, 0, -1, -1};
-        while (!queue.isEmpty()) {
-            int[] cur = queue.poll();
-            int d = dist[cur[0]][cur[1]];
+        int originIdx = SIGHT * SIGHT_GRID_SIZE + SIGHT;
+        visitedStamp[originIdx] = stamp;
+        queueX[0] = playerX;
+        queueY[0] = playerY;
+        queueDist[0] = 0;
+        int head = 0;
+        int tail = 1;
+        while (head < tail) {
+            int cx = queueX[head];
+            int cy = queueY[head];
+            int d = queueDist[head];
+            head++;
+
+            floor.markVisited(cx, cy);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    int mx = cx + dx;
+                    int my = cy + dy;
+                    if (!floor.inBounds(mx, my)) {
+                        continue;
+                    }
+                    // 未入室の部屋の中身は隣接でも記録しない
+                    // （壁の輪郭だけはミニマップに出てよい）。
+                    if (floor.isInUnenteredRoom(mx, my)
+                            && floor.tiles[mx][my] != Floor.Tile.WALL) {
+                        continue;
+                    }
+                    floor.markVisited(mx, my);
+                }
+            }
+
             if (d >= SIGHT) {
                 continue;
             }
             for (int i = 0; i < 8; i++) {
-                int nx = cur[0] + dx[i];
-                int ny = cur[1] + dy[i];
-                if (!floor.isWalkable(nx, ny) || dist[nx][ny] >= 0) {
+                int nx = cx + SIGHT_DX[i];
+                int ny = cy + SIGHT_DY[i];
+                if (!floor.isWalkable(nx, ny) || floor.isInUnenteredRoom(nx, ny)) {
                     continue;
                 }
-                if (floor.isInUnenteredRoom(nx, ny)) {
+                int lIdx = (nx - playerX + SIGHT) * SIGHT_GRID_SIZE + (ny - playerY + SIGHT);
+                if (visitedStamp[lIdx] == stamp) {
                     continue;
                 }
-                dist[nx][ny] = d + 1;
-                queue.add(new int[]{nx, ny});
+                visitedStamp[lIdx] = stamp;
+                queueX[tail] = nx;
+                queueY[tail] = ny;
+                queueDist[tail] = d + 1;
+                tail++;
             }
         }
-        return dist;
+        return stamp;
     }
 
     private final float[] cameraPosBuf = new float[2];
