@@ -727,6 +727,7 @@ final class MallOverlayRenderer {
     private final float[] titleMenuGeom = new float[5];
     private final float[] inventoryGeom = new float[9];
     private final float[] stairsConfirmGeom = new float[5];
+    private final float[] infoDeskMenuGeom = new float[5];
     private final float[] shopMenuGeom = new float[5];
     private final float[] npcMenuGeom = new float[5];
     private final float[] encyclopediaGeom = new float[5];
@@ -4351,6 +4352,77 @@ final class MallOverlayRenderer {
             desc += Localization.t("inv.dopamine", k.dopamine);
         }
         return desc;
+    }
+
+    /** 案内所メニューのパネル幾何計算（描画とタップ判定で共通。Issue #559 第2弾）。 */
+    float[] infoDeskMenuGeometry() {
+        float panelW = 360f;
+        float lineH = 38f;
+        float panelH = 82f + 3 * lineH + 22f;
+        infoDeskMenuGeom[0] = camera.position.x - panelW / 2f;
+        infoDeskMenuGeom[1] = camera.position.y + panelH / 2f;
+        infoDeskMenuGeom[2] = panelW;
+        infoDeskMenuGeom[3] = panelH;
+        infoDeskMenuGeom[4] = lineH;
+        return infoDeskMenuGeom;
+    }
+
+    static float infoDeskMenuRowBaseline(float y0, float lineH, int row) {
+        return y0 - 86f - row * lineH;
+    }
+
+    /** 案内所メニューダイアログ（Issue #559 第2弾）。
+     * 3択（フロアの様子を聞く／館内放送を流す／やめる）を中央パネルに表示する。 */
+    void drawInfoDeskMenu(int selectedIndex, boolean broadcastUsed) {
+        float[] g = infoDeskMenuGeometry();
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float lineH = g[4];
+
+        BitmapFont hudFont = Fonts.hudFont;
+        float selBaseline = infoDeskMenuRowBaseline(y0, lineH, selectedIndex);
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
+        drawDivider(x0, panelW, y0 - 58f);
+        float capH = hudFont.getCapHeight();
+        UiTheme.drawSelectionRow(shapes, x0 + 12f,
+                selectionRowBottomY(selBaseline, capH, lineH), panelW - 24f, lineH);
+        drawSelectionCursor(x0 + MENU_PAD_X, selectionRowCenterY(selBaseline, capH),
+                MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        hudFont.setColor(UiTheme.TEXT_PRIMARY);
+        hudFont.draw(batch, Localization.t("info_desk.menu_title"), x0 + MENU_PAD_X, y0 - 24f);
+        String[] options = {
+                Localization.t("info_desk.menu_info"),
+                Localization.t(broadcastUsed ? "info_desk.menu_broadcast_used" : "info_desk.menu_broadcast"),
+                Localization.t("info_desk.menu_cancel")
+        };
+        float textX = x0 + MENU_TEXT_X_OFFSET;
+        for (int i = 0; i < options.length; i++) {
+            float rowY = infoDeskMenuRowBaseline(y0, lineH, i);
+            Color c;
+            if (i == selectedIndex) {
+                c = UiTheme.SELECT_TEXT;
+            } else if (i == 1 && broadcastUsed) {
+                c = UiTheme.TEXT_MUTED;
+            } else {
+                c = UiTheme.TEXT_PRIMARY;
+            }
+            hudFont.setColor(c);
+            hudFont.draw(batch, options[i], textX, rowY);
+        }
+        hudFont.setColor(Color.WHITE);
+        batch.end();
     }
 
     /** 階段確認ダイアログ（2026-12-14決定）。持ち物一覧と同じ様式の

@@ -1053,6 +1053,17 @@ public final class Localization {
                 "受付嬢：このフロアにはカスタム屋が来ているよ。");
         put("msg.info_desk_npcs_none", "Receptionist: Neither the Reseller nor Custom Shop is on this floor.",
                 "受付嬢：このフロアに転売ヤーもカスタム屋もいないみたいだよ。");
+        put("info_desk.menu_title", "INFO DESK", "案内所");
+        put("info_desk.menu_info", "Ask floor info", "フロアの様子を聞く");
+        put("info_desk.menu_broadcast", "PA broadcast", "館内放送を流す");
+        put("info_desk.menu_broadcast_used", "PA broadcast (done)", "館内放送（済）");
+        put("info_desk.menu_cancel", "Close", "やめる");
+        put("msg.info_desk_broadcast", "Receptionist: PA broadcast sent! %d enemies are heading this way!",
+                "受付嬢：館内放送を流しました！%d体の敵が案内所へ向かってきます！");
+        put("msg.info_desk_broadcast_none", "Receptionist: PA broadcast sent, but no enemies responded nearby.",
+                "受付嬢：館内放送を流しましたが、近くに反応する敵はいないようです。");
+        put("msg.info_desk_broadcast_used", "Receptionist: The PA broadcast on this floor has already been used.",
+                "受付嬢：このフロアの館内放送はすでに終了しています。");
         put("msg.toilet", "A toilet. Nothing special happens here.",
                 "トイレだ。特に何も起きない。");
         put("dir.n", "north", "北");

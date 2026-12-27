@@ -1,13 +1,21 @@
 package com.nutomu.dopaminemall;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
 /**
- * 案内所（{@link Facility#INFO_DESK}）に紐づく軽量な受付嬢NPC（Issue #559 第1弾）。
+ * 案内所（{@link Facility#INFO_DESK}）に紐づく軽量な受付嬢NPC（Issue #559 第1弾・第2弾）。
  * <ul>
- *   <li>{@link DepositNpc}（預かり・注文管理）とは分離し、フロア情報の案内のみを担う。</li>
+ *   <li>{@link DepositNpc}（預かり・注文管理）とは分離し、フロア情報の案内と館内放送のみを担う。</li>
  *   <li>案内所内の {@link Floor.Tile#COUNTER} マスに配置されるため、敵・カート・ワープ・アイテム配置等の
  *       通行可能判定をそのまま再利用でき、既存ロジックと干渉しない。</li>
  *   <li>話しかけるたびに異なるトピック（残りアイテム数 → 残り敵数 → 転売ヤー／カスタム屋有無 →
- *       エスカレーターの方角・距離）を最新のフロア状態で何度でも案内する。</li>
+ *       エスカレーターの方角・距離）を最新のフロア状態で何度でも案内できる。</li>
+ *   <li>館内放送は1フロア1回限り。通常敵のみ（ボス・サボる店員・逃走中盗み敵を除外）を対象に、
+ *       案内所から半径 {@link #BROADCAST_RADIUS} 以内かつ最大 {@link #BROADCAST_MAX_ENEMIES} 体を
+ *       {@link #BROADCAST_DURATION_TURNS} ターンの間だけ案内所付近へ誘導する。</li>
  * </ul>
  * OpenGL 非依存・GWT 互換で単体テスト可能。
  */
@@ -21,12 +29,22 @@ public final class InfoDeskNpc {
         ESCALATOR
     }
 
+    /** 館内放送で誘導する案内所からの最大チェビシェフ距離（保守的初期値）。 */
+    public static final int BROADCAST_RADIUS = 16;
+    /** 館内放送で同時に誘導する最大敵体数（保守的初期値）。 */
+    public static final int BROADCAST_MAX_ENEMIES = 5;
+    /** 館内放送による誘導の有効ターン数（保守的初期値）。 */
+    public static final int BROADCAST_DURATION_TURNS = 18;
+    /** 誘導先からこの距離以内に到達したら通常AIへ戻す。 */
+    public static final int BROADCAST_ARRIVAL_DIST = 2;
+
     private static final InfoTopic[] TOPICS = InfoTopic.values();
 
     private boolean present;
     private int x = -1;
     private int y = -1;
     private int nextTopicIndex;
+    private boolean broadcastUsed;
 
     /** ラン開始・リスタート・フロア切替時に状態を初期化する。 */
     public void reset() {
@@ -34,6 +52,7 @@ public final class InfoDeskNpc {
         x = -1;
         y = -1;
         nextTopicIndex = 0;
+        broadcastUsed = false;
     }
 
     /**
@@ -110,6 +129,72 @@ public final class InfoDeskNpc {
     /** 次に案内するトピックのインデックス（0..TOPICS.length-1）。 */
     public int nextTopicIndex() {
         return nextTopicIndex;
+    }
+
+    /** このフロアで既に館内放送を実行済みか。 */
+    public boolean isBroadcastUsed() {
+        return broadcastUsed;
+    }
+
+    /**
+     * 館内放送を実行し、条件に合う通常敵を最大 {@link #BROADCAST_MAX_ENEMIES} 体まで誘導する。
+     * <ul>
+     *   <li>未配置または既に放送済みの場合は何もせず {@code -1} を返す。</li>
+     *   <li>ボス（{@code isBoss} / {@code bossRank != NONE}）、サボる店員（{@link EnemySkill#SLACK_OFF}）、
+     *       逃走中の盗み敵（{@link Enemy#isFleeingThief()}）は対象外。</li>
+     *   <li>案内所位置（{@link #x()}, {@link #y()}）からチェビシェフ距離 {@link #BROADCAST_RADIUS} 以内の
+     *       敵を近い順に最大 {@link #BROADCAST_MAX_ENEMIES} 体選び、誘導先をセットする。</li>
+     * </ul>
+     * @return 実際に誘導した敵体数（未配置・使用済みの場合は -1）
+     */
+    public int triggerBroadcast(List<Enemy> enemies, int targetX, int targetY) {
+        if (!present || broadcastUsed) {
+            return -1;
+        }
+        broadcastUsed = true;
+        if (enemies == null || enemies.isEmpty()) {
+            return 0;
+        }
+        final int originX = this.x;
+        final int originY = this.y;
+        List<Enemy> candidates = new ArrayList<Enemy>();
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
+            if (e == null || !e.isAlive()) {
+                continue;
+            }
+            if (e.isBoss || e.bossRank != Enemy.BossRank.NONE) {
+                continue;
+            }
+            if (e.hasSkill(EnemySkill.SLACK_OFF) || e.isFleeingThief()) {
+                continue;
+            }
+            if (e.distanceTo(originX, originY) <= BROADCAST_RADIUS) {
+                candidates.add(e);
+            }
+        }
+        Collections.sort(candidates, new Comparator<Enemy>() {
+            @Override
+            public int compare(Enemy a, Enemy b) {
+                return Integer.compare(a.distanceTo(originX, originY), b.distanceTo(originX, originY));
+            }
+        });
+        int lured = Math.min(BROADCAST_MAX_ENEMIES, candidates.size());
+        for (int i = 0; i < lured; i++) {
+            candidates.get(i).setBroadcastTarget(targetX, targetY, BROADCAST_DURATION_TURNS);
+        }
+        return lured;
+    }
+
+    /** 館内放送の結果メッセージを返す（luredCount < 0 は使用済み）。 */
+    public static String formatBroadcastMessage(int luredCount) {
+        if (luredCount < 0) {
+            return Localization.t("msg.info_desk_broadcast_used");
+        }
+        if (luredCount == 0) {
+            return Localization.t("msg.info_desk_broadcast_none");
+        }
+        return Localization.t("msg.info_desk_broadcast", luredCount);
     }
 
     /**
