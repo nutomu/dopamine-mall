@@ -42,10 +42,13 @@ public class Floor {
         }
     }
 
-    /** 指定座標の障害物に対応する衝突メッセージキーを返す（範囲外は壁扱い、Issue #148）。 */
+    /** 指定座標の障害物に対応する衝突メッセージキーを返す（範囲外は壁扱い、Issue #148 / #542）。 */
     public String bumpMessageKeyAt(int x, int y) {
         if (x < 0 || x >= w || y < 0 || y >= h) {
             return "msg.wall_bump";
+        }
+        if (blockedByObject[x][y]) {
+            return "msg.bump_object";
         }
         return bumpMessageKey(tiles[x][y]);
     }

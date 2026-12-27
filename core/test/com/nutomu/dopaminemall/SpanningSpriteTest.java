@@ -415,4 +415,31 @@ public class SpanningSpriteTest {
         }
         assertTrue("expected at least one generated floor with solid SpanningSprites", floorsWithSpanning > 0);
     }
+
+    @Test
+    public void bumpMessageKeyAtReturnsBumpObjectForBlockedSpanningSprite() {
+        Floor floor = new Floor(FloorType.TENANT, 12, 12);
+        assertTrue(floor.addSpanningSprite(new Floor.SpanningSprite("rack_2x1", 5, 5, 2, 1, true)));
+        assertTrue(floor.addSpanningSprite(new Floor.SpanningSprite(
+                "rug_1x1", 5, 3, 1, 1, false, Floor.SpanningLayer.FLOOR, 1.0f)));
+        floor.tiles[3][3] = Floor.Tile.WALL;
+
+        // solid な SpanningSprite の全占有マスで msg.bump_object を返す
+        String key0 = floor.bumpMessageKeyAt(5, 5);
+        String key1 = floor.bumpMessageKeyAt(6, 5);
+        assertEquals("msg.bump_object", key0);
+        assertEquals("msg.bump_object", key1);
+
+        // 壁衝突の3回抑制対象外であること
+        assertFalse(NotificationBanner.isWallBumpKey(key0));
+
+        // Localization に登録済みであること
+        assertEquals("什器があって通れない。", Localization.tOrNull(key0));
+
+        // 非solid の SpanningSprite・壁・範囲外は従来どおり
+        assertEquals("msg.wall_bump", floor.bumpMessageKeyAt(5, 3));
+        assertEquals("msg.wall_bump", floor.bumpMessageKeyAt(3, 3));
+        assertEquals("msg.wall_bump", floor.bumpMessageKeyAt(-1, 0));
+        assertEquals("msg.wall_bump", floor.bumpMessageKeyAt(12, 0));
+    }
 }
