@@ -416,14 +416,20 @@ public class Floor {
         return id >= 0 && !roomEntered[id];
     }
 
-    /** 指定した roomId の RoomInfo を返す。見つからなければ null（Issue #447）。 */
+    /** 指定した roomId の RoomInfo を返す。見つからなければ null（Issue #447 / #605）。 */
     public RoomInfo roomInfoById(int id) {
         if (id < 0) {
             return null;
         }
+        if (id < rooms.size()) {
+            RoomInfo fast = rooms.get(id);
+            if (fast != null && fast.roomId == id) {
+                return fast;
+            }
+        }
         for (int i = 0; i < rooms.size(); i++) {
             RoomInfo info = rooms.get(i);
-            if (info.roomId == id) {
+            if (info != null && info.roomId == id) {
                 return info;
             }
         }

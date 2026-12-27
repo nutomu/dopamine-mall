@@ -12493,6 +12493,7 @@ public class MallScreen implements Screen, InputProcessor {
      * tilesAtlas と shopInteriorFloorAtlas の往復を最大2フラッシュへ削減する。
      */
     private void drawFloorBasePasses(int x0, int x1, int y0, int y1) {
+        ensureLowerMallStyleCache();
         boolean hasShopInteriorFloor = false;
         for (int y = y0; y <= y1; y++) {
             for (int x = x0; x <= x1; x++) {
@@ -12500,7 +12501,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (t == Floor.Tile.WALL) {
                     continue;
                 }
-                if (LowerMallStyle.shopInteriorStyleForFloor(floor, floorNumber, x, y) != null) {
+                if (lowerMallStyleCache.floorShopStyleAt(x, y) != null) {
                     hasShopInteriorFloor = true;
                     continue;
                 }
@@ -12517,7 +12518,7 @@ public class MallScreen implements Screen, InputProcessor {
                     continue;
                 }
                 LowerMallStyle.ShopInteriorStyle shopFloorStyle =
-                        LowerMallStyle.shopInteriorStyleForFloor(floor, floorNumber, x, y);
+                        lowerMallStyleCache.floorShopStyleAt(x, y);
                 if (shopFloorStyle == null) {
                     continue;
                 }
@@ -12674,9 +12675,14 @@ public class MallScreen implements Screen, InputProcessor {
         }
         float px = tileX(x);
         float py = tileY(y);
+        LowerMallStyle.FloorZone zone = null;
+        if (LowerMallStyle.isLowerTier(floorNumber)) {
+            ensureLowerMallStyleCache();
+            zone = lowerMallStyleCache.floorZoneAt(x, y);
+        }
         batch.setColor(0.65f, 0.85f, 1.0f, 0.45f);
         batch.draw(sprites.floorTexture(
-                LowerMallStyle.floorTextureKind(floor, floorNumber, x, y), variant),
+                LowerMallStyle.floorTextureKind(floor, floorNumber, zone), variant),
                 px - TILE / 2f, py - TILE / 2f, TILE, TILE);
         batch.setColor(1f, 1f, 1f, 1f);
     }
@@ -12703,8 +12709,13 @@ public class MallScreen implements Screen, InputProcessor {
                 // スイッチ床の仮描画（2026-12-14決定）：色付き床。
                 // 「？」記号はフォントテクスチャ切替を避けるため別パスでまとめて描く。
                 float[] sc = switchColorRgb(gimmick.switchColor);
+                LowerMallStyle.FloorZone zone = null;
+                if (LowerMallStyle.isLowerTier(floorNumber)) {
+                    ensureLowerMallStyleCache();
+                    zone = lowerMallStyleCache.floorZoneAt(x, y);
+                }
                 TextureRegion floorTex = sprites.floorTexture(
-                        LowerMallStyle.floorTextureKind(floor, floorNumber, x, y), floorVariant(x, y));
+                        LowerMallStyle.floorTextureKind(floor, floorNumber, zone), floorVariant(x, y));
                 batch.setColor(sc[0], sc[1], sc[2], 0.85f);
                 batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
                 batch.setColor(1f, 1f, 1f, 0.35f);
@@ -13400,6 +13411,7 @@ public class MallScreen implements Screen, InputProcessor {
         private Floor cachedFloor;
         private boolean cachedLowerTier;
         private LowerMallStyle.FloorZone[][] floorZones;
+        private LowerMallStyle.ShopInteriorStyle[][] floorShopStyles;
         private LowerMallStyle.ShopInteriorStyle[][] wallShopStyles;
         private LowerMallStyle.WallZone[][] wallZones;
 
@@ -13420,6 +13432,7 @@ public class MallScreen implements Screen, InputProcessor {
             cachedLowerTier = LowerMallStyle.isLowerTier(floorNumber);
             if (targetFloor == null || !cachedLowerTier) {
                 floorZones = null;
+                floorShopStyles = null;
                 wallShopStyles = null;
                 wallZones = null;
                 return;
@@ -13427,6 +13440,7 @@ public class MallScreen implements Screen, InputProcessor {
             int w = targetFloor.w;
             int h = targetFloor.h;
             floorZones = new LowerMallStyle.FloorZone[w][h];
+            floorShopStyles = new LowerMallStyle.ShopInteriorStyle[w][h];
             wallShopStyles = new LowerMallStyle.ShopInteriorStyle[w][h];
             wallZones = new LowerMallStyle.WallZone[w][h];
             for (int x = 0; x < w; x++) {
@@ -13439,6 +13453,9 @@ public class MallScreen implements Screen, InputProcessor {
                         if (shopStyle == null) {
                             wallZones[x][y] = LowerMallStyle.resolveWallZone(targetFloor, x, y);
                         }
+                    } else {
+                        floorShopStyles[x][y] =
+                                LowerMallStyle.shopInteriorStyleForFloor(targetFloor, floorNumber, x, y);
                     }
                 }
             }
@@ -13450,6 +13467,14 @@ public class MallScreen implements Screen, InputProcessor {
                 return LowerMallStyle.FloorZone.CORRIDOR;
             }
             return floorZones[x][y];
+        }
+
+        LowerMallStyle.ShopInteriorStyle floorShopStyleAt(int x, int y) {
+            if (floorShopStyles == null || cachedFloor == null
+                    || x < 0 || x >= cachedFloor.w || y < 0 || y >= cachedFloor.h) {
+                return null;
+            }
+            return floorShopStyles[x][y];
         }
 
         LowerMallStyle.ShopInteriorStyle wallShopStyleAt(int x, int y) {
@@ -14181,7 +14206,8 @@ public class MallScreen implements Screen, InputProcessor {
                 && Math.abs(playerRy - targetY) < 0.001f) {
             playerRenderWaypoints.remove(0);
         }
-        for (Enemy e : enemies) {
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
             smoothMove(e.rx, e.ry, e.vx, e.vy, e.x, e.y, delta);
             e.rx = smoothOut[0];
             e.ry = smoothOut[1];

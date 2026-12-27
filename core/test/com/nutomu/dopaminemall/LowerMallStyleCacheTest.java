@@ -69,6 +69,8 @@ public class LowerMallStyleCacheTest {
                         cache.floorZoneAt(x, y));
 
                 if (f.tiles[x][y] == Floor.Tile.WALL) {
+                    assertNull("wall tile floorShopStyle should be null at (" + x + "," + y + ")",
+                            cache.floorShopStyleAt(x, y));
                     LowerMallStyle.ShopInteriorStyle directShop =
                             LowerMallStyle.shopInteriorStyleForWall(f, floorNumber, x, y);
                     assertSame("wallShopStyle mismatch at (" + x + "," + y + ")",
@@ -81,6 +83,11 @@ public class LowerMallStyleCacheTest {
                                 LowerMallStyle.wallTint(f, floorNumber, x, y),
                                 LowerMallStyle.wallTint(floorNumber, cache.wallZoneAt(x, y)));
                     }
+                } else {
+                    LowerMallStyle.ShopInteriorStyle directFloorShop =
+                            LowerMallStyle.shopInteriorStyleForFloor(f, floorNumber, x, y);
+                    assertSame("floorShopStyle mismatch at (" + x + "," + y + ")",
+                            directFloorShop, cache.floorShopStyleAt(x, y));
                 }
             }
         }
@@ -99,6 +106,7 @@ public class LowerMallStyleCacheTest {
             int x = c[0];
             int y = c[1];
             assertEquals(LowerMallStyle.resolveFloorZone(f, x, y), cache.floorZoneAt(x, y));
+            assertNull(cache.floorShopStyleAt(x, y));
             assertNull(cache.wallShopStyleAt(x, y));
             assertEquals(LowerMallStyle.resolveWallZone(f, x, y), cache.wallZoneAt(x, y));
         }
@@ -119,6 +127,7 @@ public class LowerMallStyleCacheTest {
         // 上層へ切替: 配列確保せず、wallTintは上層デフォルトを返す
         cache.ensure(first, 51);
         assertTrue(cache.matches(first, 51));
+        assertNull(cache.floorShopStyleAt(3, 3));
         assertNull(cache.wallShopStyleAt(3, 1));
         assertSame(LowerMallStyle.wallTint(first, 51, 3, 1),
                 LowerMallStyle.wallTint(51, cache.wallZoneAt(3, 1)));
@@ -127,5 +136,41 @@ public class LowerMallStyleCacheTest {
         cache.ensure(second, 2);
         assertTrue(cache.matches(second, 2));
         assertEquals(LowerMallStyle.FloorZone.SUPERMARKET, cache.floorZoneAt(5, 5));
+        assertNull(cache.floorShopStyleAt(5, 5));
+    }
+
+    @Test
+    public void roomInfoByIdFastPathAndFallbackHandleAllBoundaries() {
+        Floor seq = new Floor(FloorType.TENANT, 10, 10);
+        RoomInfo r0 = new RoomInfo(0, 0, 0, 3, 3, 1, false);
+        RoomInfo r1 = new RoomInfo(1, 4, 0, 7, 3, 1, false);
+        RoomInfo r2 = new RoomInfo(2, 0, 4, 3, 7, 1, false);
+        seq.rooms.add(r0);
+        seq.rooms.add(r1);
+        seq.rooms.add(r2);
+
+        assertSame(r0, seq.roomInfoById(0));
+        assertSame(r1, seq.roomInfoById(1));
+        assertSame(r2, seq.roomInfoById(2));
+        assertNull(seq.roomInfoById(-1));
+        assertNull(seq.roomInfoById(3));
+        assertNull(seq.roomInfoById(999));
+
+        // 非連番・null混在でも線形フォールバックで正しく取得できる
+        Floor nonSeq = new Floor(FloorType.TENANT, 10, 10);
+        RoomInfo a = new RoomInfo(5, 0, 0, 3, 3, 1, false);
+        RoomInfo b = new RoomInfo(1, 4, 0, 7, 3, 1, false);
+        RoomInfo c = new RoomInfo(2, 0, 4, 3, 7, 1, false);
+        nonSeq.rooms.add(a);
+        nonSeq.rooms.add(null);
+        nonSeq.rooms.add(b);
+        nonSeq.rooms.add(c);
+
+        assertSame(a, nonSeq.roomInfoById(5));
+        assertSame(b, nonSeq.roomInfoById(1));
+        assertSame(c, nonSeq.roomInfoById(2));
+        assertNull(nonSeq.roomInfoById(0));
+        assertNull(nonSeq.roomInfoById(-5));
+        assertNull(nonSeq.roomInfoById(99));
     }
 }
