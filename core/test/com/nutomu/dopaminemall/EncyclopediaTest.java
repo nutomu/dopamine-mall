@@ -623,4 +623,33 @@ public class EncyclopediaTest {
         assertTrue("moveEncyclopediaCursor must use Encyclopedia.activeEnemyKinds().length",
                 moveBody.contains("Encyclopedia.activeEnemyKinds().length"));
     }
+
+    @Test
+    public void titleUnlockSnapshotIntoReusesBufferAndNewlyUnlockedReturnsEmptyList() {
+        Encyclopedia enc = new Encyclopedia();
+        boolean[] snap = enc.titleUnlockSnapshotInto(null);
+        assertEquals(Encyclopedia.Title.values().length, snap.length);
+        org.junit.Assert.assertSame(snap, enc.titleUnlockSnapshotInto(snap));
+
+        // 短いバッファを渡された場合は新規確保して返す
+        boolean[] grown = enc.titleUnlockSnapshotInto(new boolean[1]);
+        assertEquals(Encyclopedia.Title.values().length, grown.length);
+        org.junit.Assert.assertNotSame(snap, grown);
+
+        // 新規解放がないときは Collections.emptyList() を返す（不要な ArrayList 確保なし）
+        java.util.List<Encyclopedia.Title> none = enc.newlyUnlockedSince(snap);
+        org.junit.Assert.assertSame(java.util.Collections.emptyList(), none);
+
+        // 解放が発生したときは従来どおり差分のみを返す
+        boolean[] before = enc.titleUnlockSnapshot();
+        enc.titleStats().recordGoldGained(1, 100);
+        java.util.List<Encyclopedia.Title> unlocked = enc.newlyUnlockedSince(before);
+        assertEquals(enc.titleUnlockSnapshot().length, snap.length);
+        org.junit.Assert.assertSame(snap, enc.titleUnlockSnapshotInto(snap));
+        boolean[] expected = enc.titleUnlockSnapshot();
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(expected[i], snap[i]);
+        }
+        assertTrue(unlocked != null);
+    }
 }

@@ -210,11 +210,12 @@ public final class Encyclopedia {
         return !kind.isExcludedFromSpawn();
     }
 
+    private static final Enemy.Kind[] ENEMY_KINDS = Enemy.Kind.values();
     private static final Enemy.Kind[] ACTIVE_ENEMY_KINDS = buildActiveEnemyKinds();
     private static final int[] ACTIVE_INDEX_BY_ORDINAL = buildActiveIndexByOrdinal();
 
     private static Enemy.Kind[] buildActiveEnemyKinds() {
-        Enemy.Kind[] all = Enemy.Kind.values();
+        Enemy.Kind[] all = ENEMY_KINDS;
         List<Enemy.Kind> active = new ArrayList<Enemy.Kind>(all.length);
         for (int i = 0; i < all.length; i++) {
             if (isCountableForTitles(all[i])) {
@@ -225,7 +226,7 @@ public final class Encyclopedia {
     }
 
     private static int[] buildActiveIndexByOrdinal() {
-        Enemy.Kind[] all = Enemy.Kind.values();
+        Enemy.Kind[] all = ENEMY_KINDS;
         int[] map = new int[all.length];
         for (int i = 0; i < map.length; i++) {
             map[i] = -1;
@@ -366,6 +367,7 @@ public final class Encyclopedia {
         }
     }
 
+    private static final Title[] TITLES = Title.values();
     private static final List<TitleSpec> PLANNED_200_CATALOG = buildPlanned200Catalog();
 
     /** Issue #265 の合計200個ロードマップ定義一覧（下層30・中層20・上層10・90F以遠100・階層無関係40）を返す。 */
@@ -376,33 +378,33 @@ public final class Encyclopedia {
     private static List<TitleSpec> buildPlanned200Catalog() {
         List<TitleSpec> list = new ArrayList<TitleSpec>(200);
         // 1. 下層30（有効化済み）
-        for (Title t : Title.values()) {
+        for (Title t : TITLES) {
             if (t.tier == TitleTier.LOWER) {
                 list.add(new TitleSpec(t.id, t.tier, t.metric, t.requiredValue, true));
             }
         }
         // 2. 中層20（有効化済み）
-        for (Title t : Title.values()) {
+        for (Title t : TITLES) {
             if (t.tier == TitleTier.MIDDLE) {
                 list.add(new TitleSpec(t.id, t.tier, t.metric, t.requiredValue, true));
             }
         }
         // 3. 上層10（有効化済み）
-        for (Title t : Title.values()) {
+        for (Title t : TITLES) {
             if (t.tier == TitleTier.UPPER) {
                 list.add(new TitleSpec(t.id, t.tier, t.metric, t.requiredValue, true));
             }
         }
 
         // 4. 90F以遠100（有効化済み・入口からの到達距離読み替え対応）
-        for (Title t : Title.values()) {
+        for (Title t : TITLES) {
             if (t.tier == TitleTier.INFINITE) {
                 list.add(new TitleSpec(t.id, t.tier, t.metric, t.requiredValue, true));
             }
         }
 
         // 5. 階層無関係40（有効化済み）
-        for (Title t : Title.values()) {
+        for (Title t : TITLES) {
             if (t.tier == TitleTier.GENERAL) {
                 list.add(new TitleSpec(t.id, t.tier, t.metric, t.requiredValue, true));
             }
@@ -896,8 +898,8 @@ public final class Encyclopedia {
         }
     }
 
-    private final Stage[] stages = new Stage[Enemy.Kind.values().length];
-    private final int[] defeats = new int[Enemy.Kind.values().length];
+    private final Stage[] stages = new Stage[ENEMY_KINDS.length];
+    private final int[] defeats = new int[ENEMY_KINDS.length];
     private final TitleStats titleStats = new TitleStats();
     private final Set<String> unlockedTitleIds = new HashSet<String>();
     private Title selectedTitle = Title.NONE;
@@ -1313,7 +1315,7 @@ public final class Encyclopedia {
 
     /** 現在の図鑑・統計状態から新規に条件を満たした称号を安定ID集合へ同期する。 */
     public void syncTitleUnlocks() {
-        Title[] titles = Title.values();
+        Title[] titles = TITLES;
         for (int i = 0; i < titles.length; i++) {
             Title t = titles[i];
             if (t == Title.NONE) {
@@ -1513,7 +1515,7 @@ public final class Encyclopedia {
     public List<Title> visibleTitles() {
         syncTitleUnlocks();
         List<Title> list = new ArrayList<Title>();
-        Title[] all = Title.values();
+        Title[] all = TITLES;
         for (int i = 0; i < all.length; i++) {
             Title t = all[i];
             if (t == Title.NONE || isTitleUnlocked(t)) {
@@ -1527,7 +1529,7 @@ public final class Encyclopedia {
     public int unlockedTitleCount() {
         syncTitleUnlocks();
         int count = 0;
-        Title[] all = Title.values();
+        Title[] all = TITLES;
         for (int i = 0; i < all.length; i++) {
             if (all[i] != Title.NONE && isTitleUnlocked(all[i])) {
                 count++;
@@ -1538,7 +1540,7 @@ public final class Encyclopedia {
 
     /** NONE を除く全称号数（現在有効な称号数）を返す。 */
     public int totalUnlockableTitles() {
-        return Math.max(0, Title.values().length - 1);
+        return Math.max(0, TITLES.length - 1);
     }
 
     /** 未解放称号の個数を返す（UIでは名前・条件を出さずこの個数のみ表示する）。 */
@@ -1571,8 +1573,18 @@ public final class Encyclopedia {
 
     /** 全称号の解放状態スナップショットを返す（解放通知の差分検出用、Issue #181）。 */
     public boolean[] titleUnlockSnapshot() {
-        Title[] titles = Title.values();
-        boolean[] snap = new boolean[titles.length];
+        return titleUnlockSnapshotInto(null);
+    }
+
+    /**
+     * 全称号の解放状態スナップショットを指定バッファへ書き込む（Issue #616）。
+     * {@code out} が {@code null} または長さが不足する場合は新規配列を確保して返す。
+     */
+    public boolean[] titleUnlockSnapshotInto(boolean[] out) {
+        Title[] titles = TITLES;
+        boolean[] snap = (out == null || out.length < titles.length)
+                ? new boolean[titles.length]
+                : out;
         for (int i = 0; i < titles.length; i++) {
             snap[i] = isTitleUnlocked(titles[i]);
         }
@@ -1582,15 +1594,18 @@ public final class Encyclopedia {
     /** 指定スナップショット以降に新たに解放された称号一覧を返す（Issue #181）。 */
     public List<Title> newlyUnlockedSince(boolean[] before) {
         syncTitleUnlocks();
-        List<Title> unlocked = new ArrayList<Title>();
-        Title[] titles = Title.values();
+        List<Title> unlocked = null;
+        Title[] titles = TITLES;
         for (int i = 0; i < titles.length; i++) {
             boolean wasUnlocked = before != null && i < before.length && before[i];
             if (!wasUnlocked && isTitleUnlocked(titles[i])) {
+                if (unlocked == null) {
+                    unlocked = new ArrayList<Title>();
+                }
                 unlocked.add(titles[i]);
             }
         }
-        return unlocked;
+        return unlocked == null ? Collections.<Title>emptyList() : unlocked;
     }
 
     /**
@@ -1625,7 +1640,7 @@ public final class Encyclopedia {
 
     /** 指定タブの一覧サイズに合わせてカーソル位置をクランプする（静的互換メソッド）。 */
     public static int clampCursorForTab(int tab, int cursor) {
-        int size = tab == 0 ? ACTIVE_ENEMY_KINDS.length : Title.values().length;
+        int size = tab == 0 ? ACTIVE_ENEMY_KINDS.length : TITLES.length;
         if (size <= 0) {
             return -1;
         }
@@ -1635,7 +1650,7 @@ public final class Encyclopedia {
     /** 永続保存用の図鑑エントリ文字列へシリアライズする。 */
     public String serializeEntries() {
         StringBuilder sb = new StringBuilder();
-        Enemy.Kind[] kinds = Enemy.Kind.values();
+        Enemy.Kind[] kinds = ENEMY_KINDS;
         for (int i = 0; i < kinds.length; i++) {
             if (stages[i] == Stage.UNSEEN && defeats[i] == 0) {
                 continue;
@@ -1834,7 +1849,7 @@ public final class Encyclopedia {
             return null;
         }
         String trimmed = raw.trim();
-        Title[] all = Title.values();
+        Title[] all = TITLES;
         for (int i = 0; i < all.length; i++) {
             if (all[i].id.equals(trimmed)) {
                 return all[i];
