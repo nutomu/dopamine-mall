@@ -6,6 +6,7 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -156,5 +157,59 @@ public class StatusEffectTest {
         assertFalse("Reapplying SLOW while already active should not reset toggle",
                 holder.consumeSpeedTurn());
         assertTrue(holder.consumeSpeedTurn());
+    }
+
+    @Test
+    public void summaryCachesAndUpdatesOnMutationsAndLanguageSwitch() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            StatusEffect.Holder holder = new StatusEffect.Holder();
+
+            // 初期状態は空文字かつキャッシュヒット
+            String empty1 = holder.summary();
+            String empty2 = holder.summary();
+            assertEquals("", empty1);
+            assertSame(empty1, empty2);
+
+            // apply() で更新され、状態不変の連続呼び出しでは同一インスタンスを返す
+            holder.apply(StatusEffect.Kind.SLEEP, 3, false);
+            holder.apply(StatusEffect.Kind.POISON, 2, false);
+            String ja1 = holder.summary();
+            String ja2 = holder.summary();
+            assertEquals("睡眠3 毒2", ja1);
+            assertSame(ja1, ja2);
+
+            // 短い持続時間の再適用（実質変化なし）ではキャッシュインスタンスを維持
+            holder.apply(StatusEffect.Kind.SLEEP, 1, false);
+            assertSame(ja1, holder.summary());
+
+            // 言語切替で即座に追従し、再キャッシュされる
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            String en1 = holder.summary();
+            String en2 = holder.summary();
+            assertEquals("Sleep3 Poison2", en1);
+            assertSame(en1, en2);
+
+            // tick() で残りターン更新・満了反映
+            holder.tick();
+            assertEquals("Sleep2 Poison1", holder.summary());
+            holder.tick();
+            assertEquals("Sleep1", holder.summary());
+
+            // 排他上書き（HASTE / SLOW）
+            holder.apply(StatusEffect.Kind.HASTE, 4, false);
+            assertEquals("Sleep1 Haste4", holder.summary());
+            holder.apply(StatusEffect.Kind.SLOW, 3, false);
+            assertEquals("Sleep1 Slow3", holder.summary());
+
+            // clear() / clearAll()
+            holder.clear(StatusEffect.Kind.SLEEP);
+            assertEquals("Slow3", holder.summary());
+            holder.clearAll();
+            assertEquals("", holder.summary());
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
     }
 }

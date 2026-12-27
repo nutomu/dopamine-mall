@@ -4742,7 +4742,8 @@ final class MallOverlayRenderer {
             batch.draw(whitePixel, mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
         }
         // 施設：いずれかのタイルが探索済みの場合、中心にオレンジのマーカーを表示する
-        for (FacilityPlacement fp : floor.facilities) {
+        for (int i = 0; i < floor.facilities.size(); i++) {
+            FacilityPlacement fp = floor.facilities.get(i);
             boolean discovered = false;
             for (int x = fp.x0; x <= fp.x1 && !discovered; x++) {
                 for (int y = fp.y0; y <= fp.y1; y++) {
@@ -4773,7 +4774,8 @@ final class MallOverlayRenderer {
         batch.setColor(1f, 0.85f, 0.15f, 0.95f);
         batch.draw(whitePixel, px - 1f, py - 1f, cell + 2f, cell + 2f);
 
-        for (Enemy e : enemies) {
+        for (int i = 0; i < enemies.size(); i++) {
+            Enemy e = enemies.get(i);
             boolean stolenHighlight = e.isThief() && e.hasStolenItems();
             int tileW = e.tileWidth();
             int tileH = e.tileHeight();
