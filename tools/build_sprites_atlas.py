@@ -14,6 +14,7 @@ Design constraints:
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from PIL import Image
 
@@ -209,12 +210,29 @@ def next_pow2(v: int) -> int:
     return p
 
 
+def character_group_key(name: str) -> str:
+    """Group frames belonging to the same character for atlas locality."""
+    if name.startswith("hero_"):
+        return "hero"
+    m = re.match(r"^(.+?)_d\d+_f\d+$", name)
+    if m:
+        return m.group(1)
+    m = re.match(r"^(.+?)_\d+$", name)
+    if m and m.group(1) in LEGACY_DIR_ENEMY_KEYS:
+        return m.group(1)
+    return name
+
+
 def pack_multipage(
     regions: list[str],
     group_by_height: bool = False,
+    group_by_character_height: bool = False,
 ) -> list[list[tuple[str, int, int, int, int]]]:
     """Multi-page Guillotine best-area-fit packer.
 
+    When group_by_character_height=True, orders character groups by their tallest
+    sprite descending while keeping each character's frames together in input
+    order and trying pages from newest to oldest for locality (Issue #582 Plan 2).
     When group_by_height=False, keeps input order (grouping frames of the same
     character onto the same page for better PNG compression and fewer batch flushes)
     while packing each page tightly.
@@ -226,7 +244,24 @@ def pack_multipage(
         with Image.open(p) as im:
             sizes[name] = im.size
 
-    if group_by_height:
+    if group_by_character_height:
+        groups: dict[str, list[str]] = {}
+        group_order: list[str] = []
+        for name in regions:
+            key = character_group_key(name)
+            if key not in groups:
+                groups[key] = []
+                group_order.append(key)
+            groups[key].append(name)
+        group_order.sort(
+            key=lambda k: (
+                -max(sizes[n][1] for n in groups[k]),
+                -max(sizes[n][0] for n in groups[k]),
+                k,
+            )
+        )
+        order = [n for k in group_order for n in groups[k]]
+    elif group_by_height:
         order = sorted(regions, key=lambda n: (-sizes[n][1], -sizes[n][0], n))
     else:
         order = list(regions)
@@ -287,12 +322,21 @@ def pack_multipage(
     return pages_placements
 
 
-def build_atlas(atlas_name: str, regions: list[str], group_by_height: bool) -> None:
+def build_atlas(
+    atlas_name: str,
+    regions: list[str],
+    group_by_height: bool,
+    group_by_character_height: bool = False,
+) -> None:
     # Remove any stale pages from prior runs
     for old_png in ASSETS_DIR.glob(f"{atlas_name}_*.png"):
         old_png.unlink()
 
-    pages = pack_multipage(regions, group_by_height=group_by_height)
+    pages = pack_multipage(
+        regions,
+        group_by_height=group_by_height,
+        group_by_character_height=group_by_character_height,
+    )
     total_placed = sum(len(p) for p in pages)
     assert total_placed == len(regions), f"{atlas_name}: expected {len(regions)}, got {total_placed}"
 
@@ -371,7 +415,12 @@ def build_atlas(atlas_name: str, regions: list[str], group_by_height: bool) -> N
 
 def main() -> None:
     char_regions = build_character_regions()
-    build_atlas("characters", char_regions, group_by_height=False)
+    build_atlas(
+        "characters",
+        char_regions,
+        group_by_height=False,
+        group_by_character_height=True,
+    )
     build_atlas("world", WORLD_REGIONS, group_by_height=True)
 
 
