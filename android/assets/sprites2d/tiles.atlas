@@ -144,233 +144,254 @@ wall_decal/door_old
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/poster_boutique_modern
+wall_decal/poster_bookstore_modern
   rotate: false
   xy: 730, 166
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/poster_modern
+wall_decal/poster_boutique_modern
   rotate: false
   xy: 938, 166
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/poster_old
+wall_decal/poster_cafe_modern
   rotate: false
   xy: 1146, 166
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/shutter_modern
+wall_decal/poster_general_modern
   rotate: false
   xy: 1354, 166
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/shutter_old
+wall_decal/poster_modern
   rotate: false
   xy: 1562, 166
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/sign_bookstore_modern
+wall_decal/poster_old
   rotate: false
   xy: 1770, 166
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/sign_boutique_modern
+wall_decal/shutter_modern
   rotate: false
   xy: 522, 322
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/sign_cafe_modern
+wall_decal/shutter_old
   rotate: false
   xy: 730, 322
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/sign_general_modern
+wall_decal/sign_bookstore_modern
   rotate: false
   xy: 938, 322
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/sign_modern
+wall_decal/sign_boutique_modern
   rotate: false
   xy: 1146, 322
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/sign_old
+wall_decal/sign_cafe_modern
   rotate: false
   xy: 1354, 322
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/window_bookstore_modern
+wall_decal/sign_general_modern
   rotate: false
   xy: 1562, 322
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/window_boutique_modern
+wall_decal/sign_modern
   rotate: false
   xy: 1770, 322
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/window_cafe_modern
+wall_decal/sign_old
   rotate: false
   xy: 522, 478
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/window_modern
+wall_decal/window_bookstore_modern
   rotate: false
   xy: 730, 478
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_decal/window_old
+wall_decal/window_boutique_modern
   rotate: false
   xy: 938, 478
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/gamecenter_0
+wall_decal/window_cafe_modern
   rotate: false
   xy: 1146, 478
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/gamecenter_1
+wall_decal/window_modern
   rotate: false
   xy: 1354, 478
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/gamecenter_2
+wall_decal/window_old
   rotate: false
   xy: 1562, 478
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/gamecenter_3
+wall_deco/gamecenter_0
   rotate: false
   xy: 1770, 478
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/supermarket_0
+wall_deco/gamecenter_1
   rotate: false
   xy: 522, 634
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/supermarket_1
+wall_deco/gamecenter_2
   rotate: false
   xy: 730, 634
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/supermarket_2
+wall_deco/gamecenter_3
   rotate: false
   xy: 938, 634
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/supermarket_3
+wall_deco/supermarket_0
   rotate: false
   xy: 1146, 634
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-gimmick_adhesive
+wall_deco/supermarket_1
   rotate: false
   xy: 1354, 634
-  size: 102, 102
-  orig: 102, 102
+  size: 204, 152
+  orig: 204, 152
   offset: 0, 0
   index: -1
-gimmick_dp
+wall_deco/supermarket_2
   rotate: false
-  xy: 1460, 634
-  size: 102, 102
-  orig: 102, 102
+  xy: 1562, 634
+  size: 204, 152
+  orig: 204, 152
   offset: 0, 0
   index: -1
-gimmick_heal
+wall_deco/supermarket_3
   rotate: false
-  xy: 1566, 634
-  size: 102, 102
-  orig: 102, 102
+  xy: 1770, 634
+  size: 204, 152
+  orig: 204, 152
   offset: 0, 0
   index: -1
-gimmick_launch
-  rotate: false
-  xy: 1672, 634
-  size: 102, 102
-  orig: 102, 102
-  offset: 0, 0
-  index: -1
-gimmick_mine
-  rotate: false
-  xy: 1778, 634
-  size: 102, 102
-  orig: 102, 102
-  offset: 0, 0
-  index: -1
-gimmick_pitfall
-  rotate: false
-  xy: 1884, 634
-  size: 102, 102
-  orig: 102, 102
-  offset: 0, 0
-  index: -1
-gimmick_slippery
+gimmick_adhesive
   rotate: false
   xy: 522, 790
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
-gimmick_spin
+gimmick_dp
   rotate: false
   xy: 522, 896
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
-gimmick_warp
+gimmick_heal
   rotate: false
   xy: 522, 1002
+  size: 102, 102
+  orig: 102, 102
+  offset: 0, 0
+  index: -1
+gimmick_launch
+  rotate: false
+  xy: 522, 1108
+  size: 102, 102
+  orig: 102, 102
+  offset: 0, 0
+  index: -1
+gimmick_mine
+  rotate: false
+  xy: 522, 1214
+  size: 102, 102
+  orig: 102, 102
+  offset: 0, 0
+  index: -1
+gimmick_pitfall
+  rotate: false
+  xy: 522, 1320
+  size: 102, 102
+  orig: 102, 102
+  offset: 0, 0
+  index: -1
+gimmick_slippery
+  rotate: false
+  xy: 522, 1426
+  size: 102, 102
+  orig: 102, 102
+  offset: 0, 0
+  index: -1
+gimmick_spin
+  rotate: false
+  xy: 522, 1532
+  size: 102, 102
+  orig: 102, 102
+  offset: 0, 0
+  index: -1
+gimmick_warp
+  rotate: false
+  xy: 522, 1638
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
