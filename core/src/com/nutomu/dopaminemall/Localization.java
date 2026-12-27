@@ -1036,6 +1036,19 @@ public final class Localization {
         put("npc.dialog.trader_claim_done", "Thanks for the trade.", "まいどあり");
         put("msg.info_desk", "Info desk: an escalator is %s, about %d tiles away.",
                 "案内所：エスカレーターは%sの方、約%dマス先にあるよ。");
+        put("info_desk.npc_label", "Receptionist", "受付嬢");
+        put("info_desk.items", "Receptionist: \"There are %d items left on this floor.\"",
+                "受付嬢「このフロアには、あと%d個のアイテムが残っていますよ。」");
+        put("info_desk.enemies", "Receptionist: \"There seem to be %d enemies left on this floor. Be careful.\"",
+                "受付嬢「このフロアには、あと%d体の敵がいるみたいです。気をつけて。」");
+        put("info_desk.trader_yes", "Receptionist: \"A Reseller is on this floor today.\"",
+                "受付嬢「今日はこのフロアに転売ヤーが来ていますよ。」");
+        put("info_desk.trader_no", "Receptionist: \"I don't see a Reseller on this floor.\"",
+                "受付嬢「このフロアには転売ヤーは見当たらないようです。」");
+        put("info_desk.blacksmith_yes", "Receptionist: \"A Custom Shop is on this floor today.\"",
+                "受付嬢「このフロアにはカスタム屋が来ていますよ。」");
+        put("info_desk.blacksmith_no", "Receptionist: \"I don't see a Custom Shop on this floor.\"",
+                "受付嬢「このフロアにはカスタム屋は見当たらないようです。」");
         put("msg.toilet", "A toilet. Nothing special happens here.",
                 "トイレだ。特に何も起きない。");
         put("dir.n", "north", "北");
