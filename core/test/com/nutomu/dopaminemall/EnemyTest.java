@@ -288,4 +288,58 @@ public class EnemyTest {
             Localization.setLanguage(prev);
         }
     }
+
+    @Test
+    public void partTimeWorkerAndPartTimerAreSeparatedForMobAndBoss() {
+        Enemy.Kind mobKind = Enemy.Kind.PART_TIME_WORKER;
+        Enemy.Kind bossKind = Enemy.Kind.PART_TIMER;
+
+        assertEquals(1, mobKind.minFloor);
+        assertEquals(50, mobKind.maxFloor);
+        assertEquals(12.0, mobKind.spawnWeight, 1e-9);
+        assertFalse(mobKind.isBossOnly());
+        assertEquals(Enemy.Category.STAFF, mobKind.category());
+        assertEquals(Item.Kind.HAMBURGER, Item.relatedDropKind(mobKind));
+
+        assertEquals(9, bossKind.minFloor);
+        assertEquals(9, bossKind.maxFloor);
+        assertEquals(0.0, bossKind.spawnWeight, 1e-9);
+        assertTrue(bossKind.isBossOnly());
+        assertEquals(bossKind, Enemy.bossKind(9));
+        assertEquals(Enemy.Category.STAFF, bossKind.category());
+        assertEquals(Item.Kind.HAMBURGER, Item.relatedDropKind(bossKind));
+
+        // ステータス配分は据え置き（Issue #601 構造分離に限定）
+        assertEquals(mobKind.hpRatio, bossKind.hpRatio, 1e-9);
+        assertEquals(mobKind.attackRatio, bossKind.attackRatio, 1e-9);
+        assertEquals(mobKind.defenseRatio, bossKind.defenseRatio, 1e-9);
+
+        // 通常モブ抽選に PART_TIMER は絶対に出現せず、PART_TIME_WORKER は出現する
+        Set<Enemy.Kind> f1 = sampleKinds(1, 500, 20261228L);
+        assertTrue("1F mob pool must include PART_TIME_WORKER", f1.contains(mobKind));
+        assertFalse("1F mob pool must not include boss-only PART_TIMER", f1.contains(bossKind));
+        Set<Enemy.Kind> f9 = sampleKinds(9, 1000, 20261229L);
+        assertTrue("9F mob pool must include PART_TIME_WORKER", f9.contains(mobKind));
+        assertFalse("9F mob pool must not include boss-only PART_TIMER", f9.contains(bossKind));
+
+        // スプライトキーと図鑑スプラッシュ候補の分離
+        assertEquals("part_timer", Sprites.enemyChibiKeyStatic(mobKind, false));
+        assertEquals("part_timer", Sprites.enemyChibiKeyStatic(mobKind, true));
+        assertEquals("part_timer_tanaka", Sprites.enemyChibiKeyStatic(bossKind, true));
+        assertEquals("part_timer_tanaka", Sprites.enemyChibiKeyStatic(bossKind, false));
+        assertEquals("splash/enemy_part_time_worker.png", Encyclopedia.splashPathCandidatesFor(mobKind)[0]);
+        assertEquals("splash/boss_part_timer.png", Encyclopedia.splashPathCandidatesFor(bossKind)[0]);
+
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            assertEquals("アルバイト", new Enemy(mobKind, 0, 0, 1).label());
+            assertEquals("バイト田中", new Enemy(bossKind, 0, 0, 9, Enemy.BossRank.MID).label());
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            assertEquals("Part-Timer", new Enemy(mobKind, 0, 0, 1).label());
+            assertEquals("Part-Timer Tanaka", new Enemy(bossKind, 0, 0, 9, Enemy.BossRank.MID).label());
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
 }

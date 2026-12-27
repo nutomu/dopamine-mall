@@ -325,7 +325,7 @@ public class TitleStatsPersistenceTest {
 
             // 投擲撃破：isThrowKill=trueでthrowKillsが加算・保存されること
             screen.floorNumber = 1;
-            Enemy mob = new Enemy(Enemy.Kind.PART_TIMER, screen.playerX + 1, screen.playerY,
+            Enemy mob = new Enemy(Enemy.Kind.PART_TIME_WORKER, screen.playerX + 1, screen.playerY,
                     1, Enemy.BossRank.NONE, false, 1.0);
             screen.enemies.add(mob);
             screen.onEnemyDefeated(mob, 50, true);

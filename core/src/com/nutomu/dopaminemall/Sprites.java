@@ -991,6 +991,7 @@ public class Sprites {
             case DISTORTED_DOPAKID_RED:
             case DISTORTED_DOPAKID_BLACK:
                 return "customer_" + dir;
+            case PART_TIME_WORKER:
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
@@ -1044,6 +1045,7 @@ public class Sprites {
             case DISTORTED_DOPAKID_RED:
             case DISTORTED_DOPAKID_BLACK:
                 return "customer";
+            case PART_TIME_WORKER:
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
@@ -1135,6 +1137,7 @@ public class Sprites {
             case DISTORTED_COMPLAINER:
             case DISTORTED_DOPAKID_RED:
             case DISTORTED_DOPAKID_BLACK:
+            case PART_TIME_WORKER:
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
@@ -1165,9 +1168,9 @@ public class Sprites {
 
     /** ちび動画歩行法の8フレーム歩行を持つ敵のスプライトキー。
      * 該当しない種類は null（従来の8方向1フレーム／1枚絵を使う）。
-     * アルバイト／社員は通常モブが正式採用の絵で、田中・バイトリーダー・
-     * 副店長・店長はボス専用絵を持つ。エリート社員は専用絵がまだないため
-     * 社員の絵を仮に使う。
+     * アルバイトは通常モブ専用（PART_TIME_WORKER）、田中はボス専用（PART_TIMER）で分離済み。
+     * バイトリーダー・副店長・店長はボス専用絵を持つ。社員／エリート社員は
+     * 専用絵がまだないため社員の絵を仮に使う。
      * 歪みドパガキ赤／黒（Issue #340）の専用ちび歩行アセット組み込み時は
      * DISTORTED_DOPAKID_RED -> "distorted_dopakid_red"（原案再生成3版v1）、
      * DISTORTED_DOPAKID_BLACK -> "distorted_dopakid_black"（原案再生成3版v2）へ割り当てる。 */
@@ -1181,8 +1184,10 @@ public class Sprites {
                 return "dopakid_male";
             case DOPAKID_FEMALE:
                 return "dopakid_female";
+            case PART_TIME_WORKER:
+                return "part_timer";
             case PART_TIMER:
-                return isBoss ? "part_timer_tanaka" : "part_timer";
+                return "part_timer_tanaka";
             case GUARD_YOUNG:
                 return "guard_young";
             case GUARD_OLD:
@@ -1317,6 +1322,7 @@ public class Sprites {
             case DISTORTED_DOPAKID_RED:
             case DISTORTED_DOPAKID_BLACK:
                 return cachedRegion("customer_" + dir);
+            case PART_TIME_WORKER:
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
@@ -1366,6 +1372,7 @@ public class Sprites {
             case DISTORTED_DOPAKID_RED:
             case DISTORTED_DOPAKID_BLACK:
                 return cachedRegion("customer");
+            case PART_TIME_WORKER:
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:

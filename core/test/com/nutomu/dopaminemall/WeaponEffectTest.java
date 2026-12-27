@@ -79,7 +79,7 @@ public class WeaponEffectTest {
         assertTrue(hitCustomer.slayer);
         assertEquals(30, hitCustomer.damage);
 
-        Enemy staff = Enemy.spawnMob(Enemy.Kind.PART_TIMER, 0, 0, 1, new FixedRandom(0.5));
+        Enemy staff = Enemy.spawnMob(Enemy.Kind.PART_TIME_WORKER, 0, 0, 1, new FixedRandom(0.5));
         staff.hp = 500;
         assertEquals(0, staff.defense);
         WeaponCombat.HitOutcome hitStaff = WeaponCombat.resolveSingleHit(

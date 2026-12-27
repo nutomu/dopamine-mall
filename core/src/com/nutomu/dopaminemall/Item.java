@@ -1044,6 +1044,7 @@ public class Item {
             case KIRIN: return Kind.FIREWORK;
             case ANGEL: return Kind.SPARKLER;
             case LION_GOD: return Kind.FIREWORK;
+            case PART_TIME_WORKER: return Kind.HAMBURGER;
             case PART_TIMER: return Kind.HAMBURGER;
             case EMPLOYEE: return Kind.CAFFEINE;
             case SHIFT_LEADER: return Kind.CAFFEINE;

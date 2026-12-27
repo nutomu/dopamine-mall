@@ -123,7 +123,6 @@ public final class Encyclopedia {
         }
         String lower = kind.name().toLowerCase();
         boolean preferBossPath = kind.isBossOnly()
-                || kind == Enemy.Kind.PART_TIMER
                 || kind == Enemy.Kind.EMPLOYEE
                 || kind == Enemy.Kind.ANGEL;
         if (preferBossPath) {

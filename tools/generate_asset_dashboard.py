@@ -361,7 +361,7 @@ def splash_candidates(enemy: Enemy) -> list[str]:
     lower = enemy.key.lower()
     prefer_boss = enemy.spawn_weight <= 0 and enemy.key not in (
         "GUARD_YOUNG", "GUARD_OLD") or enemy.key in (
-        "PART_TIMER", "EMPLOYEE", "ANGEL")
+        "EMPLOYEE", "ANGEL")
     names = ([f"boss_{lower}.png"] if prefer_boss else []) + \
         [f"enemy_{lower}.png", f"{lower}.png"]
     return names

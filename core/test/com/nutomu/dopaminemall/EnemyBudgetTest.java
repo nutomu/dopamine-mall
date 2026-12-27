@@ -99,10 +99,10 @@ public class EnemyBudgetTest {
 
     @Test
     public void dualRoleKindUsesHpWeightedProfileAsBoss() {
-        Enemy mobPartTimer = new Enemy(Enemy.Kind.PART_TIMER, 0, 0, 9, Enemy.BossRank.NONE);
-        Enemy bossPartTimer = new Enemy(Enemy.Kind.PART_TIMER, 0, 0, 9, Enemy.BossRank.MID);
-        double mobHpShare = (double) mobPartTimer.maxHp / (mobPartTimer.maxHp + 4 * mobPartTimer.attack);
-        double bossHpShare = (double) bossPartTimer.maxHp / (bossPartTimer.maxHp + 4 * bossPartTimer.attack);
+        Enemy mobEmployee = new Enemy(Enemy.Kind.EMPLOYEE, 0, 0, 29, Enemy.BossRank.NONE);
+        Enemy bossEmployee = new Enemy(Enemy.Kind.EMPLOYEE, 0, 0, 29, Enemy.BossRank.MID);
+        double mobHpShare = (double) mobEmployee.maxHp / (mobEmployee.maxHp + 4 * mobEmployee.attack);
+        double bossHpShare = (double) bossEmployee.maxHp / (bossEmployee.maxHp + 4 * bossEmployee.attack);
         assertTrue("MID boss form should be more HP-weighted than mob form", bossHpShare > mobHpShare + 0.10);
     }
 }
