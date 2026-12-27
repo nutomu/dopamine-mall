@@ -470,4 +470,43 @@ public class LowerMallStyleTest {
             }
         }
     }
+
+    @Test
+    public void floorTextureKindAndTintWithPreResolvedZoneMatchCoordinateOverloads() {
+        Floor f = new Floor(FloorType.TENANT, 20, 16);
+        int boutiqueId = f.addRoom(1, 1, 5, 5);
+        RoomInfo boutique = new RoomInfo(boutiqueId, 1, 1, 5, 5, 1, false);
+        boutique.shopType = TenantShopType.BOUTIQUE;
+        f.rooms.add(boutique);
+
+        int cafeId = f.addRoom(7, 1, 11, 5);
+        RoomInfo cafe = new RoomInfo(cafeId, 7, 1, 11, 5, 1, false);
+        cafe.shopType = TenantShopType.CAFE;
+        f.rooms.add(cafe);
+
+        int restroomId = f.addRoom(13, 1, 17, 5);
+        RoomInfo restroom = new RoomInfo(restroomId, 13, 1, 17, 5, 1, false);
+        restroom.facility = Facility.TOILET;
+        f.rooms.add(restroom);
+
+        int[][] points = {{3, 8}, {3, 3}, {9, 3}, {15, 3}};
+        int[] floors = {1, 50, 51};
+        for (int fn : floors) {
+            for (int[] p : points) {
+                LowerMallStyle.FloorZone zone = LowerMallStyle.resolveFloorZone(f, p[0], p[1]);
+                assertEquals(
+                        LowerMallStyle.floorTextureKind(f, fn, p[0], p[1]),
+                        LowerMallStyle.floorTextureKind(f, fn, zone));
+                assertArrayEquals(
+                        LowerMallStyle.floorTint(f, fn, p[0], p[1]),
+                        LowerMallStyle.floorTint(f, fn, zone),
+                        0f);
+            }
+        }
+        // null zone は CORRIDOR と同等に安全フォールバックする
+        assertEquals(LowerMallStyle.FloorTextureKind.MALL,
+                LowerMallStyle.floorTextureKind(f, 10, null));
+        assertArrayEquals(LowerMallStyle.floorTint(f, 10, LowerMallStyle.FloorZone.CORRIDOR),
+                LowerMallStyle.floorTint(f, 10, null), 0f);
+    }
 }

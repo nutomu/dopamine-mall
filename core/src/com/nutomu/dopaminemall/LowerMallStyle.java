@@ -153,8 +153,20 @@ public final class LowerMallStyle {
         }
     }
 
+    private static final int[] SIDE_WALL_DX = {-1, 1, 0};
+    private static final int[] SIDE_WALL_DY = {0, 0, -1};
+
     /** 指定タイルで使う床テクスチャ種別を返す。 */
     public static FloorTextureKind floorTextureKind(Floor floor, int floorNumber, int x, int y) {
+        if (floor == null) {
+            return FloorTextureKind.MALL;
+        }
+        FloorZone zone = isLowerTier(floorNumber) ? resolveFloorZone(floor, x, y) : null;
+        return floorTextureKind(floor, floorNumber, zone);
+    }
+
+    /** 解決済み {@link FloorZone} を使って床テクスチャ種別を返す（ホットパス用）。 */
+    public static FloorTextureKind floorTextureKind(Floor floor, int floorNumber, FloorZone zone) {
         if (floor == null) {
             return FloorTextureKind.MALL;
         }
@@ -169,7 +181,8 @@ public final class LowerMallStyle {
                     return FloorTextureKind.MALL;
             }
         }
-        switch (resolveFloorZone(floor, x, y)) {
+        FloorZone resolved = (zone != null) ? zone : FloorZone.CORRIDOR;
+        switch (resolved) {
             case SHOP_GENERAL_STORE:
             case SHOP_CAFE:
             case FOOD_COURT:
@@ -194,6 +207,15 @@ public final class LowerMallStyle {
         if (floor == null) {
             return TINT_LEGACY_DEFAULT;
         }
+        FloorZone zone = isLowerTier(floorNumber) ? resolveFloorZone(floor, x, y) : null;
+        return floorTint(floor, floorNumber, zone);
+    }
+
+    /** 解決済み {@link FloorZone} を使って床色調（RGB 3要素、静的配列）を返す（ホットパス用）。 */
+    public static float[] floorTint(Floor floor, int floorNumber, FloorZone zone) {
+        if (floor == null) {
+            return TINT_LEGACY_DEFAULT;
+        }
         if (!isLowerTier(floorNumber)) {
             switch (floor.type) {
                 case SUPERMARKET:
@@ -205,7 +227,8 @@ public final class LowerMallStyle {
                     return TINT_LEGACY_DEFAULT;
             }
         }
-        switch (resolveFloorZone(floor, x, y)) {
+        FloorZone resolved = (zone != null) ? zone : FloorZone.CORRIDOR;
+        switch (resolved) {
             case SHOP_BOUTIQUE:
                 return TINT_FLOOR_BOUTIQUE;
             case SHOP_GENERAL_STORE:
@@ -649,11 +672,9 @@ public final class LowerMallStyle {
             return null;
         }
         // 側壁・隅壁：東・西・北のいずれかがテナント店舗の床であれば統一感を保つ。
-        int[] dx = {-1, 1, 0};
-        int[] dy = {0, 0, -1};
-        for (int i = 0; i < dx.length; i++) {
-            int nx = x + dx[i];
-            int ny = y + dy[i];
+        for (int i = 0; i < SIDE_WALL_DX.length; i++) {
+            int nx = x + SIDE_WALL_DX[i];
+            int ny = y + SIDE_WALL_DY[i];
             if (floor.inBounds(nx, ny) && floor.tiles[nx][ny] != Floor.Tile.WALL) {
                 RoomInfo adj = floor.roomInfoAt(nx, ny);
                 if (adj != null && adj.facility == null && adj.shopType != null) {
