@@ -356,4 +356,78 @@ public class InventoryEquipAndMarkerTest {
         assertTrue(MallOverlayRenderer.formatInventoryDetailEffectLines(drink).isEmpty());
         assertTrue(MallOverlayRenderer.formatInventoryBaseStatsLine(drink).contains("回復"));
     }
+
+    @Test
+    public void inventoryDetailFormatsAllFollowUpTiersWithoutExpectedValue() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Item sword = new Item(Item.Kind.FRYING_PAN, 0, 0);
+            sword.effects.clear();
+
+            ComboEffect.EffectTier[] tiers = {
+                    ComboEffect.EffectTier.UME,
+                    ComboEffect.EffectTier.TAKE,
+                    ComboEffect.EffectTier.MATSU,
+                    ComboEffect.EffectTier.TOKUJOU,
+                    ComboEffect.EffectTier.UN,
+                    ComboEffect.EffectTier.RAN
+            };
+            String[] expectedJa = {
+                    "連続攻撃（梅）：2回10%",
+                    "連続攻撃（竹）：2回20%",
+                    "連続攻撃（松）：2回10%・3回10%",
+                    "連続攻撃（特上）：2回20%・3回10%",
+                    "連続攻撃（運）：4回4%・5回1%",
+                    "連続攻撃（乱）：2回4%・3回3%・4回2%・5回1%"
+            };
+            String[] expectedEn = {
+                    "Multi-Strike (Ume): 2x 10%",
+                    "Multi-Strike (Take): 2x 20%",
+                    "Multi-Strike (Matsu): 2x 10%, 3x 10%",
+                    "Multi-Strike (Supreme): 2x 20%, 3x 10%",
+                    "Multi-Strike (Luck): 4x 4%, 5x 1%",
+                    "Multi-Strike (Chaos): 2x 4%, 3x 3%, 4x 2%, 5x 1%"
+            };
+
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            for (int i = 0; i < tiers.length; i++) {
+                sword.comboEffect = new ComboEffect(ComboEffect.Kind.WEAPON_FOLLOW_UP, 50, tiers[i]);
+                List<String> lines = MallOverlayRenderer.formatInventoryDetailEffectLines(sword);
+                assertEquals(1, lines.size());
+                assertEquals(expectedJa[i], lines.get(0));
+                assertFalse("期待値を出さないこと: " + lines.get(0), lines.get(0).contains("期待"));
+                assertFalse("出自を出さないこと: " + lines.get(0),
+                        lines.get(0).contains("合成") || lines.get(0).contains("付与"));
+                assertTrue("説明文にも確率内訳が含まれること: " + sword.comboEffect.description(),
+                        sword.comboEffect.description().contains(ComboEffect.followUpOddsSummary(tiers[i])));
+            }
+
+            // 旧セーブ互換（tier == null）でも R に応じた段階表記が出ること
+            sword.comboEffect = new ComboEffect(ComboEffect.Kind.WEAPON_FOLLOW_UP, 50);
+            assertEquals("連続攻撃（竹）：2回20%",
+                    MallOverlayRenderer.formatInventoryDetailEffectLines(sword).get(0));
+
+            // 共用1行サマリは引き続き [連続攻撃（竹）] 形式を維持すること
+            sword.comboEffect = new ComboEffect(ComboEffect.Kind.WEAPON_FOLLOW_UP, 50, ComboEffect.EffectTier.TAKE);
+            assertTrue(MallOverlayRenderer.formatInventoryEffectLine(sword).contains("[連続攻撃（竹）]"));
+
+            // 防具の松竹梅効果も持ち物詳細に反映されること
+            Item armor = new Item(Item.Kind.APRON, 0, 0);
+            armor.effects.clear();
+            armor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_IRON_WALL, 80, ComboEffect.EffectTier.MATSU);
+            List<String> armorLines = MallOverlayRenderer.formatInventoryDetailEffectLines(armor);
+            assertEquals(1, armorLines.size());
+            assertEquals("鉄壁（松）(30%)", armorLines.get(0));
+
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            for (int i = 0; i < tiers.length; i++) {
+                sword.comboEffect = new ComboEffect(ComboEffect.Kind.WEAPON_FOLLOW_UP, 50, tiers[i]);
+                List<String> lines = MallOverlayRenderer.formatInventoryDetailEffectLines(sword);
+                assertEquals(1, lines.size());
+                assertEquals(expectedEn[i], lines.get(0));
+            }
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
 }
