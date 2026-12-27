@@ -143,5 +143,107 @@ public class InfoDeskNpcTest {
         assertEquals(-1, npc.x());
         assertEquals(-1, npc.y());
         assertEquals(0, npc.nextTopicIndex());
+        assertFalse(npc.isBroadcastUsed());
+    }
+
+    @Test
+    public void triggerBroadcastRespectsRadiusLimitBossAndSpecialExclusionsAndSingleUse() {
+        Floor floor = new Floor(FloorType.TENANT, 40, 40);
+        floor.tiles[10][10] = Floor.Tile.COUNTER;
+        floor.facilities.add(new FacilityPlacement(Facility.INFO_DESK, 9, 9, 12, 12, 0));
+
+        InfoDeskNpc npc = new InfoDeskNpc();
+        npc.spawnForFloor(floor);
+        assertTrue(npc.isPresent());
+        assertFalse(npc.isBroadcastUsed());
+
+        java.util.List<Enemy> enemies = new java.util.ArrayList<Enemy>();
+        // 範囲内の通常敵6体（距離 2, 4, 6, 8, 10, 12）
+        Enemy e1 = new Enemy(Enemy.Kind.GUARD_YOUNG, 12, 10, 1);
+        Enemy e2 = new Enemy(Enemy.Kind.GUARD_YOUNG, 14, 10, 1);
+        Enemy e3 = new Enemy(Enemy.Kind.GUARD_YOUNG, 16, 10, 1);
+        Enemy e4 = new Enemy(Enemy.Kind.GUARD_YOUNG, 18, 10, 1);
+        Enemy e5 = new Enemy(Enemy.Kind.GUARD_YOUNG, 20, 10, 1);
+        Enemy e6 = new Enemy(Enemy.Kind.GUARD_YOUNG, 22, 10, 1);
+        // 範囲外の通常敵
+        Enemy far = new Enemy(Enemy.Kind.GUARD_YOUNG, 35, 35, 1);
+        // ボス（除外）
+        Enemy boss = new Enemy(Enemy.Kind.PART_TIMER, 11, 10, 1, Enemy.BossRank.MAJOR);
+        // サボる店員（除外）
+        Enemy slacker = new Enemy(Enemy.Kind.SLACKING_CLERK, 11, 11, 1);
+        // 盗品所持・逃走中の万引き犯（除外）
+        Enemy fleeingThief = new Enemy(Enemy.Kind.SHOPLIFTER, 10, 11, 1);
+        fleeingThief.stolenItems.add(new Item(Item.Kind.ONIGIRI, 0, 0));
+        fleeingThief.startFleeing();
+
+        enemies.add(e6);
+        enemies.add(far);
+        enemies.add(boss);
+        enemies.add(slacker);
+        enemies.add(fleeingThief);
+        enemies.add(e4);
+        enemies.add(e2);
+        enemies.add(e5);
+        enemies.add(e1);
+        enemies.add(e3);
+
+        int lured = npc.triggerBroadcast(enemies, 10, 11);
+        assertEquals(InfoDeskNpc.BROADCAST_MAX_ENEMIES, lured);
+        assertTrue(npc.isBroadcastUsed());
+
+        // 近い順の5体（e1..e5）のみ誘導される
+        assertTrue(e1.hasBroadcastTarget);
+        assertTrue(e2.hasBroadcastTarget);
+        assertTrue(e3.hasBroadcastTarget);
+        assertTrue(e4.hasBroadcastTarget);
+        assertTrue(e5.hasBroadcastTarget);
+        assertEquals(10, e1.broadcastTargetX);
+        assertEquals(11, e1.broadcastTargetY);
+        assertEquals(InfoDeskNpc.BROADCAST_DURATION_TURNS, e1.broadcastTurnsLeft);
+
+        assertFalse("6th enemy exceeds cap", e6.hasBroadcastTarget);
+        assertFalse("far enemy outside radius", far.hasBroadcastTarget);
+        assertFalse("boss excluded", boss.hasBroadcastTarget);
+        assertFalse("slacker excluded", slacker.hasBroadcastTarget);
+        assertFalse("fleeing thief excluded", fleeingThief.hasBroadcastTarget);
+
+        // 2回目は使用済みで -1 を返す
+        assertEquals(-1, npc.triggerBroadcast(enemies, 10, 11));
+    }
+
+    @Test
+    public void broadcastTargetTicksDownAndClearsOnExpiry() {
+        Enemy e = new Enemy(Enemy.Kind.GUARD_YOUNG, 5, 5, 1);
+        e.setBroadcastTarget(10, 10, 2);
+        assertTrue(e.hasBroadcastTarget);
+        assertEquals(2, e.broadcastTurnsLeft);
+
+        e.tickBroadcastTurn();
+        assertTrue(e.hasBroadcastTarget);
+        assertEquals(1, e.broadcastTurnsLeft);
+
+        e.tickBroadcastTurn();
+        assertFalse(e.hasBroadcastTarget);
+        assertEquals(0, e.broadcastTurnsLeft);
+        assertEquals(-1, e.broadcastTargetX);
+        assertEquals(-1, e.broadcastTargetY);
+    }
+
+    @Test
+    public void formatBroadcastMessageCoversAllBranchesInJapaneseAndEnglish() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            assertTrue(InfoDeskNpc.formatBroadcastMessage(3).contains("3体"));
+            assertTrue(InfoDeskNpc.formatBroadcastMessage(0).contains("反応する敵はいない"));
+            assertTrue(InfoDeskNpc.formatBroadcastMessage(-1).contains("すでに終了"));
+
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            assertTrue(InfoDeskNpc.formatBroadcastMessage(3).contains("3"));
+            assertTrue(InfoDeskNpc.formatBroadcastMessage(0).contains("no enemies"));
+            assertTrue(InfoDeskNpc.formatBroadcastMessage(-1).contains("already"));
+        } finally {
+            Localization.setLanguage(prev);
+        }
     }
 }
