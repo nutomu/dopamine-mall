@@ -307,10 +307,10 @@ def parse_enemies(skills: dict[str, Skill]) -> list[Enemy]:
     boss_by_kind = {kind: int(floor) for floor, kind in boss_kind.items()}
 
     sprites = read(CORE / "Sprites.java")
-    chibi = switch_string_map(sprites, "public String enemyChibiKey(")
-    legacy = switch_string_map(sprites, "public String enemySpriteName(Enemy.Kind kind) {")
+    chibi = switch_string_map(sprites, "static String enemyChibiKeyStatic(")
+    legacy = switch_string_map(sprites, "private static String enemySpriteNameStatic(Enemy.Kind kind) {")
     directional = set(switch_return_map(
-        sprites, "public boolean hasDirectionSprites(",
+        sprites, "private static boolean hasDirectionSpritesStatic(",
         r"return (true);").keys())
 
     enemies = []
