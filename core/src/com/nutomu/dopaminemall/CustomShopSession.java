@@ -280,7 +280,8 @@ public final class CustomShopSession {
             replaceCombo = false; // 初期選択：今の合成効果を維持（プレビュー準拠）
             comboCursor = 0;
         } else {
-            replaceCombo = true; // 未魔改造ベース：新しい合成効果1択
+            // 新規合成候補ありなら付与、候補外（R<75高R限定防具等）なら既存維持
+            replaceCombo = (prev.candidateComboEffect != null);
             comboCursor = 1;     // 決定ボタンへ直接フォーカス（1押しで次へ進める）
         }
         effectMask = CustomShop.initialEffectSelection(prev.effectCandidates);
@@ -310,7 +311,7 @@ public final class CustomShopSession {
         }
         int radioCount = comboRadioOptionCount(prev);
         if (radioCount == 1) {
-            replaceCombo = true;
+            replaceCombo = (prev.candidateComboEffect != null);
             enterStep4(prev);
             return true;
         }

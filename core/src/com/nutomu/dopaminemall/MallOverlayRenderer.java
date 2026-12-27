@@ -3939,11 +3939,18 @@ final class MallOverlayRenderer {
 
         String baseVal = prev.base.kind.label();
         String matVal = prev.material.kind.label();
-        String comboVal = (hasTwo && !replace)
-                ? Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label())
-                : (hasTwo
-                        ? Localization.t("custom.combo_replace_tag", prev.candidateComboEffect.label())
-                        : Localization.t("custom.combo_new_tag", prev.candidateComboEffect.label()));
+        String comboVal;
+        if (hasTwo && !replace) {
+            comboVal = Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label());
+        } else if (hasTwo) {
+            comboVal = Localization.t("custom.combo_replace_tag", prev.candidateComboEffect.label());
+        } else if (prev.candidateComboEffect != null) {
+            comboVal = Localization.t("custom.combo_new_tag", prev.candidateComboEffect.label());
+        } else if (prev.existingComboEffect != null) {
+            comboVal = Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label());
+        } else {
+            comboVal = Localization.t("custom.detail_none");
+        }
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -4018,10 +4025,18 @@ final class MallOverlayRenderer {
                 radioTitle = Localization.t("custom.combo_replace_radio");
                 effect = prev.candidateComboEffect;
                 rate = prev.candidateComboRatePercent;
-            } else {
+            } else if (prev.candidateComboEffect != null) {
                 radioTitle = Localization.t("custom.combo_new_radio");
                 effect = prev.candidateComboEffect;
                 rate = prev.candidateComboRatePercent;
+            } else if (prev.existingComboEffect != null) {
+                radioTitle = Localization.t("custom.combo_keep_radio");
+                effect = prev.existingComboEffect;
+                rate = prev.existingComboRatePercent;
+            } else {
+                radioTitle = Localization.t("custom.combo_none_radio");
+                effect = null;
+                rate = 0;
             }
             hudFont.setColor(checked ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
             String comboLine = radioTitle;
@@ -4040,6 +4055,10 @@ final class MallOverlayRenderer {
                 smallFont.setColor(UiTheme.TEXT_META);
                 smallFont.draw(batch, truncateToWidth(effect.description(), textMaxW, smallMeasurer),
                         cardX + 40f, cy + CUSTOM_COMBO_CARD_H - 64f);
+            } else {
+                smallFont.setColor(UiTheme.TEXT_META);
+                smallFont.draw(batch, truncateToWidth(Localization.t("custom.combo_high_r_hint"), textMaxW, smallMeasurer),
+                        cardX + 40f, cy + CUSTOM_COMBO_CARD_H - 48f);
             }
         }
 
@@ -4072,9 +4091,16 @@ final class MallOverlayRenderer {
         boolean hasTwo = prev.canChooseComboKeepOrReplace;
         String baseVal = prev.base.kind.label();
         String matVal = prev.material.kind.label();
-        String comboVal = (hasTwo && !session.replaceCombo())
-                ? Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label())
-                : (prev.candidateComboEffect != null ? prev.candidateComboEffect.label() : "");
+        String comboVal;
+        if (hasTwo && !session.replaceCombo()) {
+            comboVal = Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label());
+        } else if (prev.candidateComboEffect != null) {
+            comboVal = prev.candidateComboEffect.label();
+        } else if (prev.existingComboEffect != null) {
+            comboVal = Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label());
+        } else {
+            comboVal = Localization.t("custom.detail_none");
+        }
         String fxFlowVal = candCount == 0
                 ? Localization.t("custom.no_effects")
                 : Localization.t("custom.effects_flow_count", selCount);
@@ -4197,6 +4223,8 @@ final class MallOverlayRenderer {
             comboSummary = Localization.t("custom.combo_replace_tag", prev.candidateComboEffect.label());
         } else if (prev.candidateComboEffect != null) {
             comboSummary = prev.candidateComboEffect.label();
+        } else if (prev.existingComboEffect != null) {
+            comboSummary = Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label());
         } else {
             comboSummary = Localization.t("custom.detail_none");
         }

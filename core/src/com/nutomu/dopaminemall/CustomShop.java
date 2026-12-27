@@ -737,7 +737,7 @@ public final class CustomShop {
         ComboEffect candidateCombo = presetCandidateCombo != null
                 ? presetCandidateCombo
                 : ComboEffect.fromCustomization(base, material, rng);
-        ComboEffect finalCombo = (base.comboEffect == null || replaceComboEffect)
+        ComboEffect finalCombo = (candidateCombo != null && (base.comboEffect == null || replaceComboEffect))
                 ? candidateCombo : base.comboEffect;
 
         String materialName = DepositNpc.formatItemName(material);

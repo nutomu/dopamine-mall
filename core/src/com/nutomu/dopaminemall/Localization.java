@@ -774,6 +774,8 @@ public final class Localization {
         put("custom.combo_keep_radio", "Keep current synth effect", "今の合成効果を維持");
         put("custom.combo_replace_radio", "Replace with new synth effect", "新しい合成効果に置き換える");
         put("custom.combo_new_radio", "New synth effect", "新しい合成効果");
+        put("custom.combo_none_radio", "No synth effect", "合成効果なし");
+        put("custom.combo_high_r_hint", "Requires R75+ material", "R75以上の素材で解放");
         put("custom.combo_rate", "Proc %d%%", "発動率 %d%%");
         put("custom.combo_keep_tag", "%s (Keep)", "%s（維持）");
         put("custom.combo_replace_tag", "%s (New)", "%s（置換）");
@@ -843,6 +845,11 @@ public final class Localization {
         put("combo.armor_thorns.desc", "Reflects 25%% of incoming damage", "被弾ダメージの25%%を反射する");
         put("combo.armor_emergency_dodge.desc", "Evades or halves incoming damage", "被弾ダメージを回避・半減する");
         put("combo.armor_anti_theft.desc", "Prevents item theft by thieves", "スリ・万引きの盗みを防ぐ");
+        put("combo.armor_counter.desc_fmt", "Counters for %d%% damage when hit", "被弾時に%d%%威力で反撃する");
+        put("combo.armor_iron_wall.desc_fmt", "Reduces incoming damage by %d%%", "被弾時のダメージを%d%%軽減する");
+        put("combo.armor_auto_regen.desc_fmt", "Restores %d HP when hit", "被弾時にHPを%d回復する");
+        put("combo.armor_adrenaline.desc_fmt", "Restores +%d Dopamine when hit", "被弾時にドーパミン+%d回復");
+        put("combo.armor_thorns.desc_fmt", "Reflects %d%% of incoming damage", "被弾ダメージの%d%%を反射する");
         // 組み合わせ効果の発動メッセージ（Issue #201 / #521）
         put("msg.combo_follow_up", "Multi-Strike! +%d extra damage to %s!", "連続攻撃！ %sに+%dの追撃ダメージ！");
         put("msg.combo_guard_break", "Guard Break! +%d armor-piercing damage!", "ガードブレイク！ 防御を貫いて+%dダメージ！");

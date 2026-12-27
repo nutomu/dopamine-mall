@@ -56,16 +56,38 @@ public final class ComboEffect {
     /** しびれ（武器＋ガジェット）の行動不能ターン数。 */
     public static final int PARALYZE_DURATION = 1;
 
-    /** カウンター（防具＋武器）の反撃倍率。 */
+    /** 防具通常3段階（鉄壁・自動再生・興奮防御・トゲ反射）の段階別基礎発動率（%、仮値・調整前提）。 */
+    public static final double ARMOR_NORMAL_UME_RATE = 15.0;
+    public static final double ARMOR_NORMAL_TAKE_RATE = 22.0;
+    public static final double ARMOR_NORMAL_MATSU_RATE = 30.0;
+    /** 防具高R帯限定2段階（カウンター・緊急回避）の段階別基礎発動率（%、仮値・調整前提）。 */
+    public static final double ARMOR_HIGH_R_TAKE_RATE = 8.0;
+    public static final double ARMOR_HIGH_R_MATSU_RATE = 14.0;
+
+    /** カウンター（防具＋武器）の反撃倍率（旧互換デフォルト・段階別定数）。 */
     public static final double COUNTER_SCALE = 1.25;
-    /** 鉄壁（防具＋防具）のダメージ軽減率（30%軽減）。 */
+    public static final double COUNTER_SCALE_TAKE = 1.15;
+    public static final double COUNTER_SCALE_MATSU = 1.35;
+    /** 鉄壁（防具＋防具）のダメージ軽減率（旧互換デフォルト・段階別定数）。 */
     public static final double IRON_WALL_REDUCTION = 0.30;
-    /** 自動再生（防具＋回復系）の被弾時HP回復量。 */
+    public static final double IRON_WALL_REDUCTION_UME = 0.20;
+    public static final double IRON_WALL_REDUCTION_TAKE = 0.30;
+    public static final double IRON_WALL_REDUCTION_MATSU = 0.40;
+    /** 自動再生（防具＋回復系）の被弾時HP回復量（旧互換デフォルト・段階別定数）。 */
     public static final int AUTO_REGEN_HP = 3;
-    /** 興奮防御（防具＋DP系）の被弾時DP回復量。 */
+    public static final int AUTO_REGEN_HP_UME = 2;
+    public static final int AUTO_REGEN_HP_TAKE = 3;
+    public static final int AUTO_REGEN_HP_MATSU = 5;
+    /** 興奮防御（防具＋DP系）の被弾時DP回復量（旧互換デフォルト・段階別定数）。 */
     public static final int ADRENALINE_DP_GAIN = 6;
-    /** トゲ反射（防具＋投げ物）の反射率（25%）。 */
+    public static final int ADRENALINE_DP_UME = 4;
+    public static final int ADRENALINE_DP_TAKE = 6;
+    public static final int ADRENALINE_DP_MATSU = 9;
+    /** トゲ反射（防具＋投げ物）の反射率（旧互換デフォルト・段階別定数）。 */
     public static final double THORNS_RATIO = 0.25;
+    public static final double THORNS_RATIO_UME = 0.20;
+    public static final double THORNS_RATIO_TAKE = 0.25;
+    public static final double THORNS_RATIO_MATSU = 0.35;
 
     /**
      * 素材アイテムの7カテゴリ。
@@ -233,6 +255,82 @@ public final class ComboEffect {
             return ANTI_THEFT_TAKE_RATE;
         }
         return ANTI_THEFT_UME_RATE;
+    }
+
+    /**
+     * 防具効果の発動回数制限（Issue #522 合意）：
+     * 回復系（自動再生・興奮防御）は1ターン最大1回、
+     * 防御・反撃・盗難防止系は被弾／盗難発生ごと抽選。
+     */
+    public static boolean isArmorTurnLimited(Kind kind) {
+        return kind == Kind.ARMOR_AUTO_REGEN || kind == Kind.ARMOR_ADRENALINE;
+    }
+
+    /** カウンターの段階別反撃倍率。 */
+    public static double counterScale(EffectTier tier) {
+        if (tier == EffectTier.MATSU) {
+            return COUNTER_SCALE_MATSU;
+        }
+        if (tier == EffectTier.TAKE) {
+            return COUNTER_SCALE_TAKE;
+        }
+        return COUNTER_SCALE;
+    }
+
+    /** 鉄壁の段階別ダメージ軽減率。 */
+    public static double ironWallReduction(EffectTier tier) {
+        if (tier == EffectTier.MATSU) {
+            return IRON_WALL_REDUCTION_MATSU;
+        }
+        if (tier == EffectTier.TAKE) {
+            return IRON_WALL_REDUCTION_TAKE;
+        }
+        if (tier == EffectTier.UME) {
+            return IRON_WALL_REDUCTION_UME;
+        }
+        return IRON_WALL_REDUCTION;
+    }
+
+    /** 自動再生の段階別HP回復量。 */
+    public static int autoRegenHp(EffectTier tier) {
+        if (tier == EffectTier.MATSU) {
+            return AUTO_REGEN_HP_MATSU;
+        }
+        if (tier == EffectTier.TAKE) {
+            return AUTO_REGEN_HP_TAKE;
+        }
+        if (tier == EffectTier.UME) {
+            return AUTO_REGEN_HP_UME;
+        }
+        return AUTO_REGEN_HP;
+    }
+
+    /** 興奮防御の段階別DP回復量。 */
+    public static int adrenalineDpGain(EffectTier tier) {
+        if (tier == EffectTier.MATSU) {
+            return ADRENALINE_DP_MATSU;
+        }
+        if (tier == EffectTier.TAKE) {
+            return ADRENALINE_DP_TAKE;
+        }
+        if (tier == EffectTier.UME) {
+            return ADRENALINE_DP_UME;
+        }
+        return ADRENALINE_DP_GAIN;
+    }
+
+    /** トゲ反射の段階別反射率。 */
+    public static double thornsRatio(EffectTier tier) {
+        if (tier == EffectTier.MATSU) {
+            return THORNS_RATIO_MATSU;
+        }
+        if (tier == EffectTier.TAKE) {
+            return THORNS_RATIO_TAKE;
+        }
+        if (tier == EffectTier.UME) {
+            return THORNS_RATIO_UME;
+        }
+        return THORNS_RATIO;
     }
 
     /** 追加ダメージ（攻撃力比例）の段階別係数（PR-B では定数定義のみ・新規付与は割り当て決定後）。 */
@@ -410,18 +508,53 @@ public final class ComboEffect {
         EffectTier resolvedTier = (kind == Kind.WEAPON_FOLLOW_UP)
                 ? resolveFollowUpTier(material.kind.rarity, rng)
                 : resolveTier(kind, material.kind.rarity);
+        // 高R帯限定防具効果（カウンター・緊急回避）で R < 75 のときは候補外（null）とする（Issue #522 合意）
+        if (resolvedTier == null) {
+            return null;
+        }
         return new ComboEffect(kind, material.kind.rarity, resolvedTier);
     }
 
+    /** 旧セーブ互換（tier == null）も考慮した実効段階を返す（高R帯未満の旧防具は null）。 */
+    public EffectTier effectiveTier() {
+        return tier != null ? tier : resolveTier(kind, materialRarity);
+    }
+
     /**
-     * 戦闘中の発動率（%、0.0〜40.0）を算出する。
+     * 戦闘中の発動率（%）を算出する。
      * <ul>
-     *   <li>通常枠：{@code min(40, 10 + R × 0.15 + comboBonusPercent)}</li>
-     *   <li>低確率枠：{@code min(30, 5 + R × 0.10 + comboBonusPercent)}</li>
+     *   <li>防具効果（Issue #522 段階別定数テーブル＋オーバーフローボーナス）：
+     *       盗難防止は 梅50/竹75/松100%（上限100%）、
+     *       高R帯限定（カウンター・緊急回避）は 竹8/松14%+ボーナス（上限30%）、
+     *       通常防具（鉄壁・自動再生・興奮防御・トゲ反射）は 梅15/竹22/松30%+ボーナス（上限40%）。</li>
+     *   <li>武器効果：通常枠 {@code min(40, 10 + R × 0.15 + bonus)} / 低確率枠 {@code min(30, 5 + R × 0.10 + bonus)}。</li>
      * </ul>
      */
     public double triggerRatePercent(int comboBonusPercent) {
         int bonus = Math.max(0, Math.min(CustomShop.MAX_OVERFLOW_BONUS_PERCENT, comboBonusPercent));
+        if (kind != null && kind.baseType == Item.Type.ARMOR) {
+            EffectTier t = effectiveTier();
+            if (kind == Kind.ARMOR_ANTI_THEFT) {
+                return Math.min(100.0, antiTheftRatePercent(t) + bonus);
+            }
+            if (kind == Kind.ARMOR_COUNTER || kind == Kind.ARMOR_EMERGENCY_DODGE) {
+                if (t == EffectTier.MATSU) {
+                    return Math.min(LOW_MAX_RATE, ARMOR_HIGH_R_MATSU_RATE + bonus);
+                }
+                if (t == EffectTier.TAKE) {
+                    return Math.min(LOW_MAX_RATE, ARMOR_HIGH_R_TAKE_RATE + bonus);
+                }
+                // 旧セーブ（R < 75 で tier == null）の互換フォールバック
+                return Math.min(LOW_MAX_RATE, LOW_BASE_RATE + materialRarity * LOW_RATE_PER_RARITY + bonus);
+            }
+            if (t == EffectTier.MATSU) {
+                return Math.min(NORMAL_MAX_RATE, ARMOR_NORMAL_MATSU_RATE + bonus);
+            }
+            if (t == EffectTier.TAKE) {
+                return Math.min(NORMAL_MAX_RATE, ARMOR_NORMAL_TAKE_RATE + bonus);
+            }
+            return Math.min(NORMAL_MAX_RATE, ARMOR_NORMAL_UME_RATE + bonus);
+        }
         if (kind.lowRate) {
             double raw = LOW_BASE_RATE + materialRarity * LOW_RATE_PER_RARITY + bonus;
             return Math.min(LOW_MAX_RATE, raw);
@@ -499,25 +632,40 @@ public final class ComboEffect {
         return GOLD_DROP_MIN + (rng != null ? rng.nextInt(span) : 0);
     }
 
-    /** カウンター（防具＋武器）：1.25倍反撃ダメージ（最低1）。 */
+    /** カウンター（防具＋武器）：反撃ダメージ（最低1、旧互換デフォルト倍率）。 */
     public static int calcCounterDamage(double playerAttack, double attackerDefense, Random rng) {
-        return Math.max(1, Enemy.calcDamage(playerAttack * COUNTER_SCALE, attackerDefense, rng));
+        return calcCounterDamage(playerAttack, attackerDefense, null, rng);
     }
 
-    /** 鉄壁（防具＋防具）：被ダメージ30%軽減（最低1）。 */
+    /** カウンター（防具＋武器）：段階別倍率（竹1.15倍／松1.35倍）で反撃ダメージ（最低1）。 */
+    public static int calcCounterDamage(double playerAttack, double attackerDefense, EffectTier tier, Random rng) {
+        return Math.max(1, Enemy.calcDamage(playerAttack * counterScale(tier), attackerDefense, rng));
+    }
+
+    /** 鉄壁（防具＋防具）：被ダメージ軽減（最低1、旧互換デフォルト30%）。 */
     public static int calcIronWallDamage(int incomingDamage) {
-        if (incomingDamage <= 0) {
-            return 0;
-        }
-        return Math.max(1, (int) Math.round(incomingDamage * (1.0 - IRON_WALL_REDUCTION)));
+        return calcIronWallDamage(incomingDamage, null);
     }
 
-    /** トゲ反射（防具＋投げ物）：被ダメージの25%反射（最低1）。 */
-    public static int calcThornsDamage(int incomingDamage) {
+    /** 鉄壁（防具＋防具）：段階別軽減率（梅20%／竹30%／松40%）で軽減（最低1）。 */
+    public static int calcIronWallDamage(int incomingDamage, EffectTier tier) {
         if (incomingDamage <= 0) {
             return 0;
         }
-        return Math.max(1, (int) Math.round(incomingDamage * THORNS_RATIO));
+        return Math.max(1, (int) Math.round(incomingDamage * (1.0 - ironWallReduction(tier))));
+    }
+
+    /** トゲ反射（防具＋投げ物）：被ダメージ反射（最低1、旧互換デフォルト25%）。 */
+    public static int calcThornsDamage(int incomingDamage) {
+        return calcThornsDamage(incomingDamage, null);
+    }
+
+    /** トゲ反射（防具＋投げ物）：段階別反射率（梅20%／竹25%／松35%）で反射（最低1）。 */
+    public static int calcThornsDamage(int incomingDamage, EffectTier tier) {
+        if (incomingDamage <= 0) {
+            return 0;
+        }
+        return Math.max(1, (int) Math.round(incomingDamage * thornsRatio(tier)));
     }
 
     /** 緊急回避（防具＋ガジェット）：被ダメージ半減（切り上げ：3→2）、最低1。 */
@@ -529,18 +677,39 @@ public final class ComboEffect {
     }
 
     public String label() {
-        if (kind != null && kind.baseType == Item.Type.WEAPON && tier != null) {
-            return Localization.t("effect.with_tier", kind.label(), tier.label());
+        EffectTier t = effectiveTier();
+        if (kind != null && t != null) {
+            return Localization.t("effect.with_tier", kind.label(), t.label());
         }
         return kind.label();
     }
 
-    /** 表示用の合成効果説明（現在言語、Issue #492）。 */
+    /** 表示用の合成効果説明（現在言語、防具は段階別数値を反映、Issue #492 / #522）。 */
     public String description() {
+        if (kind == null) {
+            return "";
+        }
+        EffectTier t = effectiveTier();
+        if (t != null) {
+            switch (kind) {
+                case ARMOR_COUNTER:
+                    return Localization.t("combo.armor_counter.desc_fmt", (int) Math.round(counterScale(t) * 100.0));
+                case ARMOR_IRON_WALL:
+                    return Localization.t("combo.armor_iron_wall.desc_fmt", (int) Math.round(ironWallReduction(t) * 100.0));
+                case ARMOR_AUTO_REGEN:
+                    return Localization.t("combo.armor_auto_regen.desc_fmt", autoRegenHp(t));
+                case ARMOR_ADRENALINE:
+                    return Localization.t("combo.armor_adrenaline.desc_fmt", adrenalineDpGain(t));
+                case ARMOR_THORNS:
+                    return Localization.t("combo.armor_thorns.desc_fmt", (int) Math.round(thornsRatio(t) * 100.0));
+                default:
+                    break;
+            }
+        }
         return kind.description();
     }
 
-    /** 例: {@code HP吸収（梅）(18%)} / 防具は {@code 緊急回避(30%)} */
+    /** 例: {@code HP吸収（梅）(18%)} / {@code 緊急回避（松）(14%)} */
     public String labelWithRate(int comboBonusPercent) {
         if (kind == Kind.WEAPON_FOLLOW_UP && tier != null) {
             return label();
