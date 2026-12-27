@@ -12490,9 +12490,11 @@ public class MallScreen implements Screen, InputProcessor {
     private void drawRegularFloorBase(int x, int y, Floor.Tile t, int variant) {
         float px = tileX(x);
         float py = tileY(y);
-        LowerMallStyle.FloorZone zone = LowerMallStyle.isLowerTier(floorNumber)
-                ? LowerMallStyle.resolveFloorZone(floor, x, y)
-                : null;
+        LowerMallStyle.FloorZone zone = null;
+        if (LowerMallStyle.isLowerTier(floorNumber)) {
+            ensureLowerMallStyleCache();
+            zone = lowerMallStyleCache.floorZoneAt(x, y);
+        }
         TextureRegion floorTex = sprites.floorTexture(
                 LowerMallStyle.floorTextureKind(floor, floorNumber, zone), variant);
         applyFloorBaseColor(x, y, t, false, zone);
@@ -12570,24 +12572,25 @@ public class MallScreen implements Screen, InputProcessor {
                     batch.draw(white, px + half - edge, bottom, edge, TILE);
                 }
 
-                // 1b. 下層モールの床材境界トリム（通路↔店舗・施設などの床種切替をさりげなく明瞭化、Issue #454）。
+                // 1b. 下層モールの床材境界トリム（通路↔店舗・施設などの床種切替をさりげなく明瞭化、Issue #454 / #586）。
                 if (LowerMallStyle.isLowerTier(floorNumber) && !floor.doors[x][y]) {
-                    LowerMallStyle.FloorZone zone = LowerMallStyle.resolveFloorZone(floor, x, y);
+                    ensureLowerMallStyleCache();
+                    LowerMallStyle.FloorZone zone = lowerMallStyleCache.floorZoneAt(x, y);
                     batch.setColor(0.18f, 0.16f, 0.14f, 0.22f);
                     if (y > 0 && floor.isWalkable(x, y - 1) && !floor.isInUnenteredRoom(x, y - 1)
-                            && LowerMallStyle.resolveFloorZone(floor, x, y - 1) != zone) {
+                            && lowerMallStyleCache.floorZoneAt(x, y - 1) != zone) {
                         batch.draw(white, left, py + half - 2f, TILE, 2f);
                     }
                     if (y + 1 < floor.h && floor.isWalkable(x, y + 1) && !floor.isInUnenteredRoom(x, y + 1)
-                            && LowerMallStyle.resolveFloorZone(floor, x, y + 1) != zone) {
+                            && lowerMallStyleCache.floorZoneAt(x, y + 1) != zone) {
                         batch.draw(white, left, bottom, TILE, 2f);
                     }
                     if (x > 0 && floor.isWalkable(x - 1, y) && !floor.isInUnenteredRoom(x - 1, y)
-                            && LowerMallStyle.resolveFloorZone(floor, x - 1, y) != zone) {
+                            && lowerMallStyleCache.floorZoneAt(x - 1, y) != zone) {
                         batch.draw(white, left, bottom, 2f, TILE);
                     }
                     if (x + 1 < floor.w && floor.isWalkable(x + 1, y) && !floor.isInUnenteredRoom(x + 1, y)
-                            && LowerMallStyle.resolveFloorZone(floor, x + 1, y) != zone) {
+                            && lowerMallStyleCache.floorZoneAt(x + 1, y) != zone) {
                         batch.draw(white, px + half - 2f, bottom, 2f, TILE);
                     }
                 }
@@ -13235,14 +13238,15 @@ public class MallScreen implements Screen, InputProcessor {
     private void drawWall(int x, int y, float px, float py) {
         LowerMallStyle.ShopInteriorStyle shopWallStyle = null;
         if (floor.tiles[x][y] == Floor.Tile.WALL) {
-            // 下層は明るい現代モール壁（店種別の店内内壁・店構え・通路・機能区画で差別化）、中層以降は寒色暗めで対比（Issue #148, #454）。
-            shopWallStyle = LowerMallStyle.shopInteriorStyleForWall(floor, floorNumber, x, y);
+            // 下層は明るい現代モール壁（店種別の店内内壁・店構え・通路・機能区画で差別化）、中層以降は寒色暗めで対比（Issue #148, #454, #586）。
+            ensureLowerMallStyleCache();
+            shopWallStyle = lowerMallStyleCache.wallShopStyleAt(x, y);
             if (shopWallStyle != null) {
                 batch.setColor(Color.WHITE);
                 batch.draw(sprites.shopInteriorWallTexture(shopWallStyle.shopType),
                         px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
             } else {
-                float[] wt = LowerMallStyle.wallTint(floor, floorNumber, x, y);
+                float[] wt = LowerMallStyle.wallTint(floorNumber, lowerMallStyleCache.wallZoneAt(x, y));
                 batch.setColor(wt[0], wt[1], wt[2], 1f);
                 batch.draw(sprites.wallAutoTexture(wallAutoMask(x, y)),
                         px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
@@ -13311,6 +13315,92 @@ public class MallScreen implements Screen, InputProcessor {
     /** 壁デカールの配置。-1=なし、0〜4=DECAL_*。 */
     private int[][] wallDecalKind;
     private Floor wallDecoFloor;
+    private final LowerMallStyleCache lowerMallStyleCache = new LowerMallStyleCache();
+
+    /**
+     * 下層描画ホットパス用のフロア単位スタイルキャッシュ（Issue #586）。
+     * フロア生成後にタイル配置・部屋割り・施設配置が不変である前提で、
+     * {@code floor} 参照と {@code isLowerTier(floorNumber)} をキーに保持する。
+     * 注意: 将来プレイ中に {@code floor.tiles} を書き換えるギミック（壁破壊等）を
+     * 追加する場合は、本キャッシュの無効化フックを必ず呼び出すこと。
+     */
+    static final class LowerMallStyleCache {
+        private Floor cachedFloor;
+        private boolean cachedLowerTier;
+        private LowerMallStyle.FloorZone[][] floorZones;
+        private LowerMallStyle.ShopInteriorStyle[][] wallShopStyles;
+        private LowerMallStyle.WallZone[][] wallZones;
+
+        boolean matches(Floor targetFloor, int floorNumber) {
+            return cachedFloor == targetFloor
+                    && cachedLowerTier == LowerMallStyle.isLowerTier(floorNumber);
+        }
+
+        void ensure(Floor targetFloor, int floorNumber) {
+            if (matches(targetFloor, floorNumber)) {
+                return;
+            }
+            rebuild(targetFloor, floorNumber);
+        }
+
+        void rebuild(Floor targetFloor, int floorNumber) {
+            cachedFloor = targetFloor;
+            cachedLowerTier = LowerMallStyle.isLowerTier(floorNumber);
+            if (targetFloor == null || !cachedLowerTier) {
+                floorZones = null;
+                wallShopStyles = null;
+                wallZones = null;
+                return;
+            }
+            int w = targetFloor.w;
+            int h = targetFloor.h;
+            floorZones = new LowerMallStyle.FloorZone[w][h];
+            wallShopStyles = new LowerMallStyle.ShopInteriorStyle[w][h];
+            wallZones = new LowerMallStyle.WallZone[w][h];
+            for (int x = 0; x < w; x++) {
+                for (int y = 0; y < h; y++) {
+                    floorZones[x][y] = LowerMallStyle.resolveFloorZone(targetFloor, x, y);
+                    if (targetFloor.tiles[x][y] == Floor.Tile.WALL) {
+                        LowerMallStyle.ShopInteriorStyle shopStyle =
+                                LowerMallStyle.shopInteriorStyleForWall(targetFloor, floorNumber, x, y);
+                        wallShopStyles[x][y] = shopStyle;
+                        if (shopStyle == null) {
+                            wallZones[x][y] = LowerMallStyle.resolveWallZone(targetFloor, x, y);
+                        }
+                    }
+                }
+            }
+        }
+
+        LowerMallStyle.FloorZone floorZoneAt(int x, int y) {
+            if (floorZones == null || cachedFloor == null
+                    || x < 0 || x >= cachedFloor.w || y < 0 || y >= cachedFloor.h) {
+                return LowerMallStyle.FloorZone.CORRIDOR;
+            }
+            return floorZones[x][y];
+        }
+
+        LowerMallStyle.ShopInteriorStyle wallShopStyleAt(int x, int y) {
+            if (wallShopStyles == null || cachedFloor == null
+                    || x < 0 || x >= cachedFloor.w || y < 0 || y >= cachedFloor.h) {
+                return null;
+            }
+            return wallShopStyles[x][y];
+        }
+
+        LowerMallStyle.WallZone wallZoneAt(int x, int y) {
+            if (wallZones == null || cachedFloor == null
+                    || x < 0 || x >= cachedFloor.w || y < 0 || y >= cachedFloor.h) {
+                return LowerMallStyle.WallZone.DEFAULT_WALL;
+            }
+            LowerMallStyle.WallZone zone = wallZones[x][y];
+            return zone != null ? zone : LowerMallStyle.WallZone.DEFAULT_WALL;
+        }
+    }
+
+    private void ensureLowerMallStyleCache() {
+        lowerMallStyleCache.ensure(floor, floorNumber);
+    }
 
     /** 壁のすぐ手前（南側）に置かれたとき、壁装飾デカールと視覚的に重なる大型家具かどうか（Issue #244）。 */
     static boolean isTallWallFrontFurniture(Floor.Tile tile) {

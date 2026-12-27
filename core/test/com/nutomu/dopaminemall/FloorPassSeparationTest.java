@@ -94,10 +94,12 @@ public class FloorPassSeparationTest {
         String mallSrc = readMallScreenSource();
         String regularBody = extractMethodBody(mallSrc,
                 "private void drawRegularFloorBase(int x, int y, Floor.Tile t, int variant)");
-        int firstZoneCall = regularBody.indexOf("LowerMallStyle.resolveFloorZone(");
-        assertTrue("drawRegularFloorBase should resolve FloorZone once", firstZoneCall >= 0);
-        assertTrue("drawRegularFloorBase should not resolve FloorZone more than once",
-                regularBody.indexOf("LowerMallStyle.resolveFloorZone(", firstZoneCall + 1) < 0);
+        int firstZoneCall = regularBody.indexOf("lowerMallStyleCache.floorZoneAt(");
+        assertTrue("drawRegularFloorBase should read cached FloorZone once", firstZoneCall >= 0);
+        assertTrue("drawRegularFloorBase should not read cached FloorZone more than once",
+                regularBody.indexOf("lowerMallStyleCache.floorZoneAt(", firstZoneCall + 1) < 0);
+        assertFalse("drawRegularFloorBase should not call resolveFloorZone directly per frame",
+                regularBody.contains("LowerMallStyle.resolveFloorZone("));
         assertTrue("drawRegularFloorBase should pass pre-resolved zone to floorTextureKind",
                 regularBody.contains("LowerMallStyle.floorTextureKind(floor, floorNumber, zone)"));
         assertTrue("drawRegularFloorBase should pass pre-resolved zone to applyFloorBaseColor",

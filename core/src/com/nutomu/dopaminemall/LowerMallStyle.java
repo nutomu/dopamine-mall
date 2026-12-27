@@ -379,7 +379,18 @@ public final class LowerMallStyle {
         if (!isLowerTier(floorNumber)) {
             return TINT_WALL_UPPER_DEFAULT;
         }
-        switch (resolveWallZone(floor, x, y)) {
+        return wallTint(floorNumber, resolveWallZone(floor, x, y));
+    }
+
+    /** 壁ゾーンから壁タイルの色調（RGB 3要素、静的配列）を返す（キャッシュ利用向け）。 */
+    public static float[] wallTint(int floorNumber, WallZone zone) {
+        if (!isLowerTier(floorNumber)) {
+            return TINT_WALL_UPPER_DEFAULT;
+        }
+        if (zone == null) {
+            return TINT_WALL_LOWER_DEFAULT;
+        }
+        switch (zone) {
             case SHOP_FACADE:
                 return TINT_WALL_SHOP_FACADE;
             case CORRIDOR_OUTER:
