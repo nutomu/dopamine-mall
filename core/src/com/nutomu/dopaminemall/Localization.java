@@ -804,7 +804,7 @@ public final class Localization {
         put("msg.bump_counter", "A counter blocks the way.", "カウンターがあって通れない。");
         put("msg.bump_stage", "A stage blocks the way.", "ステージがあって通れない。");
         put("msg.bump_seat", "Seats block the way.", "座席があって通れない。");
-        put("msg.bump_object", "A fixture blocks the way.", "設備があって通れない。");
+        put("msg.bump_object", "A fixture blocks the way.", "什器があって通れない。");
         put("msg.bump_cart", "A shopping cart is in the way. Attack to push it.", "ショッピングカートが止まっている。攻撃で押せる。");
         // 階段確認（2026-12-14決定、シレン方式）：乗っただけでは移動せず、
         // Aボタンで確認ダイアログを出す。全角？はフォント未収録のため半角。

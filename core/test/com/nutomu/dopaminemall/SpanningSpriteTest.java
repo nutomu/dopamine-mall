@@ -434,7 +434,7 @@ public class SpanningSpriteTest {
         assertFalse(NotificationBanner.isWallBumpKey(key0));
 
         // Localization に登録済みであること
-        assertEquals("設備があって通れない。", Localization.tOrNull(key0));
+        assertEquals("什器があって通れない。", Localization.tOrNull(key0));
 
         // 非solid の SpanningSprite・壁・範囲外は従来どおり
         assertEquals("msg.wall_bump", floor.bumpMessageKeyAt(5, 3));
