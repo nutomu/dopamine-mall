@@ -246,4 +246,35 @@ public class InfoDeskNpcTest {
             Localization.setLanguage(prev);
         }
     }
+
+    @Test
+    public void enemyTurnTicksBroadcastTurnInFinallyForAllActionPaths() throws Exception {
+        java.nio.file.Path path = java.nio.file.Paths.get(
+                "src/com/nutomu/dopaminemall/MallScreen.java");
+        String src = new String(
+                java.nio.file.Files.readAllBytes(path),
+                java.nio.charset.StandardCharsets.UTF_8);
+
+        int start = src.indexOf("void enemyTurn()");
+        assertTrue("enemyTurn() must exist", start >= 0);
+        int end = src.indexOf("private static int sign(float v)", start);
+        assertTrue("end marker must exist", end > start);
+        String body = src.substring(start, end);
+
+        int tryIdx = body.indexOf("try {");
+        int incapacitatedIdx = body.indexOf("e.status.incapacitated()");
+        int adhesiveIdx = body.indexOf("tryEscapeAdhesiveEnemy(e)");
+        int fleeingIdx = body.indexOf("fleeingThiefTurn(e);");
+        int fastIdx = body.indexOf("fastEnemyTurn(e);");
+        int finallyIdx = body.indexOf("} finally {");
+        int tickIdx = body.indexOf("e.tickBroadcastTurn();");
+
+        assertTrue("try block must wrap incapacitated path", tryIdx >= 0 && tryIdx < incapacitatedIdx);
+        assertTrue("try block must wrap adhesive escape path", tryIdx < adhesiveIdx && adhesiveIdx < finallyIdx);
+        assertTrue("try block must wrap fleeing thief path", tryIdx < fleeingIdx && fleeingIdx < finallyIdx);
+        assertTrue("try block must wrap fast enemy path", tryIdx < fastIdx && fastIdx < finallyIdx);
+        assertTrue("tickBroadcastTurn() must run inside finally block", finallyIdx >= 0 && tickIdx > finallyIdx);
+        assertEquals("tickBroadcastTurn() should appear once in enemyTurn()",
+                tickIdx, body.lastIndexOf("e.tickBroadcastTurn();"));
+    }
 }

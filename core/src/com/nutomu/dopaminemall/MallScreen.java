@@ -6748,62 +6748,68 @@ public class MallScreen implements Screen, InputProcessor {
             if (e.isBoss && floor.hasBossRoom && !bossRoomActivated) {
                 continue;
             }
-            // 状態異常（2026-12-13決定）：睡眠・麻痺では行動できない。
-            // 鈍足は隔ターン、倍速は2回行動、混乱はランダム行動。
-            if (e.status.incapacitated()) {
-                continue;
-            }
-            // 再逃走判定は必ず吸着床の脱出判定より先に行うこと（Issue #375）。
-            // 吸着床上で主人公と隣接した盗品所持中の盗み敵を先に逃走モードへ入れておかないと、
-            // 隣接時の脱出判定がスキップされて fleeingThiefTurn() で移動不可のまま永久停止し
-            // fleeTurns だけ加算される不具合が再発する。
-            // 脱出失敗時は continue で fleeingThiefTurn() へ進まず fleeTurns も増えない
-            // （fleeing フラグのみ立って次ターン以降も脱出判定対象になる）。
-            if (ThiefFleeLogic.shouldResumeFleeing(e, floor, playerX, playerY, SIGHT)) {
-                // ワープ後に通常行動へ戻っていた盗品所持中の盗み敵は、
-                // 主人公を視認したら再び逃走モードへ入る（Issue #180）。
-                e.startFleeing();
-            }
-            // 吸着床（2026-12-13決定）：ハマっている敵は移動できない。
-            // 通常敵は主人公に隣接していれば攻撃できるので非隣接時のみ脱出判定する。
-            // 逃走中の盗み敵は隣接していても攻撃せず逃走するため、隣接時でも脱出判定を行い、
-            // 抜けられなければこのターンは行動せず（fleeTurns も増やさない）、
-            // 抜けられれば同ターンに fleeingThiefTurn() へ進む（Issue #375）。
-            if (shouldAttemptAdhesiveEscape(
-                    e.stuckStage, e.distanceTo(playerX, playerY), e.isFleeingThief())
-                    && !tryEscapeAdhesiveEnemy(e)) {
-                continue;
-            }
-            if (e.isFleeingThief()) {
-                fleeingThiefTurn(e);
-                continue;
-            }
-            if (e.isFast()) {
-                // 速い敵（Issue #9）は専用の行動処理（2歩移動・攻撃1回）。
-                fastEnemyTurn(e);
-                continue;
-            }
-            int actions = e.status.actionsPerTurn();
-            for (int a = 0; a < actions; a++) {
-                if (gameOver || shouldSkipEnemyTurnForStory(storyManager.isShowing())
-                        || !enemies.contains(e)) {
-                    break;
+            // どの行動経路（睡眠・麻痺／吸着床脱出失敗／逃走中盗み敵／速い敵／通常行動）でも
+            // 行動後に1ターン1回だけ館内放送の残りターンを減算する（PR #567 レビュー指摘対応）。
+            try {
+                // 状態異常（2026-12-13決定）：睡眠・麻痺では行動できない。
+                // 鈍足は隔ターン、倍速は2回行動、混乱はランダム行動。
+                if (e.status.incapacitated()) {
+                    continue;
                 }
-                if (a > 0 && e.stuckStage > 0
-                        && e.distanceTo(playerX, playerY) > 1) {
-                    break;
+                // 再逃走判定は必ず吸着床の脱出判定より先に行うこと（Issue #375）。
+                // 吸着床上で主人公と隣接した盗品所持中の盗み敵を先に逃走モードへ入れておかないと、
+                // 隣接時の脱出判定がスキップされて fleeingThiefTurn() で移動不可のまま永久停止し
+                // fleeTurns だけ加算される不具合が再発する。
+                // 脱出失敗時は continue で fleeingThiefTurn() へ進まず fleeTurns も増えない
+                // （fleeing フラグのみ立って次ターン以降も脱出判定対象になる）。
+                if (ThiefFleeLogic.shouldResumeFleeing(e, floor, playerX, playerY, SIGHT)) {
+                    // ワープ後に通常行動へ戻っていた盗品所持中の盗み敵は、
+                    // 主人公を視認したら再び逃走モードへ入る（Issue #180）。
+                    e.startFleeing();
                 }
-                if (!e.status.consumeSpeedTurn()) {
-                    break;
+                // 吸着床（2026-12-13決定）：ハマっている敵は移動できない。
+                // 通常敵は主人公に隣接していれば攻撃できるので非隣接時のみ脱出判定する。
+                // 逃走中の盗み敵は隣接していても攻撃せず逃走するため、隣接時でも脱出判定を行い、
+                // 抜けられなければこのターンは行動せず（fleeTurns も増やさない）、
+                // 抜けられれば同ターンに fleeingThiefTurn() へ進む（Issue #375）。
+                if (shouldAttemptAdhesiveEscape(
+                        e.stuckStage, e.distanceTo(playerX, playerY), e.isFleeingThief())
+                        && !tryEscapeAdhesiveEnemy(e)) {
+                    continue;
                 }
-                if (e.status.has(StatusEffect.Kind.CONFUSION)) {
-                    confusedEnemyAct(e, true);
-                } else {
-                    enemyAct(e, true);
+                if (e.isFleeingThief()) {
+                    fleeingThiefTurn(e);
+                    continue;
                 }
-            }
-            if (e.isAlive() && enemies.contains(e)) {
-                e.tickBroadcastTurn();
+                if (e.isFast()) {
+                    // 速い敵（Issue #9）は専用の行動処理（2歩移動・攻撃1回）。
+                    fastEnemyTurn(e);
+                    continue;
+                }
+                int actions = e.status.actionsPerTurn();
+                for (int a = 0; a < actions; a++) {
+                    if (gameOver || shouldSkipEnemyTurnForStory(storyManager.isShowing())
+                            || !enemies.contains(e)) {
+                        break;
+                    }
+                    if (a > 0 && e.stuckStage > 0
+                            && e.distanceTo(playerX, playerY) > 1) {
+                        break;
+                    }
+                    if (!e.status.consumeSpeedTurn()) {
+                        break;
+                    }
+                    if (e.status.has(StatusEffect.Kind.CONFUSION)) {
+                        confusedEnemyAct(e, true);
+                    } else {
+                        enemyAct(e, true);
+                    }
+                }
+            } finally {
+                if (!gameOver && !shouldSkipEnemyTurnForStory(storyManager.isShowing())
+                        && e.isAlive() && enemies.contains(e)) {
+                    e.tickBroadcastTurn();
+                }
             }
         }
         if (shouldSkipEnemyTurnForStory(storyManager.isShowing())) {
