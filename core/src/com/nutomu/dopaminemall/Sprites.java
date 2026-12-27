@@ -14,8 +14,10 @@ import com.badlogic.gdx.utils.JsonValue;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * シレン風見下ろし用のスプライト集。画像生成モデルで作ったシートを
@@ -36,6 +38,8 @@ public class Sprites {
     private final Map<String, Texture> cache = new HashMap<String, Texture>();
     /** キャラクター・アイテム・小物用リージョンのキャッシュ（アトラス検索を毎フレーム行わないため）。 */
     private final Map<String, TextureRegion> regionCache = new HashMap<String, TextureRegion>();
+    /** 未配置スプライトの負キャッシュ（毎フレームのアトラス全走査・ファイル探索・例外送出を防ぐ）。 */
+    private final Set<String> missingRegions = new HashSet<String>();
     private final Map<String, Texture> optionalSplashCache = new HashMap<String, Texture>();
 
     /** norm.json の1スプライト分の実測値。 */
@@ -602,7 +606,22 @@ public class Sprites {
      * 内容の横方向の中心が cx に来るように描く。 */
     public void drawCharacter(SpriteBatch batch, String name, float cx, float baseY,
                               float baseHeight) {
-        TextureRegion reg = cachedRegion(name);
+        drawCharacterRegion(batch, name, cachedRegion(name), cx, baseY, baseHeight);
+    }
+
+    /** 任意キャラクタースプライトを描画する（未配置時は例外を投げず負キャッシュに記録して false を返す、Issue #577）。 */
+    public boolean tryDrawCharacter(SpriteBatch batch, String name, float cx, float baseY,
+                                    float baseHeight) {
+        TextureRegion reg = findOptionalRegion(name);
+        if (reg == null) {
+            return false;
+        }
+        drawCharacterRegion(batch, name, reg, cx, baseY, baseHeight);
+        return true;
+    }
+
+    private void drawCharacterRegion(SpriteBatch batch, String name, TextureRegion reg,
+                                     float cx, float baseY, float baseHeight) {
         int rw = reg.getRegionWidth();
         int rh = reg.getRegionHeight();
         Norm n = norm.get(name);
@@ -743,17 +762,47 @@ public class Sprites {
         if (r != null) {
             return r;
         }
-        r = charactersAtlas.findRegion(name);
-        if (r == null) {
-            r = worldAtlas.findRegion(name);
-        }
-        if (r == null) {
-            r = tilesAtlas.findRegion(name);
-        }
+        r = lookupAtlasRegion(name);
         if (r == null) {
             r = new TextureRegion(cached(name));
         }
         regionCache.put(name, r);
+        return r;
+    }
+
+    /** アトラスおよび個別 PNG から任意リージョンを取得する（未配置時は負キャッシュして null を返す、Issue #577）。 */
+    public TextureRegion findOptionalRegion(String name) {
+        if (name == null || name.isEmpty()) {
+            return null;
+        }
+        TextureRegion r = regionCache.get(name);
+        if (r != null) {
+            return r;
+        }
+        if (missingRegions.contains(name)) {
+            return null;
+        }
+        r = lookupAtlasRegion(name);
+        if (r == null && Gdx.files != null
+                && Gdx.files.internal("sprites2d/" + name + ".png").exists()) {
+            r = new TextureRegion(cached(name));
+        }
+        if (r != null) {
+            regionCache.put(name, r);
+            return r;
+        }
+        missingRegions.add(name);
+        return null;
+    }
+
+    private TextureRegion lookupAtlasRegion(String name) {
+        TextureRegion r = charactersAtlas != null ? charactersAtlas.findRegion(name) : null;
+        if (r == null && worldAtlas != null) {
+            r = worldAtlas.findRegion(name);
+        }
+        if (r == null && tilesAtlas != null) {
+            r = tilesAtlas.findRegion(name);
+        }
         return r;
     }
 
@@ -1489,6 +1538,7 @@ public class Sprites {
         all.clear();
         cache.clear();
         regionCache.clear();
+        missingRegions.clear();
         optionalSplashCache.clear();
     }
 }
