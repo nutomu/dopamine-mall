@@ -158,6 +158,96 @@ final class MallHudRenderer {
         return table;
     }
 
+    /**
+     * 高頻度 HUD 文字列（HP / DP / ターン / 所持金 / 持ち物数 / 状態異常バッジ）の軽量ダーティキャッシュ（Issue #617）。
+     * 各項目は独立にキー比較するため、値・言語が変化しない定常フレームでの文字列・varargs 配列確保をゼロにする。
+     */
+    static final class HighFreqHudCache {
+        private boolean hpValid = false;
+        private int cachedHp;
+        private int cachedMaxHp;
+        String hpText = "";
+
+        private boolean dpValid = false;
+        private int cachedDpRounded;
+        String dpText = "";
+
+        private Localization.Language cachedTurnLang;
+        private int cachedTurn;
+        String turnText = "";
+
+        private Localization.Language cachedGoldLang;
+        private int cachedGold;
+        String goldText = "";
+
+        private Localization.Language cachedInvLang;
+        private int cachedInvSize;
+        String invTitleText = "";
+
+        private Localization.Language cachedStatusLang;
+        private final int[] cachedStatusRem = new int[MAX_STATUS_BADGES];
+        private final String[] cachedStatusLabels = new String[MAX_STATUS_BADGES];
+
+        int formatCount = 0;
+
+        HighFreqHudCache() {
+            for (int i = 0; i < MAX_STATUS_BADGES; i++) {
+                cachedStatusRem[i] = -1;
+            }
+        }
+
+        void update(HudState s, Localization.Language lang) {
+            if (!hpValid || s.playerHp != cachedHp || s.playerMaxHp != cachedMaxHp) {
+                cachedHp = s.playerHp;
+                cachedMaxHp = s.playerMaxHp;
+                hpText = s.playerHp + "/" + s.playerMaxHp;
+                hpValid = true;
+                formatCount++;
+            }
+            int dpRounded = (int) Math.round(s.dopamine);
+            if (!dpValid || dpRounded != cachedDpRounded) {
+                cachedDpRounded = dpRounded;
+                dpText = dpRounded + "%";
+                dpValid = true;
+                formatCount++;
+            }
+            if (cachedTurnLang != lang || s.turn != cachedTurn) {
+                cachedTurnLang = lang;
+                cachedTurn = s.turn;
+                turnText = Localization.t("hud.turn", s.turn);
+                formatCount++;
+            }
+            if (cachedGoldLang != lang || s.playerGold != cachedGold) {
+                cachedGoldLang = lang;
+                cachedGold = s.playerGold;
+                goldText = Localization.t("hud.gold", Localization.formatCurrency(s.playerGold));
+                formatCount++;
+            }
+            if (cachedInvLang != lang || s.inventorySize != cachedInvSize) {
+                cachedInvLang = lang;
+                cachedInvSize = s.inventorySize;
+                invTitleText = Localization.t("inv.title", s.inventorySize, MallScreen.MAX_INVENTORY);
+                formatCount++;
+            }
+        }
+
+        String statusBadgeLabel(int kindIndex, StatusEffect.Kind kind, int rem,
+                                Localization.Language lang) {
+            if (cachedStatusLang != lang) {
+                cachedStatusLang = lang;
+                for (int i = 0; i < MAX_STATUS_BADGES; i++) {
+                    cachedStatusRem[i] = -1;
+                }
+            }
+            if (cachedStatusRem[kindIndex] != rem || cachedStatusLabels[kindIndex] == null) {
+                cachedStatusRem[kindIndex] = rem;
+                cachedStatusLabels[kindIndex] = kind.label() + rem;
+                formatCount++;
+            }
+            return cachedStatusLabels[kindIndex];
+        }
+    }
+
     /** 統合暗転メッシュ頂点グリッド（13×18=234頂点）のダーティキャッシュ（Issue #610）。 */
     static final class EdgeDarknessCache {
         final float[][] alpha = new float[DARKNESS_GRID_ROWS][DARKNESS_GRID_COLS];
@@ -233,9 +323,10 @@ final class MallHudRenderer {
     private int hudStatSeparatorCount = 0;
 
     /** 低頻度 HUD セクションの単一キャッシュ（Issue #596・2分割案）。
-     * HP・DP%・ターン・所持金・状態異常バッジなど高頻度で軽量な行は毎フレーム直接描画し、
      * 計算・文字列生成が重い低頻度セクションのみ1箇所でキー比較して再構築する。 */
     private final LowFreqHudCache lowFreqCache = new LowFreqHudCache();
+    /** 高頻度 HUD 文字列（HP/DP/ターン/所持金/持ち物数/状態異常バッジ）のダーティキャッシュ（Issue #617）。 */
+    private final HighFreqHudCache highFreqCache = new HighFreqHudCache();
 
     /** HUD 状態異常アイコンバッジのレイアウト再利用バッファ（Issue #147）。 */
     private static final int MAX_STATUS_BADGES = StatusEffect.KINDS.length;
@@ -578,6 +669,7 @@ final class MallHudRenderer {
         // キャッシュ済み出力
         String floorLine = "";
         String themeLine = "";
+        String lvText = "";
         GameRules.StatusBreakdown breakdown;
         String atkTitle = "";
         String defTitle = "";
@@ -691,6 +783,7 @@ final class MallHudRenderer {
                 theme += "  " + Localization.t("hud.boss_floor");
             }
             themeLine = theme;
+            lvText = String.valueOf(s.playerLevel);
 
             breakdown = GameRules.computeStatusBreakdown(
                     s.baseAttack, s.baseDefense, s.playerLevel,
@@ -850,6 +943,8 @@ final class MallHudRenderer {
         float dopamineRatio = Math.max(0f, Math.min(1f, s.dopamine / MallScreen.DOPAMINE_MAX));
 
         // 継続中の状態異常を HUD アイコンバッジとしてレイアウト計算（Issue #147）。
+        Localization.Language hudLang = Localization.getLanguage();
+        highFreqCache.update(s, hudLang);
         statusBadgeCount = 0;
         if (s.playerStatus != null && s.playerStatus.any()) {
             BitmapFont badgeFont = Fonts.hudSmallFont;
@@ -862,7 +957,7 @@ final class MallHudRenderer {
                 if (rem <= 0) {
                     continue;
                 }
-                String label = kind.label() + rem;
+                String label = highFreqCache.statusBadgeLabel(i, kind, rem, hudLang);
                 layout.setText(badgeFont, label);
                 float bw = layout.width + STATUS_BADGE_PAD_X * 2f;
                 if (curX > lx && curX + bw > lx + lw) {
@@ -957,7 +1052,7 @@ final class MallHudRenderer {
         hudFont.setColor(UiTheme.HEAL_TEXT);
         hudFont.draw(batch, "HP", lx, y);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, s.playerHp + "/" + s.playerMaxHp, barX + barW + 8, y);
+        hudFont.draw(batch, highFreqCache.hpText, barX + barW + 8, y);
         y -= lineH;
         // DPバー行（DP＝ドーパミン。ヘルプで補足）。
         // 低下時はラベルと数値を橙に、0%では赤にして見落としを防ぐ。
@@ -972,7 +1067,7 @@ final class MallHudRenderer {
         if (s.dopamine > MallScreen.DOPAMINE_LOW_THRESHOLD) {
             hudFont.setColor(Color.WHITE);
         }
-        hudFont.draw(batch, (int) Math.round(s.dopamine) + "%", barX + barW + 8, y);
+        hudFont.draw(batch, highFreqCache.dpText, barX + barW + 8, y);
         y -= lineH;
         // 状態異常（Issue #147）：継続中の状態異常を色分け HUD アイコンバッジで常時表示する。
         if (statusBadgeCount > 0) {
@@ -990,7 +1085,7 @@ final class MallHudRenderer {
         layout.setText(hudFont, lvLabel);
         hudFont.draw(batch, lvLabel, lx, y);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, String.valueOf(s.playerLevel), lx + layout.width + HUD_STAT_LABEL_GAP, y);
+        hudFont.draw(batch, lowFreqCache.lvText, lx + layout.width + HUD_STAT_LABEL_GAP, y);
         y -= HUD_SECTION_ROW_H + 1f;
 
         // 攻撃力 <合計> ＋ 内訳行（身体能力 / 武器 / 攻撃力強化 / DP効果 / バフ・デバフ）
@@ -1066,10 +1161,9 @@ final class MallHudRenderer {
         // ターン・所持金（進行情報としてステータスと分ける。Issue #196 で2行化＋円表記）
         // 常時放送欄と左HUDログは廃止し、下部2行メッセージへ移行（Issue #176）。
         hudFont.setColor(UiTheme.GOLD_TEXT);
-        hudFont.draw(batch, Localization.t("hud.turn", s.turn), lx, y);
+        hudFont.draw(batch, highFreqCache.turnText, lx, y);
         y -= HUD_SECTION_ROW_H;
-        hudFont.draw(batch, Localization.t("hud.gold",
-                Localization.formatCurrency(s.playerGold)), lx, y);
+        hudFont.draw(batch, highFreqCache.goldText, lx, y);
 
         // 右の闇：拡大ミニマップ（drawMinimap）／持ち物・最近（新しいものが上）／STARTガイド1行（Issue #176）。
         float ry;
@@ -1082,8 +1176,7 @@ final class MallHudRenderer {
         }
         addHudDivider(rx, ry + 14, rw);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, Localization.t("inv.title", s.inventorySize, MallScreen.MAX_INVENTORY),
-                rx, ry);
+        hudFont.draw(batch, highFreqCache.invTitleText, rx, ry);
         ry -= lineH + 4f;
         // 最近のアイテム4件（新しいものが上。拾った／使用／装備）
         hudFont.setColor(UiTheme.TEXT_MUTED);
