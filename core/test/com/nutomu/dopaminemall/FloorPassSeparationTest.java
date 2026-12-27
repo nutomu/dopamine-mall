@@ -74,19 +74,53 @@ public class FloorPassSeparationTest {
     public void floorBaseColorPreservesUnenteredDoorAndShopTintRules() throws IOException {
         String src = readMallScreenSource();
         String colorBody = extractMethodBody(src,
-                "private void applyFloorBaseColor(int x, int y, Floor.Tile t, boolean isShopInterior)");
+                "private void applyFloorBaseColor(int x, int y, Floor.Tile t, boolean isShopInterior,");
 
         int unenteredIdx = colorBody.indexOf("floor.isInUnenteredRoom(x, y)");
         int doorIdx = colorBody.indexOf("floor.doors[x][y]");
         int shopIdx = colorBody.indexOf("else if (isShopInterior)");
-        int regularTintIdx = colorBody.indexOf("LowerMallStyle.floorTint(");
+        int regularTintIdx = colorBody.indexOf("LowerMallStyle.floorTint(floor, floorNumber, zone)");
 
         assertTrue("unentered room shading should be checked first",
                 unenteredIdx >= 0 && doorIdx > unenteredIdx);
         assertTrue("door tint should take precedence over shop interior neutral color",
                 shopIdx > doorIdx);
-        assertTrue("regular floor tint should be applied when not door or shop interior",
+        assertTrue("regular floor tint should be applied with pre-resolved zone",
                 regularTintIdx > shopIdx);
+    }
+
+    @Test
+    public void regularFloorBaseResolvesZoneOnceAndWallStyleAvoidsPerFrameArrayAlloc() throws IOException {
+        String mallSrc = readMallScreenSource();
+        String regularBody = extractMethodBody(mallSrc,
+                "private void drawRegularFloorBase(int x, int y, Floor.Tile t, int variant)");
+        int firstZoneCall = regularBody.indexOf("LowerMallStyle.resolveFloorZone(");
+        assertTrue("drawRegularFloorBase should resolve FloorZone once", firstZoneCall >= 0);
+        assertTrue("drawRegularFloorBase should not resolve FloorZone more than once",
+                regularBody.indexOf("LowerMallStyle.resolveFloorZone(", firstZoneCall + 1) < 0);
+        assertTrue("drawRegularFloorBase should pass pre-resolved zone to floorTextureKind",
+                regularBody.contains("LowerMallStyle.floorTextureKind(floor, floorNumber, zone)"));
+        assertTrue("drawRegularFloorBase should pass pre-resolved zone to applyFloorBaseColor",
+                regularBody.contains("applyFloorBaseColor(x, y, t, false, zone)"));
+
+        String styleSrc = readLowerMallStyleSource();
+        String wallBody = extractMethodBody(styleSrc,
+                "public static ShopInteriorStyle shopInteriorStyleForWall(");
+        assertFalse("shopInteriorStyleForWall must not allocate int[] dx per call",
+                wallBody.contains("int[] dx"));
+        assertFalse("shopInteriorStyleForWall must not allocate int[] dy per call",
+                wallBody.contains("int[] dy"));
+        assertFalse("shopInteriorStyleForWall must not allocate arrays per call",
+                wallBody.contains("new int["));
+    }
+
+    private static String readLowerMallStyleSource() throws IOException {
+        File srcFile = new File("core/src/com/nutomu/dopaminemall/LowerMallStyle.java");
+        if (!srcFile.exists()) {
+            srcFile = new File("src/com/nutomu/dopaminemall/LowerMallStyle.java");
+        }
+        assertTrue("LowerMallStyle.java should be locatable for allocation verification", srcFile.exists());
+        return new String(Files.readAllBytes(srcFile.toPath()), StandardCharsets.UTF_8);
     }
 
     private static String readMallScreenSource() throws IOException {

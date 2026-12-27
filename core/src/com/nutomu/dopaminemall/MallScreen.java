@@ -12477,9 +12477,12 @@ public class MallScreen implements Screen, InputProcessor {
     private void drawRegularFloorBase(int x, int y, Floor.Tile t, int variant) {
         float px = tileX(x);
         float py = tileY(y);
+        LowerMallStyle.FloorZone zone = LowerMallStyle.isLowerTier(floorNumber)
+                ? LowerMallStyle.resolveFloorZone(floor, x, y)
+                : null;
         TextureRegion floorTex = sprites.floorTexture(
-                LowerMallStyle.floorTextureKind(floor, floorNumber, x, y), variant);
-        applyFloorBaseColor(x, y, t, false);
+                LowerMallStyle.floorTextureKind(floor, floorNumber, zone), variant);
+        applyFloorBaseColor(x, y, t, false, zone);
         batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
         batch.setColor(1f, 1f, 1f, 1f);
     }
@@ -12489,12 +12492,13 @@ public class MallScreen implements Screen, InputProcessor {
         float px = tileX(x);
         float py = tileY(y);
         TextureRegion floorTex = sprites.shopInteriorFloorTexture(shopFloorStyle.shopType, variant);
-        applyFloorBaseColor(x, y, t, true);
+        applyFloorBaseColor(x, y, t, true, null);
         batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
         batch.setColor(1f, 1f, 1f, 1f);
     }
 
-    private void applyFloorBaseColor(int x, int y, Floor.Tile t, boolean isShopInterior) {
+    private void applyFloorBaseColor(int x, int y, Floor.Tile t, boolean isShopInterior,
+                                     LowerMallStyle.FloorZone zone) {
         if (floor.isInUnenteredRoom(x, y)) {
             // 未入室の部屋は暗くして中身を見せない（2026-12-13決定）。
             float shade = roomShade(x, y);
@@ -12512,7 +12516,7 @@ public class MallScreen implements Screen, InputProcessor {
         } else if (isShopInterior) {
             batch.setColor(1f, 1f, 1f, 1f);
         } else {
-            float[] c = LowerMallStyle.floorTint(floor, floorNumber, x, y);
+            float[] c = LowerMallStyle.floorTint(floor, floorNumber, zone);
             batch.setColor(c[0], c[1], c[2], 1f);
         }
     }
