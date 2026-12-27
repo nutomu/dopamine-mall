@@ -727,6 +727,7 @@ final class MallOverlayRenderer {
     private final float[] titleMenuGeom = new float[5];
     private final float[] inventoryGeom = new float[9];
     private final float[] stairsConfirmGeom = new float[5];
+    private final float[] infoDeskMenuGeom = new float[5];
     private final float[] shopMenuGeom = new float[5];
     private final float[] npcMenuGeom = new float[5];
     private final float[] encyclopediaGeom = new float[5];
@@ -2227,7 +2228,8 @@ final class MallOverlayRenderer {
         TextWidthMeasurer measurer = fontWidthMeasurer(bodyFont);
         float ty = y0 - HELP_BODY_TOP_OFFSET;
         for (int i = 0; i < rows.length; i++) {
-            bodyFont.setColor(UiTheme.TEXT_SECONDARY);
+            boolean highlightDiag = (safeSec == HELP_SECTION_GAMEPAD && i == 0);
+            bodyFont.setColor(highlightDiag ? UiTheme.SELECT_TEXT : UiTheme.TEXT_SECONDARY);
             String fitted = truncateToWidth(rows[i], maxBodyW, measurer);
             bodyFont.draw(batch, fitted, textX, ty);
             ty -= HELP_LINE_H;
@@ -4352,6 +4354,77 @@ final class MallOverlayRenderer {
         return desc;
     }
 
+    /** 案内所メニューのパネル幾何計算（描画とタップ判定で共通。Issue #559 第2弾）。 */
+    float[] infoDeskMenuGeometry() {
+        float panelW = 360f;
+        float lineH = 38f;
+        float panelH = 82f + 3 * lineH + 22f;
+        infoDeskMenuGeom[0] = camera.position.x - panelW / 2f;
+        infoDeskMenuGeom[1] = camera.position.y + panelH / 2f;
+        infoDeskMenuGeom[2] = panelW;
+        infoDeskMenuGeom[3] = panelH;
+        infoDeskMenuGeom[4] = lineH;
+        return infoDeskMenuGeom;
+    }
+
+    static float infoDeskMenuRowBaseline(float y0, float lineH, int row) {
+        return y0 - 86f - row * lineH;
+    }
+
+    /** 案内所メニューダイアログ（Issue #559 第2弾）。
+     * 3択（フロアの様子を聞く／館内放送を流す／やめる）を中央パネルに表示する。 */
+    void drawInfoDeskMenu(int selectedIndex, boolean broadcastUsed) {
+        float[] g = infoDeskMenuGeometry();
+        float x0 = g[0];
+        float y0 = g[1];
+        float panelW = g[2];
+        float panelH = g[3];
+        float lineH = g[4];
+
+        BitmapFont hudFont = Fonts.hudFont;
+        float selBaseline = infoDeskMenuRowBaseline(y0, lineH, selectedIndex);
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
+        drawDivider(x0, panelW, y0 - 58f);
+        float capH = hudFont.getCapHeight();
+        UiTheme.drawSelectionRow(shapes, x0 + 12f,
+                selectionRowBottomY(selBaseline, capH, lineH), panelW - 24f, lineH);
+        drawSelectionCursor(x0 + MENU_PAD_X, selectionRowCenterY(selBaseline, capH),
+                MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
+        shapes.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        hudFont.setColor(UiTheme.TEXT_PRIMARY);
+        hudFont.draw(batch, Localization.t("info_desk.menu_title"), x0 + MENU_PAD_X, y0 - 24f);
+        String[] options = {
+                Localization.t("info_desk.menu_info"),
+                Localization.t(broadcastUsed ? "info_desk.menu_broadcast_used" : "info_desk.menu_broadcast"),
+                Localization.t("info_desk.menu_cancel")
+        };
+        float textX = x0 + MENU_TEXT_X_OFFSET;
+        for (int i = 0; i < options.length; i++) {
+            float rowY = infoDeskMenuRowBaseline(y0, lineH, i);
+            Color c;
+            if (i == selectedIndex) {
+                c = UiTheme.SELECT_TEXT;
+            } else if (i == 1 && broadcastUsed) {
+                c = UiTheme.TEXT_MUTED;
+            } else {
+                c = UiTheme.TEXT_PRIMARY;
+            }
+            hudFont.setColor(c);
+            hudFont.draw(batch, options[i], textX, rowY);
+        }
+        hudFont.setColor(Color.WHITE);
+        batch.end();
+    }
+
     /** 階段確認ダイアログ（2026-12-14決定）。持ち物一覧と同じ様式の
      * 中央パネルに「次の階へ進みますか?」と はい／いいえ を出す。 */
     void drawStairsConfirm(int stairsConfirmIndex) {
@@ -4627,11 +4700,31 @@ final class MallOverlayRenderer {
         batch.draw(whitePixel, ox - 6, oy - 6, borderT, mapH + 12);
         batch.draw(whitePixel, ox + mapW + 6 - borderT, oy - 6, borderT, mapH + 12);
 
+        boolean blackout = (floor.event == FloorEvent.BLACKOUT);
+        int blackoutRadius = FloorEvent.BLACKOUT_MINIMAP_RADIUS_TILES;
+        int blackoutX0 = Math.max(0, playerX - blackoutRadius);
+        int blackoutY0 = Math.max(0, playerY - blackoutRadius);
+        int blackoutX1 = Math.min(floor.w - 1, playerX + blackoutRadius);
+        int blackoutY1 = Math.min(floor.h - 1, playerY + blackoutRadius);
+
         batch.setColor(Color.WHITE);
-        batch.draw(staticTex, ox, oy, mapW, mapH);
+        if (blackout) {
+            // 停電フロアでは静的キャッシュを壊さずに主人公周囲の矩形だけを切り出して描く（Issue #545）。
+            int srcW = blackoutX1 - blackoutX0 + 1;
+            int srcH = blackoutY1 - blackoutY0 + 1;
+            if (srcW > 0 && srcH > 0) {
+                float drawX = ox + blackoutX0 * cell;
+                float drawY = oy + (floor.h - 1 - blackoutY1) * cell;
+                batch.draw(staticTex, drawX, drawY, srcW * cell, srcH * cell,
+                        blackoutX0, blackoutY0, srcW, srcH, false, false);
+            }
+        } else {
+            batch.draw(staticTex, ox, oy, mapW, mapH);
+        }
 
         // 探索済み範囲のエスカレーター（2か所統一、Issue #455）・施設を分かりやすいマーカーで表示する
-        if (floor.visited[floor.stairX][floor.stairY]) {
+        if (floor.visited[floor.stairX][floor.stairY]
+                && (!blackout || FloorEvent.isWithinBlackoutMinimapRadius(playerX, playerY, floor.stairX, floor.stairY))) {
             float mx = ox + floor.stairX * cell;
             float my = oy + (floor.h - 1 - floor.stairY) * cell;
             batch.setColor(1f, 1f, 1f, markerAlpha);
@@ -4639,7 +4732,8 @@ final class MallOverlayRenderer {
             batch.setColor(0.2f, 0.9f, 0.35f, markerAlpha);
             batch.draw(whitePixel, mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
         }
-        if (floor.visited[floor.escX][floor.escY]) {
+        if (floor.visited[floor.escX][floor.escY]
+                && (!blackout || FloorEvent.isWithinBlackoutMinimapRadius(playerX, playerY, floor.escX, floor.escY))) {
             float mx = ox + floor.escX * cell;
             float my = oy + (floor.h - 1 - floor.escY) * cell;
             batch.setColor(1f, 1f, 1f, markerAlpha);
@@ -4663,6 +4757,9 @@ final class MallOverlayRenderer {
             }
             float cx = (fp.x0 + fp.x1) / 2f;
             float cy = (fp.y0 + fp.y1) / 2f;
+            if (blackout && (Math.abs(cx - playerX) > blackoutRadius || Math.abs(cy - playerY) > blackoutRadius)) {
+                continue;
+            }
             float mx = ox + cx * cell;
             float my = oy + (floor.h - 1 - cy) * cell;
             batch.setColor(1f, 0.6f, 0.1f, markerAlpha);
@@ -4678,32 +4775,54 @@ final class MallOverlayRenderer {
 
         for (Enemy e : enemies) {
             boolean stolenHighlight = e.isThief() && e.hasStolenItems();
-            if (!stolenHighlight && !visibility.isVisible(e)) {
-                continue;
+            int tileW = e.tileWidth();
+            int tileH = e.tileHeight();
+            if (!stolenHighlight) {
+                if (!visibility.isVisible(e)) {
+                    continue;
+                }
+                if (blackout && !FloorEvent.isAnyTileWithinBlackoutMinimapRadius(
+                        playerX, playerY, e.x, e.y, tileW, tileH)) {
+                    continue;
+                }
             }
-            float ex = ox + e.x * cell;
-            float ey = oy + (floor.h - e.y - e.tileHeight()) * cell;
             if (stolenHighlight) {
+                float ex = ox + e.x * cell;
+                float ey = oy + (floor.h - e.y - tileH) * cell;
                 // 盗品所持中の盗み敵は視界外でも専用色（赤橙枠＋明るい金色）で表示する（Issue #180）。
                 batch.setColor(1f, 0.3f, 0.1f, markerAlpha);
                 batch.draw(whitePixel, ex - 2f, ey - 2f, cell + 3f, cell + 3f);
                 batch.setColor(1f, 0.92f, 0.15f, markerAlpha);
                 batch.draw(whitePixel, ex - 1f, ey - 1f, cell + 1f, cell + 1f);
             } else {
+                int drawTileX0 = blackout ? Math.max(e.x, blackoutX0) : e.x;
+                int drawTileY0 = blackout ? Math.max(e.y, blackoutY0) : e.y;
+                int drawTileX1 = blackout ? Math.min(e.x + tileW - 1, blackoutX1) : (e.x + tileW - 1);
+                int drawTileY1 = blackout ? Math.min(e.y + tileH - 1, blackoutY1) : (e.y + tileH - 1);
+                int drawW = drawTileX1 - drawTileX0 + 1;
+                int drawH = drawTileY1 - drawTileY0 + 1;
+                if (drawW <= 0 || drawH <= 0) {
+                    continue;
+                }
+                float ex = ox + drawTileX0 * cell;
+                float ey = oy + (floor.h - 1 - drawTileY1) * cell;
                 if (e.isBoss) {
                     batch.setColor(1f, 0.85f, 0.2f, markerAlpha);
                 } else {
                     batch.setColor(1f, 0.25f, 0.25f, markerAlpha);
                 }
-                // 巨大ボスは2×2分を塗る。
+                // 巨大ボスは2×2分を塗る（停電時は可視矩形内へクリップ、Issue #553）。
                 batch.draw(whitePixel, ex - 1, ey - 1,
-                        cell * e.tileWidth() + 1, cell * e.tileHeight() + 1);
+                        cell * drawW + 1, cell * drawH + 1);
             }
         }
         if (floorNpcs != null) {
             for (int i = 0; i < floorNpcs.size(); i++) {
                 DepositNpc.FloorNpc npc = floorNpcs.get(i);
                 if (!floor.inBounds(npc.x, npc.y) || !floor.visited[npc.x][npc.y]) {
+                    continue;
+                }
+                if (blackout && !FloorEvent.isWithinBlackoutMinimapRadius(playerX, playerY, npc.x, npc.y)) {
                     continue;
                 }
                 float nx = ox + npc.x * cell;

@@ -297,16 +297,18 @@ public final class LowerMallStyle {
         int offset = Math.abs(x - shopRoom.x0) & 1;
         switch (shopRoom.shopType) {
             case BOUTIQUE:
-                // ブティックだけ専用ポスター（Issue #454）。他店種のポスター枠は汎用のまま。
+                // 店種専用ポスター（Issue #454）。
                 return offset == 0 ? MallScreen.DECAL_WINDOW_BOUTIQUE
                         : MallScreen.DECAL_POSTER_BOUTIQUE;
             case CAFE:
-                return offset == 0 ? MallScreen.DECAL_WINDOW_CAFE : MallScreen.DECAL_POSTER;
+                return offset == 0 ? MallScreen.DECAL_WINDOW_CAFE
+                        : MallScreen.DECAL_POSTER_CAFE;
             case BOOKSTORE:
-                return offset == 0 ? MallScreen.DECAL_POSTER : MallScreen.DECAL_WINDOW_BOOKSTORE;
+                return offset == 0 ? MallScreen.DECAL_POSTER_BOOKSTORE
+                        : MallScreen.DECAL_WINDOW_BOOKSTORE;
             case GENERAL_STORE:
             default:
-                return MallScreen.DECAL_POSTER;
+                return MallScreen.DECAL_POSTER_GENERAL;
         }
     }
 

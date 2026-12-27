@@ -639,6 +639,11 @@ public class Enemy {
     public boolean fleeing = false;
     /** 現在の逃走モードに入ってからの経過ターン数（Issue #180）。 */
     public int fleeTurns = 0;
+    /** 館内放送による誘導ターゲット保持状態（Issue #559 第2弾）。 */
+    public boolean hasBroadcastTarget = false;
+    public int broadcastTargetX = -1;
+    public int broadcastTargetY = -1;
+    public int broadcastTurnsLeft = 0;
     /** 状態異常（バフ・デバフ共通定義。2026-12-13決定）。主人公と共通の仕組み。 */
     public final StatusEffect.Holder status = new StatusEffect.Holder();
     /** 組み合わせ効果「しびれ」が最後に発動したターン（連続発動防止・1ターン空ける、Issue #201）。 */
@@ -1002,6 +1007,37 @@ public class Enemy {
     public void stopFleeing() {
         fleeing = false;
         fleeTurns = 0;
+    }
+
+    /** 館内放送による誘導先座標と残りターン数を設定する（Issue #559 第2弾）。 */
+    public void setBroadcastTarget(int tx, int ty, int turns) {
+        if (turns <= 0) {
+            clearBroadcastTarget();
+            return;
+        }
+        hasBroadcastTarget = true;
+        broadcastTargetX = tx;
+        broadcastTargetY = ty;
+        broadcastTurnsLeft = turns;
+    }
+
+    /** 館内放送の誘導状態を解除して通常AIへ戻す（Issue #559 第2弾）。 */
+    public void clearBroadcastTarget() {
+        hasBroadcastTarget = false;
+        broadcastTargetX = -1;
+        broadcastTargetY = -1;
+        broadcastTurnsLeft = 0;
+    }
+
+    /** 館内放送の誘導残りターンを1減らし、期限切れなら解除する（Issue #559 第2弾）。 */
+    public void tickBroadcastTurn() {
+        if (!hasBroadcastTarget) {
+            return;
+        }
+        broadcastTurnsLeft--;
+        if (broadcastTurnsLeft <= 0) {
+            clearBroadcastTarget();
+        }
     }
 
     /**

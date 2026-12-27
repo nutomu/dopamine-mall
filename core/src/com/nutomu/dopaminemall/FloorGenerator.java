@@ -1420,6 +1420,7 @@ public class FloorGenerator {
         boolean skipNorthFurniture = (kind == Facility.GAME_CENTER
                 && hasFacilityWallRun(floor, x0, x1, y0 - 1));
         int furniture = skipNorthFurniture ? 0 : kind.furnitureCount();
+        int placedCount = 0;
         for (int i = 0; i < furniture; i++) {
             int fx;
             int fy;
@@ -1448,6 +1449,7 @@ public class FloorGenerator {
                 continue;
             }
             floor.tiles[fx][fy] = kind.furnitureTile;
+            placedCount++;
             // フードコート：テーブルの北側に椅子を置く。
             if (kind == Facility.FOOD_COURT) {
                 int sx = fx;
@@ -1458,6 +1460,22 @@ public class FloorGenerator {
                         && (sx != floor.escX || sy != floor.escY)
                         && (sx != floor.stairX || sy != floor.stairY)) {
                     floor.tiles[sx][sy] = Floor.Tile.SEAT;
+                }
+            }
+        }
+        // 案内所は受付嬢NPCの定位置となるカウンターを必ず1個配置する（Issue #559）。
+        if (kind == Facility.INFO_DESK && placedCount == 0) {
+            outer:
+            for (int fy = y0; fy <= y1; fy++) {
+                for (int fx = x0; fx <= x1; fx++) {
+                    if (floor.tiles[fx][fy] == Floor.Tile.FLOOR
+                            && !isNearDoor(floor, fx, fy)
+                            && (fx != floor.startX || fy != floor.startY)
+                            && (fx != floor.escX || fy != floor.escY)
+                            && (fx != floor.stairX || fy != floor.stairY)) {
+                        floor.tiles[fx][fy] = Floor.Tile.COUNTER;
+                        break outer;
+                    }
                 }
             }
         }
@@ -1477,18 +1495,21 @@ public class FloorGenerator {
         }
         switch (shop) {
             case CAFE: {
-                // カフェ：テーブル＋北側椅子を2〜3組配置
-                int tables = 2 + random.nextInt(2);
-                for (int i = 0; i < tables; i++) {
-                    int tx = ix0 + random.nextInt(iw);
-                    int ty = iy0 + 1 + random.nextInt(Math.max(1, ih - 1));
-                    if (!canPlaceRoomFurniture(floor, tx, ty)) {
-                        continue;
-                    }
-                    floor.tiles[tx][ty] = Floor.Tile.TABLE;
-                    int sy = ty - 1;
-                    if (sy >= iy0 && canPlaceRoomFurniture(floor, tx, sy)) {
-                        floor.tiles[tx][sy] = Floor.Tile.SEAT;
+                // カフェ：専用オブジェクトを配置（Issue #454）。置けない小部屋は従来表現へ。
+                if (decorateShopInterior(floor, ix0, iy0, ix1, iy1, random,
+                        CAFE_OBJECT_KEYS, CAFE_OBJECT_WIDTHS, CAFE_OBJECT_ISLAND) == 0) {
+                    int tables = 2 + random.nextInt(2);
+                    for (int i = 0; i < tables; i++) {
+                        int tx = ix0 + random.nextInt(iw);
+                        int ty = iy0 + 1 + random.nextInt(Math.max(1, ih - 1));
+                        if (!canPlaceRoomFurniture(floor, tx, ty)) {
+                            continue;
+                        }
+                        floor.tiles[tx][ty] = Floor.Tile.TABLE;
+                        int sy = ty - 1;
+                        if (sy >= iy0 && canPlaceRoomFurniture(floor, tx, sy)) {
+                            floor.tiles[tx][sy] = Floor.Tile.SEAT;
+                        }
                     }
                 }
                 break;
@@ -1503,81 +1524,107 @@ public class FloorGenerator {
                 break;
             }
             case BOOKSTORE: {
-                // 書店：北壁側に島配置の棚1〜2＋室内に展示テーブル1
-                placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.SHELF, 1 + random.nextInt(2), random);
-                int tx = ix0 + random.nextInt(iw);
-                int ty = iy1;
-                if (canPlaceRoomFurniture(floor, tx, ty)) {
-                    floor.tiles[tx][ty] = Floor.Tile.TABLE;
+                if (decorateShopInterior(floor, ix0, iy0, ix1, iy1, random,
+                        BOOKSTORE_OBJECT_KEYS, BOOKSTORE_OBJECT_WIDTHS,
+                        BOOKSTORE_OBJECT_ISLAND) == 0) {
+                    placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.SHELF,
+                            1 + random.nextInt(2), random);
+                    int tx = ix0 + random.nextInt(iw);
+                    int ty = iy1;
+                    if (canPlaceRoomFurniture(floor, tx, ty)) {
+                        floor.tiles[tx][ty] = Floor.Tile.TABLE;
+                    }
                 }
                 break;
             }
             case GENERAL_STORE:
             default: {
-                // 雑貨屋：北壁側に島配置の棚1〜2
-                placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.SHELF, 1 + random.nextInt(2), random);
+                if (decorateShopInterior(floor, ix0, iy0, ix1, iy1, random,
+                        GENERAL_OBJECT_KEYS, GENERAL_OBJECT_WIDTHS,
+                        GENERAL_OBJECT_ISLAND) == 0) {
+                    placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.SHELF,
+                            1 + random.nextInt(2), random);
+                }
                 break;
             }
         }
     }
 
-    /** ブティック専用オブジェクトのスプライトキーと占有幅（タイル数、Issue #454）。 */
+    /** 店種専用オブジェクトのスプライトキー・占有幅・島配置優先（Issue #454）。 */
     private static final String[] BOUTIQUE_OBJECT_KEYS = {
         "boutique_rack", "boutique_mannequin", "boutique_curtain",
         "boutique_bag_shelf", "boutique_shoe_shelf"
     };
     private static final int[] BOUTIQUE_OBJECT_WIDTHS = {2, 1, 2, 1, 1};
+    private static final boolean[] BOUTIQUE_OBJECT_ISLAND = {false, false, false, false, false};
+    private static final String[] GENERAL_OBJECT_KEYS = {
+        "general_shelf", "general_stationery", "general_plush"
+    };
+    private static final int[] GENERAL_OBJECT_WIDTHS = {2, 1, 1};
+    private static final boolean[] GENERAL_OBJECT_ISLAND = {false, false, false};
+    private static final String[] CAFE_OBJECT_KEYS = {
+        "cafe_counter", "cafe_cake_case", "cafe_table", "cafe_table"
+    };
+    private static final int[] CAFE_OBJECT_WIDTHS = {2, 2, 2, 2};
+    private static final boolean[] CAFE_OBJECT_ISLAND = {false, false, true, true};
+    private static final String[] BOOKSTORE_OBJECT_KEYS = {
+        "bookstore_shelf", "bookstore_magazine", "bookstore_table"
+    };
+    private static final int[] BOOKSTORE_OBJECT_WIDTHS = {1, 1, 2};
+    private static final boolean[] BOOKSTORE_OBJECT_ISLAND = {false, false, true};
 
-    /**
-     * ブティック内側へ専用オブジェクト（服ラック・マネキン・試着室カーテン・
-     * バッグ棚・靴棚）を複数マス画像として配置し、置けた個数を返す（Issue #454）。
-     *
-     * <p>配置ルール：北壁沿いの行を優先し、奥行きが5タイル以上ある部屋では
-     * 通路を1行空けた島配置行も使う。占有タイル数の合計は部屋の横幅程度までに
-     * 抑え、ドア隣接・スタート・階段・エスカレーターを塞がない。配置のたびに
-     * 部屋内側の歩行可能タイルがすべてつながっていることを確認し、孤立する
-     * 配置は取り消す。小さな部屋では置けるものだけを置く。</p>
-     */
     static int decorateBoutiqueInterior(Floor floor, int ix0, int iy0, int ix1, int iy1,
             Random random) {
+        // 候補順：服ラックとマネキンは核なので優先。バッグ棚／靴棚は順序を入れ替える。
+        String[] keys = BOUTIQUE_OBJECT_KEYS.clone();
+        int[] widths = BOUTIQUE_OBJECT_WIDTHS.clone();
+        boolean[] island = BOUTIQUE_OBJECT_ISLAND.clone();
+        if (!random.nextBoolean()) {
+            String tk = keys[3]; keys[3] = keys[4]; keys[4] = tk;
+            int tw = widths[3]; widths[3] = widths[4]; widths[4] = tw;
+        }
+        return decorateShopInterior(floor, ix0, iy0, ix1, iy1, random, keys, widths, island);
+    }
+
+    /**
+     * 店舗内側へ専用オブジェクトを複数マス画像として配置し、置けた個数を返す（Issue #454）。
+     * 北壁沿いを優先し（島配置優先の物は通路を空けた行を優先）、奥行き5タイル以上では
+     * 島配置行も使う。占有合計は部屋横幅程度まで。ドア隣接・スタート・階段・
+     * エスカレーターを塞がず、配置ごとに連結性を確認して孤立配置は取り消す。
+     */
+    static int decorateShopInterior(Floor floor, int ix0, int iy0, int ix1, int iy1,
+            Random random, String[] keys, int[] widths, boolean[] islandPreferred) {
         int iw = ix1 - ix0 + 1;
         int ih = iy1 - iy0 + 1;
         if (iw <= 0 || ih <= 0) {
             return 0;
         }
-        // 候補順：服ラックとマネキンはブティックらしさの核なので優先。
-        // バッグ棚／靴棚は順序を入れ替えて店舗ごとの偏りを減らす。
-        List<Integer> order = new ArrayList<Integer>();
-        order.add(0);
-        order.add(1);
-        order.add(2);
-        if (random.nextBoolean()) {
-            order.add(3);
-            order.add(4);
-        } else {
-            order.add(4);
-            order.add(3);
-        }
         int footprintBudget = Math.min(iw * ih / 2, iw + (ih >= 5 ? 2 : 0));
         int usedFootprint = 0;
         int placed = 0;
-        for (int oi = 0; oi < order.size(); oi++) {
-            int idx = order.get(oi);
-            int tileW = BOUTIQUE_OBJECT_WIDTHS[idx];
+        for (int idx = 0; idx < keys.length; idx++) {
+            int tileW = widths[idx];
             if (tileW > iw || usedFootprint + tileW > footprintBudget) {
                 continue;
             }
-            List<int[]> spots = new ArrayList<int[]>();
+            List<int[]> north = new ArrayList<int[]>();
             for (int x = ix0; x + tileW - 1 <= ix1; x++) {
-                spots.add(new int[]{x, iy0});
+                north.add(new int[]{x, iy0});
             }
-            Collections.shuffle(spots, random);
+            Collections.shuffle(north, random);
+            List<int[]> island = new ArrayList<int[]>();
             if (ih >= 5) {
-                List<int[]> island = new ArrayList<int[]>();
                 for (int x = ix0; x + tileW - 1 <= ix1; x++) {
                     island.add(new int[]{x, iy0 + 2});
                 }
                 Collections.shuffle(island, random);
+            }
+            List<int[]> spots = new ArrayList<int[]>();
+            if (islandPreferred[idx] && !island.isEmpty()) {
+                spots.addAll(island);
+                spots.addAll(north);
+            } else {
+                spots.addAll(north);
                 spots.addAll(island);
             }
             for (int si = 0; si < spots.size(); si++) {
@@ -1587,7 +1634,7 @@ public class FloorGenerator {
                     continue;
                 }
                 Floor.SpanningSprite sprite = new Floor.SpanningSprite(
-                        BOUTIQUE_OBJECT_KEYS[idx], x, y, tileW, 1, true);
+                        keys[idx], x, y, tileW, 1, true);
                 if (!floor.addSpanningSprite(sprite)) {
                     continue;
                 }

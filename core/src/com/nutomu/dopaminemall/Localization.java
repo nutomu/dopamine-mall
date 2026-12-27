@@ -476,8 +476,8 @@ public final class Localization {
 
         // 1. 操作：ゲームパッド
         put("help.gp.move",
-                "Move: D-pad (Hold R1 for diagonals only. Web also supports Left Stick)",
-                "移動：十字キー（R1長押しでななめ移動アシスト。Web版は左スティックも可）");
+                "Move: D-pad  [Hold R1: Diagonals only]  (Web: Left Stick)",
+                "移動：十字キー  [R1長押し：ななめ移動のみ]（Web版は左スティックも可）");
         put("help.gp.confirm",
                 "Confirm / Attack / Talk: %s  (Wait 1 turn when no enemy; moving into an enemy attacks)",
                 "決定・攻撃・話す：%s（敵がいないときに1ターン待機／敵のいるマスへ移動でも攻撃）");
@@ -610,8 +610,8 @@ public final class Localization {
                 "Attack a shopping cart to push it into enemies. Spin floors bend dashes and carts.",
                 "ショッピングカートは攻撃で押すと転がって敵に当たる。回転床はダッシュと転がる物の向きを曲げる");
         put("help.flr.blackout",
-                "Blackout Floor: Bright around you, dim outside (enemies & minimap stay normal).",
-                "停電フロア：主人公の周囲だけ明るく、外側は薄暗くなる（敵・ミニマップは通常どおり）");
+                "Blackout Floor: Bright around you, very dark outside (minimap shows nearby only; enemies stay normal).",
+                "停電フロア：主人公の周囲だけ明るく、外側はほぼ真っ暗になる（ミニマップも周囲のみ表示。敵の動きは通常どおり）");
 
         put("debug.title",
                 "SPRITE VIEWER",
@@ -870,7 +870,7 @@ public final class Localization {
         put("npc.max_enhanced", "That equipment is already at max enhancement (+5).", "その装備はもう最大強化（+5）だ。");
         put("npc.already_deposited", "Already holding an item for you.", "すでにあずけ中だ。");
         put("npc.deposited_blacksmith", "Customized %s at Custom Shop (-%s).", "カスタム屋で%sをカスタムした（-%s）。");
-        put("npc.deposited_trader", "Left %s with Reseller (-%s). Meet again in 3-5F!", "転売ヤーに%sをあずけた（-%s）。3-5階後でまた！");
+        put("npc.deposited_trader", "Left %s with Reseller (-%s).", "転売ヤーに%sをあずけた（-%s）。");
         put("npc.claimed_blacksmith", "Received customized %s from Custom Shop!", "カスタム屋から%sを受け取った！");
         // カスタム屋即時カスタム・効果転移（Issue #200）。
         put("custom.step_base", "Step 1/3: Pick base weapon or armor", "1/3: ベースにする武器・防具を選択");
@@ -1002,18 +1002,18 @@ public final class Localization {
         put("combo.armor_adrenaline.desc_fmt", "Restores +%d Dopamine when hit", "被弾時にドーパミン+%d回復");
         put("combo.armor_thorns.desc_fmt", "Reflects %d%% of incoming damage", "被弾ダメージの%d%%を反射する");
         // 組み合わせ効果の発動メッセージ（Issue #201 / #521）
-        put("msg.combo_follow_up", "Multi-Strike! +%d extra damage to %s!", "連続攻撃！ %sに+%dの追撃ダメージ！");
+        put("msg.combo_follow_up", "Multi-Strike! %s took +%d extra damage!", "連続攻撃！ %sに+%dの追撃ダメージ！");
         put("msg.combo_guard_break", "Guard Break! +%d armor-piercing damage!", "ガードブレイク！ 防御を貫いて+%dダメージ！");
         put("msg.combo_vampirism", "HP Drain! Restored %d HP!", "HP吸収！ HPが%d回復した！");
         put("msg.combo_elation", "DP Recovery! Restored %d DP!", "DP回復！ ドーパミンが%d回復した！");
-        put("msg.combo_shockwave", "Fixed Damage! +%d damage to %s!", "固定ダメージ！ %sに+%dの追加ダメージ！");
+        put("msg.combo_shockwave", "Fixed Damage! %s took +%d damage!", "固定ダメージ！ %sに+%dの追加ダメージ！");
         put("msg.combo_paralyze", "Paralyze! %s is stunned!", "麻痺！ %sはしびれて動けない！");
         put("msg.combo_gold_drop", "Steal! Took %s!", "スリ！ %sを抜き取った！");
-        put("msg.combo_counter", "Counter! Dealt %d damage to %s!", "カウンター！ %sに%dの反撃ダメージ！");
+        put("msg.combo_counter", "Counter! %s took %d damage!", "カウンター！ %sに%dの反撃ダメージ！");
         put("msg.combo_iron_wall", "Iron Wall reduced the damage!", "鉄壁がダメージを軽減した！");
         put("msg.combo_auto_regen", "Auto Regen! Restored %d HP!", "自動再生！ HPが%d回復した！");
         put("msg.combo_adrenaline", "Adrenaline! Restored %d DP!", "興奮防御！ ドーパミンが%d回復した！");
-        put("msg.combo_thorns", "Thorns! Reflected %d damage to %s!", "トゲ反射！ %sに%dダメージを跳ね返した！");
+        put("msg.combo_thorns", "Thorns! %s took %d reflected damage!", "トゲ反射！ %sに%dダメージを跳ね返した！");
         put("msg.combo_emergency_dodge", "Emergency Dodge halved the damage!", "緊急回避でダメージを半減した！");
         put("msg.combo_anti_theft", "Anti-Theft blocked %s!", "盗難防止が%sの妨害を防いだ！");
         put("npc.claimed_trader", "Received %s from Reseller! (%s)", "転売ヤーから%sを受け取った！（%s）");
@@ -1032,11 +1032,39 @@ public final class Localization {
         put("npc.dialog.custom_done_miracle", "A legendary finish!!", "神業の逸品だ！！");
         put("npc.dialog.custom_repair_done", "Good as new.", "これで元通りだ");
         put("npc.dialog.trader_deposit", "What are you leaving?", "どれをあずける？");
-        put("npc.dialog.trader_deposit_done", "See you in 3-5 floors.", "3-5階先でまた会おう");
+        put("npc.dialog.trader_deposit_done", "Catch you later.", "また後で会おうぜ");
         put("npc.dialog.trader_claim", "Got your trade. Take it.", "交換してきた。受け取ってくれ");
         put("npc.dialog.trader_claim_done", "Thanks for the trade.", "まいどあり");
-        put("msg.info_desk", "Info desk: an escalator is %s, about %d tiles away.",
-                "案内所：エスカレーターは%sの方、約%dマス先にあるよ。");
+        put("npc.receptionist_name", "RECEPTIONIST", "受付嬢");
+        put("msg.info_desk", "Receptionist: An escalator is %s, about %d tiles away.",
+                "受付嬢：エスカレーターは%sの方、約%dマス先にあるよ。");
+        put("msg.info_desk_items", "Receptionist: There are %d items left on this floor.",
+                "受付嬢：このフロアにはアイテムが残り%d個あるよ。");
+        put("msg.info_desk_items_none", "Receptionist: Looks like you've picked up all items on this floor.",
+                "受付嬢：このフロアのアイテムは全部拾ったみたいだよ。");
+        put("msg.info_desk_enemies", "Receptionist: There are %d enemies left on this floor.",
+                "受付嬢：このフロアには敵が残り%d体いるよ。");
+        put("msg.info_desk_enemies_none", "Receptionist: Looks like there are no enemies left on this floor.",
+                "受付嬢：このフロアに敵はもういないみたいだよ。");
+        put("msg.info_desk_npcs_both", "Receptionist: Both the Reseller and Custom Shop are on this floor.",
+                "受付嬢：このフロアには転売ヤーもカスタム屋も来ているよ。");
+        put("msg.info_desk_npcs_trader", "Receptionist: The Reseller is on this floor.",
+                "受付嬢：このフロアには転売ヤーが来ているよ。");
+        put("msg.info_desk_npcs_custom", "Receptionist: The Custom Shop is on this floor.",
+                "受付嬢：このフロアにはカスタム屋が来ているよ。");
+        put("msg.info_desk_npcs_none", "Receptionist: Neither the Reseller nor Custom Shop is on this floor.",
+                "受付嬢：このフロアに転売ヤーもカスタム屋もいないみたいだよ。");
+        put("info_desk.menu_title", "INFO DESK", "案内所");
+        put("info_desk.menu_info", "Ask floor info", "フロアの様子を聞く");
+        put("info_desk.menu_broadcast", "PA broadcast", "館内放送を流す");
+        put("info_desk.menu_broadcast_used", "PA broadcast (done)", "館内放送（済）");
+        put("info_desk.menu_cancel", "Close", "やめる");
+        put("msg.info_desk_broadcast", "Receptionist: PA broadcast sent! %d enemies are heading this way!",
+                "受付嬢：館内放送を流しました！%d体の敵が案内所へ向かってきます！");
+        put("msg.info_desk_broadcast_none", "Receptionist: PA broadcast sent, but no enemies responded nearby.",
+                "受付嬢：館内放送を流しましたが、近くに反応する敵はいないようです。");
+        put("msg.info_desk_broadcast_used", "Receptionist: The PA broadcast on this floor has already been used.",
+                "受付嬢：このフロアの館内放送はすでに終了しています。");
         put("msg.toilet", "A toilet. Nothing special happens here.",
                 "トイレだ。特に何も起きない。");
         put("dir.n", "north", "北");
@@ -1693,5 +1721,14 @@ public final class Localization {
     /** 翻訳テーブルに登録された全キーを返す（テスト検証用）。 */
     static List<String> allKeys() {
         return new ArrayList<String>(STRINGS.keySet());
+    }
+
+    /** 翻訳テーブルの生パターンを返す（テスト検証用）。 */
+    static String rawPattern(String key, Language lang) {
+        String[] pair = STRINGS.get(key);
+        if (pair == null) {
+            return null;
+        }
+        return lang == Language.JAPANESE ? pair[1] : pair[0];
     }
 }

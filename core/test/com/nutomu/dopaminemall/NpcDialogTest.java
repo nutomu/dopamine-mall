@@ -60,6 +60,7 @@ public class NpcDialogTest {
         assertEquals("今回は上出来だ", NpcDialog.textFor(NpcDialog.Stage.CUSTOM_DONE_GOOD));
         assertEquals("とびきりの出来だ！", NpcDialog.textFor(NpcDialog.Stage.CUSTOM_DONE_GREAT));
         assertEquals("神業の逸品だ！！", NpcDialog.textFor(NpcDialog.Stage.CUSTOM_DONE_MIRACLE));
+        assertEquals("また後で会おうぜ", NpcDialog.textFor(NpcDialog.Stage.TRADER_DEPOSIT_DONE));
         assertEquals(NpcDialog.Stage.CUSTOM_DONE, NpcDialog.stageForCustomDone(CustomShop.EnhanceBonusTier.NONE));
         assertEquals(NpcDialog.Stage.CUSTOM_DONE_GOOD, NpcDialog.stageForCustomDone(CustomShop.EnhanceBonusTier.GOOD));
         assertEquals(NpcDialog.Stage.CUSTOM_DONE_GREAT, NpcDialog.stageForCustomDone(CustomShop.EnhanceBonusTier.GREAT));
@@ -72,6 +73,7 @@ public class NpcDialogTest {
         }
 
         Localization.setLanguage(Localization.Language.ENGLISH);
+        assertEquals("Catch you later.", NpcDialog.textFor(NpcDialog.Stage.TRADER_DEPOSIT_DONE));
         for (NpcDialog.Stage stage : NpcDialog.Stage.values()) {
             String en = NpcDialog.textFor(stage);
             assertFalse("EN line must not be blank for " + stage, en.trim().isEmpty());

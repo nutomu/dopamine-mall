@@ -14,8 +14,8 @@ public enum FloorEvent {
      */
     SALE("タイムセール", "TIME SALE", 1.5, 1.25, 2.0),
     /**
-     * 停電フロア（Issue #266）：主人公がスマホで照らしている前提の描画側暗転マスクのみを適用する。
-     * 敵AI・索敵範囲・出現数・ミニマップ表示は通常どおり。
+     * 停電フロア（Issue #266 / #545）：主人公がスマホで照らしている前提の描画側暗転マスクと、
+     * ミニマップ表示範囲の周辺制限のみを適用する。敵AI・索敵範囲・出現数は通常どおり。
      */
     BLACKOUT("停電", "BLACKOUT", 1.0, 1.0, 1.0);
 
@@ -28,9 +28,13 @@ public enum FloorEvent {
      */
     public static final float BLACKOUT_GRADIENT_OUTER_TILES = 2.4f;
     /**
-     * 停電フロアの暗転最大アルファ（0..1。外側はうっすら影が残る程度の暗さ。Issue #266 / #509）。
+     * 停電フロアの暗転最大アルファ（0..1。ほぼ真っ黒にしつつ強い色や近接輪郭をわずかに残す。Issue #266 / #509 / #545）。
      */
-    public static final float BLACKOUT_MAX_DARKNESS = 0.80f;
+    public static final float BLACKOUT_MAX_DARKNESS = 0.95f;
+    /**
+     * 停電フロアのミニマップ可視半径（主人公中心のチェビシェフ距離・タイル単位。Issue #545）。
+     */
+    public static final int BLACKOUT_MINIMAP_RADIUS_TILES = 3;
 
     /** 日本語表示名。 */
     public final String japaneseName;
@@ -74,5 +78,30 @@ public enum FloorEvent {
         float t = (distTiles - innerRadiusTiles) / (outerRadiusTiles - innerRadiusTiles);
         float smooth = t * t * (3f - 2f * t);
         return smooth * clampedMax;
+    }
+
+    /**
+     * 指定タイルが停電時のミニマップ可視半径内（主人公中心）に含まれるかを返す（OpenGL非依存・GWT互換）。
+     */
+    public static boolean isWithinBlackoutMinimapRadius(int playerX, int playerY, int x, int y) {
+        return Math.abs(x - playerX) <= BLACKOUT_MINIMAP_RADIUS_TILES
+                && Math.abs(y - playerY) <= BLACKOUT_MINIMAP_RADIUS_TILES;
+    }
+
+    /**
+     * 矩形占有タイル {@code (x, y) .. (x + tileW - 1, y + tileH - 1)} のいずれかが
+     * 停電時のミニマップ可視半径内（主人公中心）に含まれるかを返す（OpenGL非依存・GWT互換、Issue #553）。
+     */
+    public static boolean isAnyTileWithinBlackoutMinimapRadius(
+            int playerX, int playerY, int x, int y, int tileW, int tileH) {
+        int w = Math.max(1, tileW);
+        int h = Math.max(1, tileH);
+        int x1 = x + w - 1;
+        int y1 = y + h - 1;
+        int minX = playerX - BLACKOUT_MINIMAP_RADIUS_TILES;
+        int maxX = playerX + BLACKOUT_MINIMAP_RADIUS_TILES;
+        int minY = playerY - BLACKOUT_MINIMAP_RADIUS_TILES;
+        int maxY = playerY + BLACKOUT_MINIMAP_RADIUS_TILES;
+        return x1 >= minX && x <= maxX && y1 >= minY && y <= maxY;
     }
 }

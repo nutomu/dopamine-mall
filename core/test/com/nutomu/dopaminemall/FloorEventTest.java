@@ -177,14 +177,51 @@ public class FloorEventTest {
         assertTrue("Diagonal adjacent tile should start dimming: " + diag, diag > 0f && diag < maxDark);
         assertEquals(maxDark, FloorEvent.computeBlackoutAlpha(outer, inner, outer, maxDark), 0.0001f);
         assertEquals(maxDark, FloorEvent.computeBlackoutAlpha(outer + 5f, inner, outer, maxDark), 0.0001f);
-        // 外側でも完全暗転（1.0）にはしないこと
-        assertTrue("Max darkness should leave enemies/items faintly visible without full blackout",
-                maxDark >= 0.4f && maxDark <= 0.85f);
+        // 外側でも完全暗転（1.0）にはせず、ほぼ真っ黒（0.95前後）にする（Issue #545）
+        assertTrue("Max darkness should be very dark without full blackout: " + maxDark,
+                maxDark >= 0.9f && maxDark <= 0.98f);
+        assertEquals(0.95f, maxDark, 0.0001f);
+
+        // 停電時ミニマップの周辺可視半径（チェビシェフ距離 3 タイル、Issue #545）
+        assertEquals(3, FloorEvent.BLACKOUT_MINIMAP_RADIUS_TILES);
+        assertTrue(FloorEvent.isWithinBlackoutMinimapRadius(10, 10, 10, 10));
+        assertTrue(FloorEvent.isWithinBlackoutMinimapRadius(10, 10, 13, 13));
+        assertTrue(FloorEvent.isWithinBlackoutMinimapRadius(10, 10, 7, 7));
+        assertFalse(FloorEvent.isWithinBlackoutMinimapRadius(10, 10, 14, 10));
+        assertFalse(FloorEvent.isWithinBlackoutMinimapRadius(10, 10, 10, 6));
 
         String msg = Localization.t("announce.event_blackout", 4);
         assertTrue(msg.contains("4"));
         assertFalse(msg.isEmpty());
         String helpLine = Localization.t("help.flr.blackout");
         assertFalse(helpLine.isEmpty());
+        assertFalse("help.flr.blackout should no longer claim minimap stays normal",
+                helpLine.contains("敵・ミニマップは通常どおり") || helpLine.contains("minimap stay normal"));
+        assertTrue("help.flr.blackout should mention minimap limitation",
+                helpLine.contains("ミニマップも周囲のみ") || helpLine.contains("minimap shows nearby only"));
+    }
+
+    @Test
+    public void blackoutAnyTileRadiusHandlesLargeEnemyOccupancy() {
+        // プレイヤー (10, 10)、可視半径 3（[7..13] x [7..13]）
+        // 2×2 巨大敵の4隅：1タイルでも半径内に掛かれば可視（Issue #553）
+        assertTrue(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 6, 6, 2, 2));   // 右下 (7,7) が距離3
+        assertTrue(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 13, 13, 2, 2)); // 左上 (13,13) が距離3
+        assertTrue(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 13, 6, 2, 2));  // 左下 (13,7) が距離3
+        assertTrue(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 6, 13, 2, 2));  // 右上 (7,13) が距離3
+
+        // 1タイル外れて全占有タイルが距離4以上
+        assertFalse(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 5, 6, 2, 2));
+        assertFalse(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 6, 5, 2, 2));
+        assertFalse(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 14, 13, 2, 2));
+        assertFalse(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 13, 14, 2, 2));
+        assertFalse(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 5, 5, 2, 2));
+        assertFalse(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 14, 14, 2, 2));
+
+        // 1×1 および非正サイズは 1×1 判定と一致
+        assertEquals(FloorEvent.isWithinBlackoutMinimapRadius(10, 10, 7, 7),
+                FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 7, 7, 1, 1));
+        assertEquals(FloorEvent.isWithinBlackoutMinimapRadius(10, 10, 6, 6),
+                FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 6, 6, 0, 0));
     }
 }
