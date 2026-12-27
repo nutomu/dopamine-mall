@@ -176,6 +176,20 @@ public class GamepadSettingsTest {
     }
 
     @Test
+    public void composeHeldDirectionReusesProvidedBufferWithoutAllocation() {
+        int[] out = new int[]{9, 9};
+        int[] res = MallScreen.composeHeldDirection(2, -3, false, out);
+        org.junit.Assert.assertSame(out, res);
+        org.junit.Assert.assertArrayEquals(new int[]{1, -1}, out);
+
+        // 無入力・diagonalOnly 単方向では null を返し、バッファを変更しない。
+        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(0, 0, false, out));
+        org.junit.Assert.assertArrayEquals(new int[]{1, -1}, out);
+        org.junit.Assert.assertNull(MallScreen.composeHeldDirection(1, 0, true, out));
+        org.junit.Assert.assertArrayEquals(new int[]{1, -1}, out);
+    }
+
+    @Test
     public void gamepadWaitComboRequiresSimultaneousAAndBInEitherOrder() {
         // Android/Desktop パッド（BUTTON_A + BUTTON_B）
         assertTrue(MallScreen.isGamepadWaitCombo(Input.Keys.BUTTON_A, true, true));
