@@ -136,7 +136,7 @@ public class FloorGenerator {
         int reachable = 0;
         for (int x = 0; x < floor.w; x++) {
             for (int y = 0; y < floor.h; y++) {
-                if (floor.tiles[x][y].isWalkable()) {
+                if (floor.isWalkable(x, y)) {
                     walkable++;
                     if (dist[x][y] >= 0) {
                         reachable++;
@@ -282,7 +282,7 @@ public class FloorGenerator {
             if (ok) {
                 for (int x = 0; x < floor.w && ok; x++) {
                     for (int y = 0; y < floor.h; y++) {
-                        if (floor.tiles[x][y].isWalkable() && dist[x][y] < 0) {
+                        if (floor.isWalkable(x, y) && dist[x][y] < 0) {
                             ok = false;
                             break;
                         }

@@ -3,6 +3,8 @@ package com.nutomu.dopaminemall;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import com.badlogic.gdx.utils.JsonReader;
+import com.badlogic.gdx.utils.JsonValue;
 
 /** 1フロア分のタイルデータ。 */
 public class Floor {
@@ -293,6 +295,71 @@ public class Floor {
     public final List<FacilityPlacement> facilities = new ArrayList<FacilityPlacement>();
     /** 壁と入口を持つ閉空間（部屋）のメタデータ一覧（Issue #447）。 */
     public final List<RoomInfo> rooms = new ArrayList<RoomInfo>();
+
+    /** 複数マスにまたがる画像の描画レイヤー種別（Issue #534）。 */
+    public enum SpanningLayer {
+        /** オブジェクトパス（Yソート対象、大型家具・設備など）。 */
+        OBJECT,
+        /** 床パス（将来拡張用：カーペット・床装飾など）。 */
+        FLOOR
+    }
+
+    /** 複数マスにまたがる大型スプライトの配置データ（Issue #534）。 */
+    public static class SpanningSprite {
+        public final String spriteKey;
+        /** アンカー座標（フットプリント北西端のタイル座標）。 */
+        public final int x;
+        public final int y;
+        /** フットプリント幅（タイル数、1以上）。 */
+        public final int tileW;
+        /** フットプリント高さ（タイル数、1以上）。 */
+        public final int tileH;
+        /** true の場合、占有マスの通行可能フラグを下げる（移動判定のみ）。 */
+        public final boolean solid;
+        /** 描画レイヤー（初期実装は OBJECT のみオブジェクトパスで描画）。 */
+        public final SpanningLayer layer;
+        /** 足元基準Yの微調整オフセット（ワールド座標 px、既定 0）。 */
+        public final float footOffsetY;
+
+        public SpanningSprite(String spriteKey, int x, int y, int tileW, int tileH, boolean solid) {
+            this(spriteKey, x, y, tileW, tileH, solid, SpanningLayer.OBJECT, 0f);
+        }
+
+        public SpanningSprite(String spriteKey, int x, int y, int tileW, int tileH,
+                              boolean solid, SpanningLayer layer, float footOffsetY) {
+            if (spriteKey == null || spriteKey.isEmpty()) {
+                throw new IllegalArgumentException("spriteKey must not be null or empty");
+            }
+            if (tileW < 1 || tileH < 1) {
+                throw new IllegalArgumentException("tileW and tileH must be >= 1");
+            }
+            this.spriteKey = spriteKey;
+            this.x = x;
+            this.y = y;
+            this.tileW = tileW;
+            this.tileH = tileH;
+            this.solid = solid;
+            this.layer = layer != null ? layer : SpanningLayer.OBJECT;
+            this.footOffsetY = footOffsetY;
+        }
+
+        public boolean occupies(int tx, int ty) {
+            return tx >= x && tx < x + tileW && ty >= y && ty < y + tileH;
+        }
+
+        public int eastX() {
+            return x + tileW - 1;
+        }
+
+        public int southY() {
+            return y + tileH - 1;
+        }
+    }
+
+    /** このフロアに配置された複数マス画像一覧（Issue #534）。 */
+    public final List<SpanningSprite> spanningSprites = new ArrayList<SpanningSprite>();
+    /** 通行不可の複数マス画像によって塞がれているタイル（Issue #534）。 */
+    private final boolean[][] blockedByObject;
     /** このフロアを生成したシード（再現用。FloorGenerator.generate が設定する）。
      * 敵・アイテムの配置もこのシードから派生する。 */
     public long seed = 0;
@@ -307,6 +374,7 @@ public class Floor {
         doors = new boolean[w][h];
         slippery = new boolean[w][h];
         slipperyRemainingTurns = new int[w][h];
+        blockedByObject = new boolean[w][h];
         for (int x = 0; x < w; x++) {
             for (int y = 0; y < h; y++) {
                 tiles[x][y] = Tile.FLOOR;
@@ -372,7 +440,179 @@ public class Floor {
     }
 
     public boolean isWalkable(int x, int y) {
-        return inBounds(x, y) && tiles[x][y].isWalkable();
+        return inBounds(x, y) && tiles[x][y].isWalkable() && !blockedByObject[x][y];
+    }
+
+    /** 指定タイルが通行不可の複数マス画像により塞がれているか（Issue #534）。 */
+    public boolean isBlockedByObject(int x, int y) {
+        return inBounds(x, y) && blockedByObject[x][y];
+    }
+
+    /**
+     * 複数マス画像を配置可能か検証する（Issue #534）。
+     * フットプリントはすべて {@link Tile#FLOOR} であり、階段・エスカレーター・出入口（ドア・ボス部屋入口）を
+     * 塞がないことを保証する。{@code solid == true} の場合は既存の占有マスとの重複も禁止する。
+     */
+    public boolean canPlaceSpanningSprite(int x, int y, int tileW, int tileH, boolean solid) {
+        if (tileW < 1 || tileH < 1) {
+            return false;
+        }
+        if (!inBounds(x, y) || !inBounds(x + tileW - 1, y + tileH - 1)) {
+            return false;
+        }
+        for (int ty = y; ty < y + tileH; ty++) {
+            for (int tx = x; tx < x + tileW; tx++) {
+                if (tiles[tx][ty] != Tile.FLOOR) {
+                    return false;
+                }
+                if (doors[tx][ty]) {
+                    return false;
+                }
+                if (hasBossRoom && tx == bossDoorX && ty == bossDoorY) {
+                    return false;
+                }
+                if ((stairX > 0 || stairY > 0) && tx == stairX && ty == stairY) {
+                    return false;
+                }
+                if ((escX > 0 || escY > 0) && tx == escX && ty == escY) {
+                    return false;
+                }
+                if (solid && blockedByObject[tx][ty]) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** 複数マス画像を検証付きで配置し、{@code solid} なら占有マスの通行不可フラグを立てる（Issue #534）。 */
+    public boolean addSpanningSprite(SpanningSprite sprite) {
+        if (sprite == null || !canPlaceSpanningSprite(
+                sprite.x, sprite.y, sprite.tileW, sprite.tileH, sprite.solid)) {
+            return false;
+        }
+        spanningSprites.add(sprite);
+        if (sprite.solid) {
+            for (int ty = sprite.y; ty < sprite.y + sprite.tileH; ty++) {
+                for (int tx = sprite.x; tx < sprite.x + sprite.tileW; tx++) {
+                    blockedByObject[tx][ty] = true;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** {@link #spanningSprites} の内容から {@code blockedByObject} フラグを全件再構築する（Issue #534）。 */
+    public void rebuildSpanningSpriteBlocks() {
+        for (int x = 0; x < w; x++) {
+            for (int y = 0; y < h; y++) {
+                blockedByObject[x][y] = false;
+            }
+        }
+        for (int i = 0; i < spanningSprites.size(); i++) {
+            SpanningSprite s = spanningSprites.get(i);
+            if (s == null || !s.solid) {
+                continue;
+            }
+            int x0 = Math.max(0, s.x);
+            int y0 = Math.max(0, s.y);
+            int x1 = Math.min(w - 1, s.x + s.tileW - 1);
+            int y1 = Math.min(h - 1, s.y + s.tileH - 1);
+            for (int ty = y0; ty <= y1; ty++) {
+                for (int tx = x0; tx <= x1; tx++) {
+                    blockedByObject[tx][ty] = true;
+                }
+            }
+        }
+    }
+
+    /** 複数マス画像一覧と占有フラグをすべてクリアする（Issue #534）。 */
+    public void clearSpanningSprites() {
+        spanningSprites.clear();
+        rebuildSpanningSpriteBlocks();
+    }
+
+    /** 複数マス画像一覧を GWT 互換 JSON 配列文字列へシリアライズする（Issue #534）。 */
+    public String serializeSpanningSpritesJson() {
+        StringBuilder sb = new StringBuilder();
+        sb.append('[');
+        for (int i = 0; i < spanningSprites.size(); i++) {
+            SpanningSprite s = spanningSprites.get(i);
+            if (s == null) {
+                continue;
+            }
+            if (sb.length() > 1) {
+                sb.append(',');
+            }
+            sb.append("{\"spriteKey\":\"");
+            appendEscapedJson(sb, s.spriteKey);
+            sb.append("\",\"x\":").append(s.x);
+            sb.append(",\"y\":").append(s.y);
+            sb.append(",\"tileW\":").append(s.tileW);
+            sb.append(",\"tileH\":").append(s.tileH);
+            sb.append(",\"solid\":").append(s.solid);
+            sb.append(",\"layer\":\"").append(s.layer.name()).append('"');
+            sb.append(",\"footOffsetY\":").append(s.footOffsetY);
+            sb.append('}');
+        }
+        sb.append(']');
+        return sb.toString();
+    }
+
+    /**
+     * JSON 配列文字列から複数マス画像一覧を復元し、占有フラグを再構築する（Issue #534）。
+     * 旧セーブ互換のため、null・空文字・不正な要素は無視して安全に復帰する。
+     */
+    public void restoreSpanningSpritesJson(String json) {
+        spanningSprites.clear();
+        if (json != null && !json.trim().isEmpty()) {
+            JsonValue root = new JsonReader().parse(json);
+            if (root != null && root.isArray()) {
+                for (JsonValue child = root.child; child != null; child = child.next) {
+                    if (!child.isObject()) {
+                        continue;
+                    }
+                    String key = child.getString("spriteKey", "");
+                    if (key == null || key.isEmpty()) {
+                        continue;
+                    }
+                    int sx = child.getInt("x", 0);
+                    int sy = child.getInt("y", 0);
+                    int sw = child.getInt("tileW", 1);
+                    int sh = child.getInt("tileH", 1);
+                    if (sw < 1 || sh < 1) {
+                        continue;
+                    }
+                    boolean solid = child.getBoolean("solid", true);
+                    String layerName = child.getString("layer", SpanningLayer.OBJECT.name());
+                    SpanningLayer layer = SpanningLayer.OBJECT;
+                    if (SpanningLayer.FLOOR.name().equals(layerName)) {
+                        layer = SpanningLayer.FLOOR;
+                    }
+                    float footOffsetY = child.getFloat("footOffsetY", 0f);
+                    spanningSprites.add(new SpanningSprite(
+                            key, sx, sy, sw, sh, solid, layer, footOffsetY));
+                }
+            }
+        }
+        rebuildSpanningSpriteBlocks();
+    }
+
+    private static void appendEscapedJson(StringBuilder sb, String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\' || c == '"') {
+                sb.append('\\').append(c);
+            } else if (c == '\n') {
+                sb.append("\\n");
+            } else if (c == '\r') {
+                sb.append("\\r");
+            } else if (c == '\t') {
+                sb.append("\\t");
+            } else {
+                sb.append(c);
+            }
+        }
     }
 
     /**

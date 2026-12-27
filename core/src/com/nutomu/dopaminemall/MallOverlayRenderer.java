@@ -4751,7 +4751,7 @@ final class MallOverlayRenderer {
         if (floor.slippery[x][y]) {
             return Color.rgba8888(0.45f, 0.85f, 1f, 0.55f);
         }
-        if (t.isWalkable()) {
+        if (floor.isWalkable(x, y)) {
             return Color.rgba8888(0.78f, 0.86f, 0.96f, floorAlpha);
         }
         return Color.rgba8888(0.6f, 0.55f, 0.45f, objAlpha);
