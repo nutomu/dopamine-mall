@@ -476,8 +476,8 @@ public final class Localization {
 
         // 1. 操作：ゲームパッド
         put("help.gp.move",
-                "Move: D-pad (Hold R1 for diagonals only. Web also supports Left Stick)",
-                "移動：十字キー（R1長押しでななめ移動アシスト。Web版は左スティックも可）");
+                "Move: D-pad  [Hold R1: Diagonals only]  (Web: Left Stick)",
+                "移動：十字キー  [R1長押し：ななめ移動のみ]（Web版は左スティックも可）");
         put("help.gp.confirm",
                 "Confirm / Attack / Talk: %s  (Wait 1 turn when no enemy; moving into an enemy attacks)",
                 "決定・攻撃・話す：%s（敵がいないときに1ターン待機／敵のいるマスへ移動でも攻撃）");
@@ -672,7 +672,6 @@ public final class Localization {
         put("hud.recent_used", "%s (used)", "%s（使用）");
         put("hud.recent_equipped", "%s (equipped)", "%s（装備）");
         put("hud.start_menu", "X: Menu", "X: メニュー");
-        put("hud.diagonal_assist", "Hold R1: Diagonals", "R1長押し: ななめ移動");
         put("hud.keys",
                 "[SPACE] MAP   [I]/[START] ITEMS   [S] WAIT   [QWE/ASD/ZXC] MOVE",
                 "[SPACE]マップ   [I]/[START]持ち物   [S]待機   [QWE/ASD/ZXC]移動");

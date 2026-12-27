@@ -2227,7 +2227,8 @@ final class MallOverlayRenderer {
         TextWidthMeasurer measurer = fontWidthMeasurer(bodyFont);
         float ty = y0 - HELP_BODY_TOP_OFFSET;
         for (int i = 0; i < rows.length; i++) {
-            bodyFont.setColor(UiTheme.TEXT_SECONDARY);
+            boolean highlightDiag = (safeSec == HELP_SECTION_GAMEPAD && i == 0);
+            bodyFont.setColor(highlightDiag ? UiTheme.SELECT_TEXT : UiTheme.TEXT_SECONDARY);
             String fitted = truncateToWidth(rows[i], maxBodyW, measurer);
             bodyFont.draw(batch, fitted, textX, ty);
             ty -= HELP_LINE_H;
