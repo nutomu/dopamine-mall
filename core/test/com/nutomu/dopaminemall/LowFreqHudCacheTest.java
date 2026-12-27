@@ -49,8 +49,10 @@ public class LowFreqHudCacheTest {
 
             assertTrue(cache.update(s));
             assertEquals(1, cache.rebuildCount());
+            assertEquals("5", cache.lvText);
             GameRules.StatusBreakdown firstBd = cache.breakdown;
             String firstFloor = cache.floorLine;
+            String firstLv = cache.lvText;
 
             // 高頻度フィールド（HP・ターン・所持金・持ち物数）と補正段階が変わらないDP変更では再構築しない
             s.playerHp = 42;
@@ -63,6 +65,7 @@ public class LowFreqHudCacheTest {
             assertEquals(1, cache.rebuildCount());
             assertSame(firstBd, cache.breakdown);
             assertSame(firstFloor, cache.floorLine);
+            assertSame(firstLv, cache.lvText);
         } finally {
             Localization.setLanguage(prev);
         }
