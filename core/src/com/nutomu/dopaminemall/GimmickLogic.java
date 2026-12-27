@@ -28,7 +28,8 @@ final class GimmickLogic {
         if (items == null) {
             return null;
         }
-        for (Item it : items) {
+        for (int i = 0; i < items.size(); i++) {
+            Item it = items.get(i);
             if (it.x == x && it.y == y) {
                 return it;
             }
