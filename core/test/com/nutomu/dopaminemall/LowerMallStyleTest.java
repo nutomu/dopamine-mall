@@ -369,6 +369,69 @@ public class LowerMallStyleTest {
     }
 
     @Test
+    public void shopInteriorStyleForWallDoesNotLeakIntoAdjacentFacilityOrBossRoomNorthWall() {
+        Floor f = new Floor(FloorType.TENANT, 16, 16);
+        for (int x = 0; x < f.w; x++) {
+            for (int y = 0; y < f.h; y++) {
+                f.tiles[x][y] = Floor.Tile.WALL;
+            }
+        }
+        // テナント店舗（北側: 床は x=3..6, y=3..4、外周壁は x=2,7 / y=2,5）
+        int shopId = f.addRoom(3, 3, 6, 4);
+        for (int x = 3; x <= 6; x++) {
+            for (int y = 3; y <= 4; y++) {
+                f.tiles[x][y] = Floor.Tile.FLOOR;
+            }
+        }
+        RoomInfo cafe = new RoomInfo(shopId, 2, 2, 7, 5, 1, false);
+        cafe.shopType = TenantShopType.CAFE;
+        f.rooms.add(cafe);
+
+        // 1マス壁 (y=5) を挟んで南側に施設部屋（床は x=3..6, y=6..8）を配置
+        int facId = f.addRoom(3, 6, 6, 8);
+        for (int x = 3; x <= 6; x++) {
+            for (int y = 6; y <= 8; y++) {
+                f.tiles[x][y] = Floor.Tile.FLOOR;
+            }
+        }
+        RoomInfo toilet = new RoomInfo(facId, 2, 5, 7, 9, 1, false);
+        toilet.facility = Facility.TOILET;
+        f.rooms.add(toilet);
+
+        // 境界壁 (4, 5): 北側がカフェ床・南側がトイレ床。施設側の北壁にカフェ壁紙が漏れないこと
+        assertEquals(Floor.Tile.WALL, f.tiles[4][5]);
+        assertFalse(LowerMallStyle.isShopFacadeWall(f, 4, 5));
+        assertEquals(null, LowerMallStyle.shopInteriorStyleForWall(f, 5, 4, 5));
+
+        // テナント店舗自身の北壁・側壁は引き続きカフェ内装になること
+        assertEquals(TenantShopType.CAFE, LowerMallStyle.shopInteriorStyleForWall(f, 5, 4, 2).shopType);
+        assertEquals(TenantShopType.CAFE, LowerMallStyle.shopInteriorStyleForWall(f, 5, 2, 3).shopType);
+
+        // ボス部屋（shopType == null, facility == null）の北壁 (10, 5) の東側に隣店床 (11, 5) があるケース
+        int bossId = f.addRoom(9, 6, 12, 8);
+        for (int x = 9; x <= 12; x++) {
+            for (int y = 6; y <= 8; y++) {
+                f.tiles[x][y] = Floor.Tile.FLOOR;
+            }
+        }
+        RoomInfo bossRoom = new RoomInfo(bossId, 8, 5, 13, 9, 1, true);
+        f.rooms.add(bossRoom);
+        int sideShopId = f.addRoom(11, 3, 13, 5);
+        for (int x = 11; x <= 13; x++) {
+            for (int y = 3; y <= 5; y++) {
+                f.tiles[x][y] = Floor.Tile.FLOOR;
+            }
+        }
+        RoomInfo bookstore = new RoomInfo(sideShopId, 10, 2, 14, 6, 1, false);
+        bookstore.shopType = TenantShopType.BOOKSTORE;
+        f.rooms.add(bookstore);
+
+        assertEquals(Floor.Tile.WALL, f.tiles[10][5]);
+        assertFalse(LowerMallStyle.isShopFacadeWall(f, 10, 5));
+        assertEquals(null, LowerMallStyle.shopInteriorStyleForWall(f, 5, 10, 5));
+    }
+
+    @Test
     public void proceduralShopFloorAndWallPixelsAreDistinctAndDeterministic() {
         LowerMallStyle.ShopInteriorStyle[] styles = LowerMallStyle.allShopInteriorStyles();
         float[][] avgFloor = new float[styles.length][3];
