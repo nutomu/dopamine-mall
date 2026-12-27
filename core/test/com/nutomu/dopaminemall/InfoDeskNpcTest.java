@@ -277,4 +277,41 @@ public class InfoDeskNpcTest {
         assertEquals("tickBroadcastTurn() should appear once in enemyTurn()",
                 tickIdx, body.lastIndexOf("e.tickBroadcastTurn();"));
     }
+
+    @Test
+    public void infoDeskMenuFocusAndOverlaySuppression() throws Exception {
+        MallScreen screen = new MallScreen(null);
+        screen.titleScreen = false;
+        screen.gameOver = false;
+        screen.showInfoDeskMenu = true;
+
+        screen.infoDeskMenuIndex = 1;
+        assertEquals(1, screen.currentMenuFocus());
+        screen.infoDeskMenuIndex = -5;
+        assertEquals(0, screen.currentMenuFocus());
+        screen.infoDeskMenuIndex = 99;
+        assertEquals(2, screen.currentMenuFocus());
+
+        screen.showInfoDeskMenu = false;
+        assertEquals(-1, screen.currentMenuFocus());
+
+        java.nio.file.Path path = java.nio.file.Paths.get(
+                "src/com/nutomu/dopaminemall/MallScreen.java");
+        String src = new String(
+                java.nio.file.Files.readAllBytes(path),
+                java.nio.charset.StandardCharsets.UTF_8);
+
+        int overlayStart = src.indexOf("boolean showPlayOverlays =");
+        assertTrue("showPlayOverlays must exist", overlayStart >= 0);
+        int overlayEnd = src.indexOf("drawHud(showPlayOverlays);", overlayStart);
+        assertTrue("showPlayOverlays block must end before drawHud", overlayEnd > overlayStart);
+        assertTrue("showPlayOverlays must exclude !showInfoDeskMenu",
+                src.substring(overlayStart, overlayEnd).contains("!showInfoDeskMenu"));
+
+        int pauseStart = src.indexOf("private void openPauseMenu()");
+        assertTrue("openPauseMenu() must exist", pauseStart >= 0);
+        int pauseEnd = src.indexOf("private void closePauseMenu()", pauseStart);
+        assertTrue("openPauseMenu() must clear showInfoDeskMenu",
+                src.substring(pauseStart, pauseEnd).contains("showInfoDeskMenu = false;"));
+    }
 }

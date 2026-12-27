@@ -107,6 +107,15 @@ public class StartButtonParityTest {
                     stairsScreen.isStairsConfirmOpenForTest());
             assertFalse(stairsScreen.isPauseMenuOpenForTest());
             assertFalse(stairsScreen.isHelpOpenForTest());
+
+            // 案内所メニュー（Issue #579）
+            StartParityTestScreen infoDeskScreen = new StartParityTestScreen();
+            infoDeskScreen.showInfoDeskMenu = true;
+            press(infoDeskScreen, key);
+            assertTrue("案内所メニューが閉じないこと (key=" + key + ")",
+                    infoDeskScreen.showInfoDeskMenu);
+            assertFalse(infoDeskScreen.isPauseMenuOpenForTest());
+            assertFalse(infoDeskScreen.isHelpOpenForTest());
         }
     }
 
