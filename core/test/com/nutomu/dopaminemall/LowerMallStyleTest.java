@@ -369,6 +369,44 @@ public class LowerMallStyleTest {
     }
 
     @Test
+    public void shopInteriorStyleForWallDoesNotLeakIntoAdjacentFacilityOrBossRoom() {
+        Floor f = new Floor(FloorType.TENANT, 16, 16);
+        // 北側: テナント店舗 (y=2..5)
+        int shopId = f.addRoom(2, 2, 8, 5);
+        RoomInfo cafe = new RoomInfo(shopId, 2, 2, 8, 5, 1, false);
+        cafe.shopType = TenantShopType.CAFE;
+        f.rooms.add(cafe);
+
+        // 南西側: 施設部屋 (y=7..10, 境界壁 y=6 を共有)
+        int facilityId = f.addRoom(2, 7, 4, 10);
+        RoomInfo infoDesk = new RoomInfo(facilityId, 2, 7, 4, 10, 1, false);
+        infoDesk.facility = Facility.INFO_DESK;
+        f.rooms.add(infoDesk);
+
+        // 南東側: ボス部屋 (y=7..10, 境界壁 y=6 を共有)
+        int bossId = f.addRoom(6, 7, 8, 10);
+        RoomInfo bossRoom = new RoomInfo(bossId, 6, 7, 8, 10, 1, true);
+        f.rooms.add(bossRoom);
+
+        // 境界壁 y=6 は北側が CAFE の床だが、南側が施設・ボス部屋の床なので漏らさない
+        for (int x = 2; x <= 4; x++) {
+            f.tiles[x][6] = Floor.Tile.WALL;
+            assertEquals("Wall north of facility room must not use north shop interior style at x=" + x,
+                    null, LowerMallStyle.shopInteriorStyleForWall(f, 5, x, 6));
+        }
+        for (int x = 6; x <= 8; x++) {
+            f.tiles[x][6] = Floor.Tile.WALL;
+            assertEquals("Wall north of boss room must not use north shop interior style at x=" + x,
+                    null, LowerMallStyle.shopInteriorStyleForWall(f, 5, x, 6));
+        }
+        // 念のため通路（roomId < 0）が南側の場合も引き続き null
+        f.tiles[5][6] = Floor.Tile.WALL;
+        f.tiles[5][7] = Floor.Tile.FLOOR;
+        f.roomId[5][7] = -1;
+        assertEquals(null, LowerMallStyle.shopInteriorStyleForWall(f, 5, 5, 6));
+    }
+
+    @Test
     public void proceduralShopFloorAndWallPixelsAreDistinctAndDeterministic() {
         LowerMallStyle.ShopInteriorStyle[] styles = LowerMallStyle.allShopInteriorStyles();
         float[][] avgFloor = new float[styles.length][3];
