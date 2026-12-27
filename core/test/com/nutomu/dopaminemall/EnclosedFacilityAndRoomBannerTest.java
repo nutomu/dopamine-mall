@@ -34,7 +34,7 @@ public class EnclosedFacilityAndRoomBannerTest {
             int[][] dist = f.distancesFrom(f.startX, f.startY);
             for (int x = 0; x < f.w; x++) {
                 for (int y = 0; y < f.h; y++) {
-                    if (f.tiles[x][y].isWalkable()) {
+                    if (f.isWalkable(x, y)) {
                         assertTrue("Walkable tile (" + x + "," + y + ") must be reachable on floor " + floorNum,
                                 dist[x][y] >= 0);
                     }

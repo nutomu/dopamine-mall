@@ -1491,9 +1491,12 @@ public class FloorGenerator {
                 break;
             }
             case BOUTIQUE: {
-                // ブティック：北壁側にカウンター1＋島配置の棚1
-                placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.COUNTER, 1, random);
-                placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.SHELF, 1, random);
+                // ブティック：専用オブジェクト（複数マス画像）を北壁沿いに配置（Issue #454）。
+                // 1つも置けない小さな部屋では従来のカウンター＋棚へフォールバックする。
+                if (decorateBoutiqueInterior(floor, ix0, iy0, ix1, iy1, random) == 0) {
+                    placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.COUNTER, 1, random);
+                    placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.SHELF, 1, random);
+                }
                 break;
             }
             case BOOKSTORE: {
@@ -1513,6 +1516,161 @@ public class FloorGenerator {
                 break;
             }
         }
+    }
+
+    /** ブティック専用オブジェクトのスプライトキーと占有幅（タイル数、Issue #454）。 */
+    private static final String[] BOUTIQUE_OBJECT_KEYS = {
+        "boutique_rack", "boutique_mannequin", "boutique_curtain",
+        "boutique_bag_shelf", "boutique_shoe_shelf"
+    };
+    private static final int[] BOUTIQUE_OBJECT_WIDTHS = {2, 1, 2, 2, 2};
+
+    /**
+     * ブティック内側へ専用オブジェクト（服ラック・マネキン・試着室カーテン・
+     * バッグ棚・靴棚）を複数マス画像として配置し、置けた個数を返す（Issue #454）。
+     *
+     * <p>配置ルール：北壁沿いの行を優先し、奥行きが5タイル以上ある部屋では
+     * 通路を1行空けた島配置行も使う。占有タイル数の合計は部屋の横幅程度までに
+     * 抑え、ドア隣接・スタート・階段・エスカレーターを塞がない。配置のたびに
+     * 部屋内側の歩行可能タイルがすべてつながっていることを確認し、孤立する
+     * 配置は取り消す。小さな部屋では置けるものだけを置く。</p>
+     */
+    static int decorateBoutiqueInterior(Floor floor, int ix0, int iy0, int ix1, int iy1,
+            Random random) {
+        int iw = ix1 - ix0 + 1;
+        int ih = iy1 - iy0 + 1;
+        if (iw <= 0 || ih <= 0) {
+            return 0;
+        }
+        // 候補順：服ラックとマネキンはブティックらしさの核なので優先。
+        // バッグ棚／靴棚は順序を入れ替えて店舗ごとの偏りを減らす。
+        List<Integer> order = new ArrayList<Integer>();
+        order.add(0);
+        order.add(1);
+        order.add(2);
+        if (random.nextBoolean()) {
+            order.add(3);
+            order.add(4);
+        } else {
+            order.add(4);
+            order.add(3);
+        }
+        int footprintBudget = Math.min(iw * ih / 2, iw + (ih >= 5 ? 2 : 0));
+        int usedFootprint = 0;
+        int placed = 0;
+        for (int oi = 0; oi < order.size(); oi++) {
+            int idx = order.get(oi);
+            int tileW = BOUTIQUE_OBJECT_WIDTHS[idx];
+            if (tileW > iw || usedFootprint + tileW > footprintBudget) {
+                continue;
+            }
+            List<int[]> spots = new ArrayList<int[]>();
+            for (int x = ix0; x + tileW - 1 <= ix1; x++) {
+                spots.add(new int[]{x, iy0});
+            }
+            Collections.shuffle(spots, random);
+            if (ih >= 5) {
+                List<int[]> island = new ArrayList<int[]>();
+                for (int x = ix0; x + tileW - 1 <= ix1; x++) {
+                    island.add(new int[]{x, iy0 + 2});
+                }
+                Collections.shuffle(island, random);
+                spots.addAll(island);
+            }
+            for (int si = 0; si < spots.size(); si++) {
+                int x = spots.get(si)[0];
+                int y = spots.get(si)[1];
+                if (!canPlaceBoutiqueObject(floor, x, y, tileW)) {
+                    continue;
+                }
+                Floor.SpanningSprite sprite = new Floor.SpanningSprite(
+                        BOUTIQUE_OBJECT_KEYS[idx], x, y, tileW, 1, true);
+                if (!floor.addSpanningSprite(sprite)) {
+                    continue;
+                }
+                if (countWalkableInterior(floor, ix0, iy0, ix1, iy1) < 2
+                        || !interiorWalkableConnected(floor, ix0, iy0, ix1, iy1)) {
+                    floor.spanningSprites.remove(sprite);
+                    floor.rebuildSpanningSpriteBlocks();
+                    continue;
+                }
+                usedFootprint += tileW;
+                placed++;
+                break;
+            }
+        }
+        return placed;
+    }
+
+    /** ブティックオブジェクトを置いてよいか（ドア隣接・スタート地点を避ける、Issue #454）。 */
+    private static boolean canPlaceBoutiqueObject(Floor floor, int x, int y, int tileW) {
+        if (!floor.canPlaceSpanningSprite(x, y, tileW, 1, true)) {
+            return false;
+        }
+        for (int tx = x; tx < x + tileW; tx++) {
+            if (isNearDoor(floor, tx, y)) {
+                return false;
+            }
+            if (tx == floor.startX && y == floor.startY) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int countWalkableInterior(Floor floor, int ix0, int iy0, int ix1, int iy1) {
+        int count = 0;
+        for (int x = ix0; x <= ix1; x++) {
+            for (int y = iy0; y <= iy1; y++) {
+                if (floor.isWalkable(x, y)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /** 部屋内側の歩行可能タイルがすべて1つの連結成分になっているか（Issue #454）。 */
+    private static boolean interiorWalkableConnected(Floor floor, int ix0, int iy0,
+            int ix1, int iy1) {
+        int total = countWalkableInterior(floor, ix0, iy0, ix1, iy1);
+        if (total == 0) {
+            return false;
+        }
+        int startX = -1;
+        int startY = -1;
+        for (int x = ix0; x <= ix1 && startX < 0; x++) {
+            for (int y = iy0; y <= iy1; y++) {
+                if (floor.isWalkable(x, y)) {
+                    startX = x;
+                    startY = y;
+                    break;
+                }
+            }
+        }
+        boolean[][] seen = new boolean[floor.w][floor.h];
+        List<int[]> stack = new ArrayList<int[]>();
+        stack.add(new int[]{startX, startY});
+        seen[startX][startY] = true;
+        int reached = 0;
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!stack.isEmpty()) {
+            int[] cur = stack.remove(stack.size() - 1);
+            reached++;
+            for (int i = 0; i < dirs.length; i++) {
+                int nx = cur[0] + dirs[i][0];
+                int ny = cur[1] + dirs[i][1];
+                if (nx < ix0 || nx > ix1 || ny < iy0 || ny > iy1 || seen[nx][ny]) {
+                    continue;
+                }
+                if (!floor.isWalkable(nx, ny)) {
+                    continue;
+                }
+                seen[nx][ny] = true;
+                stack.add(new int[]{nx, ny});
+            }
+        }
+        return reached == total;
     }
 
     private static void placeNorthFurniture(Floor floor, int ix0, int iy0, int iw,

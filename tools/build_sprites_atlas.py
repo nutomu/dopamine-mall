@@ -85,6 +85,12 @@ WORLD_REGIONS = [
     "stairs",
     "stage",
     "bench",
+    # Boutique spanning objects (Issue #454)
+    "boutique_mannequin",
+    "boutique_rack",
+    "boutique_curtain",
+    "boutique_shoe_shelf",
+    "boutique_bag_shelf",
     # Effects
     "fog",
     "slash",

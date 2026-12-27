@@ -25,6 +25,7 @@ public class PauseHideInputClearTest {
             this.enemies.clear();
             this.floor.gimmicks.clear();
             this.floor.carts.clear();
+            this.floor.clearSpanningSprites();
             this.floor.facilities.clear();
             // プレイヤー周囲を歩行可能な床にして移動テストを安定化（Floor.tiles は [x][y]、Issue #435）
             this.playerX = Math.max(2, Math.min(this.floor.w - 3, this.playerX));
