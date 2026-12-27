@@ -42,6 +42,45 @@ public class Sprites {
     private final Set<String> missingRegions = new HashSet<String>();
     private final Map<String, Texture> optionalSplashCache = new HashMap<String, Texture>();
 
+    private static final int CHAR_DIR_COUNT = 8;
+    private static final int CHAR_FRAME_COUNT = 8;
+    private static final int ENEMY_KIND_COUNT = Enemy.Kind.values().length;
+    private static final byte ENEMY_MODE_SINGLE = 1;
+    private static final byte ENEMY_MODE_DIR8 = 2;
+    private static final byte ENEMY_MODE_CHIBI = 3;
+
+    /** 主人公・敵スプライト名の静的遅延キャッシュ（Issue #593: 毎フレームの文字列生成を排除）。 */
+    private static final String[][] HERO_SPRITE_NAMES = new String[CHAR_DIR_COUNT][CHAR_FRAME_COUNT];
+    private static final String[][][][] ENEMY_SPRITE_NAMES = new String[ENEMY_KIND_COUNT][2][CHAR_DIR_COUNT][CHAR_FRAME_COUNT];
+    private static final byte[][] ENEMY_SPRITE_MODE = new byte[ENEMY_KIND_COUNT][2];
+
+    /** 描画ホットパス用の TextureRegion + Norm 正規化値キャッシュエントリ（Issue #593 案B）。 */
+    static final class CharacterDrawEntry {
+        final String name;
+        final TextureRegion region;
+        final float scale;
+        final float bottomPad;
+        final float centerOff;
+
+        CharacterDrawEntry(String name, TextureRegion region, Norm n) {
+            this.name = name;
+            this.region = region;
+            int rw = region.getRegionWidth();
+            int rh = region.getRegionHeight();
+            this.scale = n != null ? n.scale : 1f;
+            if (n != null && n.h > 0) {
+                this.bottomPad = rh - (n.y + n.h);
+                this.centerOff = n.x + n.w / 2f - rw / 2f;
+            } else {
+                this.bottomPad = 0f;
+                this.centerOff = 0f;
+            }
+        }
+    }
+
+    private final CharacterDrawEntry[][] heroDrawCache = new CharacterDrawEntry[CHAR_DIR_COUNT][CHAR_FRAME_COUNT];
+    private final CharacterDrawEntry[][][][] enemyDrawCache = new CharacterDrawEntry[ENEMY_KIND_COUNT][2][CHAR_DIR_COUNT][CHAR_FRAME_COUNT];
+
     /** norm.json の1スプライト分の実測値。 */
     public static class Norm {
         /** 内容の bounding box（x, y は左上起点、ピクセル単位）。 */
@@ -609,6 +648,76 @@ public class Sprites {
         drawCharacterRegion(batch, name, cachedRegion(name), cx, baseY, baseHeight);
     }
 
+    /** 主人公の通常歩行スプライトを配列キャッシュ経由 O(1) で描く（Issue #593 案B）。
+     * アクション再生中は対象外（従来の drawCharacter(batch, heroActionSpriteName(...), ...) を使用）。 */
+    public void drawHero(SpriteBatch batch, int dir, int frame, float cx, float baseY,
+                         float baseHeight) {
+        drawCharacterEntry(batch, heroDrawEntry(dir, frame), cx, baseY, baseHeight);
+    }
+
+    /** 敵スプライトを配列キャッシュ経由 O(1) で描く（Issue #593 案B）。 */
+    public void drawEnemy(SpriteBatch batch, Enemy.Kind kind, boolean isBoss, int dir, int frame,
+                          float cx, float baseY, float baseHeight) {
+        drawCharacterEntry(batch, enemyDrawEntry(kind, isBoss, dir, frame), cx, baseY, baseHeight);
+    }
+
+    CharacterDrawEntry heroDrawEntry(int dir, int frame) {
+        int d = dir & 7;
+        int f = frame & 7;
+        CharacterDrawEntry entry = heroDrawCache[d][f];
+        if (entry == null) {
+            String name = heroSpriteNameStatic(d, f);
+            entry = new CharacterDrawEntry(name, cachedRegion(name), norm.get(name));
+            heroDrawCache[d][f] = entry;
+        }
+        return entry;
+    }
+
+    CharacterDrawEntry enemyDrawEntry(Enemy.Kind kind, boolean isBoss, int dir, int frame) {
+        int k = kind.ordinal();
+        int b = isBoss ? 1 : 0;
+        byte mode = enemySpriteMode(kind, isBoss);
+        int d = mode == ENEMY_MODE_SINGLE ? 0 : (dir & 7);
+        int f = mode == ENEMY_MODE_CHIBI ? (frame & 7) : 0;
+        CharacterDrawEntry entry = enemyDrawCache[k][b][d][f];
+        if (entry == null) {
+            String name = enemySpriteNameStatic(kind, d, f, isBoss);
+            entry = new CharacterDrawEntry(name, cachedRegion(name), norm.get(name));
+            enemyDrawCache[k][b][d][f] = entry;
+        }
+        return entry;
+    }
+
+    private void drawCharacterEntry(SpriteBatch batch, CharacterDrawEntry entry,
+                                    float cx, float baseY, float baseHeight) {
+        TextureRegion reg = entry.region;
+        int rw = reg.getRegionWidth();
+        int rh = reg.getRegionHeight();
+        float drawH = baseHeight * entry.scale;
+        float drawW = drawH * rw / (float) rh;
+        float sx = drawW / rw;
+        float sy = drawH / rh;
+        batch.draw(reg, cx - drawW / 2f - entry.centerOff * sx,
+                baseY - entry.bottomPad * sy, drawW, drawH);
+    }
+
+    private void clearCharacterDrawCaches() {
+        for (int d = 0; d < CHAR_DIR_COUNT; d++) {
+            for (int f = 0; f < CHAR_FRAME_COUNT; f++) {
+                heroDrawCache[d][f] = null;
+            }
+        }
+        for (int k = 0; k < ENEMY_KIND_COUNT; k++) {
+            for (int b = 0; b < 2; b++) {
+                for (int d = 0; d < CHAR_DIR_COUNT; d++) {
+                    for (int f = 0; f < CHAR_FRAME_COUNT; f++) {
+                        enemyDrawCache[k][b][d][f] = null;
+                    }
+                }
+            }
+        }
+    }
+
     /** 任意キャラクタースプライトを描画する（未配置時は例外を投げず負キャッシュに記録して false を返す、Issue #577）。 */
     public boolean tryDrawCharacter(SpriteBatch batch, String name, float cx, float baseY,
                                     float baseHeight) {
@@ -821,6 +930,18 @@ public class Sprites {
 
     /** 主人公の向きと歩行フレームに対応するスプライト名（デバッグ表示用）。 */
     public String heroSpriteName(int dir, int frame) {
+        return heroSpriteNameStatic(dir, frame);
+    }
+
+    static String heroSpriteNameStatic(int dir, int frame) {
+        if (dir >= 0 && dir < CHAR_DIR_COUNT && frame >= 0 && frame < CHAR_FRAME_COUNT) {
+            String cached = HERO_SPRITE_NAMES[dir][frame];
+            if (cached == null) {
+                cached = "hero_d" + dir + "_f" + frame;
+                HERO_SPRITE_NAMES[dir][frame] = cached;
+            }
+            return cached;
+        }
         return "hero_d" + dir + "_f" + frame;
     }
 
@@ -851,6 +972,10 @@ public class Sprites {
 
     /** 敵の種類と向きに対応するスプライト名（デバッグ表示用）。 */
     public String enemySpriteName(Enemy.Kind kind, int dir) {
+        return enemySpriteNameDirStatic(kind, dir);
+    }
+
+    private static String enemySpriteNameDirStatic(Enemy.Kind kind, int dir) {
         switch (kind) {
             case DOPAKID_MALE:
             case DOPAKID_FEMALE:
@@ -894,12 +1019,16 @@ public class Sprites {
             case ANGEL:
                 return "angel_" + dir;
             default:
-                return enemySpriteName(kind);
+                return enemySpriteNameStatic(kind);
         }
     }
 
     /** 敵の種類に対応するスプライト名（デバッグ表示用）。 */
     public String enemySpriteName(Enemy.Kind kind) {
+        return enemySpriteNameStatic(kind);
+    }
+
+    private static String enemySpriteNameStatic(Enemy.Kind kind) {
         switch (kind) {
             case DOPAKID_MALE:
             case DOPAKID_FEMALE:
@@ -988,6 +1117,10 @@ public class Sprites {
 
     /** 敵の種類に8方向スプライトがあるかどうか。 */
     public boolean hasDirectionSprites(Enemy.Kind kind) {
+        return hasDirectionSpritesStatic(kind);
+    }
+
+    private static boolean hasDirectionSpritesStatic(Enemy.Kind kind) {
         switch (kind) {
             case DOPAKID_MALE:
             case DOPAKID_FEMALE:
@@ -1039,6 +1172,10 @@ public class Sprites {
      * DISTORTED_DOPAKID_RED -> "distorted_dopakid_red"（原案再生成3版v1）、
      * DISTORTED_DOPAKID_BLACK -> "distorted_dopakid_black"（原案再生成3版v2）へ割り当てる。 */
     public String enemyChibiKey(Enemy.Kind kind, boolean isBoss) {
+        return enemyChibiKeyStatic(kind, isBoss);
+    }
+
+    static String enemyChibiKeyStatic(Enemy.Kind kind, boolean isBoss) {
         switch (kind) {
             case DOPAKID_MALE:
                 return "dopakid_male";
@@ -1099,22 +1236,67 @@ public class Sprites {
         }
     }
 
+    static byte enemySpriteMode(Enemy.Kind kind, boolean isBoss) {
+        int k = kind.ordinal();
+        int b = isBoss ? 1 : 0;
+        byte mode = ENEMY_SPRITE_MODE[k][b];
+        if (mode == 0) {
+            if (enemyChibiKeyStatic(kind, isBoss) != null) {
+                mode = ENEMY_MODE_CHIBI;
+            } else if (hasDirectionSpritesStatic(kind)) {
+                mode = ENEMY_MODE_DIR8;
+            } else {
+                mode = ENEMY_MODE_SINGLE;
+            }
+            ENEMY_SPRITE_MODE[k][b] = mode;
+        }
+        return mode;
+    }
+
     /** 敵の種類の歩行フレーム数。ちび歩行の敵は8、それ以外は1。 */
     public int enemyFrameCount(Enemy.Kind kind, boolean isBoss) {
-        return enemyChibiKey(kind, isBoss) != null ? 8 : 1;
+        return enemySpriteMode(kind, isBoss) == ENEMY_MODE_CHIBI ? 8 : 1;
     }
 
     /** 敵の種類・向き・歩行フレームに対応するスプライト名。
      * ちび歩行の敵はフレームで切り替わり、それ以外は向きのみ。 */
     public String enemySpriteName(Enemy.Kind kind, int dir, int frame, boolean isBoss) {
-        String key = enemyChibiKey(kind, isBoss);
-        if (key != null) {
-            return key + "_d" + dir + "_f" + (frame % 8);
+        return enemySpriteNameStatic(kind, dir, frame, isBoss);
+    }
+
+    static String enemySpriteNameStatic(Enemy.Kind kind, int dir, int frame, boolean isBoss) {
+        byte mode = enemySpriteMode(kind, isBoss);
+        int k = kind.ordinal();
+        int b = isBoss ? 1 : 0;
+        if (mode == ENEMY_MODE_CHIBI) {
+            if (dir >= 0 && dir < CHAR_DIR_COUNT && frame >= 0) {
+                int f = frame & 7;
+                String cached = ENEMY_SPRITE_NAMES[k][b][dir][f];
+                if (cached == null) {
+                    cached = enemyChibiKeyStatic(kind, isBoss) + "_d" + dir + "_f" + f;
+                    ENEMY_SPRITE_NAMES[k][b][dir][f] = cached;
+                }
+                return cached;
+            }
+            return enemyChibiKeyStatic(kind, isBoss) + "_d" + dir + "_f" + (frame % 8);
         }
-        if (hasDirectionSprites(kind)) {
-            return enemySpriteName(kind, dir);
+        if (mode == ENEMY_MODE_DIR8) {
+            if (dir >= 0 && dir < CHAR_DIR_COUNT) {
+                String cached = ENEMY_SPRITE_NAMES[k][b][dir][0];
+                if (cached == null) {
+                    cached = enemySpriteNameDirStatic(kind, dir);
+                    ENEMY_SPRITE_NAMES[k][b][dir][0] = cached;
+                }
+                return cached;
+            }
+            return enemySpriteNameDirStatic(kind, dir);
         }
-        return enemySpriteName(kind);
+        String cached = ENEMY_SPRITE_NAMES[k][b][0][0];
+        if (cached == null) {
+            cached = enemySpriteNameStatic(kind);
+            ENEMY_SPRITE_NAMES[k][b][0][0] = cached;
+        }
+        return cached;
     }
 
     /** 敵の種類と向きに対応するスプライト。8方向シートがない種類は
@@ -1540,5 +1722,6 @@ public class Sprites {
         regionCache.clear();
         missingRegions.clear();
         optionalSplashCache.clear();
+        clearCharacterDrawCaches();
     }
 }
