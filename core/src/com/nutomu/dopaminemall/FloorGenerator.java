@@ -1523,7 +1523,7 @@ public class FloorGenerator {
         "boutique_rack", "boutique_mannequin", "boutique_curtain",
         "boutique_bag_shelf", "boutique_shoe_shelf"
     };
-    private static final int[] BOUTIQUE_OBJECT_WIDTHS = {2, 1, 2, 2, 2};
+    private static final int[] BOUTIQUE_OBJECT_WIDTHS = {2, 1, 2, 1, 1};
 
     /**
      * ブティック内側へ専用オブジェクト（服ラック・マネキン・試着室カーテン・
