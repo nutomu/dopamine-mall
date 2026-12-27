@@ -1218,6 +1218,10 @@ public class Sprites {
     }
 
     /** 横向きショッピングカートのスプライト（右向き基準、左押し時は描画側で左右反転。Issue #249）。 */
+    public TextureRegion cartTexture() {
+        return cachedRegion("cart_side");
+    }
+
     /** 複数マス画像のスプライトリージョンをキー名から解決する（未登録時は null、Issue #534）。 */
     public TextureRegion spanningSpriteTexture(String spriteKey) {
         if (spriteKey == null || spriteKey.isEmpty()) {
@@ -1242,10 +1246,6 @@ public class Sprites {
             regionCache.put(spriteKey, r);
         }
         return r;
-    }
-
-    public TextureRegion cartTexture() {
-        return cachedRegion("cart_side");
     }
 
     /** 指定した敵種別の全方向・全歩行フレームを事前にキャッシュへ読み込む（Issue #87）。 */

@@ -12779,8 +12779,8 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
-    /** 複数マス画像を描画する（単純上書き・カリングなし、Issue #534）。 */
-    private void drawSpanningSprite(Floor.SpanningSprite s) {
+    /** 複数マス画像を描画する（単純上書き・カリングなし、未入室暗色化・色リセット付き、Issue #534）。 */
+    private void drawSpanningSprite(Floor.SpanningSprite s, float shade) {
         if (s == null || sprites == null) {
             return;
         }
@@ -12790,8 +12790,14 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (computeSpanningSpriteDrawRect(
                 s, tex.getRegionWidth(), tex.getRegionHeight(), spanningDrawRectBuf)) {
+            if (shade < 1f) {
+                batch.setColor(shade, shade, shade * 1.3f, 1f);
+            } else {
+                batch.setColor(1f, 1f, 1f, 1f);
+            }
             batch.draw(tex, spanningDrawRectBuf[0], spanningDrawRectBuf[1],
                     spanningDrawRectBuf[2], spanningDrawRectBuf[3]);
+            batch.setColor(1f, 1f, 1f, 1f);
         }
     }
 
@@ -12816,7 +12822,7 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 break;
             case Renderable.KIND_SPANNING_SPRITE:
-                drawSpanningSprite(r.spanningSprite);
+                drawSpanningSprite(r.spanningSprite, r.shade);
                 break;
             case Renderable.KIND_ENEMY:
                 drawCharacter(r.enemy);

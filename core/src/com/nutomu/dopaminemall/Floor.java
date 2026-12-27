@@ -566,7 +566,12 @@ public class Floor {
     public void restoreSpanningSpritesJson(String json) {
         spanningSprites.clear();
         if (json != null && !json.trim().isEmpty()) {
-            JsonValue root = new JsonReader().parse(json);
+            JsonValue root;
+            try {
+                root = new JsonReader().parse(json);
+            } catch (RuntimeException ignored) {
+                root = null;
+            }
             if (root != null && root.isArray()) {
                 for (JsonValue child = root.child; child != null; child = child.next) {
                     if (!child.isObject()) {

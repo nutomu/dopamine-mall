@@ -315,4 +315,17 @@ public class SpanningSpriteTest {
         assertFalse(MallScreen.computeSpanningSpriteDrawRect(s, 0, 100, rect));
         assertNotNull(rect);
     }
+
+    @Test
+    public void restoreSpanningSpritesJsonHandlesMalformedJsonSafely() {
+        Floor floor = new Floor(FloorType.TENANT, 12, 12);
+        assertTrue(floor.addSpanningSprite(new Floor.SpanningSprite("display_2x2", 3, 3, 2, 2, true)));
+        assertFalse(floor.isWalkable(3, 3));
+
+        // 不正JSON文字列でも例外を投げず空一覧＋占有解除へ安全に復帰する
+        floor.restoreSpanningSpritesJson("{broken json[");
+        assertTrue(floor.spanningSprites.isEmpty());
+        assertTrue(floor.isWalkable(3, 3));
+        assertTrue(floor.isWalkable(4, 4));
+    }
 }
