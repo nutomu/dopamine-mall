@@ -1221,7 +1221,8 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 指定したタイルにある装飾小物を返す。なければ null。 */
     private Prop propAt(int x, int y) {
-        for (Prop p : props) {
+        for (int i = 0; i < props.size(); i++) {
+            Prop p = props.get(i);
             if (p.x == x && p.y == y) {
                 return p;
             }
@@ -12850,6 +12851,17 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /** renderables の startIndex 以降に同座標 (x, y) の要素が既に追加されているか。 */
+    private boolean hasRenderableAt(int startIndex, int x, int y) {
+        for (int i = startIndex; i < renderables.size(); i++) {
+            Renderable existing = renderables.get(i);
+            if (existing.x == x && existing.y == y) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** オブジェクトパス：壁・家具・小物・アイテム・敵・プレイヤーを
      * Renderable として1つの再利用リストに集める。描画位置・サイズ・色の
      * 見た目は現行と同一。未踏タイルの小物・アイテム・敵は描かない
@@ -12906,35 +12918,57 @@ public class MallScreen implements Screen, InputProcessor {
                     r.shade = roomShade(x, y);
                     renderables.add(r);
                     }
-                } else {
-                    // 装飾小物（床タイルに置いたもの。未踏では描かない）
-                    Prop prop = propAt(x, y);
-                    if (prop != null && visited) {
-                        Renderable r = obtainRenderable();
-                        r.kind = Renderable.KIND_TERRAIN;
-                        r.footX = tileX(x);
-                        r.footY = tileY(y);
-                        r.x = x;
-                        r.y = y;
-                        r.id = y * 10000 + x;
-                        r.prop = prop;
-                        renderables.add(r);
-                    }
-                }
-                // ショッピングカートは突き飛ばしアニメーション座標で描画するため下の専用ループで追加する（Issue #249）。
-                Item it = itemAt(x, y);
-                if (it != null && visited) {
-                    Renderable r = obtainRenderable();
-                    r.kind = Renderable.KIND_ITEM;
-                    r.footX = tileX(x);
-                    r.footY = tileY(y);
-                    r.x = x;
-                    r.y = y;
-                    r.id = y * 10000 + x;
-                    r.item = it;
-                    renderables.add(r);
                 }
             }
+        }
+        // 装飾小物（床タイル＋探索済みのみ。タイル二重ループ外の直接走査で線形探索とイテレータ確保を削減）
+        int propStart = renderables.size();
+        for (int i = 0; i < props.size(); i++) {
+            Prop prop = props.get(i);
+            if (prop.x < rx0 || prop.x > rx1 || prop.y < ry0 || prop.y > ry1) {
+                continue;
+            }
+            if (!floor.inBounds(prop.x, prop.y)
+                    || floor.tiles[prop.x][prop.y] != Floor.Tile.FLOOR
+                    || !floor.visited[prop.x][prop.y]) {
+                continue;
+            }
+            if (hasRenderableAt(propStart, prop.x, prop.y)) {
+                continue;
+            }
+            Renderable r = obtainRenderable();
+            r.kind = Renderable.KIND_TERRAIN;
+            r.footX = tileX(prop.x);
+            r.footY = tileY(prop.y);
+            r.x = prop.x;
+            r.y = prop.y;
+            r.id = prop.y * 10000 + prop.x;
+            r.prop = prop;
+            renderables.add(r);
+        }
+        // アイテム（タイル種別問わず探索済みのみ。ショッピングカートは下の専用ループで追加する／Issue #249）
+        // 同座標重複時（placeItemAtOrNear の満杯フォールバック）は現行の先頭1件返却と等価に1件のみ描画する。
+        int itemStart = renderables.size();
+        for (int i = 0; i < items.size(); i++) {
+            Item it = items.get(i);
+            if (it.x < rx0 || it.x > rx1 || it.y < ry0 || it.y > ry1) {
+                continue;
+            }
+            if (!floor.inBounds(it.x, it.y) || !floor.visited[it.x][it.y]) {
+                continue;
+            }
+            if (hasRenderableAt(itemStart, it.x, it.y)) {
+                continue;
+            }
+            Renderable r = obtainRenderable();
+            r.kind = Renderable.KIND_ITEM;
+            r.footX = tileX(it.x);
+            r.footY = tileY(it.y);
+            r.x = it.x;
+            r.y = it.y;
+            r.id = it.y * 10000 + it.x;
+            r.item = it;
+            renderables.add(r);
         }
         for (int i = 0; i < floor.spanningSprites.size(); i++) {
             Floor.SpanningSprite s = floor.spanningSprites.get(i);
