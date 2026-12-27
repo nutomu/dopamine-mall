@@ -723,6 +723,8 @@ public class MallScreen implements Screen, InputProcessor {
     private int lastStickerSlot = -1;
     /** 図鑑基盤＋称号（3段階登録・達成率称号・小さなバフ、Issue #150）。 */
     final Encyclopedia encyclopedia = new Encyclopedia();
+    /** 称号解放差分検出用の再利用バッファ（非ネスト呼び出し前提、Issue #616）。 */
+    private boolean[] titleSnapshotBuf;
     /** 1挑戦の戦績・初達成記録とアイテム永続初入手記録（Issue #289）。 */
     final RunRecord runRecord = new RunRecord();
     /** ゲームオーバー画面の経過秒数（フェードイン・プロンプト演出用、Issue #289）。 */
@@ -1079,7 +1081,7 @@ public class MallScreen implements Screen, InputProcessor {
             spawnSparkles();
         }
         if (!titleScreen) {
-            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            boolean[] titlesBefore = captureTitleUnlockSnapshot();
             encyclopedia.titleStats().onFloorEntered(floorNumber, dopamine);
             if (floorNumber >= TitleStats.INFINITE_MIN_FLOOR) {
                 encyclopedia.titleStats().recordInfiniteDistance(floorNumber);
@@ -1332,7 +1334,7 @@ public class MallScreen implements Screen, InputProcessor {
         dopamineLowWarnedStage = Math.min(dopamineLowWarnedStage,
                 dopamineWarningStage());
         if (!titleScreen) {
-            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            boolean[] titlesBefore = captureTitleUnlockSnapshot();
             encyclopedia.titleStats().onDopamineChanged(floorNumber, dopamine);
             syncAndSaveTitleProgress(titlesBefore);
         }
@@ -1461,11 +1463,16 @@ public class MallScreen implements Screen, InputProcessor {
         // 図鑑①目撃登録（視界内に入った敵を全階層共通で永続記録、Issue #150）。
         if (enemies != null && !enemies.isEmpty()) {
             boolean seenChanged = false;
-            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            boolean[] titlesBefore = null;
             for (int i = 0; i < enemies.size(); i++) {
                 Enemy e = enemies.get(i);
-                if (enemyVisible(e) && encyclopedia.recordSeen(e.kind)) {
-                    seenChanged = true;
+                if (enemyVisible(e) && encyclopedia.stageOf(e.kind) == Encyclopedia.Stage.UNSEEN) {
+                    if (titlesBefore == null) {
+                        titlesBefore = captureTitleUnlockSnapshot();
+                    }
+                    if (encyclopedia.recordSeen(e.kind)) {
+                        seenChanged = true;
+                    }
                 }
             }
             if (seenChanged) {
@@ -1961,7 +1968,7 @@ public class MallScreen implements Screen, InputProcessor {
         // Issue #455: 次階への出口はエスカレーターへ統一
         recordEvent("escalator_up");
         sfx.play(SoundEffects.Se.STAIRS);
-        boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+        boolean[] titlesBefore = captureTitleUnlockSnapshot();
         encyclopedia.titleStats().onFloorCleared(floorNumber, dopamine);
         syncAndSaveTitleProgress(titlesBefore);
         // フロアを登るとドーパミン回復（2026-12-13決定）。
@@ -2089,7 +2096,7 @@ public class MallScreen implements Screen, InputProcessor {
             recordEvent("shop_buy");
         }
         {
-            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            boolean[] titlesBefore = captureTitleUnlockSnapshot();
             encyclopedia.titleStats().recordVendingOrTicketUse();
             if (ev == FloorEvent.SALE) {
                 encyclopedia.titleStats().recordTimeSalePurchase();
@@ -2514,7 +2521,7 @@ public class MallScreen implements Screen, InputProcessor {
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("custom_shop");
         {
-            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            boolean[] titlesBefore = captureTitleUnlockSnapshot();
             encyclopedia.titleStats().recordCustomShopUse();
             syncAndSaveTitleProgress(titlesBefore);
         }
@@ -2760,7 +2767,7 @@ public class MallScreen implements Screen, InputProcessor {
         sfx.playSelect();
         recordEvent("npc_deposit");
         if (npcKind == DepositNpc.NpcKind.TRADER) {
-            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            boolean[] titlesBefore = captureTitleUnlockSnapshot();
             encyclopedia.titleStats().recordResellerUse();
             syncAndSaveTitleProgress(titlesBefore);
         }
@@ -3135,7 +3142,7 @@ public class MallScreen implements Screen, InputProcessor {
                     sfx.playCancel();
                     setMessage(Localization.t("msg.gimmick_launch_boss_locked"));
                 } else {
-                    boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+                    boolean[] titlesBefore = captureTitleUnlockSnapshot();
                     encyclopedia.titleStats().onFloorCleared(floorNumber, dopamine);
                     syncAndSaveTitleProgress(titlesBefore);
                     addDopamine(DOPAMINE_PER_FLOOR);
@@ -3998,9 +4005,13 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    private boolean[] captureTitleUnlockSnapshot() {
+        titleSnapshotBuf = encyclopedia.titleUnlockSnapshotInto(titleSnapshotBuf);
+        return titleSnapshotBuf;
+    }
+
     /** 新規解放された称号をログと下部2行ボックス（金色）で強調通知する（Issue #181 / #176）。 */
     private void syncAndSaveTitleProgress(boolean[] titlesBefore) {
-        encyclopedia.syncTitleUnlocks();
         List<Encyclopedia.Title> unlocked = encyclopedia.newlyUnlockedSince(titlesBefore);
         if (!unlocked.isEmpty()) {
             encyclopedia.saveToPreferences();
@@ -4020,7 +4031,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (gold <= 0) {
             return;
         }
-        boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+        boolean[] titlesBefore = captureTitleUnlockSnapshot();
         encyclopedia.titleStats().recordGoldGained(floorNumber, gold);
         syncAndSaveTitleProgress(titlesBefore);
     }
@@ -4111,11 +4122,10 @@ public class MallScreen implements Screen, InputProcessor {
         addDopamine(target.isBoss ? DOPAMINE_PER_BOSS_KILL : DOPAMINE_PER_KILL);
         spawnDeathParticles(target);
         enemies.remove(target);
-        boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+        boolean[] titlesBefore = captureTitleUnlockSnapshot();
         boolean wasFirstDefeat = encyclopedia.defeatsOf(target.kind) == 0;
         boolean detailUnlocked = encyclopedia.recordDefeat(target.kind, playRng);
         encyclopedia.titleStats().recordEnemyDefeated(floorNumber, target.isBoss, dopamine, isThrowKill);
-        encyclopedia.syncTitleUnlocks();
         runRecord.recordEnemyDefeat(target.kind, target.isBoss, wasFirstDefeat);
         encyclopedia.saveToPreferences();
         notifyNewlyUnlockedTitles(titlesBefore);
@@ -4498,7 +4508,7 @@ public class MallScreen implements Screen, InputProcessor {
             inventory.remove(index);
             recordRecentActivity(it.kind, "used");
             if (it.kind.category() == Item.Category.GADGET) {
-                boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+                boolean[] titlesBefore = captureTitleUnlockSnapshot();
                 encyclopedia.titleStats().recordGadgetUse();
                 syncAndSaveTitleProgress(titlesBefore);
             }
@@ -6626,7 +6636,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         recordRecentActivity(it.kind, "used");
         if (it.kind.category() == Item.Category.GADGET) {
-            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            boolean[] titlesBefore = captureTitleUnlockSnapshot();
             encyclopedia.titleStats().recordGadgetUse();
             syncAndSaveTitleProgress(titlesBefore);
         }
@@ -10079,7 +10089,7 @@ public class MallScreen implements Screen, InputProcessor {
         playerHp = playerMaxHp();
         dopamine = Math.min(DOPAMINE_MAX, DOPAMINE_INITIAL + runTitle.bonusStartDopamine);
         {
-            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            boolean[] titlesBefore = captureTitleUnlockSnapshot();
             encyclopedia.titleStats().onRunStarted();
             encyclopedia.titleStats().onFloorEntered(floorNumber, dopamine);
             syncAndSaveTitleProgress(titlesBefore);
