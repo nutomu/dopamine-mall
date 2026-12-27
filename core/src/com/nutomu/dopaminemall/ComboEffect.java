@@ -692,6 +692,8 @@ public final class ComboEffect {
         EffectTier t = effectiveTier();
         if (t != null) {
             switch (kind) {
+                case WEAPON_FOLLOW_UP:
+                    return Localization.t("combo.weapon_follow_up.desc_fmt", followUpOddsSummary(t));
                 case ARMOR_COUNTER:
                     return Localization.t("combo.armor_counter.desc_fmt", (int) Math.round(counterScale(t) * 100.0));
                 case ARMOR_IRON_WALL:
@@ -715,6 +717,47 @@ public final class ComboEffect {
             return label();
         }
         return label() + "(" + displayRatePercent(comboBonusPercent) + "%)";
+    }
+
+    /**
+     * 連続攻撃（{@link Kind#WEAPON_FOLLOW_UP}）の段階別確率内訳テキストを返す（Issue #523）。
+     * 期待値は内部資料のため表示しない。
+     */
+    public static String followUpOddsSummary(EffectTier tier) {
+        if (tier == null) {
+            return "";
+        }
+        switch (tier) {
+            case UME:
+                return Localization.t("combo.weapon_follow_up.odds_ume");
+            case TAKE:
+                return Localization.t("combo.weapon_follow_up.odds_take");
+            case MATSU:
+                return Localization.t("combo.weapon_follow_up.odds_matsu");
+            case TOKUJOU:
+                return Localization.t("combo.weapon_follow_up.odds_tokujou");
+            case UN:
+                return Localization.t("combo.weapon_follow_up.odds_un");
+            case RAN:
+                return Localization.t("combo.weapon_follow_up.odds_ran");
+            default:
+                return "";
+        }
+    }
+
+    /**
+     * 持ち物詳細の効果サブセクション向け表記（Issue #523 段階2）。
+     * 連続攻撃は段階別の攻撃回数・確率内訳を併記する（例: {@code 連続攻撃（竹）：2回20%}）。
+     * その他の効果は {@link #labelWithRate(int)} を返す。期待値・出自は表示しない。
+     */
+    public String inventoryDetailLabel(int comboBonusPercent) {
+        if (kind == Kind.WEAPON_FOLLOW_UP) {
+            EffectTier t = effectiveTier();
+            if (t != null) {
+                return Localization.t("inv.effect_detail_pair", label(), followUpOddsSummary(t));
+            }
+        }
+        return labelWithRate(comboBonusPercent);
     }
 
     @Override

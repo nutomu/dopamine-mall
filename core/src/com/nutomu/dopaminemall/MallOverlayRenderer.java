@@ -558,7 +558,7 @@ final class MallOverlayRenderer {
                     it.kind.procFixedDamage()).trim());
         }
         if (it.comboEffect != null) {
-            lines.add(it.comboEffect.labelWithRate(it.comboBonusPercent));
+            lines.add(it.comboEffect.inventoryDetailLabel(it.comboBonusPercent));
         }
         return lines;
     }

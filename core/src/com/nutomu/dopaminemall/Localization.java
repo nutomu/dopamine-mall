@@ -832,6 +832,13 @@ public final class Localization {
         put("combo.armor_emergency_dodge", "Emergency Dodge", "緊急回避");
         put("combo.armor_anti_theft", "Anti-Theft", "盗難防止");
         put("combo.weapon_follow_up.desc", "Chance to strike multiple times at full power", "確率で攻撃回数が増える（威力減衰なし）");
+        put("combo.weapon_follow_up.desc_fmt", "Multi-strike odds: %s (full power)", "確率で攻撃回数が増える（%s・威力減衰なし）");
+        put("combo.weapon_follow_up.odds_ume", "2x 10%", "2回10%");
+        put("combo.weapon_follow_up.odds_take", "2x 20%", "2回20%");
+        put("combo.weapon_follow_up.odds_matsu", "2x 10%, 3x 10%", "2回10%・3回10%");
+        put("combo.weapon_follow_up.odds_tokujou", "2x 20%, 3x 10%", "2回20%・3回10%");
+        put("combo.weapon_follow_up.odds_un", "4x 4%, 5x 1%", "4回4%・5回1%");
+        put("combo.weapon_follow_up.odds_ran", "2x 4%, 3x 3%, 4x 2%, 5x 1%", "2回4%・3回3%・4回2%・5回1%");
         put("combo.weapon_guard_break.desc", "Deals bonus armor-piercing damage on hit", "命中時に敵の防御を貫通する追加ダメージ");
         put("combo.weapon_vampirism.desc", "Heals 20%% of damage dealt (max 5 HP)", "与ダメージの20%%（最大5）HP回復");
         put("combo.weapon_elation.desc", "Restores +8 Dopamine on hit", "命中時にドーパミン+8回復");
@@ -1035,6 +1042,7 @@ public final class Localization {
         put("inv.effects_header", "Effects", "効果");
         put("inv.effects_none", "None", "なし");
         put("inv.effect_slayer_detail", "Slayer: 1.5x vs %s", "敵種特効：%sに1.5倍");
+        put("inv.effect_detail_pair", "%s: %s", "%s：%s");
         put("inv.percent", "Throw: %d%% of max HP", "投げる：最大HPの%d%%ダメージ");
         put("inv.fixed", "Throw: fixed %d dmg", "投げる：固定%dダメージ");
         put("inv.special", " +%d%% proc +%d", " 発動%d%% 追加固定%d");
