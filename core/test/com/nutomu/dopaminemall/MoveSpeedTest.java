@@ -2,6 +2,9 @@ package com.nutomu.dopaminemall;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -42,5 +45,19 @@ public class MoveSpeedTest {
         // 遅れが大きいダッシュ時は最大 3.0 倍（現行比率維持）
         float dashMax = MallScreen.computeMoveMaxSpeed(6f, 0f);
         assertEquals(base * 3f, dashMax, 0.001f);
+    }
+
+    @Test
+    public void renderWaypointsKeepTurnOrderAndDedupe() {
+        // 「下→右」の2ターン移動は経由点を順に辿る（角の壁を直線で切らない）。
+        List<int[]> waypoints = new ArrayList<int[]>();
+        MallScreen.enqueueRenderWaypoint(waypoints, 5, 6);
+        MallScreen.enqueueRenderWaypoint(waypoints, 5, 6);
+        MallScreen.enqueueRenderWaypoint(waypoints, 6, 6);
+        assertEquals(2, waypoints.size());
+        assertEquals(5, waypoints.get(0)[0]);
+        assertEquals(6, waypoints.get(0)[1]);
+        assertEquals(6, waypoints.get(1)[0]);
+        assertEquals(6, waypoints.get(1)[1]);
     }
 }
