@@ -145,6 +145,8 @@ final class MallHudRenderer {
     private final float[] darkGridX = new float[DARKNESS_SIDE_COLS * 2 + 2];
     private final float[] hudDividers = new float[8 * 3];
     private int hudDividerCount = 0;
+    private final float[] hudStatSeparators = new float[4 * 4];
+    private int hudStatSeparatorCount = 0;
 
     /** 左HUDの縦内訳・装備効果描画で再利用するバッファ（毎フレームの生成回避。Issue #524）。 */
     private final List<String> hudAtkLines = new ArrayList<String>(6);
@@ -205,6 +207,18 @@ final class MallHudRenderer {
             hudDividers[idx + 1] = y;
             hudDividers[idx + 2] = w;
             hudDividerCount++;
+        }
+    }
+
+    /** 左HUDの攻撃・防御内訳の縦区切り線を蓄積し、末尾の whitePixel パスで一括描画する（Issue #592）。 */
+    private void addHudStatSeparator(float x, float y, float w, float h) {
+        if (hudStatSeparatorCount * 4 + 3 < hudStatSeparators.length) {
+            int idx = hudStatSeparatorCount * 4;
+            hudStatSeparators[idx] = x;
+            hudStatSeparators[idx + 1] = y;
+            hudStatSeparators[idx + 2] = w;
+            hudStatSeparators[idx + 3] = h;
+            hudStatSeparatorCount++;
         }
     }
 
@@ -568,6 +582,7 @@ final class MallHudRenderer {
 
         // 区切り線の位置は折り返しで変わるため、テキスト描画中に集めて最後に描く。
         hudDividerCount = 0;
+        hudStatSeparatorCount = 0;
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
@@ -652,11 +667,9 @@ final class MallHudRenderer {
             hudFont.draw(batch, hudAtkLines.get(i), lx + HUD_SUB_INDENT, y);
             y -= HUD_SUB_LINE_H;
         }
-        if (s.whitePixel != null && !hudAtkLines.isEmpty()) {
-            batch.setColor(HUD_STAT_SEP_R, HUD_STAT_SEP_G, HUD_STAT_SEP_B, HUD_STAT_SEP_A);
-            batch.draw(s.whitePixel, lx + 2f, y + 5f,
+        if (!hudAtkLines.isEmpty()) {
+            addHudStatSeparator(lx + 2f, y + 5f,
                     UiTheme.BORDER_HAIRLINE, (atkTopY - y) - 4f);
-            batch.setColor(Color.WHITE);
         }
         y -= 4f;
 
@@ -675,11 +688,9 @@ final class MallHudRenderer {
             hudFont.draw(batch, hudDefLines.get(i), lx + HUD_SUB_INDENT, y);
             y -= HUD_SUB_LINE_H;
         }
-        if (s.whitePixel != null && !hudDefLines.isEmpty()) {
-            batch.setColor(HUD_STAT_SEP_R, HUD_STAT_SEP_G, HUD_STAT_SEP_B, HUD_STAT_SEP_A);
-            batch.draw(s.whitePixel, lx + 2f, y + 5f,
+        if (!hudDefLines.isEmpty()) {
+            addHudStatSeparator(lx + 2f, y + 5f,
                     UiTheme.BORDER_HAIRLINE, (defTopY - y) - 4f);
-            batch.setColor(Color.WHITE);
         }
         y -= 4f;
 
@@ -778,16 +789,26 @@ final class MallHudRenderer {
         batch.end();
     }
 
-    /** 蓄積済みの HUD 区切り線を whitePixel テクスチャで一括描画し、描画カラーを白に戻す。 */
+    /** 蓄積済みの HUD 区切り線（横線・縦内訳線）を whitePixel テクスチャで一括描画し、描画カラーを白に戻す。 */
     private void drawHudDividers(Texture whitePixel) {
-        if (whitePixel == null || hudDividerCount <= 0) {
+        if (whitePixel == null || (hudDividerCount <= 0 && hudStatSeparatorCount <= 0)) {
             return;
         }
-        batch.setColor(HUD_DIVIDER_R, HUD_DIVIDER_G, HUD_DIVIDER_B, HUD_DIVIDER_A);
-        for (int i = 0; i < hudDividerCount; i++) {
-            int idx = i * 3;
-            batch.draw(whitePixel, hudDividers[idx], hudDividers[idx + 1],
-                    hudDividers[idx + 2], HUD_DIVIDER_HEIGHT);
+        if (hudDividerCount > 0) {
+            batch.setColor(HUD_DIVIDER_R, HUD_DIVIDER_G, HUD_DIVIDER_B, HUD_DIVIDER_A);
+            for (int i = 0; i < hudDividerCount; i++) {
+                int idx = i * 3;
+                batch.draw(whitePixel, hudDividers[idx], hudDividers[idx + 1],
+                        hudDividers[idx + 2], HUD_DIVIDER_HEIGHT);
+            }
+        }
+        if (hudStatSeparatorCount > 0) {
+            batch.setColor(HUD_STAT_SEP_R, HUD_STAT_SEP_G, HUD_STAT_SEP_B, HUD_STAT_SEP_A);
+            for (int i = 0; i < hudStatSeparatorCount; i++) {
+                int idx = i * 4;
+                batch.draw(whitePixel, hudStatSeparators[idx], hudStatSeparators[idx + 1],
+                        hudStatSeparators[idx + 2], hudStatSeparators[idx + 3]);
+            }
         }
         batch.setColor(Color.WHITE);
     }

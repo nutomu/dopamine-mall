@@ -65,6 +65,37 @@ public class HudDividerWhitePixelTest {
         assertEquals(0.65f, MallHudRenderer.HUD_DIVIDER_B, 1e-6f);
         assertEquals(0.9f, MallHudRenderer.HUD_DIVIDER_A, 1e-6f);
         assertEquals(2f, MallHudRenderer.HUD_DIVIDER_HEIGHT, 1e-6f);
+        assertEquals(0.55f, MallHudRenderer.HUD_STAT_SEP_R, 1e-6f);
+        assertEquals(0.58f, MallHudRenderer.HUD_STAT_SEP_G, 1e-6f);
+        assertEquals(0.68f, MallHudRenderer.HUD_STAT_SEP_B, 1e-6f);
+        assertEquals(0.85f, MallHudRenderer.HUD_STAT_SEP_A, 1e-6f);
+    }
+
+    @Test
+    public void drawHudBatchesStatSeparatorsIntoEndOfBatchPass() throws IOException {
+        File root = resolveRepoRoot();
+        String hudText = readUtf8(new File(root, HUD_RENDERER_PATH));
+
+        int drawHudIdx = hudText.indexOf("void drawHud(");
+        assertTrue("drawHud method must exist", drawHudIdx >= 0);
+        int batchBeginIdx = hudText.indexOf("batch.begin();", drawHudIdx);
+        int drawCallIdx = hudText.indexOf("drawHudDividers(s.whitePixel);", batchBeginIdx);
+        assertTrue("drawHudDividers(s.whitePixel) must be called inside drawHud()", drawCallIdx > batchBeginIdx);
+
+        String textPass = hudText.substring(batchBeginIdx, drawCallIdx);
+        assertEquals("drawHud() text pass must not draw whitePixel directly (Issue #592)",
+                0, countOccurrences(textPass, "batch.draw(s.whitePixel"));
+        assertEquals("drawHud() should queue both attack and defense stat separators",
+                2, countOccurrences(textPass, "addHudStatSeparator("));
+
+        int helperIdx = hudText.indexOf("private void drawHudDividers(");
+        int helperEndIdx = hudText.indexOf("batch.setColor(Color.WHITE);", helperIdx);
+        assertTrue("drawHudDividers helper must exist and reset color", helperIdx >= 0 && helperEndIdx > helperIdx);
+        String helperBody = hudText.substring(helperIdx, helperEndIdx);
+        assertTrue("drawHudDividers must apply HUD_STAT_SEP_* color for vertical separators",
+                helperBody.contains("batch.setColor(HUD_STAT_SEP_R, HUD_STAT_SEP_G, HUD_STAT_SEP_B, HUD_STAT_SEP_A);"));
+        assertTrue("drawHudDividers must draw queued hudStatSeparators",
+                helperBody.contains("hudStatSeparators[idx + 3]"));
     }
 
     @Test
