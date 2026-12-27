@@ -768,9 +768,11 @@ final class MallHudRenderer {
             hudFont.draw(batch, Localization.t("inv.empty"), rx, ry);
             ry -= lineH;
         }
-        // 操作ガイド常時表示は廃止し、初見発見性のため START: メニュー のみ右HUD下部に薄く残す（Issue #176）。
-        float hintY = Math.min(ry - 14f, bottomY + 26f);
+        // 操作ガイド常時表示は廃止し、初見発見性のため右HUD下部に薄く残す（Issue #176 / #560）。
+        float diagHintY = Math.min(ry - 14f, bottomY + 26f + lineH);
+        float hintY = diagHintY - lineH;
         hudFont.setColor(UiTheme.TEXT_META);
+        hudFont.draw(batch, Localization.t("hud.diagonal_assist"), rx, diagHintY);
         hudFont.draw(batch, Localization.t("hud.start_menu"), rx, hintY);
         hudFont.setColor(Color.WHITE);
         // 区切り線（B案）：whitePixel で同一 SpriteBatch 内に統合描画し、2回目 ShapeRenderer 切替を削減（Issue #427）
