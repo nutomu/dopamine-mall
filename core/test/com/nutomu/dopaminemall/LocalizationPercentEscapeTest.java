@@ -93,4 +93,67 @@ public class LocalizationPercentEscapeTest {
         assertFalse(Localization.t("effect.crit", 25).contains("%%"));
         assertEquals("クリティカル25%", Localization.t("effect.crit", 25));
     }
+
+    @Test
+    public void comboMessagesFormatEnemyThenDamageInEnglishAndJapanese() {
+        Localization.setLanguage(Localization.Language.ENGLISH);
+        assertEquals("Multi-Strike! Shopper took +12 extra damage!",
+                Localization.t("msg.combo_follow_up", "Shopper", 12));
+        assertEquals("Fixed Damage! Shopper took +12 damage!",
+                Localization.t("msg.combo_shockwave", "Shopper", 12));
+        assertEquals("Counter! Shopper took 8 damage!",
+                Localization.t("msg.combo_counter", "Shopper", 8));
+        assertEquals("Thorns! Shopper took 5 reflected damage!",
+                Localization.t("msg.combo_thorns", "Shopper", 5));
+
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        assertEquals("連続攻撃！ お客さんに+12の追撃ダメージ！",
+                Localization.t("msg.combo_follow_up", "お客さん", 12));
+        assertEquals("固定ダメージ！ お客さんに+12の追加ダメージ！",
+                Localization.t("msg.combo_shockwave", "お客さん", 12));
+        assertEquals("カウンター！ お客さんに8の反撃ダメージ！",
+                Localization.t("msg.combo_counter", "お客さん", 8));
+        assertEquals("トゲ反射！ お客さんに5ダメージを跳ね返した！",
+                Localization.t("msg.combo_thorns", "お客さん", 5));
+    }
+
+    @Test
+    public void allRegisteredKeysMatchFormatSpecifierOrderBetweenJapaneseAndEnglish() {
+        List<String> keys = Localization.allKeys();
+        assertTrue("Expected registered localization keys", keys.size() > 100);
+
+        List<String> mismatches = new ArrayList<String>();
+        for (String key : keys) {
+            String ja = Localization.rawPattern(key, Localization.Language.JAPANESE);
+            String en = Localization.rawPattern(key, Localization.Language.ENGLISH);
+            List<String> jaSpecs = extractFormatSpecifiers(ja);
+            List<String> enSpecs = extractFormatSpecifiers(en);
+            if (!jaSpecs.equals(enSpecs)) {
+                mismatches.add(key + " (JA=" + jaSpecs + ", EN=" + enSpecs + ")");
+            }
+        }
+        assertTrue("Format specifier order/count mismatch between JA and EN: " + mismatches,
+                mismatches.isEmpty());
+    }
+
+    private static List<String> extractFormatSpecifiers(String pattern) {
+        List<String> specs = new ArrayList<String>();
+        if (pattern == null) {
+            return specs;
+        }
+        for (int i = 0; i < pattern.length(); i++) {
+            if (pattern.charAt(i) == '%' && i + 1 < pattern.length()) {
+                char next = pattern.charAt(i + 1);
+                if (next == '%') {
+                    i++;
+                    continue;
+                }
+                if (next == 's' || next == 'd') {
+                    specs.add("%" + next);
+                    i++;
+                }
+            }
+        }
+        return specs;
+    }
 }
