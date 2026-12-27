@@ -10902,6 +10902,7 @@ public class MallScreen implements Screen, InputProcessor {
             boolean showInventory,
             boolean showNpcMenu,
             boolean showShopMenu,
+            boolean showInfoDeskMenu,
             boolean showStairsConfirm,
             boolean quickActionOpen) {
         if (showPauseMenu || showSettings || showHelp
@@ -10923,10 +10924,29 @@ public class MallScreen implements Screen, InputProcessor {
         if (showNpcMenu) {
             return WheelScrollTarget.NPC_MENU;
         }
-        if (showShopMenu || showStairsConfirm) {
+        if (showShopMenu || showInfoDeskMenu || showStairsConfirm) {
             return WheelScrollTarget.NONE;
         }
         return WheelScrollTarget.NONE;
+    }
+
+    /** 預かりNPCの完了ダイアログバーを他モーダルと重ならずに描画してよいか判定する（Issue #613）。 */
+    static boolean shouldDrawNpcDoneDialogBar(
+            boolean doneShowing,
+            boolean showPauseMenu,
+            boolean showShopMenu,
+            boolean showInfoDeskMenu,
+            boolean showEncyclopedia,
+            boolean showSettings,
+            boolean showInventory,
+            boolean showSkills,
+            boolean showHelp,
+            boolean showLog,
+            boolean showStairsConfirm) {
+        return doneShowing
+                && !showPauseMenu && !showShopMenu && !showInfoDeskMenu
+                && !showEncyclopedia && !showSettings
+                && !showInventory && !showSkills && !showHelp && !showLog && !showStairsConfirm;
     }
 
     @Override
@@ -10941,7 +10961,7 @@ public class MallScreen implements Screen, InputProcessor {
                         || (overlayRenderer != null && overlayRenderer.isStoryExiting()),
                 spriteDebug, debugMenu, showEncyclopedia,
                 titleScreen, gameOver, showSkills, showLog,
-                showInventory, showNpcMenu, showShopMenu, showStairsConfirm,
+                showInventory, showNpcMenu, showShopMenu, showInfoDeskMenu, showStairsConfirm,
                 quickActionSelector.isOpen());
         if (target == WheelScrollTarget.LOG) {
             int delta = dir * 3;
@@ -11202,9 +11222,10 @@ public class MallScreen implements Screen, InputProcessor {
                         equippedWeapon, equippedArmor, selectedNpcItem,
                         ev, playerGold);
             }
-        } else if (npcDialog.isDoneShowing()
-                && !showPauseMenu && !showShopMenu && !showEncyclopedia && !showSettings
-                && !showInventory && !showSkills && !showHelp && !showLog && !showStairsConfirm) {
+        } else if (shouldDrawNpcDoneDialogBar(
+                npcDialog.isDoneShowing(),
+                showPauseMenu, showShopMenu, showInfoDeskMenu, showEncyclopedia, showSettings,
+                showInventory, showSkills, showHelp, showLog, showStairsConfirm)) {
             overlayRenderer.drawNpcDialogBar(
                     npcDialog.doneKind(), npcDialog.doneStage(), sprites, false, npcDialog.doneAlpha());
         }
