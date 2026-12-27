@@ -1001,18 +1001,18 @@ public final class Localization {
         put("combo.armor_adrenaline.desc_fmt", "Restores +%d Dopamine when hit", "被弾時にドーパミン+%d回復");
         put("combo.armor_thorns.desc_fmt", "Reflects %d%% of incoming damage", "被弾ダメージの%d%%を反射する");
         // 組み合わせ効果の発動メッセージ（Issue #201 / #521）
-        put("msg.combo_follow_up", "Multi-Strike! +%d extra damage to %s!", "連続攻撃！ %sに+%dの追撃ダメージ！");
+        put("msg.combo_follow_up", "Multi-Strike! %s took +%d extra damage!", "連続攻撃！ %sに+%dの追撃ダメージ！");
         put("msg.combo_guard_break", "Guard Break! +%d armor-piercing damage!", "ガードブレイク！ 防御を貫いて+%dダメージ！");
         put("msg.combo_vampirism", "HP Drain! Restored %d HP!", "HP吸収！ HPが%d回復した！");
         put("msg.combo_elation", "DP Recovery! Restored %d DP!", "DP回復！ ドーパミンが%d回復した！");
-        put("msg.combo_shockwave", "Fixed Damage! +%d damage to %s!", "固定ダメージ！ %sに+%dの追加ダメージ！");
+        put("msg.combo_shockwave", "Fixed Damage! %s took +%d damage!", "固定ダメージ！ %sに+%dの追加ダメージ！");
         put("msg.combo_paralyze", "Paralyze! %s is stunned!", "麻痺！ %sはしびれて動けない！");
         put("msg.combo_gold_drop", "Steal! Took %s!", "スリ！ %sを抜き取った！");
-        put("msg.combo_counter", "Counter! Dealt %d damage to %s!", "カウンター！ %sに%dの反撃ダメージ！");
+        put("msg.combo_counter", "Counter! %s took %d damage!", "カウンター！ %sに%dの反撃ダメージ！");
         put("msg.combo_iron_wall", "Iron Wall reduced the damage!", "鉄壁がダメージを軽減した！");
         put("msg.combo_auto_regen", "Auto Regen! Restored %d HP!", "自動再生！ HPが%d回復した！");
         put("msg.combo_adrenaline", "Adrenaline! Restored %d DP!", "興奮防御！ ドーパミンが%d回復した！");
-        put("msg.combo_thorns", "Thorns! Reflected %d damage to %s!", "トゲ反射！ %sに%dダメージを跳ね返した！");
+        put("msg.combo_thorns", "Thorns! %s took %d reflected damage!", "トゲ反射！ %sに%dダメージを跳ね返した！");
         put("msg.combo_emergency_dodge", "Emergency Dodge halved the damage!", "緊急回避でダメージを半減した！");
         put("msg.combo_anti_theft", "Anti-Theft blocked %s!", "盗難防止が%sの妨害を防いだ！");
         put("npc.claimed_trader", "Received %s from Reseller! (%s)", "転売ヤーから%sを受け取った！（%s）");
@@ -1692,5 +1692,14 @@ public final class Localization {
     /** 翻訳テーブルに登録された全キーを返す（テスト検証用）。 */
     static List<String> allKeys() {
         return new ArrayList<String>(STRINGS.keySet());
+    }
+
+    /** 翻訳テーブルの生パターンを返す（テスト検証用）。 */
+    static String rawPattern(String key, Language lang) {
+        String[] pair = STRINGS.get(key);
+        if (pair == null) {
+            return null;
+        }
+        return lang == Language.JAPANESE ? pair[1] : pair[0];
     }
 }
