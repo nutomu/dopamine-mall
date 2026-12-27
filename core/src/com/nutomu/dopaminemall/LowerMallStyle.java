@@ -645,10 +645,8 @@ public final class LowerMallStyle {
             if (south != null && south.facility == null && south.shopType != null) {
                 return shopInteriorStyle(south.shopType);
             }
-            // 南側が通路・他区画なら内壁として塗らない（通路の外観維持）
-            if (floor.roomId[x][y + 1] < 0) {
-                return null;
-            }
+            // 南側が通路・他区画なら内壁として塗らない（通路・施設・ボス部屋の外観維持）
+            return null;
         }
         // 側壁・隅壁：東・西・北のいずれかがテナント店舗の床であれば統一感を保つ。
         int[] dx = {-1, 1, 0};
