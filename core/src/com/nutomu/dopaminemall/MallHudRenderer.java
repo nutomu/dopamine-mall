@@ -127,6 +127,89 @@ final class MallHudRenderer {
     static final float BOTTOM_DARK_EXTRA_TOP = 32f;
     static final int DARKNESS_SIDE_COLS = 8;
     static final int DARKNESS_BOTTOM_ROWS = 12;
+    static final int DARKNESS_GRID_COLS = DARKNESS_SIDE_COLS * 2 + 2;
+    static final int DARKNESS_GRID_ROWS = DARKNESS_BOTTOM_ROWS + 1;
+
+    /** 左右の闇アルファの1次元事前計算テーブル（厳密な左右対称を保証するため正規化比率から算出。Issue #610）。 */
+    private static final float[] SIDE_DARKNESS_ALPHA = buildSideDarknessAlphaTable();
+    /** 下部暗転カーブ減衰係数の1次元事前計算テーブル（totalH に非依存。Issue #610）。 */
+    private static final float[] BOTTOM_DARKNESS_FALLOFF = buildBottomDarknessFalloffTable();
+
+    private static float[] buildSideDarknessAlphaTable() {
+        float[] table = new float[DARKNESS_GRID_COLS];
+        for (int i = 0; i <= DARKNESS_SIDE_COLS; i++) {
+            float t = (float) (DARKNESS_SIDE_COLS - i) / DARKNESS_SIDE_COLS;
+            float alpha = SIDE_DARK_MAX_ALPHA * t;
+            table[i] = alpha;
+            table[DARKNESS_GRID_COLS - 1 - i] = alpha;
+        }
+        return table;
+    }
+
+    private static float[] buildBottomDarknessFalloffTable() {
+        float[] table = new float[DARKNESS_GRID_ROWS];
+        table[0] = 1f;
+        for (int r = 1; r < DARKNESS_BOTTOM_ROWS; r++) {
+            float u = (float) r / DARKNESS_BOTTOM_ROWS;
+            float w = (float) Math.pow(u, BOTTOM_DARK_CURVE_GAMMA);
+            table[r] = Math.max(0f, 1f - w * w * (3f - 2f * w));
+        }
+        table[DARKNESS_BOTTOM_ROWS] = 0f;
+        return table;
+    }
+
+    /** 統合暗転メッシュ頂点グリッド（13×18=234頂点）のダーティキャッシュ（Issue #610）。 */
+    static final class EdgeDarknessCache {
+        final float[][] alpha = new float[DARKNESS_GRID_ROWS][DARKNESS_GRID_COLS];
+        final float[][] red = new float[DARKNESS_GRID_ROWS][DARKNESS_GRID_COLS];
+        float cachedBottomMessageAlpha = Float.NaN;
+        float cachedDopamineDanger = Float.NaN;
+        int alphaRecomputeCount = 0;
+        int redRecomputeCount = 0;
+
+        void update(float bottomMessageAlpha, float dopamineDanger) {
+            float clampedMsg = Math.max(0f, Math.min(1f, bottomMessageAlpha));
+            float clampedDanger = Math.max(0f, Math.min(1f, dopamineDanger));
+            boolean alphaChanged = clampedMsg != cachedBottomMessageAlpha;
+            if (alphaChanged) {
+                for (int r = 0; r < DARKNESS_GRID_ROWS; r++) {
+                    float bA = BOTTOM_DARK_MAX_ALPHA * clampedMsg * BOTTOM_DARKNESS_FALLOFF[r];
+                    float[] rowAlpha = alpha[r];
+                    for (int c = 0; c <= DARKNESS_SIDE_COLS; c++) {
+                        float combined = computeCombinedDarknessAlpha(SIDE_DARKNESS_ALPHA[c], bA);
+                        rowAlpha[c] = combined;
+                        rowAlpha[DARKNESS_GRID_COLS - 1 - c] = combined;
+                    }
+                }
+                cachedBottomMessageAlpha = clampedMsg;
+                alphaRecomputeCount++;
+            }
+            if (clampedDanger <= 0f) {
+                if (cachedDopamineDanger != 0f) {
+                    for (int r = 0; r < DARKNESS_GRID_ROWS; r++) {
+                        float[] rowRed = red[r];
+                        for (int c = 0; c < DARKNESS_GRID_COLS; c++) {
+                            rowRed[c] = 0f;
+                        }
+                    }
+                    cachedDopamineDanger = 0f;
+                }
+            } else if (alphaChanged || clampedDanger != cachedDopamineDanger) {
+                for (int r = 0; r < DARKNESS_GRID_ROWS; r++) {
+                    float[] rowAlpha = alpha[r];
+                    float[] rowRed = red[r];
+                    for (int c = 0; c <= DARKNESS_SIDE_COLS; c++) {
+                        float rVal = computeCombinedDarknessRed(
+                                SIDE_DARKNESS_ALPHA[c], rowAlpha[c], clampedDanger);
+                        rowRed[c] = rVal;
+                        rowRed[DARKNESS_GRID_COLS - 1 - c] = rVal;
+                    }
+                }
+                cachedDopamineDanger = clampedDanger;
+                redRecomputeCount++;
+            }
+        }
+    }
 
     /** 左右の闇グラデーションの透明側。 */
     private static final Color DARK_FADE = new Color(0f, 0f, 0f, 0f);
@@ -142,7 +225,8 @@ final class MallHudRenderer {
     private final Color darkBR = new Color();
     private final Color darkTR = new Color();
     private final Color darkTL = new Color();
-    private final float[] darkGridX = new float[DARKNESS_SIDE_COLS * 2 + 2];
+    private final float[] darkGridX = new float[DARKNESS_GRID_COLS];
+    private final EdgeDarknessCache edgeDarknessCache = new EdgeDarknessCache();
     private final float[] hudDividers = new float[8 * 3];
     private int hudDividerCount = 0;
     private final float[] hudStatSeparators = new float[4 * 4];
@@ -1199,29 +1283,38 @@ final class MallHudRenderer {
         }
         int totalCols = darkGridX.length - 1;
         int rows = DARKNESS_BOTTOM_ROWS;
+        edgeDarknessCache.update(bottomMessageAlpha, dopamineDanger);
+        float[][] gridAlpha = edgeDarknessCache.alpha;
+        float[][] gridRed = edgeDarknessCache.red;
+        boolean hasDanger = dopamineDanger > 0f;
         for (int r = 0; r < rows; r++) {
-            float dy0 = totalH * ((float) r / rows);
-            float dy1 = totalH * ((float) (r + 1) / rows);
-            float y0 = bottomY + dy0;
-            float y1 = bottomY + dy1;
-            float bA0 = computeBottomDarknessAlpha(dy0, totalH, bottomMessageAlpha);
-            float bA1 = computeBottomDarknessAlpha(dy1, totalH, bottomMessageAlpha);
+            float y0 = bottomY + totalH * ((float) r / rows);
+            float y1 = bottomY + totalH * ((float) (r + 1) / rows);
+            float[] aRow0 = gridAlpha[r];
+            float[] aRow1 = gridAlpha[r + 1];
+            float[] rRow0 = gridRed[r];
+            float[] rRow1 = gridRed[r + 1];
             for (int c = 0; c < totalCols; c++) {
-                float x0 = darkGridX[c];
-                float x1 = darkGridX[c + 1];
-                float sA0 = computeSideDarknessAlpha(x0, leftX, rightX, MallScreen.SIDE_W);
-                float sA1 = computeSideDarknessAlpha(x1, leftX, rightX, MallScreen.SIDE_W);
-                float aBL = computeCombinedDarknessAlpha(sA0, bA0);
-                float aBR = computeCombinedDarknessAlpha(sA1, bA0);
-                float aTR = computeCombinedDarknessAlpha(sA1, bA1);
-                float aTL = computeCombinedDarknessAlpha(sA0, bA1);
+                float aBL = aRow0[c];
+                float aBR = aRow0[c + 1];
+                float aTR = aRow1[c + 1];
+                float aTL = aRow1[c];
                 if (aBL <= 0.0005f && aBR <= 0.0005f && aTR <= 0.0005f && aTL <= 0.0005f) {
                     continue;
                 }
-                darkBL.set(computeCombinedDarknessRed(sA0, aBL, dopamineDanger), 0f, 0f, aBL);
-                darkBR.set(computeCombinedDarknessRed(sA1, aBR, dopamineDanger), 0f, 0f, aBR);
-                darkTR.set(computeCombinedDarknessRed(sA1, aTR, dopamineDanger), 0f, 0f, aTR);
-                darkTL.set(computeCombinedDarknessRed(sA0, aTL, dopamineDanger), 0f, 0f, aTL);
+                float x0 = darkGridX[c];
+                float x1 = darkGridX[c + 1];
+                if (hasDanger) {
+                    darkBL.set(rRow0[c], 0f, 0f, aBL);
+                    darkBR.set(rRow0[c + 1], 0f, 0f, aBR);
+                    darkTR.set(rRow1[c + 1], 0f, 0f, aTR);
+                    darkTL.set(rRow1[c], 0f, 0f, aTL);
+                } else {
+                    darkBL.set(0f, 0f, 0f, aBL);
+                    darkBR.set(0f, 0f, 0f, aBR);
+                    darkTR.set(0f, 0f, 0f, aTR);
+                    darkTL.set(0f, 0f, 0f, aTL);
+                }
                 shapes.rect(x0, y0, x1 - x0, y1 - y0, darkBL, darkBR, darkTR, darkTL);
             }
         }
