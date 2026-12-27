@@ -4629,21 +4629,21 @@ final class MallOverlayRenderer {
 
         boolean blackout = (floor.event == FloorEvent.BLACKOUT);
         int blackoutRadius = FloorEvent.BLACKOUT_MINIMAP_RADIUS_TILES;
+        int blackoutX0 = Math.max(0, playerX - blackoutRadius);
+        int blackoutY0 = Math.max(0, playerY - blackoutRadius);
+        int blackoutX1 = Math.min(floor.w - 1, playerX + blackoutRadius);
+        int blackoutY1 = Math.min(floor.h - 1, playerY + blackoutRadius);
 
         batch.setColor(Color.WHITE);
         if (blackout) {
             // 停電フロアでは静的キャッシュを壊さずに主人公周囲の矩形だけを切り出して描く（Issue #545）。
-            int x0 = Math.max(0, playerX - blackoutRadius);
-            int y0 = Math.max(0, playerY - blackoutRadius);
-            int x1 = Math.min(floor.w - 1, playerX + blackoutRadius);
-            int y1 = Math.min(floor.h - 1, playerY + blackoutRadius);
-            int srcW = x1 - x0 + 1;
-            int srcH = y1 - y0 + 1;
+            int srcW = blackoutX1 - blackoutX0 + 1;
+            int srcH = blackoutY1 - blackoutY0 + 1;
             if (srcW > 0 && srcH > 0) {
-                float drawX = ox + x0 * cell;
-                float drawY = oy + (floor.h - 1 - y1) * cell;
+                float drawX = ox + blackoutX0 * cell;
+                float drawY = oy + (floor.h - 1 - blackoutY1) * cell;
                 batch.draw(staticTex, drawX, drawY, srcW * cell, srcH * cell,
-                        x0, y0, srcW, srcH, false, false);
+                        blackoutX0, blackoutY0, srcW, srcH, false, false);
             }
         } else {
             batch.draw(staticTex, ox, oy, mapW, mapH);
@@ -4702,31 +4702,45 @@ final class MallOverlayRenderer {
 
         for (Enemy e : enemies) {
             boolean stolenHighlight = e.isThief() && e.hasStolenItems();
+            int tileW = e.tileWidth();
+            int tileH = e.tileHeight();
             if (!stolenHighlight) {
                 if (!visibility.isVisible(e)) {
                     continue;
                 }
-                if (blackout && !FloorEvent.isWithinBlackoutMinimapRadius(playerX, playerY, e.x, e.y)) {
+                if (blackout && !FloorEvent.isAnyTileWithinBlackoutMinimapRadius(
+                        playerX, playerY, e.x, e.y, tileW, tileH)) {
                     continue;
                 }
             }
-            float ex = ox + e.x * cell;
-            float ey = oy + (floor.h - e.y - e.tileHeight()) * cell;
             if (stolenHighlight) {
+                float ex = ox + e.x * cell;
+                float ey = oy + (floor.h - e.y - tileH) * cell;
                 // 盗品所持中の盗み敵は視界外でも専用色（赤橙枠＋明るい金色）で表示する（Issue #180）。
                 batch.setColor(1f, 0.3f, 0.1f, markerAlpha);
                 batch.draw(whitePixel, ex - 2f, ey - 2f, cell + 3f, cell + 3f);
                 batch.setColor(1f, 0.92f, 0.15f, markerAlpha);
                 batch.draw(whitePixel, ex - 1f, ey - 1f, cell + 1f, cell + 1f);
             } else {
+                int drawTileX0 = blackout ? Math.max(e.x, blackoutX0) : e.x;
+                int drawTileY0 = blackout ? Math.max(e.y, blackoutY0) : e.y;
+                int drawTileX1 = blackout ? Math.min(e.x + tileW - 1, blackoutX1) : (e.x + tileW - 1);
+                int drawTileY1 = blackout ? Math.min(e.y + tileH - 1, blackoutY1) : (e.y + tileH - 1);
+                int drawW = drawTileX1 - drawTileX0 + 1;
+                int drawH = drawTileY1 - drawTileY0 + 1;
+                if (drawW <= 0 || drawH <= 0) {
+                    continue;
+                }
+                float ex = ox + drawTileX0 * cell;
+                float ey = oy + (floor.h - 1 - drawTileY1) * cell;
                 if (e.isBoss) {
                     batch.setColor(1f, 0.85f, 0.2f, markerAlpha);
                 } else {
                     batch.setColor(1f, 0.25f, 0.25f, markerAlpha);
                 }
-                // 巨大ボスは2×2分を塗る。
+                // 巨大ボスは2×2分を塗る（停電時は可視矩形内へクリップ、Issue #553）。
                 batch.draw(whitePixel, ex - 1, ey - 1,
-                        cell * e.tileWidth() + 1, cell * e.tileHeight() + 1);
+                        cell * drawW + 1, cell * drawH + 1);
             }
         }
         if (floorNpcs != null) {

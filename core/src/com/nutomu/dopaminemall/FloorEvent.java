@@ -87,4 +87,21 @@ public enum FloorEvent {
         return Math.abs(x - playerX) <= BLACKOUT_MINIMAP_RADIUS_TILES
                 && Math.abs(y - playerY) <= BLACKOUT_MINIMAP_RADIUS_TILES;
     }
+
+    /**
+     * 矩形占有タイル {@code (x, y) .. (x + tileW - 1, y + tileH - 1)} のいずれかが
+     * 停電時のミニマップ可視半径内（主人公中心）に含まれるかを返す（OpenGL非依存・GWT互換、Issue #553）。
+     */
+    public static boolean isAnyTileWithinBlackoutMinimapRadius(
+            int playerX, int playerY, int x, int y, int tileW, int tileH) {
+        int w = Math.max(1, tileW);
+        int h = Math.max(1, tileH);
+        int x1 = x + w - 1;
+        int y1 = y + h - 1;
+        int minX = playerX - BLACKOUT_MINIMAP_RADIUS_TILES;
+        int maxX = playerX + BLACKOUT_MINIMAP_RADIUS_TILES;
+        int minY = playerY - BLACKOUT_MINIMAP_RADIUS_TILES;
+        int maxY = playerY + BLACKOUT_MINIMAP_RADIUS_TILES;
+        return x1 >= minX && x <= maxX && y1 >= minY && y <= maxY;
+    }
 }
