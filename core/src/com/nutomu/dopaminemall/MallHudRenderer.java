@@ -148,15 +148,14 @@ final class MallHudRenderer {
     private final float[] hudStatSeparators = new float[4 * 4];
     private int hudStatSeparatorCount = 0;
 
-    /** 左HUDの縦内訳・装備効果描画で再利用するバッファ（毎フレームの生成回避。Issue #524）。 */
-    private final List<String> hudAtkLines = new ArrayList<String>(6);
-    private final List<String> hudDefLines = new ArrayList<String>(5);
-    private final List<String> hudWeaponEffectLines = new ArrayList<String>(MAX_HUD_WEAPON_EFFECT_LINES);
-    private final List<String> hudArmorEffectLines = new ArrayList<String>(MAX_HUD_ARMOR_EFFECT_LINES);
-    private final List<String> hudEquipScratch = new ArrayList<String>(6);
+    /**
+     * 左・右HUDの低頻度セクション（フロア見出し・ステータス内訳・装備名/効果行・最近のアイテム4件）の
+     * 毎フレーム再計算と文字列生成を避ける統合キャッシュ（Issue #596）。
+     */
+    private final LowFreqHudCache lowFreqCache = new LowFreqHudCache();
 
-    /** HUD 状態異常アイコンバッジのレイアウト再利用バッファ（Issue #147）。 */
-    private static final int MAX_STATUS_BADGES = StatusEffect.Kind.values().length;
+    /** HUD 状態異常アイコンバッジのレイアウト再利用バッファ（Issue #147 / #596・#597 KINDS共有）。 */
+    private static final int MAX_STATUS_BADGES = StatusEffect.KINDS.length;
     private static final float STATUS_BADGE_H = 20f;
     private static final float STATUS_BADGE_PAD_X = 6f;
     private static final float STATUS_BADGE_GAP_X = 5f;
@@ -336,6 +335,286 @@ final class MallHudRenderer {
         }
     }
 
+    /**
+     * HUD の重い低頻度セクション（フロア見出し・ステータス内訳・装備名と効果行・最近のアイテム先頭4件）を
+     * 単一キャッシュで保持し、キー変化時のみ再構築するクラス（Issue #596・2分割案）。
+     * <ul>
+     *   <li>HP / DP% / ターン / 所持金 / 状態異常バッジ等の高頻度・軽量行は毎フレーム直接描画し、
+     *       キャッシュのキー管理対象から外す。</li>
+     *   <li>DP キーには丸め%ではなく {@link GameRules#dopamineBoostPercent(float)} を含め、
+     *       100.0%→100.4% のように丸め値が同一でも補正段階が変わる境界へ追従する。</li>
+     *   <li>装備キーには参照・強化値に加え、{@code effects} の各要素と
+     *       {@code comboEffect} / {@code comboBonusPercent} を含め、インプレース変更へ追従する。</li>
+     * </ul>
+     */
+    static final class LowFreqHudCache {
+        static final int MAX_RECENT_ITEMS = 4;
+
+        private boolean initialized = false;
+        private boolean cachedJapanese;
+        private int cachedFloorNumber;
+        private FloorType cachedFloorType;
+        private boolean cachedBossFloor;
+        private int cachedBaseAttack;
+        private int cachedBaseDefense;
+        private int cachedPlayerLevel;
+        private int cachedDopamineBoostPercent;
+        private boolean cachedHasDebugAtkOverride;
+        private int cachedDebugAtkOverride;
+        private boolean cachedHasDebugDefOverride;
+        private int cachedDebugDefOverride;
+
+        private Item cachedWeaponRef;
+        private Item.Kind cachedWeaponKind;
+        private int cachedWeaponEnhanceLevel;
+        private ComboEffect cachedWeaponComboEffect;
+        private int cachedWeaponComboBonusPercent;
+        private final List<ItemEffect> cachedWeaponEffects = new ArrayList<ItemEffect>(4);
+
+        private Item cachedArmorRef;
+        private Item.Kind cachedArmorKind;
+        private int cachedArmorEnhanceLevel;
+        private ComboEffect cachedArmorComboEffect;
+        private int cachedArmorComboBonusPercent;
+        private final List<ItemEffect> cachedArmorEffects = new ArrayList<ItemEffect>(4);
+
+        private int cachedRecentCount;
+        private final Item.Kind[] cachedRecentKinds = new Item.Kind[MAX_RECENT_ITEMS];
+        private final String[] cachedRecentActions = new String[MAX_RECENT_ITEMS];
+
+        // 再構築結果（drawHud から直接参照する）
+        String floorHeaderLine = "";
+        String floorThemeLine = "";
+        GameRules.StatusBreakdown statusBreakdown;
+        String atkTitle = "";
+        String defTitle = "";
+        String defTotalText = "";
+        final List<String> atkLines = new ArrayList<String>(6);
+        final List<String> defLines = new ArrayList<String>(5);
+        String weaponLine = "";
+        final List<String> weaponEffectLines = new ArrayList<String>(MAX_HUD_WEAPON_EFFECT_LINES);
+        String armorLine = "";
+        final List<String> armorEffectLines = new ArrayList<String>(MAX_HUD_ARMOR_EFFECT_LINES);
+        private final List<String> equipScratch = new ArrayList<String>(6);
+        String recentHeader = "";
+        String invEmptyLabel = "";
+        String startMenuHint = "";
+        int recentCount = 0;
+        final String[] recentLines = new String[MAX_RECENT_ITEMS];
+
+        private int rebuildCount = 0;
+
+        /**
+         * 入力スナップショットを比較し、変化があった場合のみ低頻度HUDデータを再構築する。
+         * @return 再構築を行った場合は {@code true}、キャッシュヒットした場合は {@code false}
+         */
+        boolean update(HudState s) {
+            boolean jp = Localization.isJapanese();
+            FloorType floorType = s.floor != null ? s.floor.type : null;
+            int dpBoost = GameRules.dopamineBoostPercent(s.dopamine);
+            boolean hasDbgAtk = s.debugAttackOverride != null;
+            int dbgAtk = hasDbgAtk ? s.debugAttackOverride.intValue() : 0;
+            boolean hasDbgDef = s.debugDefenseOverride != null;
+            int dbgDef = hasDbgDef ? s.debugDefenseOverride.intValue() : 0;
+            int shown = (s.recentActivityKinds != null && s.recentActivityActions != null)
+                    ? Math.min(MAX_RECENT_ITEMS,
+                            Math.min(s.recentActivityKinds.size(), s.recentActivityActions.size()))
+                    : 0;
+
+            if (initialized
+                    && jp == cachedJapanese
+                    && s.floorNumber == cachedFloorNumber
+                    && floorType == cachedFloorType
+                    && s.bossFloor == cachedBossFloor
+                    && s.baseAttack == cachedBaseAttack
+                    && s.baseDefense == cachedBaseDefense
+                    && s.playerLevel == cachedPlayerLevel
+                    && dpBoost == cachedDopamineBoostPercent
+                    && hasDbgAtk == cachedHasDebugAtkOverride
+                    && dbgAtk == cachedDebugAtkOverride
+                    && hasDbgDef == cachedHasDebugDefOverride
+                    && dbgDef == cachedDebugDefOverride
+                    && matchesEquip(s.equippedWeapon, cachedWeaponRef, cachedWeaponKind,
+                            cachedWeaponEnhanceLevel, cachedWeaponComboEffect,
+                            cachedWeaponComboBonusPercent, cachedWeaponEffects)
+                    && matchesEquip(s.equippedArmor, cachedArmorRef, cachedArmorKind,
+                            cachedArmorEnhanceLevel, cachedArmorComboEffect,
+                            cachedArmorComboBonusPercent, cachedArmorEffects)
+                    && matchesRecent(shown, s.recentActivityKinds, s.recentActivityActions)) {
+                return false;
+            }
+
+            // キー保存
+            initialized = true;
+            cachedJapanese = jp;
+            cachedFloorNumber = s.floorNumber;
+            cachedFloorType = floorType;
+            cachedBossFloor = s.bossFloor;
+            cachedBaseAttack = s.baseAttack;
+            cachedBaseDefense = s.baseDefense;
+            cachedPlayerLevel = s.playerLevel;
+            cachedDopamineBoostPercent = dpBoost;
+            cachedHasDebugAtkOverride = hasDbgAtk;
+            cachedDebugAtkOverride = dbgAtk;
+            cachedHasDebugDefOverride = hasDbgDef;
+            cachedDebugDefOverride = dbgDef;
+
+            cachedWeaponRef = s.equippedWeapon;
+            if (s.equippedWeapon != null) {
+                cachedWeaponKind = s.equippedWeapon.kind;
+                cachedWeaponEnhanceLevel = s.equippedWeapon.enhanceLevel;
+                cachedWeaponComboEffect = s.equippedWeapon.comboEffect;
+                cachedWeaponComboBonusPercent = s.equippedWeapon.comboBonusPercent;
+                copyEffects(s.equippedWeapon.effects, cachedWeaponEffects);
+            } else {
+                cachedWeaponKind = null;
+                cachedWeaponEnhanceLevel = 0;
+                cachedWeaponComboEffect = null;
+                cachedWeaponComboBonusPercent = 0;
+                cachedWeaponEffects.clear();
+            }
+
+            cachedArmorRef = s.equippedArmor;
+            if (s.equippedArmor != null) {
+                cachedArmorKind = s.equippedArmor.kind;
+                cachedArmorEnhanceLevel = s.equippedArmor.enhanceLevel;
+                cachedArmorComboEffect = s.equippedArmor.comboEffect;
+                cachedArmorComboBonusPercent = s.equippedArmor.comboBonusPercent;
+                copyEffects(s.equippedArmor.effects, cachedArmorEffects);
+            } else {
+                cachedArmorKind = null;
+                cachedArmorEnhanceLevel = 0;
+                cachedArmorComboEffect = null;
+                cachedArmorComboBonusPercent = 0;
+                cachedArmorEffects.clear();
+            }
+
+            cachedRecentCount = shown;
+            for (int i = 0; i < MAX_RECENT_ITEMS; i++) {
+                if (i < shown) {
+                    cachedRecentKinds[i] = s.recentActivityKinds.get(i);
+                    cachedRecentActions[i] = s.recentActivityActions.get(i);
+                } else {
+                    cachedRecentKinds[i] = null;
+                    cachedRecentActions[i] = null;
+                }
+            }
+
+            // フロア見出し2行
+            floorHeaderLine = Localization.t("hud.floor", s.floorNumber)
+                    + (floorType != null ? " " + floorType.label() : "");
+            String theme = "[" + Enemy.themeName(s.floorNumber) + "]";
+            if (s.bossFloor) {
+                theme += "  " + Localization.t("hud.boss_floor");
+            }
+            floorThemeLine = theme;
+
+            // ステータス内訳
+            statusBreakdown = GameRules.computeStatusBreakdown(
+                    s.baseAttack, s.baseDefense, s.playerLevel,
+                    s.equippedWeapon, s.equippedArmor, s.dopamine,
+                    s.debugAttackOverride, s.debugDefenseOverride);
+            atkTitle = Localization.t("hud.atk_total");
+            defTitle = Localization.t("hud.def_total");
+            defTotalText = String.valueOf(statusBreakdown.defenseTotalRounded);
+            formatAttackBreakdownLines(statusBreakdown, atkLines);
+            formatDefenseBreakdownLines(statusBreakdown, defLines);
+
+            // 武器・防具名と効果行
+            weaponLine = Localization.t("hud.wpn") + ": "
+                    + (s.equippedWeapon != null
+                    ? s.equippedWeapon.kind.label() + Item.formatEnhanceTag(s.equippedWeapon.enhanceLevel)
+                    : "-");
+            formatEquipEffectLines(s.equippedWeapon, MAX_HUD_WEAPON_EFFECT_LINES, weaponEffectLines, equipScratch);
+            armorLine = Localization.t("hud.arm") + ": "
+                    + (s.equippedArmor != null
+                    ? s.equippedArmor.kind.label() + Item.formatEnhanceTag(s.equippedArmor.enhanceLevel)
+                    : "-");
+            formatEquipEffectLines(s.equippedArmor, MAX_HUD_ARMOR_EFFECT_LINES, armorEffectLines, equipScratch);
+
+            // 最近のアイテム先頭4件と固定ラベル
+            recentHeader = Localization.t("hud.recent");
+            invEmptyLabel = Localization.t("inv.empty");
+            startMenuHint = Localization.t("hud.start_menu");
+            recentCount = shown;
+            for (int i = 0; i < MAX_RECENT_ITEMS; i++) {
+                if (i < shown) {
+                    String action = cachedRecentActions[i];
+                    String key = "picked".equals(action) ? "hud.recent_picked"
+                            : "equipped".equals(action) ? "hud.recent_equipped"
+                            : "hud.recent_used";
+                    recentLines[i] = "・" + Localization.t(key, cachedRecentKinds[i].label());
+                } else {
+                    recentLines[i] = null;
+                }
+            }
+
+            rebuildCount++;
+            return true;
+        }
+
+        int rebuildCount() {
+            return rebuildCount;
+        }
+
+        void invalidate() {
+            initialized = false;
+        }
+
+        private static boolean matchesEquip(Item item, Item cachedRef, Item.Kind cachedKind,
+                                            int cachedEnhance, ComboEffect cachedCombo,
+                                            int cachedComboBonus, List<ItemEffect> cachedEffects) {
+            if (item != cachedRef) {
+                return false;
+            }
+            if (item == null) {
+                return true;
+            }
+            if (item.kind != cachedKind
+                    || item.enhanceLevel != cachedEnhance
+                    || (item.comboEffect != cachedCombo && (item.comboEffect == null || !item.comboEffect.equals(cachedCombo)))
+                    || item.comboBonusPercent != cachedComboBonus) {
+                return false;
+            }
+            int size = item.effects.size();
+            if (size != cachedEffects.size()) {
+                return false;
+            }
+            for (int i = 0; i < size; i++) {
+                ItemEffect cur = item.effects.get(i);
+                ItemEffect prev = cachedEffects.get(i);
+                if (cur != prev && (cur == null || !cur.equals(prev))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static void copyEffects(List<ItemEffect> src, List<ItemEffect> dst) {
+            dst.clear();
+            for (int i = 0, n = src.size(); i < n; i++) {
+                dst.add(src.get(i));
+            }
+        }
+
+        private boolean matchesRecent(int shown, List<Item.Kind> kinds, List<String> actions) {
+            if (shown != cachedRecentCount) {
+                return false;
+            }
+            for (int i = 0; i < shown; i++) {
+                if (kinds.get(i) != cachedRecentKinds[i]) {
+                    return false;
+                }
+                String a = actions.get(i);
+                String b = cachedRecentActions[i];
+                if (a != b && (a == null || !a.equals(b))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
     /** テキストを横幅 maxW に収まるよう文字単位で折り返して描く。次の行の y を返す。 */
     private float drawWrapped(float x, float maxW, float y, String text) {
         return drawWrapped(x, maxW, y, text, 24f);
@@ -507,7 +786,7 @@ final class MallHudRenderer {
             BitmapFont badgeFont = Fonts.hudSmallFont;
             float curX = lx;
             float curY = dpRowY - lineH;
-            StatusEffect.Kind[] kinds = StatusEffect.Kind.values();
+            StatusEffect.Kind[] kinds = StatusEffect.KINDS;
             for (int i = 0; i < kinds.length; i++) {
                 StatusEffect.Kind kind = kinds[i];
                 int rem = s.playerStatus.remaining(kind);
@@ -591,17 +870,14 @@ final class MallHudRenderer {
         BitmapFont hudFont = Fonts.hudSmallFont;
         float y = topY - lineH;
         hudFont.setColor(Color.WHITE);
+        // 低頻度セクション（フロア見出し・ステータス内訳・装備効果・最近のアイテム4件）を1キャッシュで更新（Issue #596）
+        lowFreqCache.update(s);
         // フロア情報：階数・フロア種別／テーマ・ボスマーク
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, Localization.t("hud.floor", s.floorNumber)
-                        + " " + s.floor.type.label(), lx, y);
+        hudFont.draw(batch, lowFreqCache.floorHeaderLine, lx, y);
         y -= lineH;
-        String theme = "[" + Enemy.themeName(s.floorNumber) + "]";
-        if (s.bossFloor) {
-            theme += "  " + Localization.t("hud.boss_floor");
-        }
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        hudFont.draw(batch, theme, lx, y);
+        hudFont.draw(batch, lowFreqCache.floorThemeLine, lx, y);
         // フロア情報と区切り線がくっつかないよう余白を広めに取る
         // （2026-12-13、にゅーいちの指摘）。
         y -= 22;
@@ -637,11 +913,8 @@ final class MallHudRenderer {
             }
             y = statusBadgeY[statusBadgeCount - 1] - (STATUS_BADGE_H + 6f);
         }
-        // Lv と 攻撃力・防御力の縦内訳（Issue #524）。計算は #511 と同じ StatusBreakdown を共有する。
-        GameRules.StatusBreakdown bd = GameRules.computeStatusBreakdown(
-                s.baseAttack, s.baseDefense, s.playerLevel,
-                s.equippedWeapon, s.equippedArmor, s.dopamine,
-                s.debugAttackOverride, s.debugDefenseOverride);
+        // Lv と 攻撃力・防御力の縦内訳（Issue #524）。計算は #511 と同じ StatusBreakdown を共有し、低頻度キャッシュから参照する。
+        GameRules.StatusBreakdown bd = lowFreqCache.statusBreakdown;
         // 1行目: Lv <数値>
         String lvLabel = "Lv";
         hudFont.setColor(UiTheme.TEXT_MUTED);
@@ -654,20 +927,19 @@ final class MallHudRenderer {
         // 攻撃力 <合計> ＋ 内訳行（身体能力 / 武器 / 攻撃力強化 / DP効果 / バフ・デバフ）
         // 2回攻撃装備時は #521 の連続攻撃移行まで 5×2 表記（finalAttackDisplay）を維持し、1打減衰の誤認を防ぐ。
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        String atkTitle = Localization.t("hud.atk_total");
-        layout.setText(hudFont, atkTitle);
-        hudFont.draw(batch, atkTitle, lx, y);
+        layout.setText(hudFont, lowFreqCache.atkTitle);
+        hudFont.draw(batch, lowFreqCache.atkTitle, lx, y);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
         hudFont.draw(batch, bd.finalAttackDisplay, lx + layout.width + HUD_STAT_LABEL_GAP, y);
         y -= HUD_SUB_LINE_H;
         float atkTopY = y;
-        formatAttackBreakdownLines(bd, hudAtkLines);
+        List<String> atkLines = lowFreqCache.atkLines;
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        for (int i = 0, n = hudAtkLines.size(); i < n; i++) {
-            hudFont.draw(batch, hudAtkLines.get(i), lx + HUD_SUB_INDENT, y);
+        for (int i = 0, n = atkLines.size(); i < n; i++) {
+            hudFont.draw(batch, atkLines.get(i), lx + HUD_SUB_INDENT, y);
             y -= HUD_SUB_LINE_H;
         }
-        if (!hudAtkLines.isEmpty()) {
+        if (!atkLines.isEmpty()) {
             addHudStatSeparator(lx + 2f, y + 5f,
                     UiTheme.BORDER_HAIRLINE, (atkTopY - y) - 4f);
         }
@@ -675,20 +947,19 @@ final class MallHudRenderer {
 
         // 防御力 <合計> ＋ 内訳行（身体能力 / 防具 / DP効果 / バフ・デバフ）
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        String defTitle = Localization.t("hud.def_total");
-        layout.setText(hudFont, defTitle);
-        hudFont.draw(batch, defTitle, lx, y);
+        layout.setText(hudFont, lowFreqCache.defTitle);
+        hudFont.draw(batch, lowFreqCache.defTitle, lx, y);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, String.valueOf(bd.defenseTotalRounded), lx + layout.width + HUD_STAT_LABEL_GAP, y);
+        hudFont.draw(batch, lowFreqCache.defTotalText, lx + layout.width + HUD_STAT_LABEL_GAP, y);
         y -= HUD_SUB_LINE_H;
         float defTopY = y;
-        formatDefenseBreakdownLines(bd, hudDefLines);
+        List<String> defLines = lowFreqCache.defLines;
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        for (int i = 0, n = hudDefLines.size(); i < n; i++) {
-            hudFont.draw(batch, hudDefLines.get(i), lx + HUD_SUB_INDENT, y);
+        for (int i = 0, n = defLines.size(); i < n; i++) {
+            hudFont.draw(batch, defLines.get(i), lx + HUD_SUB_INDENT, y);
             y -= HUD_SUB_LINE_H;
         }
-        if (!hudDefLines.isEmpty()) {
+        if (!defLines.isEmpty()) {
             addHudStatSeparator(lx + 2f, y + 5f,
                     UiTheme.BORDER_HAIRLINE, (defTopY - y) - 4f);
         }
@@ -700,18 +971,13 @@ final class MallHudRenderer {
         } else {
             hudFont.setColor(UiTheme.TEXT_PRIMARY);
         }
-        y = drawWrapped(lx, lw, y,
-                Localization.t("hud.wpn") + ": "
-                        + (s.equippedWeapon != null
-                        ? s.equippedWeapon.kind.label() + Item.formatEnhanceTag(s.equippedWeapon.enhanceLevel)
-                        : "-"),
-                HUD_SECTION_ROW_H);
-        formatEquipEffectLines(s.equippedWeapon, MAX_HUD_WEAPON_EFFECT_LINES, hudWeaponEffectLines, hudEquipScratch);
-        if (!hudWeaponEffectLines.isEmpty()) {
+        y = drawWrapped(lx, lw, y, lowFreqCache.weaponLine, HUD_SECTION_ROW_H);
+        List<String> wpnEffects = lowFreqCache.weaponEffectLines;
+        if (!wpnEffects.isEmpty()) {
             hudFont.setColor(UiTheme.TEXT_MUTED);
-            for (int i = 0, n = hudWeaponEffectLines.size(); i < n; i++) {
+            for (int i = 0, n = wpnEffects.size(); i < n; i++) {
                 y = drawWrapped(lx + HUD_SUB_INDENT, lw - HUD_SUB_INDENT, y,
-                        hudWeaponEffectLines.get(i), HUD_SUB_LINE_H);
+                        wpnEffects.get(i), HUD_SUB_LINE_H);
             }
         }
         if (s.equippedArmor != null && s.equippedArmor.enhanceLevel < 0) {
@@ -719,18 +985,13 @@ final class MallHudRenderer {
         } else {
             hudFont.setColor(UiTheme.TEXT_PRIMARY);
         }
-        y = drawWrapped(lx, lw, y,
-                Localization.t("hud.arm") + ": "
-                        + (s.equippedArmor != null
-                        ? s.equippedArmor.kind.label() + Item.formatEnhanceTag(s.equippedArmor.enhanceLevel)
-                        : "-"),
-                HUD_SECTION_ROW_H);
-        formatEquipEffectLines(s.equippedArmor, MAX_HUD_ARMOR_EFFECT_LINES, hudArmorEffectLines, hudEquipScratch);
-        if (!hudArmorEffectLines.isEmpty()) {
+        y = drawWrapped(lx, lw, y, lowFreqCache.armorLine, HUD_SECTION_ROW_H);
+        List<String> armEffects = lowFreqCache.armorEffectLines;
+        if (!armEffects.isEmpty()) {
             hudFont.setColor(UiTheme.TEXT_MUTED);
-            for (int i = 0, n = hudArmorEffectLines.size(); i < n; i++) {
+            for (int i = 0, n = armEffects.size(); i < n; i++) {
                 y = drawWrapped(lx + HUD_SUB_INDENT, lw - HUD_SUB_INDENT, y,
-                        hudArmorEffectLines.get(i), HUD_SUB_LINE_H);
+                        armEffects.get(i), HUD_SUB_LINE_H);
             }
         }
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
@@ -761,28 +1022,23 @@ final class MallHudRenderer {
         ry -= lineH + 4f;
         // 最近のアイテム4件（新しいものが上。拾った／使用／装備）
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        hudFont.draw(batch, Localization.t("hud.recent"), rx, ry);
+        hudFont.draw(batch, lowFreqCache.recentHeader, rx, ry);
         ry -= lineH + 2f;
-        int shown = Math.min(4, s.recentActivityKinds.size());
+        int shown = lowFreqCache.recentCount;
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
         for (int i = 0; i < shown; i++) {
-            String action = s.recentActivityActions.get(i);
-            String key = "picked".equals(action) ? "hud.recent_picked"
-                    : "equipped".equals(action) ? "hud.recent_equipped"
-                    : "hud.recent_used";
-            ry = drawWrapped(rx, rw, ry, "・" + Localization.t(key,
-                    s.recentActivityKinds.get(i).label()));
+            ry = drawWrapped(rx, rw, ry, lowFreqCache.recentLines[i]);
             ry -= 2f;
         }
         if (shown == 0) {
             hudFont.setColor(UiTheme.TEXT_MUTED);
-            hudFont.draw(batch, Localization.t("inv.empty"), rx, ry);
+            hudFont.draw(batch, lowFreqCache.invEmptyLabel, rx, ry);
             ry -= lineH;
         }
         // 操作ガイド常時表示は廃止し、初見発見性のため START: メニュー のみ右HUD下部に薄く残す（Issue #176）。
         float hintY = Math.min(ry - 14f, bottomY + 26f);
         hudFont.setColor(UiTheme.TEXT_META);
-        hudFont.draw(batch, Localization.t("hud.start_menu"), rx, hintY);
+        hudFont.draw(batch, lowFreqCache.startMenuHint, rx, hintY);
         hudFont.setColor(Color.WHITE);
         // 区切り線（B案）：whitePixel で同一 SpriteBatch 内に統合描画し、2回目 ShapeRenderer 切替を削減（Issue #427）
         drawHudDividers(s.whitePixel);
