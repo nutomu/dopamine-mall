@@ -26,9 +26,14 @@ SRC_DIR = os.path.join(ROOT, "core", "src")
 OUT = os.path.join(ROOT, "android", "assets", "fonts", "NotoSansJP-subset.ttf")
 CHARS_TXT = os.path.join(ROOT, "tools", "chars.txt")
 
+# ソース未使用だが今後の表示で使う文字（先行収録）。
+# 嬢・館: 案内所の受付嬢・館内放送（Issue #559）、什: 什器（Issue #542）。
+# ここに入れておかないと再生成時に chars.txt から消える。
+EXTRA_CHARS = "嬢館什"
+
 
 def collect_chars():
-    chars = set()
+    chars = set(EXTRA_CHARS)
     for c in range(32, 127):
         chars.add(chr(c))
     for dirpath, _dirnames, filenames in os.walk(SRC_DIR):
