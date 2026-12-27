@@ -86,6 +86,11 @@ public class InfoDeskNpcTest {
         assertTrue("MallScreen must manage InfoDeskNpc separately", screenSrc.contains("InfoDeskNpc infoDeskNpc"));
         assertTrue("MallScreen must invoke talkToInfoDeskNpc()", screenSrc.contains("talkToInfoDeskNpc()"));
         assertTrue("MallScreen must render KIND_INFO_DESK_NPC", screenSrc.contains("KIND_INFO_DESK_NPC"));
+        assertTrue("obtainRenderable must reset r.infoDeskNpc", screenSrc.contains("r.infoDeskNpc = null;"));
+        assertTrue("Warp destination check must guard infoDeskNpc",
+                screenSrc.contains("isInfoDeskNpcAt(warpDest[0], warpDest[1])"));
+        assertTrue("Hit-and-away mid check must guard infoDeskNpc",
+                screenSrc.contains("isInfoDeskNpcAt(midX, midY)"));
     }
 
     private static Floor makeFloor(int w, int h) {

@@ -891,6 +891,7 @@ public class MallScreen implements Screen, InputProcessor {
         r.item = null;
         r.prop = null;
         r.npc = null;
+        r.infoDeskNpc = null;
         r.cart = null;
         r.spanningSprite = null;
         r.shade = 1f;
@@ -2776,6 +2777,7 @@ public class MallScreen implements Screen, InputProcessor {
             int nx = playerX + dx;
             int ny = playerY + dy;
             if (enemyAt(nx, ny) != null || depositNpcs.npcAt(nx, ny) != null
+                    || isInfoDeskNpcAt(nx, ny)
                     || !floor.isWalkable(nx, ny) || floor.cartAt(nx, ny) != null) {
                 break;
             }
@@ -3082,7 +3084,8 @@ public class MallScreen implements Screen, InputProcessor {
                         : new int[]{g.linkX, g.linkY};
                 if (warpDest == null || enemyAt(warpDest[0], warpDest[1]) != null
                         || floor.cartAt(warpDest[0], warpDest[1]) != null
-                        || depositNpcs.npcAt(warpDest[0], warpDest[1]) != null) {
+                        || depositNpcs.npcAt(warpDest[0], warpDest[1]) != null
+                        || isInfoDeskNpcAt(warpDest[0], warpDest[1])) {
                     setMessage(Localization.t("msg.gimmick_warp_blocked"));
                     recordEvent("gimmick_warp_blocked");
                     break;
@@ -3764,7 +3767,8 @@ public class MallScreen implements Screen, InputProcessor {
             boolean midWalkable = floor.isWalkable(midX, midY);
             boolean midHasEnemy = enemyAt(midX, midY) != null;
             boolean midHasCart = floor.cartAt(midX, midY) != null;
-            boolean midHasNpc = depositNpcs != null && depositNpcs.npcAt(midX, midY) != null;
+            boolean midHasNpc = (depositNpcs != null && depositNpcs.npcAt(midX, midY) != null)
+                    || isInfoDeskNpcAt(midX, midY);
             boolean blockedByBossBoundary = isBlockedByBossRoomBoundary(
                     floor, playerX, playerY, nx, ny);
             boolean hasTarget = target != null;
@@ -3800,7 +3804,8 @@ public class MallScreen implements Screen, InputProcessor {
                     floor.isWalkable(midX, midY),
                     enemyAt(midX, midY) != null,
                     floor.cartAt(midX, midY) != null,
-                    depositNpcs != null && depositNpcs.npcAt(midX, midY) != null,
+                    (depositNpcs != null && depositNpcs.npcAt(midX, midY) != null)
+                            || isInfoDeskNpcAt(midX, midY),
                     isBlockedByBossRoomBoundary(floor, playerX, playerY, nx, ny),
                     target != null)) {
                 sfx.playBump();
@@ -6099,7 +6104,8 @@ public class MallScreen implements Screen, InputProcessor {
                 floor.isWalkable(midX, midY),
                 enemyAt(midX, midY) != null,
                 floor.cartAt(midX, midY) != null,
-                depositNpcs != null && depositNpcs.npcAt(midX, midY) != null,
+                (depositNpcs != null && depositNpcs.npcAt(midX, midY) != null)
+                        || isInfoDeskNpcAt(midX, midY),
                 isBlockedByBossRoomBoundary(floor, playerX, playerY, tx, ty),
                 enemyAt(tx, ty) != null);
         return resolveTargetAvailabilityForAction(
