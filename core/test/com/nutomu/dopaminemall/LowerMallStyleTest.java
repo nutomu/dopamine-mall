@@ -131,7 +131,7 @@ public class LowerMallStyleTest {
                             assertTrue("Shop facade decal should be shop-specific sign/window or POSTER",
                                     d == MallScreen.DECAL_POSTER
                                             || (d >= MallScreen.DECAL_WINDOW_BOUTIQUE
-                                                    && d <= MallScreen.DECAL_POSTER_BOUTIQUE));
+                                                    && d <= MallScreen.DECAL_POSTER_BOOKSTORE));
                         }
                     }
                 }
