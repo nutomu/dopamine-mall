@@ -77,6 +77,9 @@ public class BoutiqueInteriorTest {
             Floor.SpanningSprite s = f.spanningSprites.get(i);
             keys.add(s.spriteKey);
             assertTrue(s.spriteKey.startsWith("boutique_"));
+            if (s.spriteKey.endsWith("_shelf")) {
+                assertEquals("Shelves occupy one tile wide", 1, s.tileW);
+            }
             assertTrue("Footprint must stay inside the room",
                     s.x >= 2 && s.eastX() <= 11 && s.y >= 2 && s.southY() <= 9);
             assertTrue("Objects hug the north wall or the island row",
