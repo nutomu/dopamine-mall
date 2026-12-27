@@ -569,4 +569,38 @@ public class ComboEffectTest {
         assertTrue(session.confirmComboStep(session.currentPreview(inv, FloorEvent.NONE)));
         assertFalse(session.replaceCombo());
     }
+
+    @Test
+    public void legacyNullTierWeaponFollowUpTriggersCombatAndOmitsSingleRateLabel() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        // 旧セーブ互換（tier == null）の連続攻撃でも effectiveTier() で解決されること（Issue #536）
+        ComboEffect legacyMatsu = new ComboEffect(ComboEffect.Kind.WEAPON_FOLLOW_UP, 80, null);
+        assertNull(legacyMatsu.tier);
+        assertEquals(ComboEffect.EffectTier.MATSU, legacyMatsu.effectiveTier());
+        assertEquals("連続攻撃（松）", legacyMatsu.label());
+        assertEquals("連続攻撃（松）", legacyMatsu.labelWithRate(0));
+        assertEquals("連続攻撃（松）", legacyMatsu.labelWithRate(10));
+        assertFalse(legacyMatsu.labelWithRate(0).contains("%"));
+
+        ComboEffect legacyUme = new ComboEffect(ComboEffect.Kind.WEAPON_FOLLOW_UP, 10, null);
+        assertEquals(ComboEffect.EffectTier.UME, legacyUme.effectiveTier());
+        assertEquals("連続攻撃（梅）", legacyUme.labelWithRate(0));
+
+        // WeaponCombat.resolveAttackAction が effectiveTier() を使い連続攻撃を発動すること
+        Item weapon = new Item(Item.Kind.BAT, 0, 0);
+        weapon.effects.clear();
+        weapon.comboEffect = legacyMatsu;
+        boolean triggeredMultiHit = false;
+        Random rng = new Random(42L);
+        for (int trial = 0; trial < 200; trial++) {
+            Enemy dummy = Enemy.spawnMob(Enemy.Kind.SHOPLIFTER, 1, 1, 1, new Random(1L));
+            dummy.hp = 9999;
+            WeaponCombat.ActionOutcome outcome = WeaponCombat.resolveAttackAction(10.0, weapon, dummy, 1.0, rng);
+            if (outcome.hits.size() >= 2) {
+                triggeredMultiHit = true;
+                break;
+            }
+        }
+        assertTrue("tier == null の WEAPON_FOLLOW_UP でも戦闘時に連続攻撃が発動すること", triggeredMultiHit);
+    }
 }

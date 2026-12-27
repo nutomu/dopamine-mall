@@ -713,7 +713,7 @@ public final class ComboEffect {
 
     /** 例: {@code HP吸収（梅）(18%)} / {@code 緊急回避（松）(14%)} */
     public String labelWithRate(int comboBonusPercent) {
-        if (kind == Kind.WEAPON_FOLLOW_UP && tier != null) {
+        if (kind == Kind.WEAPON_FOLLOW_UP && effectiveTier() != null) {
             return label();
         }
         return label() + "(" + displayRatePercent(comboBonusPercent) + "%)";
