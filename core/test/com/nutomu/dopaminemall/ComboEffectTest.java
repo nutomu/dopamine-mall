@@ -3,6 +3,7 @@ package com.nutomu.dopaminemall;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
@@ -602,5 +603,111 @@ public class ComboEffectTest {
             }
         }
         assertTrue("tier == null の WEAPON_FOLLOW_UP でも戦闘時に連続攻撃が発動すること", triggeredMultiHit);
+    }
+
+    @Test
+    public void weaponComboSkipsZeroDamageHitAndTriggersVampirismOnPositiveHit() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        MallScreen screen = new MallScreen(null);
+        screen.titleScreen = false;
+        screen.gameOver = false;
+        screen.floorNumber = 1;
+        screen.playerHp = 10;
+        screen.playRng = new Random(1L) {
+            @Override
+            public double nextDouble() {
+                return 0.0;
+            }
+        };
+
+        Item weapon = new Item(Item.Kind.BAT, 0, 0);
+        weapon.comboEffect = new ComboEffect(ComboEffect.Kind.WEAPON_VAMPIRISM, 80, ComboEffect.EffectTier.MATSU);
+        screen.equippedWeapon = weapon;
+
+        Enemy target = Enemy.spawnMob(Enemy.Kind.SHOPLIFTER, 1, 1, 1, new Random(1L));
+        target.hp = 100;
+
+        // 1打目0ダメージ・2打目20ダメージ（landedHits=1）でも2打目のダメージが渡りHP吸収が発動すること（Issue #537）
+        WeaponCombat.ActionOutcome outcome = new WeaponCombat.ActionOutcome(
+                Arrays.asList(
+                        new WeaponCombat.HitOutcome(0, false, false, 0),
+                        new WeaponCombat.HitOutcome(20, false, false, 0)
+                ),
+                20, 1, false, false, 0, 1);
+
+        int expectedHeal = ComboEffect.calcVampirismHeal(20);
+        assertTrue(expectedHeal > 0);
+        int bonusDmg = screen.applyWeaponComboEffects(outcome, target, 1.0);
+        assertEquals(0, bonusDmg);
+        assertEquals("0ダメージ打をスキップして2打目の20ダメージでHP吸収すること",
+                10 + expectedHeal, screen.playerHp);
+        assertEquals(1, screen.weaponComboMessages.size());
+        assertEquals(Localization.t("msg.combo_vampirism", expectedHeal), screen.weaponComboMessages.get(0));
+
+        int beforeLog = screen.messageLog.size();
+        screen.flushWeaponComboMessages();
+        assertEquals(beforeLog + 1, screen.messageLog.size());
+        assertEquals(Localization.t("msg.combo_vampirism", expectedHeal),
+                screen.messageLog.get(screen.messageLog.size() - 1).text);
+    }
+
+    @Test
+    public void weaponComboMultipleTriggersRetainAllMessagesAndReuseBuffer() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+        MallScreen screen = new MallScreen(null);
+        screen.titleScreen = false;
+        screen.gameOver = false;
+        screen.floorNumber = 1;
+        screen.playerHp = 10;
+        screen.playRng = new Random(1L) {
+            @Override
+            public double nextDouble() {
+                return 0.0;
+            }
+        };
+
+        Item weapon = new Item(Item.Kind.BAT, 0, 0);
+        weapon.comboEffect = new ComboEffect(ComboEffect.Kind.WEAPON_VAMPIRISM, 80, ComboEffect.EffectTier.MATSU);
+        screen.equippedWeapon = weapon;
+
+        Enemy target = Enemy.spawnMob(Enemy.Kind.SHOPLIFTER, 1, 1, 1, new Random(1L));
+        target.hp = 200;
+
+        // 複数命中（20ダメージ・40ダメージ）で2回発動した際、両方のログメッセージが上書きされず保持・出力されること（Issue #537）
+        WeaponCombat.ActionOutcome multiHit = new WeaponCombat.ActionOutcome(
+                Arrays.asList(
+                        new WeaponCombat.HitOutcome(20, false, false, 0),
+                        new WeaponCombat.HitOutcome(0, false, false, 0),
+                        new WeaponCombat.HitOutcome(40, false, false, 0)
+                ),
+                60, 2, false, false, 0, 1);
+
+        int heal1 = ComboEffect.calcVampirismHeal(20);
+        int heal2 = ComboEffect.calcVampirismHeal(40);
+        assertTrue(heal1 > 0 && heal2 > heal1);
+
+        screen.applyWeaponComboEffects(multiHit, target, 1.0);
+        assertEquals(Math.min(screen.playerMaxHp(), 10 + heal1 + heal2), screen.playerHp);
+        assertEquals("2回発動した全メッセージが上書きされず保持されること",
+                2, screen.weaponComboMessages.size());
+        assertEquals(Localization.t("msg.combo_vampirism", heal1), screen.weaponComboMessages.get(0));
+        assertEquals(Localization.t("msg.combo_vampirism", heal2), screen.weaponComboMessages.get(1));
+
+        int beforeLog = screen.messageLog.size();
+        screen.flushWeaponComboMessages();
+        assertEquals("flushWeaponComboMessages で2件ともメッセージログへ出力されること",
+                beforeLog + 2, screen.messageLog.size());
+        assertEquals(Localization.t("msg.combo_vampirism", heal1),
+                screen.messageLog.get(beforeLog).text);
+        assertEquals(Localization.t("msg.combo_vampirism", heal2),
+                screen.messageLog.get(beforeLog + 1).text);
+
+        // 次の攻撃で命中なしなら再利用バッファがクリアされること
+        WeaponCombat.ActionOutcome noHit = new WeaponCombat.ActionOutcome(
+                Arrays.asList(new WeaponCombat.HitOutcome(0, false, false, 0)),
+                0, 0, false, false, 0, 0);
+        screen.applyWeaponComboEffects(noHit, target, 1.0);
+        assertTrue("次回の攻撃開始時に再利用バッファがクリアされること",
+                screen.weaponComboMessages.isEmpty());
     }
 }

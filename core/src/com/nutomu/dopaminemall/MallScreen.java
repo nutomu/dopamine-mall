@@ -465,7 +465,9 @@ public class MallScreen implements Screen, InputProcessor {
     String message = "";
     /** メッセージ履歴リングバッファ（最大 MESSAGE_LOG_MAX 件。Issue #177：ログタブで時系列閲覧）。
      * 階遷移では保持し、新規ラン開始・リスタート時のみクリアする。 */
-    private final MessageLog messageLog = new MessageLog(MESSAGE_LOG_MAX);
+    final MessageLog messageLog = new MessageLog(MESSAGE_LOG_MAX);
+    /** 武器組み合わせ効果の発動メッセージ再利用バッファ（Issue #537）。 */
+    final List<String> weaponComboMessages = new ArrayList<String>();
     /** ログ履歴タブを開いているか（Issue #177）。 */
     boolean showLog = false;
     /** ログ履歴画面の先頭表示インデックス（0 = 最古）。開いた瞬間に最下端へ自動スクロールする。 */
@@ -3471,17 +3473,10 @@ public class MallScreen implements Screen, InputProcessor {
         if (outcome.hits.size() >= 2) {
             recordEvent("double_attack");
         }
-        // 武器の組み合わせ効果（Issue #201 / #521）：
+        // 武器の組み合わせ効果（Issue #201 / #521 / #537）：
         // 連続攻撃（WEAPON_FOLLOW_UP）は WeaponCombat 側で攻撃回数として解決済み。
-        // その他の攻撃系効果は命中回数分（landedHits 回）抽選・発動する（麻痺CD/ボス半減・スリ上限2回維持）。
-        String[] weaponComboMsg = new String[1];
-        if (outcome.landedHits > 0) {
-            for (int hitIdx = 0; hitIdx < outcome.landedHits; hitIdx++) {
-                int hitDmg = hitIdx < outcome.hits.size() ? outcome.hits.get(hitIdx).damage : 0;
-                int bonusDmg = applyWeaponComboEffect(target, partMult, hitDmg, weaponComboMsg);
-                damage += bonusDmg;
-            }
-        }
+        // その他の攻撃系効果は実際に命中した各ヒット（hit.damage > 0）に対して抽選・発動する（麻痺CD/ボス半減・スリ上限2回維持）。
+        damage += applyWeaponComboEffects(outcome, target, partMult);
         // ボス戦DP獲得（2026-12-13決定）：攻撃が当たるたびに昂る。
         if (target.isBoss && damage > 0) {
             addDopamine(DOPAMINE_PER_BOSS_HIT);
@@ -3543,9 +3538,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             onEnemyDefeated(target, damage);
         }
-        if (weaponComboMsg[0] != null) {
-            setMessage(weaponComboMsg[0]);
-        }
+        flushWeaponComboMessages();
         if (endTurn) {
             turn++;
             enemyTurn();
@@ -7696,10 +7689,41 @@ public class MallScreen implements Screen, InputProcessor {
      * 盗品はその敵を倒すと必ず落として返す（アイテムドロップの仕様）。
      */
     /**
-     * 武器の組み合わせ効果（Issue #201）を攻撃アクション末尾で1回だけ判定・適用する。
+     * 攻撃結果 {@code outcome} の命中ヒット（{@code hit.damage > 0}）ごとに武器の組み合わせ効果を判定・適用し、
+     * 追加で敵へ与えたダメージ合計を返す（Issue #201 / #521 / #537）。
+     * 発動メッセージは再利用バッファ {@link #weaponComboMessages} に全件蓄積する。
+     */
+    int applyWeaponComboEffects(WeaponCombat.ActionOutcome outcome, Enemy target, double partMult) {
+        weaponComboMessages.clear();
+        if (outcome == null || outcome.hits == null || outcome.hits.isEmpty()) {
+            return 0;
+        }
+        int totalBonus = 0;
+        for (int i = 0; i < outcome.hits.size(); i++) {
+            WeaponCombat.HitOutcome hit = outcome.hits.get(i);
+            if (hit == null || hit.damage <= 0) {
+                continue;
+            }
+            totalBonus += applyWeaponComboEffect(target, partMult, hit.damage, weaponComboMessages);
+        }
+        return totalBonus;
+    }
+
+    /**
+     * {@link #applyWeaponComboEffects} で蓄積した武器組み合わせ効果の発動メッセージを
+     * すべて順にメッセージログ・バナーへ出力する（Issue #537）。
+     */
+    void flushWeaponComboMessages() {
+        for (int i = 0; i < weaponComboMessages.size(); i++) {
+            setMessage(weaponComboMessages.get(i));
+        }
+    }
+
+    /**
+     * 武器の組み合わせ効果（Issue #201 / #521 / #537）を1命中ヒット分だけ判定・適用する。
      * @return 追加で敵へ与えたダメージ量
      */
-    private int applyWeaponComboEffect(Enemy target, double partMult, int dealtDamage, String[] msgOut) {
+    private int applyWeaponComboEffect(Enemy target, double partMult, int dealtDamage, List<String> msgOut) {
         if (equippedWeapon == null || equippedWeapon.comboEffect == null || target == null) {
             return 0;
         }
@@ -7716,7 +7740,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (ce.rollTrigger(bonus, playRng)) {
                     int extra = ComboEffect.calcGuardBreakBonus(target.defense);
                     target.hp = Math.max(0, target.hp - extra);
-                    msgOut[0] = Localization.t("msg.combo_guard_break", extra);
+                    msgOut.add(Localization.t("msg.combo_guard_break", extra));
                     recordEvent("combo_guard_break");
                     return extra;
                 }
@@ -7729,7 +7753,7 @@ public class MallScreen implements Screen, InputProcessor {
                     int heal = ComboEffect.calcVampirismHeal(dealtDamage);
                     if (heal > 0) {
                         playerHp = Math.min(playerMaxHp(), playerHp + heal);
-                        msgOut[0] = Localization.t("msg.combo_vampirism", heal);
+                        msgOut.add(Localization.t("msg.combo_vampirism", heal));
                         recordEvent("combo_vampirism");
                     }
                 }
@@ -7737,7 +7761,7 @@ public class MallScreen implements Screen, InputProcessor {
             case WEAPON_ELATION:
                 if (ce.rollTrigger(bonus, playRng)) {
                     addDopamine(ComboEffect.ELATION_DP_GAIN);
-                    msgOut[0] = Localization.t("msg.combo_elation", ComboEffect.ELATION_DP_GAIN);
+                    msgOut.add(Localization.t("msg.combo_elation", ComboEffect.ELATION_DP_GAIN));
                     recordEvent("combo_elation");
                 }
                 return 0;
@@ -7748,7 +7772,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (ce.rollTrigger(bonus, playRng)) {
                     int extra = ComboEffect.rollShockwaveDamage(playRng);
                     target.hp = Math.max(0, target.hp - extra);
-                    msgOut[0] = Localization.t("msg.combo_shockwave", target.label(), extra);
+                    msgOut.add(Localization.t("msg.combo_shockwave", target.label(), extra));
                     recordEvent("combo_shockwave");
                     return extra;
                 }
@@ -7761,7 +7785,7 @@ public class MallScreen implements Screen, InputProcessor {
                 if (ComboEffect.rollWithRate(rate, playRng)) {
                     target.status.apply(StatusEffect.Kind.PARALYSIS, ComboEffect.PARALYZE_DURATION, false);
                     target.lastComboStunTurn = turn;
-                    msgOut[0] = Localization.t("msg.combo_paralyze", target.label());
+                    msgOut.add(Localization.t("msg.combo_paralyze", target.label()));
                     recordEvent("combo_paralyze");
                 }
                 return 0;
@@ -7774,7 +7798,7 @@ public class MallScreen implements Screen, InputProcessor {
                     playerGold += gold;
                     target.comboStealCount++;
                     recordTitleGoldGained(gold);
-                    msgOut[0] = Localization.t("msg.combo_gold_drop", Localization.formatCurrency(gold));
+                    msgOut.add(Localization.t("msg.combo_gold_drop", Localization.formatCurrency(gold)));
                     recordEvent("combo_gold_drop");
                 }
                 return 0;
