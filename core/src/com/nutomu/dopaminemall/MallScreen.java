@@ -7785,7 +7785,8 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * 防具コンボ被ダメージ軽減系（鉄壁・緊急回避）の純粋判定ヘルパー（Issue #213 単体テスト対象）。
+     * 防具コンボ被ダメージ軽減系（鉄壁・緊急回避）の純粋判定ヘルパー（Issue #213 / #522）。
+     * 防御系のため1ターン制限を設けず被弾ごとに抽選し、段階別の軽減率を適用する。
      */
     static int resolveArmorComboPreDamage(Item armor, int rawDamage, int currentTurn,
             int[] lastArmorComboTurnRef, Random rng, String[] msgOut, String[] eventOut) {
@@ -7797,13 +7798,6 @@ public class MallScreen implements Screen, InputProcessor {
                 && ce.kind != ComboEffect.Kind.ARMOR_EMERGENCY_DODGE) {
             return rawDamage;
         }
-        if (lastArmorComboTurnRef != null && lastArmorComboTurnRef.length > 0
-                && lastArmorComboTurnRef[0] == currentTurn) {
-            return rawDamage;
-        }
-        if (lastArmorComboTurnRef != null && lastArmorComboTurnRef.length > 0) {
-            lastArmorComboTurnRef[0] = currentTurn;
-        }
         if (!ce.rollTrigger(armor.comboBonusPercent, rng)) {
             return rawDamage;
         }
@@ -7814,7 +7808,7 @@ public class MallScreen implements Screen, InputProcessor {
             if (eventOut != null && eventOut.length > 0) {
                 eventOut[0] = "combo_iron_wall";
             }
-            return ComboEffect.calcIronWallDamage(rawDamage);
+            return ComboEffect.calcIronWallDamage(rawDamage, ce.effectiveTier());
         }
         if (msgOut != null && msgOut.length > 0) {
             msgOut[0] = Localization.t("msg.combo_emergency_dodge");
@@ -7826,7 +7820,8 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * 防具の組み合わせ効果のうち被弾後発動系（カウンター・自動再生・興奮防御・トゲ反射）を判定・適用する（1ターン最大1回）。
+     * 防具の組み合わせ効果のうち被弾後発動系（カウンター・自動再生・興奮防御・トゲ反射）を判定・適用する（Issue #522）。
+     * 回復系（自動再生・興奮防御）は1ターン最大1回、反撃系（カウンター・トゲ反射）は被弾ごと抽選。
      */
     private void applyArmorComboPostDamage(Enemy attacker, int incomingDamage, boolean adjacent) {
         if (playerHp <= 0 || equippedArmor == null || equippedArmor.comboEffect == null) {
@@ -7839,7 +7834,8 @@ public class MallScreen implements Screen, InputProcessor {
                 && ce.kind != ComboEffect.Kind.ARMOR_THORNS) {
             return;
         }
-        if (lastArmorComboTurn == turn) {
+        boolean turnLimited = ComboEffect.isArmorTurnLimited(ce.kind);
+        if (turnLimited && lastArmorComboTurn == turn) {
             return;
         }
         if (ce.kind == ComboEffect.Kind.ARMOR_COUNTER
@@ -7850,14 +7846,17 @@ public class MallScreen implements Screen, InputProcessor {
                 && (incomingDamage <= 0 || attacker == null || !attacker.isAlive())) {
             return;
         }
-        lastArmorComboTurn = turn;
+        if (turnLimited) {
+            lastArmorComboTurn = turn;
+        }
         if (!ce.rollTrigger(equippedArmor.comboBonusPercent, playRng)) {
             return;
         }
+        ComboEffect.EffectTier effTier = ce.effectiveTier();
         switch (ce.kind) {
             case ARMOR_COUNTER: {
                 int dmg = ComboEffect.calcCounterDamage(
-                        playerAttackEffective(), attacker.defense, playRng);
+                        playerAttackEffective(), attacker.defense, effTier, playRng);
                 attacker.hp = Math.max(0, attacker.hp - dmg);
                 setMessage(Localization.t("msg.combo_counter", attacker.label(), dmg));
                 recordEvent("combo_counter");
@@ -7866,18 +7865,22 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 break;
             }
-            case ARMOR_AUTO_REGEN:
-                playerHp = Math.min(playerMaxHp(), playerHp + ComboEffect.AUTO_REGEN_HP);
-                setMessage(Localization.t("msg.combo_auto_regen", ComboEffect.AUTO_REGEN_HP));
+            case ARMOR_AUTO_REGEN: {
+                int heal = ComboEffect.autoRegenHp(effTier);
+                playerHp = Math.min(playerMaxHp(), playerHp + heal);
+                setMessage(Localization.t("msg.combo_auto_regen", heal));
                 recordEvent("combo_auto_regen");
                 break;
-            case ARMOR_ADRENALINE:
-                addDopamine(ComboEffect.ADRENALINE_DP_GAIN);
-                setMessage(Localization.t("msg.combo_adrenaline", ComboEffect.ADRENALINE_DP_GAIN));
+            }
+            case ARMOR_ADRENALINE: {
+                int dp = ComboEffect.adrenalineDpGain(effTier);
+                addDopamine(dp);
+                setMessage(Localization.t("msg.combo_adrenaline", dp));
                 recordEvent("combo_adrenaline");
                 break;
+            }
             case ARMOR_THORNS: {
-                int dmg = ComboEffect.calcThornsDamage(incomingDamage);
+                int dmg = ComboEffect.calcThornsDamage(incomingDamage, effTier);
                 attacker.hp = Math.max(0, attacker.hp - dmg);
                 setMessage(Localization.t("msg.combo_thorns", attacker.label(), dmg));
                 recordEvent("combo_thorns");
@@ -7892,17 +7895,13 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * 防具＋その他の「盗難防止」（Issue #201）：盗難・割引シール貼付を確率で防ぐ（1ターン最大1回）。
+     * 防具＋その他の「盗難防止」（Issue #201 / #522）：盗難・割引シール貼付を段階別確率で防ぐ（盗難発生時ごと判定）。
      */
     private boolean tryArmorAntiTheft(Enemy actor) {
         if (equippedArmor == null || equippedArmor.comboEffect == null
                 || equippedArmor.comboEffect.kind != ComboEffect.Kind.ARMOR_ANTI_THEFT) {
             return false;
         }
-        if (lastArmorComboTurn == turn) {
-            return false;
-        }
-        lastArmorComboTurn = turn;
         if (equippedArmor.comboEffect.rollTrigger(equippedArmor.comboBonusPercent, playRng)) {
             setMessage(Localization.t("msg.combo_anti_theft", actor != null ? actor.label() : ""));
             recordEvent("combo_anti_theft");

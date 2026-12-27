@@ -79,10 +79,32 @@ public class ComboEffectTest {
         assertEquals(5.0, lowLowR.triggerRatePercent(0), 1e-6);
         assertEquals(20.0, lowLowR.triggerRatePercent(15), 1e-6);
 
-        ComboEffect lowHighR = new ComboEffect(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 100);
-        assertEquals(15.0, lowHighR.triggerRatePercent(0), 1e-6);
-        assertEquals(30.0, lowHighR.triggerRatePercent(15), 1e-6);
-        assertEquals(30.0, lowHighR.triggerRatePercent(30), 1e-6);
+        // 武器低確率枠の上限確認
+        ComboEffect weaponLowHighR = new ComboEffect(ComboEffect.Kind.WEAPON_PARALYZE, 100);
+        assertEquals(15.0, weaponLowHighR.triggerRatePercent(0), 1e-6);
+        assertEquals(30.0, weaponLowHighR.triggerRatePercent(15), 1e-6);
+        assertEquals(30.0, weaponLowHighR.triggerRatePercent(30), 1e-6);
+
+        // 防具段階別発動率（Issue #522）: 高R帯限定（竹8%/松14% + bonus max 30%）
+        ComboEffect dodgeTake = new ComboEffect(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 75);
+        assertEquals(8.0, dodgeTake.triggerRatePercent(0), 1e-6);
+        assertEquals(23.0, dodgeTake.triggerRatePercent(15), 1e-6);
+        ComboEffect dodgeMatsu = new ComboEffect(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 100);
+        assertEquals(14.0, dodgeMatsu.triggerRatePercent(0), 1e-6);
+        assertEquals(29.0, dodgeMatsu.triggerRatePercent(15), 1e-6);
+        assertEquals(29.0, dodgeMatsu.triggerRatePercent(30), 1e-6);
+
+        // 防具通常3段階（梅15%/竹22%/松30% + bonus max 40%）
+        assertEquals(15.0, new ComboEffect(ComboEffect.Kind.ARMOR_IRON_WALL, 10).triggerRatePercent(0), 1e-6);
+        assertEquals(22.0, new ComboEffect(ComboEffect.Kind.ARMOR_IRON_WALL, 50).triggerRatePercent(0), 1e-6);
+        assertEquals(30.0, new ComboEffect(ComboEffect.Kind.ARMOR_IRON_WALL, 80).triggerRatePercent(0), 1e-6);
+        assertEquals(40.0, new ComboEffect(ComboEffect.Kind.ARMOR_IRON_WALL, 80).triggerRatePercent(15), 1e-6);
+
+        // 防具盗難防止（梅50%/竹75%/松100% + bonus max 100%）
+        assertEquals(50.0, new ComboEffect(ComboEffect.Kind.ARMOR_ANTI_THEFT, 10).triggerRatePercent(0), 1e-6);
+        assertEquals(75.0, new ComboEffect(ComboEffect.Kind.ARMOR_ANTI_THEFT, 50).triggerRatePercent(0), 1e-6);
+        assertEquals(100.0, new ComboEffect(ComboEffect.Kind.ARMOR_ANTI_THEFT, 75).triggerRatePercent(0), 1e-6);
+        assertEquals(100.0, new ComboEffect(ComboEffect.Kind.ARMOR_ANTI_THEFT, 75).triggerRatePercent(15), 1e-6);
     }
 
     @Test
@@ -213,7 +235,7 @@ public class ComboEffectTest {
         armor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 100);
         armor.comboBonusPercent = 15;
         String aLine = MallOverlayRenderer.formatInventoryEffectLine(armor);
-        assertTrue("Expected combo label in armor detail: " + aLine, aLine.contains("[緊急回避(30%)]"));
+        assertTrue("Expected combo label in armor detail: " + aLine, aLine.contains("[緊急回避（松）(29%)]"));
     }
 
     @Test
@@ -254,8 +276,8 @@ public class ComboEffectTest {
         int reduced = MallScreen.resolveArmorComboPreDamage(
                 armor, 10, 42, lastTurn, alwaysProcRng, msgOut, eventOut);
 
-        assertEquals(7, reduced);
-        assertEquals(42, lastTurn[0]);
+        // 鉄壁（松: R100）は40%軽減 -> 10 -> 6
+        assertEquals(6, reduced);
         assertEquals(Localization.t("msg.combo_iron_wall"), msgOut[0]);
         assertEquals("combo_iron_wall", eventOut[0]);
 
@@ -268,17 +290,15 @@ public class ComboEffectTest {
         assertEquals(hitMsg, log.get(0).text);
         assertEquals(Localization.t("msg.combo_iron_wall"), log.get(1).text);
 
-        // 同一ターン内の2回目はスキップされる（1ターン最大1回）
+        // 防御系（鉄壁・緊急回避）は被弾ごと抽選（Issue #522）: 同一ターン内の2回目も発動する
         String[] msgOut2 = new String[1];
         String[] eventOut2 = new String[1];
         int sameTurnDmg = MallScreen.resolveArmorComboPreDamage(
                 armor, 10, 42, lastTurn, alwaysProcRng, msgOut2, eventOut2);
-        assertEquals(10, sameTurnDmg);
-        assertNull(msgOut2[0]);
-        assertNull(eventOut2[0]);
+        assertEquals(6, sameTurnDmg);
+        assertEquals(Localization.t("msg.combo_iron_wall"), msgOut2[0]);
+        assertEquals("combo_iron_wall", eventOut2[0]);
 
-        // リスタート時の lastArmorComboTurn = -1 初期化後は、同じターン番号(42)でも再判定される
-        lastTurn[0] = -1;
         Item dodgeArmor = new Item(Item.Kind.JACKET, 0, 0);
         dodgeArmor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 100);
         dodgeArmor.comboBonusPercent = 15;
@@ -287,7 +307,6 @@ public class ComboEffectTest {
         int dodged = MallScreen.resolveArmorComboPreDamage(
                 dodgeArmor, 10, 42, lastTurn, alwaysProcRng, msgOut3, eventOut3);
         assertEquals(5, dodged);
-        assertEquals(42, lastTurn[0]);
         assertEquals(Localization.t("msg.combo_emergency_dodge"), msgOut3[0]);
         assertEquals("combo_emergency_dodge", eventOut3[0]);
     }
@@ -452,5 +471,102 @@ public class ComboEffectTest {
         assertEquals(0.15, ComboEffect.bonusAttackDamageRatio(ComboEffect.EffectTier.UME), 1e-6);
         assertEquals(0.25, ComboEffect.bonusAttackDamageRatio(ComboEffect.EffectTier.TAKE), 1e-6);
         assertEquals(0.35, ComboEffect.bonusAttackDamageRatio(ComboEffect.EffectTier.MATSU), 1e-6);
+    }
+
+    @Test
+    public void armorTieredEffectsAndTurnLimitsMatchIssue522Consensus() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+
+        // 発動回数制限: 回復系のみ1ターン最大1回、防御・反撃・盗難防止系は被弾／盗難ごと抽選
+        assertTrue(ComboEffect.isArmorTurnLimited(ComboEffect.Kind.ARMOR_AUTO_REGEN));
+        assertTrue(ComboEffect.isArmorTurnLimited(ComboEffect.Kind.ARMOR_ADRENALINE));
+        assertFalse(ComboEffect.isArmorTurnLimited(ComboEffect.Kind.ARMOR_COUNTER));
+        assertFalse(ComboEffect.isArmorTurnLimited(ComboEffect.Kind.ARMOR_IRON_WALL));
+        assertFalse(ComboEffect.isArmorTurnLimited(ComboEffect.Kind.ARMOR_THORNS));
+        assertFalse(ComboEffect.isArmorTurnLimited(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE));
+        assertFalse(ComboEffect.isArmorTurnLimited(ComboEffect.Kind.ARMOR_ANTI_THEFT));
+
+        // 段階別効果量
+        assertEquals(1.15, ComboEffect.counterScale(ComboEffect.EffectTier.TAKE), 1e-6);
+        assertEquals(1.35, ComboEffect.counterScale(ComboEffect.EffectTier.MATSU), 1e-6);
+
+        assertEquals(8, ComboEffect.calcIronWallDamage(10, ComboEffect.EffectTier.UME));   // 20%軽減
+        assertEquals(7, ComboEffect.calcIronWallDamage(10, ComboEffect.EffectTier.TAKE));  // 30%軽減
+        assertEquals(6, ComboEffect.calcIronWallDamage(10, ComboEffect.EffectTier.MATSU)); // 40%軽減
+
+        assertEquals(2, ComboEffect.autoRegenHp(ComboEffect.EffectTier.UME));
+        assertEquals(3, ComboEffect.autoRegenHp(ComboEffect.EffectTier.TAKE));
+        assertEquals(5, ComboEffect.autoRegenHp(ComboEffect.EffectTier.MATSU));
+
+        assertEquals(4, ComboEffect.adrenalineDpGain(ComboEffect.EffectTier.UME));
+        assertEquals(6, ComboEffect.adrenalineDpGain(ComboEffect.EffectTier.TAKE));
+        assertEquals(9, ComboEffect.adrenalineDpGain(ComboEffect.EffectTier.MATSU));
+
+        assertEquals(2, ComboEffect.calcThornsDamage(10, ComboEffect.EffectTier.UME));   // 20%反射
+        assertEquals(3, ComboEffect.calcThornsDamage(10, ComboEffect.EffectTier.TAKE));  // 25%反射
+        assertEquals(4, ComboEffect.calcThornsDamage(10, ComboEffect.EffectTier.MATSU)); // 35%反射
+
+        // 段階付きラベルと段階別説明文（日英）
+        ComboEffect wallMatsu = new ComboEffect(ComboEffect.Kind.ARMOR_IRON_WALL, 80);
+        assertEquals("鉄壁（松）", wallMatsu.label());
+        assertEquals("被弾時のダメージを40%軽減する", wallMatsu.description());
+
+        ComboEffect counterTake = new ComboEffect(ComboEffect.Kind.ARMOR_COUNTER, 80);
+        assertEquals("カウンター（竹）", counterTake.label());
+        assertEquals("被弾時に115%威力で反撃する", counterTake.description());
+
+        ComboEffect regenUme = new ComboEffect(ComboEffect.Kind.ARMOR_AUTO_REGEN, 10);
+        assertEquals("自動再生（梅）", regenUme.label());
+        assertEquals("被弾時にHPを2回復する", regenUme.description());
+
+        // 旧セーブ互換（R < 75 の ARMOR_COUNTER で tier == null）
+        ComboEffect legacyCounter = new ComboEffect(ComboEffect.Kind.ARMOR_COUNTER, 50, null);
+        assertEquals("カウンター", legacyCounter.label());
+        assertEquals(10.0, legacyCounter.triggerRatePercent(0), 1e-6);
+    }
+
+    @Test
+    public void armorHighRarityExclusionAndReplaceGuardPreserveExistingCombo() {
+        // R < 75 の武器（UMBRELLA: R=0）を素材にした防具魔改造はカウンター候補外（null）
+        Item armor = new Item(Item.Kind.JACKET, 0, 0);
+        Item lowWeapon = new Item(Item.Kind.UMBRELLA, 0, 0);
+        assertNull(ComboEffect.fromCustomization(armor, lowWeapon));
+
+        // R >= 75 の武器（DUMBBELL: R=80）を素材にすればカウンター（竹）が生成される
+        Item highWeapon = new Item(Item.Kind.DUMBBELL, 0, 0);
+        ComboEffect highCombo = ComboEffect.fromCustomization(armor, highWeapon);
+        assertNotNull(highCombo);
+        assertEquals(ComboEffect.Kind.ARMOR_COUNTER, highCombo.kind);
+        assertEquals(ComboEffect.EffectTier.TAKE, highCombo.tier);
+
+        // 既存防具に鉄壁が付いている状態で R < 75 武器を素材にしても、replaceComboEffect=true で消されない（安全ガード）
+        ComboEffect existingWall = new ComboEffect(ComboEffect.Kind.ARMOR_IRON_WALL, 50);
+        armor.comboEffect = existingWall;
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(armor);
+        inv.add(lowWeapon);
+
+        CustomShop.Preview prev = CustomShop.preview(armor, lowWeapon, FloorEvent.NONE);
+        assertNotNull(prev);
+        assertEquals(existingWall, prev.existingComboEffect);
+        assertNull(prev.candidateComboEffect);
+        assertFalse(prev.canChooseComboKeepOrReplace);
+
+        CustomShop.Result res = CustomShop.execute(inv, 0, 1, 0, true,
+                null, armor, 5000, FloorEvent.NONE, new Random(1L));
+        assertEquals(CustomShop.Status.OK, res.status);
+        assertEquals("R<75候補外素材で既存の合成効果が消されないこと", existingWall, armor.comboEffect);
+
+        // CustomShopSession でも candidateComboEffect == null 時は replaceCombo が false のまま遷移する
+        Item mat2 = new Item(Item.Kind.UMBRELLA, 0, 0);
+        inv.add(mat2);
+        CustomShopSession session = new CustomShopSession();
+        session.enterCustomize(inv);
+        assertEquals(CustomShop.Status.OK, session.confirmBase(0, inv));
+        assertEquals(CustomShop.Status.OK, session.confirmMaterial(1, inv, FloorEvent.NONE, new Random(2L)));
+        assertNull(session.lockedCandidateCombo());
+        assertFalse(session.replaceCombo());
+        assertTrue(session.confirmComboStep(session.currentPreview(inv, FloorEvent.NONE)));
+        assertFalse(session.replaceCombo());
     }
 }
