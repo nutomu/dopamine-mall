@@ -4314,7 +4314,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 装備交換は持ち物が満杯でも許可する（個数が増えないため。Issue #76）。
      * 使えたら true、何もしなければ false を返す。
      */
-    private boolean useItem(int index) {
+    boolean useItem(int index) {
         return useItem(index, true);
     }
 
@@ -4340,6 +4340,11 @@ public class MallScreen implements Screen, InputProcessor {
         if (it.kind.statusKind != null && it.kind.statusSelf) {
             inventory.remove(index);
             recordRecentActivity(it.kind, "used");
+            if (it.kind.category() == Item.Category.GADGET) {
+                boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+                encyclopedia.titleStats().recordGadgetUse();
+                syncAndSaveTitleProgress(titlesBefore);
+            }
             applyStatusToPlayer(it.kind.statusKind, it.kind.statusDuration);
             turn++;
             enemyTurn();
@@ -6393,7 +6398,7 @@ public class MallScreen implements Screen, InputProcessor {
      * ターンの消費と enemyTurn() は呼び出し側で行う。
      * @return ダーツを投げた場合は true（投げられなかった場合は false）。
      */
-    private boolean throwDartAt(int index, boolean record) {
+    boolean throwDartAt(int index, boolean record) {
         if (gameOver || index < 0 || index >= inventory.size()) {
             return false;
         }
@@ -6410,6 +6415,11 @@ public class MallScreen implements Screen, InputProcessor {
             recordRecent(it.kind);
         }
         recordRecentActivity(it.kind, "used");
+        if (it.kind.category() == Item.Category.GADGET) {
+            boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
+            encyclopedia.titleStats().recordGadgetUse();
+            syncAndSaveTitleProgress(titlesBefore);
+        }
         sfx.play(SoundEffects.Se.ITEM_THROW);
         // 混乱中は遠隔投擲もランダム方向へ逸らし、実際に投げた方向へ向きを更新する（Issue #133）。
         boolean confused = playerStatus.has(StatusEffect.Kind.CONFUSION);

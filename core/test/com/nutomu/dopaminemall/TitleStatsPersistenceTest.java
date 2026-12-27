@@ -377,4 +377,52 @@ public class TitleStatsPersistenceTest {
             Gdx.app = prevApp;
         }
     }
+
+    @Test
+    public void gadgetUseViaSelfAndThrowRecordsStatsAndUnlocksTitle() {
+        InMemoryPreferences prefs = new InMemoryPreferences();
+        Application prevApp = Gdx.app;
+        Gdx.app = new StubApp(prefs);
+        try {
+            TitleTestScreen screen = new TitleTestScreen();
+            screen.encyclopedia.clear();
+            prefs.clear();
+            prefs.flushCount = 0;
+
+            // 1. 自己付与ガジェット（カフェイン錠）使用で gadgetUses が加算されること
+            screen.inventory.clear();
+            screen.inventory.add(new Item(Item.Kind.CAFFEINE, 0, 0));
+            assertTrue(screen.useItem(0));
+            assertEquals(1, screen.encyclopedia.titleStats().gadgetUses());
+
+            // 2. 投擲ガジェット（痴漢ブザー）使用で gadgetUses が加算されること
+            screen.inventory.clear();
+            screen.inventory.add(new Item(Item.Kind.BUZZER, 0, 0));
+            assertTrue(screen.throwDartAt(0, true));
+            assertEquals(2, screen.encyclopedia.titleStats().gadgetUses());
+
+            // 3. 通常遠距離（ダーツ）はガジェットではないため加算されないこと
+            screen.inventory.clear();
+            screen.inventory.add(new Item(Item.Kind.DARTS, 0, 0));
+            assertTrue(screen.throwDartAt(0, true));
+            assertEquals(2, screen.encyclopedia.titleStats().gadgetUses());
+
+            // 4. 50回到達時に GEN_GADGET_50 が即座に解放・保存されること
+            for (int i = 0; i < 47; i++) {
+                screen.encyclopedia.titleStats().recordGadgetUse();
+            }
+            screen.inventory.clear();
+            screen.inventory.add(new Item(Item.Kind.CAFFEINE, 0, 0));
+            assertTrue(screen.useItem(0));
+            assertEquals(50, screen.encyclopedia.titleStats().gadgetUses());
+            assertTrue(screen.encyclopedia.isTitleUnlocked(Encyclopedia.Title.GEN_GADGET_50));
+
+            Encyclopedia restored = new Encyclopedia();
+            restored.loadFromPreferences();
+            assertEquals(50, restored.titleStats().gadgetUses());
+            assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.GEN_GADGET_50));
+        } finally {
+            Gdx.app = prevApp;
+        }
+    }
 }

@@ -250,6 +250,25 @@ public final class Encyclopedia {
         return isCountableForTitles(kind) && kind.minFloor <= TitleStats.LOWER_MAX_FLOOR;
     }
 
+    /** 敵種が中層（51〜80F）の称号母数に含まれるかを返す。 */
+    public static boolean isMiddleFloorEnemy(Enemy.Kind kind) {
+        return isCountableForTitles(kind)
+                && kind.minFloor >= TitleStats.MIDDLE_MIN_FLOOR
+                && kind.minFloor <= TitleStats.MIDDLE_MAX_FLOOR;
+    }
+
+    /** 敵種が上層（81〜89F）の称号母数に含まれるかを返す。 */
+    public static boolean isUpperFloorEnemy(Enemy.Kind kind) {
+        return isCountableForTitles(kind)
+                && kind.minFloor >= TitleStats.UPPER_MIN_FLOOR
+                && kind.minFloor <= TitleStats.UPPER_MAX_FLOOR;
+    }
+
+    /** 敵種が90F以遠（無限階層）の称号母数に含まれるかを返す。 */
+    public static boolean isInfiniteFloorEnemy(Enemy.Kind kind) {
+        return isCountableForTitles(kind) && kind.minFloor >= TitleStats.INFINITE_MIN_FLOOR;
+    }
+
     /** 称号の階層帯カテゴリ（Issue #265：下層30・中層20・上層10・90F以遠100・階層無関係40＋既存6）。 */
     public enum TitleTier {
         NONE,
@@ -363,41 +382,20 @@ public final class Encyclopedia {
                 list.add(new TitleSpec(t.id, t.tier, t.metric, t.requiredValue, true));
             }
         }
-        // 2. 中層20（条件定義登録済み・段階的有効化待ち）
-        int[] midBosses = {59, 64, 69, 74, 79};
-        for (int f : midBosses) {
-            list.add(new TitleSpec("middle_boss_" + f + "f", TitleTier.MIDDLE, Metric.BOSS_FLOOR, f, false));
+        // 2. 中層20（有効化済み）
+        for (Title t : Title.values()) {
+            if (t.tier == TitleTier.MIDDLE) {
+                list.add(new TitleSpec(t.id, t.tier, t.metric, t.requiredValue, true));
+            }
         }
-        int[] midFloors = {60, 70, 80};
-        for (int f : midFloors) {
-            list.add(new TitleSpec("middle_floor_" + f + "f", TitleTier.MIDDLE, Metric.MAX_FLOOR, f, false));
+        // 3. 上層10（有効化済み）
+        for (Title t : Title.values()) {
+            if (t.tier == TitleTier.UPPER) {
+                list.add(new TitleSpec(t.id, t.tier, t.metric, t.requiredValue, true));
+            }
         }
-        list.add(new TitleSpec("middle_seen_5", TitleTier.MIDDLE, Metric.MIDDLE_SEEN_KINDS, 5, false));
-        list.add(new TitleSpec("middle_seen_all", TitleTier.MIDDLE, Metric.MIDDLE_SEEN_ALL, 1, false));
-        list.add(new TitleSpec("middle_defeated_5", TitleTier.MIDDLE, Metric.MIDDLE_DEFEATED_KINDS, 5, false));
-        list.add(new TitleSpec("middle_defeated_all", TitleTier.MIDDLE, Metric.MIDDLE_DEFEATED_ALL, 1, false));
-        list.add(new TitleSpec("middle_mastered_5", TitleTier.MIDDLE, Metric.MIDDLE_MASTERED_KINDS, 5, false));
-        list.add(new TitleSpec("middle_mastered_all", TitleTier.MIDDLE, Metric.MIDDLE_MASTERED_ALL, 1, false));
-        list.add(new TitleSpec("middle_kills_100", TitleTier.MIDDLE, Metric.MIDDLE_KILLS, 100, false));
-        list.add(new TitleSpec("middle_kills_300", TitleTier.MIDDLE, Metric.MIDDLE_KILLS, 300, false));
-        list.add(new TitleSpec("middle_gold_100k", TitleTier.MIDDLE, Metric.MIDDLE_GOLD, 100000L, false));
-        list.add(new TitleSpec("middle_dp200", TitleTier.MIDDLE, Metric.MIDDLE_DP200, 1, false));
-        list.add(new TitleSpec("middle_dp150_boss", TitleTier.MIDDLE, Metric.MIDDLE_DP150_BOSS, 1, false));
-        list.add(new TitleSpec("middle_no_damage", TitleTier.MIDDLE, Metric.MIDDLE_NO_DAMAGE_CLEAR, 1, false));
 
-        // 3. 上層10（条件定義登録済み・段階的有効化待ち）
-        list.add(new TitleSpec("upper_boss_84f", TitleTier.UPPER, Metric.BOSS_FLOOR, 84, false));
-        list.add(new TitleSpec("upper_boss_89f", TitleTier.UPPER, Metric.BOSS_FLOOR, 89, false));
-        list.add(new TitleSpec("upper_floor_85f", TitleTier.UPPER, Metric.MAX_FLOOR, 85, false));
-        list.add(new TitleSpec("upper_seen_5", TitleTier.UPPER, Metric.UPPER_SEEN_KINDS, 5, false));
-        list.add(new TitleSpec("upper_seen_all", TitleTier.UPPER, Metric.UPPER_SEEN_ALL, 1, false));
-        list.add(new TitleSpec("upper_defeated_5", TitleTier.UPPER, Metric.UPPER_DEFEATED_KINDS, 5, false));
-        list.add(new TitleSpec("upper_defeated_all", TitleTier.UPPER, Metric.UPPER_DEFEATED_ALL, 1, false));
-        list.add(new TitleSpec("upper_mastered_5", TitleTier.UPPER, Metric.UPPER_MASTERED_KINDS, 5, false));
-        list.add(new TitleSpec("upper_mastered_all", TitleTier.UPPER, Metric.UPPER_MASTERED_ALL, 1, false));
-        list.add(new TitleSpec("upper_kills_100", TitleTier.UPPER, Metric.UPPER_KILLS, 100, false));
-
-        // 4. 90F以遠100（段階制・入口からの到達距離読み替え対応）
+        // 4. 90F以遠100（段階制・入口からの到達距離読み替え対応・次段階で有効化予定）
         int[] infDistSteps = {90, 95, 100, 110, 120, 150, 200, 300, 500, 1000};
         for (int d : infDistSteps) {
             list.add(new TitleSpec("inf_dist_" + d, TitleTier.INFINITE, Metric.INFINITE_DISTANCE, d, false));
@@ -445,50 +443,11 @@ public final class Encyclopedia {
             list.add(new TitleSpec("inf_entries_" + n, TitleTier.INFINITE, Metric.INFINITE_ENTRIES, n, false));
         }
 
-        // 5. 階層無関係40（段階制）
-        int[] runSteps = {1, 5, 10, 30, 50, 100};
-        for (int n : runSteps) {
-            list.add(new TitleSpec("gen_runs_" + n, TitleTier.GENERAL, Metric.TOTAL_RUNS, n, false));
-        }
-        int[] totalKillSteps = {100, 500, 1000, 3000, 10000};
-        for (int n : totalKillSteps) {
-            list.add(new TitleSpec("gen_kills_" + n, TitleTier.GENERAL, Metric.TOTAL_KILLS, n, false));
-        }
-        long[] totalGoldSteps = {50000L, 200000L, 1000000L, 5000000L, 20000000L};
-        for (long g : totalGoldSteps) {
-            list.add(new TitleSpec("gen_gold_" + g, TitleTier.GENERAL, Metric.TOTAL_GOLD, g, false));
-        }
-        int[] customSteps = {10, 30, 100};
-        for (int n : customSteps) {
-            list.add(new TitleSpec("gen_custom_" + n, TitleTier.GENERAL, Metric.CUSTOM_SHOP_USES, n, false));
-        }
-        int[] resellerSteps = {10, 30, 100};
-        for (int n : resellerSteps) {
-            list.add(new TitleSpec("gen_reseller_" + n, TitleTier.GENERAL, Metric.RESELLER_USES, n, false));
-        }
-        int[] saleSteps = {20, 50, 100};
-        for (int n : saleSteps) {
-            list.add(new TitleSpec("gen_timesale_" + n, TitleTier.GENERAL, Metric.TIME_SALE_PURCHASES, n, false));
-        }
-        int[] gadgetSteps = {50, 150, 300};
-        for (int n : gadgetSteps) {
-            list.add(new TitleSpec("gen_gadget_" + n, TitleTier.GENERAL, Metric.GADGET_USES, n, false));
-        }
-        int[] throwSteps = {30, 100, 300};
-        for (int n : throwSteps) {
-            list.add(new TitleSpec("gen_throw_" + n, TitleTier.GENERAL, Metric.THROW_KILLS, n, false));
-        }
-        int[] totalDp200Steps = {1, 10, 50};
-        for (int n : totalDp200Steps) {
-            list.add(new TitleSpec("gen_dp200_" + n, TitleTier.GENERAL, Metric.TOTAL_DP200, n, false));
-        }
-        int[] totalDp150BossSteps = {1, 5, 20};
-        for (int n : totalDp150BossSteps) {
-            list.add(new TitleSpec("gen_dp150_boss_" + n, TitleTier.GENERAL, Metric.TOTAL_DP150_BOSS, n, false));
-        }
-        int[] streakSteps = {10, 20, 30};
-        for (int n : streakSteps) {
-            list.add(new TitleSpec("gen_dp100_streak_" + n, TitleTier.GENERAL, Metric.DP100_CLEAR_STREAK, n, false));
+        // 5. 階層無関係40（有効化済み）
+        for (Title t : Title.values()) {
+            if (t.tier == TitleTier.GENERAL) {
+                list.add(new TitleSpec(t.id, t.tier, t.metric, t.requiredValue, true));
+            }
         }
         return Collections.unmodifiableList(list);
     }
@@ -582,7 +541,153 @@ public final class Encyclopedia {
         LOWER_DP0_RECOVER("lower_dp0_recover", TitleTier.LOWER, "title.lower_dp0_recover", "title.lower_dp0_recover_cond", "title.buff_hp1_gold100",
                 Metric.LOWER_DP0_RECOVERY, 1, 100, 1, 0f),
         LOWER_NO_DAMAGE("lower_no_damage", TitleTier.LOWER, "title.lower_no_damage", "title.lower_no_damage_cond", "title.buff_hp2",
-                Metric.LOWER_NO_DAMAGE_CLEAR, 1, 0, 2, 0f);
+                Metric.LOWER_NO_DAMAGE_CLEAR, 1, 0, 2, 0f),
+
+        // 中層20称号（Issue #265 段階有効化）
+        MIDDLE_BOSS_59F("middle_boss_59f", TitleTier.MIDDLE, "title.middle_boss_59f", "title.middle_boss_59f_cond", "title.buff_hp1",
+                Metric.BOSS_FLOOR, 59, 0, 1, 0f),
+        MIDDLE_BOSS_64F("middle_boss_64f", TitleTier.MIDDLE, "title.middle_boss_64f", "title.middle_boss_64f_cond", "title.buff_gold100",
+                Metric.BOSS_FLOOR, 64, 100, 0, 0f),
+        MIDDLE_BOSS_69F("middle_boss_69f", TitleTier.MIDDLE, "title.middle_boss_69f", "title.middle_boss_69f_cond", "title.buff_hp2",
+                Metric.BOSS_FLOOR, 69, 0, 2, 0f),
+        MIDDLE_BOSS_74F("middle_boss_74f", TitleTier.MIDDLE, "title.middle_boss_74f", "title.middle_boss_74f_cond", "title.buff_dp10",
+                Metric.BOSS_FLOOR, 74, 0, 0, 10f),
+        MIDDLE_BOSS_79F("middle_boss_79f", TitleTier.MIDDLE, "title.middle_boss_79f", "title.middle_boss_79f_cond", "title.buff_hp2_gold150",
+                Metric.BOSS_FLOOR, 79, 150, 2, 0f),
+        MIDDLE_FLOOR_60F("middle_floor_60f", TitleTier.MIDDLE, "title.middle_floor_60f", "title.middle_floor_60f_cond", "title.buff_gold100",
+                Metric.MAX_FLOOR, 60, 100, 0, 0f),
+        MIDDLE_FLOOR_70F("middle_floor_70f", TitleTier.MIDDLE, "title.middle_floor_70f", "title.middle_floor_70f_cond", "title.buff_dp5",
+                Metric.MAX_FLOOR, 70, 0, 0, 5f),
+        MIDDLE_FLOOR_80F("middle_floor_80f", TitleTier.MIDDLE, "title.middle_floor_80f", "title.middle_floor_80f_cond", "title.buff_hp2",
+                Metric.MAX_FLOOR, 80, 0, 2, 0f),
+        MIDDLE_SEEN_5("middle_seen_5", TitleTier.MIDDLE, "title.middle_seen_5", "title.middle_seen_5_cond", "title.buff_gold100",
+                Metric.MIDDLE_SEEN_KINDS, 5, 100, 0, 0f),
+        MIDDLE_SEEN_ALL("middle_seen_all", TitleTier.MIDDLE, "title.middle_seen_all", "title.middle_seen_all_cond", "title.buff_gold200",
+                Metric.MIDDLE_SEEN_ALL, 1, 200, 0, 0f),
+        MIDDLE_DEFEATED_5("middle_defeated_5", TitleTier.MIDDLE, "title.middle_defeated_5", "title.middle_defeated_5_cond", "title.buff_hp1",
+                Metric.MIDDLE_DEFEATED_KINDS, 5, 0, 1, 0f),
+        MIDDLE_DEFEATED_ALL("middle_defeated_all", TitleTier.MIDDLE, "title.middle_defeated_all", "title.middle_defeated_all_cond", "title.buff_hp3",
+                Metric.MIDDLE_DEFEATED_ALL, 1, 0, 3, 0f),
+        MIDDLE_MASTERED_5("middle_mastered_5", TitleTier.MIDDLE, "title.middle_mastered_5", "title.middle_mastered_5_cond", "title.buff_dp5",
+                Metric.MIDDLE_MASTERED_KINDS, 5, 0, 0, 5f),
+        MIDDLE_MASTERED_ALL("middle_mastered_all", TitleTier.MIDDLE, "title.middle_mastered_all", "title.middle_mastered_all_cond", "title.buff_hp2_gold150",
+                Metric.MIDDLE_MASTERED_ALL, 1, 150, 2, 0f),
+        MIDDLE_KILLS_100("middle_kills_100", TitleTier.MIDDLE, "title.middle_kills_100", "title.middle_kills_100_cond", "title.buff_hp1",
+                Metric.MIDDLE_KILLS, 100, 0, 1, 0f),
+        MIDDLE_KILLS_300("middle_kills_300", TitleTier.MIDDLE, "title.middle_kills_300", "title.middle_kills_300_cond", "title.buff_hp3",
+                Metric.MIDDLE_KILLS, 300, 0, 3, 0f),
+        MIDDLE_GOLD_100K("middle_gold_100k", TitleTier.MIDDLE, "title.middle_gold_100k", "title.middle_gold_100k_cond", "title.buff_gold200",
+                Metric.MIDDLE_GOLD, 100000L, 200, 0, 0f),
+        MIDDLE_DP200("middle_dp200", TitleTier.MIDDLE, "title.middle_dp200", "title.middle_dp200_cond", "title.buff_dp10",
+                Metric.MIDDLE_DP200, 1, 0, 0, 10f),
+        MIDDLE_DP150_BOSS("middle_dp150_boss", TitleTier.MIDDLE, "title.middle_dp150_boss", "title.middle_dp150_boss_cond", "title.buff_hp1_gold100",
+                Metric.MIDDLE_DP150_BOSS, 1, 100, 1, 0f),
+        MIDDLE_NO_DAMAGE("middle_no_damage", TitleTier.MIDDLE, "title.middle_no_damage", "title.middle_no_damage_cond", "title.buff_hp2",
+                Metric.MIDDLE_NO_DAMAGE_CLEAR, 1, 0, 2, 0f),
+
+        // 上層10称号（Issue #265 段階有効化）
+        UPPER_BOSS_84F("upper_boss_84f", TitleTier.UPPER, "title.upper_boss_84f", "title.upper_boss_84f_cond", "title.buff_hp2",
+                Metric.BOSS_FLOOR, 84, 0, 2, 0f),
+        UPPER_BOSS_89F("upper_boss_89f", TitleTier.UPPER, "title.upper_boss_89f", "title.upper_boss_89f_cond", "title.buff_hp2_gold150",
+                Metric.BOSS_FLOOR, 89, 150, 2, 0f),
+        UPPER_FLOOR_85F("upper_floor_85f", TitleTier.UPPER, "title.upper_floor_85f", "title.upper_floor_85f_cond", "title.buff_dp10",
+                Metric.MAX_FLOOR, 85, 0, 0, 10f),
+        UPPER_SEEN_5("upper_seen_5", TitleTier.UPPER, "title.upper_seen_5", "title.upper_seen_5_cond", "title.buff_gold150",
+                Metric.UPPER_SEEN_KINDS, 5, 150, 0, 0f),
+        UPPER_SEEN_ALL("upper_seen_all", TitleTier.UPPER, "title.upper_seen_all", "title.upper_seen_all_cond", "title.buff_gold200",
+                Metric.UPPER_SEEN_ALL, 1, 200, 0, 0f),
+        UPPER_DEFEATED_5("upper_defeated_5", TitleTier.UPPER, "title.upper_defeated_5", "title.upper_defeated_5_cond", "title.buff_hp2",
+                Metric.UPPER_DEFEATED_KINDS, 5, 0, 2, 0f),
+        UPPER_DEFEATED_ALL("upper_defeated_all", TitleTier.UPPER, "title.upper_defeated_all", "title.upper_defeated_all_cond", "title.buff_hp3",
+                Metric.UPPER_DEFEATED_ALL, 1, 0, 3, 0f),
+        UPPER_MASTERED_5("upper_mastered_5", TitleTier.UPPER, "title.upper_mastered_5", "title.upper_mastered_5_cond", "title.buff_dp5",
+                Metric.UPPER_MASTERED_KINDS, 5, 0, 0, 5f),
+        UPPER_MASTERED_ALL("upper_mastered_all", TitleTier.UPPER, "title.upper_mastered_all", "title.upper_mastered_all_cond", "title.buff_hp2_gold150",
+                Metric.UPPER_MASTERED_ALL, 1, 150, 2, 0f),
+        UPPER_KILLS_100("upper_kills_100", TitleTier.UPPER, "title.upper_kills_100", "title.upper_kills_100_cond", "title.buff_hp3",
+                Metric.UPPER_KILLS, 100, 0, 3, 0f),
+
+        // 階層無関係40称号（Issue #265 段階有効化）
+        GEN_RUNS_1("gen_runs_1", TitleTier.GENERAL, "title.gen_runs_1", "title.gen_runs_1_cond", "title.buff_gold100",
+                Metric.TOTAL_RUNS, 1, 100, 0, 0f),
+        GEN_RUNS_5("gen_runs_5", TitleTier.GENERAL, "title.gen_runs_5", "title.gen_runs_5_cond", "title.buff_dp5",
+                Metric.TOTAL_RUNS, 5, 0, 0, 5f),
+        GEN_RUNS_10("gen_runs_10", TitleTier.GENERAL, "title.gen_runs_10", "title.gen_runs_10_cond", "title.buff_hp1",
+                Metric.TOTAL_RUNS, 10, 0, 1, 0f),
+        GEN_RUNS_30("gen_runs_30", TitleTier.GENERAL, "title.gen_runs_30", "title.gen_runs_30_cond", "title.buff_gold150",
+                Metric.TOTAL_RUNS, 30, 150, 0, 0f),
+        GEN_RUNS_50("gen_runs_50", TitleTier.GENERAL, "title.gen_runs_50", "title.gen_runs_50_cond", "title.buff_hp2",
+                Metric.TOTAL_RUNS, 50, 0, 2, 0f),
+        GEN_RUNS_100("gen_runs_100", TitleTier.GENERAL, "title.gen_runs_100", "title.gen_runs_100_cond", "title.buff_hp2_gold150",
+                Metric.TOTAL_RUNS, 100, 150, 2, 0f),
+        GEN_KILLS_100("gen_kills_100", TitleTier.GENERAL, "title.gen_kills_100", "title.gen_kills_100_cond", "title.buff_hp1",
+                Metric.TOTAL_KILLS, 100, 0, 1, 0f),
+        GEN_KILLS_500("gen_kills_500", TitleTier.GENERAL, "title.gen_kills_500", "title.gen_kills_500_cond", "title.buff_hp1_gold100",
+                Metric.TOTAL_KILLS, 500, 100, 1, 0f),
+        GEN_KILLS_1000("gen_kills_1000", TitleTier.GENERAL, "title.gen_kills_1000", "title.gen_kills_1000_cond", "title.buff_hp2",
+                Metric.TOTAL_KILLS, 1000, 0, 2, 0f),
+        GEN_KILLS_3000("gen_kills_3000", TitleTier.GENERAL, "title.gen_kills_3000", "title.gen_kills_3000_cond", "title.buff_hp2_gold150",
+                Metric.TOTAL_KILLS, 3000, 150, 2, 0f),
+        GEN_KILLS_10000("gen_kills_10000", TitleTier.GENERAL, "title.gen_kills_10000", "title.gen_kills_10000_cond", "title.buff_hp3",
+                Metric.TOTAL_KILLS, 10000, 0, 3, 0f),
+        GEN_GOLD_50000("gen_gold_50000", TitleTier.GENERAL, "title.gen_gold_50000", "title.gen_gold_50000_cond", "title.buff_gold100",
+                Metric.TOTAL_GOLD, 50000L, 100, 0, 0f),
+        GEN_GOLD_200000("gen_gold_200000", TitleTier.GENERAL, "title.gen_gold_200000", "title.gen_gold_200000_cond", "title.buff_gold150",
+                Metric.TOTAL_GOLD, 200000L, 150, 0, 0f),
+        GEN_GOLD_1000000("gen_gold_1000000", TitleTier.GENERAL, "title.gen_gold_1000000", "title.gen_gold_1000000_cond", "title.buff_gold200",
+                Metric.TOTAL_GOLD, 1000000L, 200, 0, 0f),
+        GEN_GOLD_5000000("gen_gold_5000000", TitleTier.GENERAL, "title.gen_gold_5000000", "title.gen_gold_5000000_cond", "title.buff_hp1_gold100",
+                Metric.TOTAL_GOLD, 5000000L, 100, 1, 0f),
+        GEN_GOLD_20000000("gen_gold_20000000", TitleTier.GENERAL, "title.gen_gold_20000000", "title.gen_gold_20000000_cond", "title.buff_hp2_gold150",
+                Metric.TOTAL_GOLD, 20000000L, 150, 2, 0f),
+        GEN_CUSTOM_10("gen_custom_10", TitleTier.GENERAL, "title.gen_custom_10", "title.gen_custom_10_cond", "title.buff_gold100",
+                Metric.CUSTOM_SHOP_USES, 10, 100, 0, 0f),
+        GEN_CUSTOM_30("gen_custom_30", TitleTier.GENERAL, "title.gen_custom_30", "title.gen_custom_30_cond", "title.buff_hp1_gold100",
+                Metric.CUSTOM_SHOP_USES, 30, 100, 1, 0f),
+        GEN_CUSTOM_100("gen_custom_100", TitleTier.GENERAL, "title.gen_custom_100", "title.gen_custom_100_cond", "title.buff_hp2_gold150",
+                Metric.CUSTOM_SHOP_USES, 100, 150, 2, 0f),
+        GEN_RESELLER_10("gen_reseller_10", TitleTier.GENERAL, "title.gen_reseller_10", "title.gen_reseller_10_cond", "title.buff_gold100",
+                Metric.RESELLER_USES, 10, 100, 0, 0f),
+        GEN_RESELLER_30("gen_reseller_30", TitleTier.GENERAL, "title.gen_reseller_30", "title.gen_reseller_30_cond", "title.buff_gold150",
+                Metric.RESELLER_USES, 30, 150, 0, 0f),
+        GEN_RESELLER_100("gen_reseller_100", TitleTier.GENERAL, "title.gen_reseller_100", "title.gen_reseller_100_cond", "title.buff_gold200",
+                Metric.RESELLER_USES, 100, 200, 0, 0f),
+        GEN_TIMESALE_20("gen_timesale_20", TitleTier.GENERAL, "title.gen_timesale_20", "title.gen_timesale_20_cond", "title.buff_gold100",
+                Metric.TIME_SALE_PURCHASES, 20, 100, 0, 0f),
+        GEN_TIMESALE_50("gen_timesale_50", TitleTier.GENERAL, "title.gen_timesale_50", "title.gen_timesale_50_cond", "title.buff_gold150",
+                Metric.TIME_SALE_PURCHASES, 50, 150, 0, 0f),
+        GEN_TIMESALE_100("gen_timesale_100", TitleTier.GENERAL, "title.gen_timesale_100", "title.gen_timesale_100_cond", "title.buff_gold200",
+                Metric.TIME_SALE_PURCHASES, 100, 200, 0, 0f),
+        GEN_GADGET_50("gen_gadget_50", TitleTier.GENERAL, "title.gen_gadget_50", "title.gen_gadget_50_cond", "title.buff_dp5",
+                Metric.GADGET_USES, 50, 0, 0, 5f),
+        GEN_GADGET_150("gen_gadget_150", TitleTier.GENERAL, "title.gen_gadget_150", "title.gen_gadget_150_cond", "title.buff_dp10",
+                Metric.GADGET_USES, 150, 0, 0, 10f),
+        GEN_GADGET_300("gen_gadget_300", TitleTier.GENERAL, "title.gen_gadget_300", "title.gen_gadget_300_cond", "title.buff_hp1_gold100",
+                Metric.GADGET_USES, 300, 100, 1, 0f),
+        GEN_THROW_30("gen_throw_30", TitleTier.GENERAL, "title.gen_throw_30", "title.gen_throw_30_cond", "title.buff_hp1",
+                Metric.THROW_KILLS, 30, 0, 1, 0f),
+        GEN_THROW_100("gen_throw_100", TitleTier.GENERAL, "title.gen_throw_100", "title.gen_throw_100_cond", "title.buff_hp2",
+                Metric.THROW_KILLS, 100, 0, 2, 0f),
+        GEN_THROW_300("gen_throw_300", TitleTier.GENERAL, "title.gen_throw_300", "title.gen_throw_300_cond", "title.buff_hp3",
+                Metric.THROW_KILLS, 300, 0, 3, 0f),
+        GEN_DP200_1("gen_dp200_1", TitleTier.GENERAL, "title.gen_dp200_1", "title.gen_dp200_1_cond", "title.buff_dp5",
+                Metric.TOTAL_DP200, 1, 0, 0, 5f),
+        GEN_DP200_10("gen_dp200_10", TitleTier.GENERAL, "title.gen_dp200_10", "title.gen_dp200_10_cond", "title.buff_dp10",
+                Metric.TOTAL_DP200, 10, 0, 0, 10f),
+        GEN_DP200_50("gen_dp200_50", TitleTier.GENERAL, "title.gen_dp200_50", "title.gen_dp200_50_cond", "title.buff_hp2_gold150",
+                Metric.TOTAL_DP200, 50, 150, 2, 0f),
+        GEN_DP150_BOSS_1("gen_dp150_boss_1", TitleTier.GENERAL, "title.gen_dp150_boss_1", "title.gen_dp150_boss_1_cond", "title.buff_hp1",
+                Metric.TOTAL_DP150_BOSS, 1, 0, 1, 0f),
+        GEN_DP150_BOSS_5("gen_dp150_boss_5", TitleTier.GENERAL, "title.gen_dp150_boss_5", "title.gen_dp150_boss_5_cond", "title.buff_hp2",
+                Metric.TOTAL_DP150_BOSS, 5, 0, 2, 0f),
+        GEN_DP150_BOSS_20("gen_dp150_boss_20", TitleTier.GENERAL, "title.gen_dp150_boss_20", "title.gen_dp150_boss_20_cond", "title.buff_hp3",
+                Metric.TOTAL_DP150_BOSS, 20, 0, 3, 0f),
+        GEN_DP100_STREAK_10("gen_dp100_streak_10", TitleTier.GENERAL, "title.gen_dp100_streak_10", "title.gen_dp100_streak_10_cond", "title.buff_dp5",
+                Metric.DP100_CLEAR_STREAK, 10, 0, 0, 5f),
+        GEN_DP100_STREAK_20("gen_dp100_streak_20", TitleTier.GENERAL, "title.gen_dp100_streak_20", "title.gen_dp100_streak_20_cond", "title.buff_dp10",
+                Metric.DP100_CLEAR_STREAK, 20, 0, 0, 10f),
+        GEN_DP100_STREAK_30("gen_dp100_streak_30", TitleTier.GENERAL, "title.gen_dp100_streak_30", "title.gen_dp100_streak_30_cond", "title.buff_hp2_gold150",
+                Metric.DP100_CLEAR_STREAK, 30, 150, 2, 0f);
 
         /** セーブ永続化用の安定した文字列ID（仮称や閾値が変わっても不変）。 */
         public final String id;
@@ -887,6 +992,158 @@ public final class Encyclopedia {
         return c;
     }
 
+    /** 中層（51〜80F・出現対象）の敵種総数を返す。 */
+    public int middleTotalKinds() {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            if (isMiddleFloorEnemy(ACTIVE_ENEMY_KINDS[i])) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** 中層の敵の目撃種数を返す。 */
+    public int middleSeenCount() {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
+            if (isMiddleFloorEnemy(k) && stages[k.ordinal()].code >= Stage.SEEN.code) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** 中層の敵の撃破種数を返す。 */
+    public int middleDefeatedCount() {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
+            if (isMiddleFloorEnemy(k) && stages[k.ordinal()].code >= Stage.DEFEATED.code) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** 中層の敵の詳細解明種数を返す。 */
+    public int middleMasteredCount() {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
+            if (isMiddleFloorEnemy(k) && stages[k.ordinal()] == Stage.MASTERED) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** 上層（81〜89F・出現対象、出現除外種は含まない）の敵種総数を返す。 */
+    public int upperTotalKinds() {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            if (isUpperFloorEnemy(ACTIVE_ENEMY_KINDS[i])) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** 上層の敵の目撃種数を返す。 */
+    public int upperSeenCount() {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
+            if (isUpperFloorEnemy(k) && stages[k.ordinal()].code >= Stage.SEEN.code) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** 上層の敵の撃破種数を返す。 */
+    public int upperDefeatedCount() {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
+            if (isUpperFloorEnemy(k) && stages[k.ordinal()].code >= Stage.DEFEATED.code) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** 上層の敵の詳細解明種数を返す。 */
+    public int upperMasteredCount() {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
+            if (isUpperFloorEnemy(k) && stages[k.ordinal()] == Stage.MASTERED) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** 90F以遠（出現対象）の敵種総数を返す。 */
+    public int infiniteTotalKinds() {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            if (isInfiniteFloorEnemy(ACTIVE_ENEMY_KINDS[i])) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** 90F以遠の敵の目撃種数を返す。 */
+    public int infiniteSeenCount() {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
+            if (isInfiniteFloorEnemy(k) && stages[k.ordinal()].code >= Stage.SEEN.code) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** 90F以遠の敵の撃破種数を返す。 */
+    public int infiniteDefeatedCount() {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
+            if (isInfiniteFloorEnemy(k) && stages[k.ordinal()].code >= Stage.DEFEATED.code) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** 90F以遠の敵の詳細解明種数を返す。 */
+    public int infiniteMasteredCount() {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            Enemy.Kind k = ACTIVE_ENEMY_KINDS[i];
+            if (isInfiniteFloorEnemy(k) && stages[k.ordinal()] == Stage.MASTERED) {
+                c++;
+            }
+        }
+        return c;
+    }
+
+    /** 同一種を minDefeats 体以上撃破した敵種数を返す（出現対象のみ）。 */
+    public int sameKindDefeatCountAtLeast(int minDefeats) {
+        int c = 0;
+        for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
+            if (defeats[ACTIVE_ENEMY_KINDS[i].ordinal()] >= minDefeats) {
+                c++;
+            }
+        }
+        return c;
+    }
+
     private static int percent(int num, int den) {
         if (den <= 0) {
             return 0;
@@ -961,6 +1218,108 @@ public final class Encyclopedia {
                 return titleStats.lowerDp0RecoveryClears() >= req;
             case LOWER_NO_DAMAGE_CLEAR:
                 return titleStats.lowerNoDamageClears() >= req;
+            case MIDDLE_SEEN_KINDS:
+                return middleSeenCount() >= req;
+            case MIDDLE_SEEN_ALL: {
+                int total = middleTotalKinds();
+                return total > 0 && middleSeenCount() >= total;
+            }
+            case MIDDLE_DEFEATED_KINDS:
+                return middleDefeatedCount() >= req;
+            case MIDDLE_DEFEATED_ALL: {
+                int total = middleTotalKinds();
+                return total > 0 && middleDefeatedCount() >= total;
+            }
+            case MIDDLE_MASTERED_KINDS:
+                return middleMasteredCount() >= req;
+            case MIDDLE_MASTERED_ALL: {
+                int total = middleTotalKinds();
+                return total > 0 && middleMasteredCount() >= total;
+            }
+            case MIDDLE_KILLS:
+                return titleStats.middleKills() >= req;
+            case MIDDLE_GOLD:
+                return titleStats.middleGold() >= req;
+            case MIDDLE_DP200:
+                return titleStats.middleDp200Count() >= req;
+            case MIDDLE_DP150_BOSS:
+                return titleStats.middleDp150BossKills() >= req;
+            case MIDDLE_NO_DAMAGE_CLEAR:
+                return titleStats.middleNoDamageClears() >= req;
+            case UPPER_SEEN_KINDS:
+                return upperSeenCount() >= req;
+            case UPPER_SEEN_ALL: {
+                int total = upperTotalKinds();
+                return total > 0 && upperSeenCount() >= total;
+            }
+            case UPPER_DEFEATED_KINDS:
+                return upperDefeatedCount() >= req;
+            case UPPER_DEFEATED_ALL: {
+                int total = upperTotalKinds();
+                return total > 0 && upperDefeatedCount() >= total;
+            }
+            case UPPER_MASTERED_KINDS:
+                return upperMasteredCount() >= req;
+            case UPPER_MASTERED_ALL: {
+                int total = upperTotalKinds();
+                return total > 0 && upperMasteredCount() >= total;
+            }
+            case UPPER_KILLS:
+                return titleStats.upperKills() >= req;
+            case INFINITE_DISTANCE: {
+                int reached = Math.max(titleStats.maxInfiniteDistance(),
+                        titleStats.maxFloorReached() >= TitleStats.INFINITE_MIN_FLOOR
+                                ? titleStats.maxFloorReached() : 0);
+                return reached >= req;
+            }
+            case INFINITE_SEEN_KINDS:
+                return infiniteSeenCount() >= req;
+            case INFINITE_SEEN_ALL: {
+                int total = infiniteTotalKinds();
+                return total > 0 && infiniteSeenCount() >= total;
+            }
+            case INFINITE_DEFEATED_KINDS:
+                return infiniteDefeatedCount() >= req;
+            case INFINITE_DEFEATED_ALL: {
+                int total = infiniteTotalKinds();
+                return total > 0 && infiniteDefeatedCount() >= total;
+            }
+            case INFINITE_MASTERED_KINDS:
+                return infiniteMasteredCount() >= req;
+            case INFINITE_MASTERED_ALL: {
+                int total = infiniteTotalKinds();
+                return total > 0 && infiniteMasteredCount() >= total;
+            }
+            case INFINITE_KILLS:
+                return titleStats.infiniteKills() >= req;
+            case SAME_KIND_KILLS_1:
+                return sameKindDefeatCountAtLeast((int) req) >= 1;
+            case SAME_KIND_KILLS_5:
+                return sameKindDefeatCountAtLeast((int) req) >= 5;
+            case INFINITE_GOLD:
+                return titleStats.infiniteGold() >= req;
+            case INFINITE_DP200:
+                return titleStats.infiniteDp200Count() >= req;
+            case INFINITE_NO_DAMAGE_CLEAR:
+                return titleStats.infiniteNoDamageClears() >= req;
+            case INFINITE_ENTRIES:
+                return titleStats.infiniteEntries() >= req;
+            case TOTAL_RUNS:
+                return titleStats.totalRuns() >= req;
+            case TOTAL_KILLS:
+                return titleStats.totalKills() >= req;
+            case TOTAL_GOLD:
+                return titleStats.totalGold() >= req;
+            case GADGET_USES:
+                return titleStats.gadgetUses() >= req;
+            case THROW_KILLS:
+                return titleStats.throwKills() >= req;
+            case TOTAL_DP200:
+                return titleStats.totalDp200Count() >= req;
+            case TOTAL_DP150_BOSS:
+                return titleStats.totalDp150BossKills() >= req;
+            case DP100_CLEAR_STREAK:
+                return titleStats.maxDp100ClearStreak() >= req;
             default:
                 return false;
         }
