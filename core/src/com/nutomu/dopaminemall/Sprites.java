@@ -128,6 +128,11 @@ public class Sprites {
      * （2026-11-30、にゅーいちの指摘：表示改善後にカクカクになった）。 */
     public final Texture floorShadowAtlas;
     public final TextureRegion[] floorShadow = new TextureRegion[4];
+    /** 4店種の店内床・内壁プロシージャルアトラス（起動時1回のみ生成・キャッシュ、Issue #454 第2段階）。 */
+    public final Texture shopInteriorFloorAtlas;
+    public final TextureRegion[][] shopInteriorFloors = new TextureRegion[TenantShopType.values().length][2];
+    public final Texture shopInteriorWallAtlas;
+    public final TextureRegion[] shopInteriorWalls = new TextureRegion[TenantShopType.values().length];
     /** タイトル画面背景（ルナ採用、2026-12-13）。1280x720。 */
     public final Texture titleBackground;
     /** タイトルロゴ（ルナ、ネオン横1行・透過、2026-12-13採用）。光の広がり込みで切り取り済み。 */
@@ -200,6 +205,18 @@ public class Sprites {
         floorShadowAtlas = makeFloorShadowAtlas();
         for (int i = 0; i < floorShadow.length; i++) {
             floorShadow[i] = new TextureRegion(floorShadowAtlas, i * 64, 0, 64, 64);
+        }
+        shopInteriorFloorAtlas = makeShopInteriorFloorAtlas();
+        shopInteriorWallAtlas = makeShopInteriorWallAtlas();
+        int sSize = LowerMallStyle.SHOP_FLOOR_TEX_SIZE;
+        int wTex = LowerMallStyle.SHOP_WALL_TEX_W;
+        int hTex = LowerMallStyle.SHOP_WALL_TEX_H;
+        LowerMallStyle.ShopInteriorStyle[] shopStyles = LowerMallStyle.allShopInteriorStyles();
+        for (int i = 0; i < shopStyles.length; i++) {
+            int ord = shopStyles[i].shopType.ordinal();
+            shopInteriorFloors[ord][0] = new TextureRegion(shopInteriorFloorAtlas, i * sSize, 0, sSize, sSize);
+            shopInteriorFloors[ord][1] = new TextureRegion(shopInteriorFloorAtlas, i * sSize, sSize, sSize, sSize);
+            shopInteriorWalls[ord] = new TextureRegion(shopInteriorWallAtlas, i * wTex, 0, wTex, hTex);
         }
         titleBackground = loadPath("splash/title.jpg");
         titleLogo = loadPath("splash/title_logo.png");
@@ -476,6 +493,97 @@ public class Sprites {
         t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
         all.add(t);
         return t;
+    }
+
+    /** 4店種の店内床アトラス（256x128）の managed TextureData を生成する（Issue #454 第2段階）。 */
+    static TextureData createShopInteriorFloorAtlasTextureData() {
+        final LowerMallStyle.ShopInteriorStyle[] styles = LowerMallStyle.allShopInteriorStyles();
+        final int cell = LowerMallStyle.SHOP_FLOOR_TEX_SIZE;
+        final int w = cell * styles.length;
+        final int h = cell * 2;
+        return new ManagedProceduralTextureData(w, h, Pixmap.Format.RGBA8888, new PixmapSupplier() {
+            @Override
+            public Pixmap create() {
+                Pixmap pm = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+                pm.setBlending(Pixmap.Blending.None);
+                float[] rgb = new float[3];
+                for (int i = 0; i < styles.length; i++) {
+                    LowerMallStyle.ShopInteriorStyle st = styles[i];
+                    int ox = i * cell;
+                    for (int variant = 0; variant < 2; variant++) {
+                        int oy = variant * cell;
+                        for (int py = 0; py < cell; py++) {
+                            for (int px = 0; px < cell; px++) {
+                                LowerMallStyle.computeShopFloorPixelRgb(st, px, py, variant, rgb);
+                                pm.drawPixel(ox + px, oy + py,
+                                        com.badlogic.gdx.graphics.Color.rgba8888(rgb[0], rgb[1], rgb[2], 1f));
+                            }
+                        }
+                    }
+                }
+                return pm;
+            }
+        });
+    }
+
+    private Texture makeShopInteriorFloorAtlas() {
+        Texture t = new Texture(createShopInteriorFloorAtlasTextureData());
+        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        all.add(t);
+        return t;
+    }
+
+    /** 4店種の店内内壁アトラス（256x112）の managed TextureData を生成する（Issue #454 第2段階）。 */
+    static TextureData createShopInteriorWallAtlasTextureData() {
+        final LowerMallStyle.ShopInteriorStyle[] styles = LowerMallStyle.allShopInteriorStyles();
+        final int cw = LowerMallStyle.SHOP_WALL_TEX_W;
+        final int ch = LowerMallStyle.SHOP_WALL_TEX_H;
+        final int w = cw * styles.length;
+        return new ManagedProceduralTextureData(w, ch, Pixmap.Format.RGBA8888, new PixmapSupplier() {
+            @Override
+            public Pixmap create() {
+                Pixmap pm = new Pixmap(w, ch, Pixmap.Format.RGBA8888);
+                pm.setBlending(Pixmap.Blending.None);
+                float[] rgb = new float[3];
+                for (int i = 0; i < styles.length; i++) {
+                    LowerMallStyle.ShopInteriorStyle st = styles[i];
+                    int ox = i * cw;
+                    for (int py = 0; py < ch; py++) {
+                        for (int px = 0; px < cw; px++) {
+                            LowerMallStyle.computeShopWallPixelRgb(st, px, py, rgb);
+                            pm.drawPixel(ox + px, py,
+                                    com.badlogic.gdx.graphics.Color.rgba8888(rgb[0], rgb[1], rgb[2], 1f));
+                        }
+                    }
+                }
+                return pm;
+            }
+        });
+    }
+
+    private Texture makeShopInteriorWallAtlas() {
+        Texture t = new Texture(createShopInteriorWallAtlasTextureData());
+        t.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+        all.add(t);
+        return t;
+    }
+
+    /** 4店種の店内床タイルを返す（Issue #454 第2段階）。 */
+    public TextureRegion shopInteriorFloorTexture(TenantShopType shopType, int variant) {
+        if (shopType == null) {
+            return floorMallA;
+        }
+        TextureRegion r = shopInteriorFloors[shopType.ordinal()][variant & 1];
+        return r != null ? r : floorMallA;
+    }
+
+    /** 4店種の店内内壁タイルを返す（Issue #454 第2段階）。 */
+    public TextureRegion shopInteriorWallTexture(TenantShopType shopType) {
+        if (shopType == null) {
+            return wallAuto[0];
+        }
+        TextureRegion r = shopInteriorWalls[shopType.ordinal()];
+        return r != null ? r : wallAuto[0];
     }
 
     /** 壁際の床の影（dir は 0=北、1=東、2=南、3=西）。アトラス内の領域。 */

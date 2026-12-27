@@ -451,4 +451,383 @@ public final class LowerMallStyle {
                 || (y > 0 && floor.tiles[x][y - 1] == Floor.Tile.WALL)
                 || (y < floor.h - 1 && floor.tiles[x][y + 1] == Floor.Tile.WALL);
     }
+
+    // =========================================================================
+    // 店種別の店内床・内壁プロシージャル描画データ表（Issue #454 第2段階）
+    // =========================================================================
+
+    /** 店種別の店内床模様パターン。 */
+    public enum ShopFloorPattern {
+        MARBLE_CHECK,
+        MOSAIC_TILE,
+        WARM_PLANK,
+        DARK_WOOD_RUG
+    }
+
+    /** 店種別の内壁壁紙パターン。 */
+    public enum ShopWallPattern {
+        VERTICAL_STRIPE,
+        PEG_DOT,
+        BRICK_PANEL,
+        WAINSCOT_WOOD
+    }
+
+    /**
+     * 4店種（ブティック／雑貨屋／カフェ／書店）の店内床・内壁スタイル定義。
+     * 模様は低コントラストを基本とし、アイテム・敵・歩行可否の判読性を妨げない。
+     */
+    public static final class ShopInteriorStyle {
+        public final TenantShopType shopType;
+        public final ShopFloorPattern floorPattern;
+        public final ShopWallPattern wallPattern;
+        public final float[] floorBaseRgb;
+        public final float[] floorAccentRgb;
+        public final float[] wallTopRgb;
+        public final float[] wallBaseRgb;
+        public final float[] wallAccentRgb;
+        public final float[] wainscotRgb;
+        public final float[] baseboardRgb;
+        public final int floorPatternSpacing;
+        public final int wallPatternSpacing;
+        public final float floorContrast;
+        public final float wallContrast;
+
+        ShopInteriorStyle(TenantShopType shopType,
+                          ShopFloorPattern floorPattern,
+                          ShopWallPattern wallPattern,
+                          float[] floorBaseRgb,
+                          float[] floorAccentRgb,
+                          float[] wallTopRgb,
+                          float[] wallBaseRgb,
+                          float[] wallAccentRgb,
+                          float[] wainscotRgb,
+                          float[] baseboardRgb,
+                          int floorPatternSpacing,
+                          int wallPatternSpacing,
+                          float floorContrast,
+                          float wallContrast) {
+            this.shopType = shopType;
+            this.floorPattern = floorPattern;
+            this.wallPattern = wallPattern;
+            this.floorBaseRgb = floorBaseRgb;
+            this.floorAccentRgb = floorAccentRgb;
+            this.wallTopRgb = wallTopRgb;
+            this.wallBaseRgb = wallBaseRgb;
+            this.wallAccentRgb = wallAccentRgb;
+            this.wainscotRgb = wainscotRgb;
+            this.baseboardRgb = baseboardRgb;
+            this.floorPatternSpacing = floorPatternSpacing;
+            this.wallPatternSpacing = wallPatternSpacing;
+            this.floorContrast = floorContrast;
+            this.wallContrast = wallContrast;
+        }
+    }
+
+    /** 店内床タイルのプロシージャル生成サイズ（px）。 */
+    public static final int SHOP_FLOOR_TEX_SIZE = 64;
+    /** 店内壁タイルのプロシージャル生成サイズ（64:112 ≒ 102:178 の既存壁比率）。 */
+    public static final int SHOP_WALL_TEX_W = 64;
+    public static final int SHOP_WALL_TEX_H = 112;
+    /** 店内壁テクスチャ上面の高さ（px）。残りの下48pxが前面。 */
+    public static final int SHOP_WALL_TOP_PX = 64;
+
+    private static final ShopInteriorStyle STYLE_BOUTIQUE = new ShopInteriorStyle(
+            TenantShopType.BOUTIQUE,
+            ShopFloorPattern.MARBLE_CHECK,
+            ShopWallPattern.VERTICAL_STRIPE,
+            new float[]{0.96f, 0.93f, 0.91f},
+            new float[]{0.87f, 0.80f, 0.78f},
+            new float[]{0.56f, 0.50f, 0.49f},
+            new float[]{0.97f, 0.93f, 0.90f},
+            new float[]{0.89f, 0.81f, 0.78f},
+            new float[]{0.82f, 0.75f, 0.73f},
+            new float[]{0.62f, 0.54f, 0.52f},
+            16, 8, 0.06f, 0.07f);
+
+    private static final ShopInteriorStyle STYLE_GENERAL_STORE = new ShopInteriorStyle(
+            TenantShopType.GENERAL_STORE,
+            ShopFloorPattern.MOSAIC_TILE,
+            ShopWallPattern.PEG_DOT,
+            new float[]{0.95f, 0.94f, 0.88f},
+            new float[]{0.85f, 0.84f, 0.76f},
+            new float[]{0.52f, 0.56f, 0.49f},
+            new float[]{0.93f, 0.96f, 0.90f},
+            new float[]{0.82f, 0.87f, 0.78f},
+            new float[]{0.76f, 0.83f, 0.72f},
+            new float[]{0.56f, 0.62f, 0.52f},
+            16, 8, 0.07f, 0.08f);
+
+    private static final ShopInteriorStyle STYLE_CAFE = new ShopInteriorStyle(
+            TenantShopType.CAFE,
+            ShopFloorPattern.WARM_PLANK,
+            ShopWallPattern.BRICK_PANEL,
+            new float[]{0.87f, 0.78f, 0.67f},
+            new float[]{0.75f, 0.64f, 0.52f},
+            new float[]{0.46f, 0.37f, 0.30f},
+            new float[]{0.94f, 0.89f, 0.82f},
+            new float[]{0.84f, 0.76f, 0.67f},
+            new float[]{0.64f, 0.50f, 0.39f},
+            new float[]{0.46f, 0.35f, 0.27f},
+            8, 12, 0.08f, 0.08f);
+
+    private static final ShopInteriorStyle STYLE_BOOKSTORE = new ShopInteriorStyle(
+            TenantShopType.BOOKSTORE,
+            ShopFloorPattern.DARK_WOOD_RUG,
+            ShopWallPattern.WAINSCOT_WOOD,
+            new float[]{0.79f, 0.82f, 0.88f},
+            new float[]{0.71f, 0.75f, 0.83f},
+            new float[]{0.40f, 0.42f, 0.49f},
+            new float[]{0.84f, 0.87f, 0.92f},
+            new float[]{0.77f, 0.80f, 0.87f},
+            new float[]{0.55f, 0.45f, 0.38f},
+            new float[]{0.40f, 0.32f, 0.26f},
+            8, 8, 0.06f, 0.06f);
+
+    private static final ShopInteriorStyle[] ALL_SHOP_STYLES = {
+        STYLE_BOUTIQUE, STYLE_GENERAL_STORE, STYLE_CAFE, STYLE_BOOKSTORE
+    };
+
+    /** 全4店種の店内スタイル定義を返す（起動時テクスチャ生成・テスト用）。 */
+    public static ShopInteriorStyle[] allShopInteriorStyles() {
+        return ALL_SHOP_STYLES;
+    }
+
+    /** 店種に対応する店内スタイル定義を返す。 */
+    public static ShopInteriorStyle shopInteriorStyle(TenantShopType shopType) {
+        if (shopType == null) {
+            return null;
+        }
+        switch (shopType) {
+            case BOUTIQUE:
+                return STYLE_BOUTIQUE;
+            case GENERAL_STORE:
+                return STYLE_GENERAL_STORE;
+            case CAFE:
+                return STYLE_CAFE;
+            case BOOKSTORE:
+                return STYLE_BOOKSTORE;
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * 下層（1〜50F）のテナント4店種の床タイルであれば {@link ShopInteriorStyle} を返す。
+     * 通路・施設・中層以降は {@code null}（既存の tiles.atlas 床を使用）。
+     */
+    public static ShopInteriorStyle shopInteriorStyleForFloor(Floor floor, int floorNumber, int x, int y) {
+        if (floor == null || !isLowerTier(floorNumber) || !floor.inBounds(x, y)) {
+            return null;
+        }
+        RoomInfo room = floor.roomInfoAt(x, y);
+        if (room == null || room.facility != null || room.shopType == null) {
+            return null;
+        }
+        return shopInteriorStyle(room.shopType);
+    }
+
+    /**
+     * 下層（1〜50F）のテナント4店種の内壁タイルであれば {@link ShopInteriorStyle} を返す。
+     * 通路側の店構え外壁（{@link #isShopFacadeWall(Floor, int, int)}）は除外して既存表現を維持する。
+     */
+    public static ShopInteriorStyle shopInteriorStyleForWall(Floor floor, int floorNumber, int x, int y) {
+        if (floor == null || !isLowerTier(floorNumber) || !floor.inBounds(x, y)) {
+            return null;
+        }
+        if (floor.tiles[x][y] != Floor.Tile.WALL || isShopFacadeWall(floor, x, y)) {
+            return null;
+        }
+        // 前面が見える南側がテナント店舗の床であれば、その店の北内壁として優先採用する。
+        if (y + 1 < floor.h && floor.tiles[x][y + 1] != Floor.Tile.WALL) {
+            RoomInfo south = floor.roomInfoAt(x, y + 1);
+            if (south != null && south.facility == null && south.shopType != null) {
+                return shopInteriorStyle(south.shopType);
+            }
+            // 南側が通路・他区画なら内壁として塗らない（通路の外観維持）
+            if (floor.roomId[x][y + 1] < 0) {
+                return null;
+            }
+        }
+        // 側壁・隅壁：東・西・北のいずれかがテナント店舗の床であれば統一感を保つ。
+        int[] dx = {-1, 1, 0};
+        int[] dy = {0, 0, -1};
+        for (int i = 0; i < dx.length; i++) {
+            int nx = x + dx[i];
+            int ny = y + dy[i];
+            if (floor.inBounds(nx, ny) && floor.tiles[nx][ny] != Floor.Tile.WALL) {
+                RoomInfo adj = floor.roomInfoAt(nx, ny);
+                if (adj != null && adj.facility == null && adj.shopType != null) {
+                    return shopInteriorStyle(adj.shopType);
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 店内床タイルの1ピクセル分の RGB（0〜1）を決定的に計算する（純粋関数・GWT互換）。
+     * {@code variant} は 0/1 で微細な明暗ゆらぎを加え、単調な繰り返しを抑える。
+     */
+    public static void computeShopFloorPixelRgb(ShopInteriorStyle style, int px, int py, int variant, float[] outRgb) {
+        int s = style.floorPatternSpacing;
+        float t = 0f;
+        int hash = ((px * 37 + py * 17 + variant * 101) ^ (px * 13 - py * 29)) & 255;
+        float grain = ((hash / 255f) - 0.5f) * 0.03f;
+        switch (style.floorPattern) {
+            case MARBLE_CHECK: {
+                int cx = px / s;
+                int cy = py / s;
+                int lx = px % s;
+                int ly = py % s;
+                if (((cx + cy + variant) & 1) == 1) {
+                    t = 0.55f;
+                }
+                if (lx == 0 || ly == 0) {
+                    t = Math.max(t, 0.85f);
+                }
+                // 微細な斜め石目ベイン
+                if (((px + py * 2 + variant * 7) % 29) == 0 && (hash & 3) == 0) {
+                    t = Math.max(t, 0.50f);
+                }
+                break;
+            }
+            case MOSAIC_TILE: {
+                int lx = px % s;
+                int ly = py % s;
+                if (lx == 0 || ly == 0) {
+                    t = 0.90f;
+                } else if (lx == s / 2 && ly == s / 2) {
+                    t = 0.35f;
+                } else if ((((px / s) + (py / s) + variant) & 1) == 0) {
+                    t = 0.18f;
+                }
+                break;
+            }
+            case WARM_PLANK: {
+                int row = py / s;
+                int ly = py % s;
+                int offset = (row & 1) * 16;
+                int lx = (px + offset) % 32;
+                if (ly == 0 || lx == 0) {
+                    t = 0.92f;
+                } else if (((row + variant) & 1) == 1) {
+                    t = 0.24f;
+                }
+                if (((py + variant * 3) % 5 == 0) && (hash & 1) == 0) {
+                    t = Math.max(t, 0.38f);
+                }
+                break;
+            }
+            case DARK_WOOD_RUG:
+            default: {
+                int stripe = (px / s + variant) & 1;
+                t = stripe == 0 ? 0.18f : 0.42f;
+                if ((py % 4) == 0) {
+                    t = Math.min(1f, t + 0.14f);
+                }
+                if (((px + py) % 16) == 0) {
+                    t = Math.max(t, 0.65f);
+                }
+                break;
+            }
+        }
+        float vShift = (variant & 1) == 1 ? -0.015f : 0f;
+        for (int c = 0; c < 3; c++) {
+            float base = style.floorBaseRgb[c];
+            float acc = style.floorAccentRgb[c];
+            outRgb[c] = clamp01(base + (acc - base) * t + grain + vShift);
+        }
+    }
+
+    /**
+     * 店内壁タイル（64x112、上64px=上面、下48px=前面）の1ピクセル分の RGB（0〜1）を
+     * 決定的に計算する（純粋関数・GWT互換）。
+     * 前面は上部壁紙＋チェアレール＋腰壁＋巾木で構成する。
+     */
+    public static void computeShopWallPixelRgb(ShopInteriorStyle style, int px, int py, float[] outRgb) {
+        int hash = ((px * 31 + py * 19) ^ (px * 7 - py * 13)) & 255;
+        float grain = ((hash / 255f) - 0.5f) * 0.025f;
+
+        if (py < SHOP_WALL_TOP_PX) {
+            // 上面（天井断面）：南端（前面境界）にわずかな縁取りハイライト
+            float edge = (py >= SHOP_WALL_TOP_PX - 2) ? 0.08f : (py < 2 ? -0.05f : 0f);
+            for (int c = 0; c < 3; c++) {
+                outRgb[c] = clamp01(style.wallTopRgb[c] + edge + grain);
+            }
+            return;
+        }
+
+        int fy = py - SHOP_WALL_TOP_PX; // 0..47（0=上端, 47=床際下端）
+        if (fy < 2) {
+            // 天井際モールディング（見切り影）
+            for (int c = 0; c < 3; c++) {
+                outRgb[c] = clamp01(style.wallAccentRgb[c] - 0.08f);
+            }
+            return;
+        }
+        if (fy >= 42) {
+            // 巾木（床際 6px）
+            float bevel = (fy == 42) ? 0.06f : (fy == 47 ? -0.06f : 0f);
+            for (int c = 0; c < 3; c++) {
+                outRgb[c] = clamp01(style.baseboardRgb[c] + bevel + grain);
+            }
+            return;
+        }
+        if (fy >= 30) {
+            // 腰壁（12px）＋上端 2px チェアレール
+            if (fy < 32) {
+                for (int c = 0; c < 3; c++) {
+                    outRgb[c] = clamp01(style.baseboardRgb[c] + 0.12f);
+                }
+                return;
+            }
+            float panel = ((px % 16) == 0 || (px % 16) == 15) ? -0.05f : 0f;
+            for (int c = 0; c < 3; c++) {
+                outRgb[c] = clamp01(style.wainscotRgb[c] + panel + grain);
+            }
+            return;
+        }
+
+        // 上部壁紙ゾーン（fy: 2..29）
+        int s = style.wallPatternSpacing;
+        float t = 0f;
+        switch (style.wallPattern) {
+            case VERTICAL_STRIPE:
+                t = ((px / s) & 1) == 0 ? 0f : 0.72f;
+                break;
+            case PEG_DOT: {
+                int lx = px % s;
+                int ly = fy % s;
+                t = (lx == s / 2 && ly == s / 2) ? 0.85f : 0f;
+                break;
+            }
+            case BRICK_PANEL: {
+                int row = fy / 6;
+                int ly = fy % 6;
+                int lx = (px + ((row & 1) * (s / 2))) % s;
+                t = (ly == 0 || lx == 0) ? 0.85f : ((row & 1) == 0 ? 0.10f : 0.22f);
+                break;
+            }
+            case WAINSCOT_WOOD:
+            default: {
+                t = ((px + fy) % s == 0) ? 0.45f : (((px % 4) == 0) ? 0.16f : 0f);
+                break;
+            }
+        }
+        for (int c = 0; c < 3; c++) {
+            float base = style.wallBaseRgb[c];
+            float acc = style.wallAccentRgb[c];
+            outRgb[c] = clamp01(base + (acc - base) * t + grain);
+        }
+    }
+
+    private static float clamp01(float v) {
+        if (v < 0f) {
+            return 0f;
+        }
+        if (v > 1f) {
+            return 1f;
+        }
+        return v;
+    }
 }

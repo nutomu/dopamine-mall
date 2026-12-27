@@ -12220,8 +12220,11 @@ public class MallScreen implements Screen, InputProcessor {
         }
         float px = tileX(x);
         float py = tileY(y);
-        TextureRegion floorTex = sprites.floorTexture(
-                LowerMallStyle.floorTextureKind(floor, floorNumber, x, y), variant);
+        LowerMallStyle.ShopInteriorStyle shopFloorStyle =
+                LowerMallStyle.shopInteriorStyleForFloor(floor, floorNumber, x, y);
+        TextureRegion floorTex = shopFloorStyle != null
+                ? sprites.shopInteriorFloorTexture(shopFloorStyle.shopType, variant)
+                : sprites.floorTexture(LowerMallStyle.floorTextureKind(floor, floorNumber, x, y), variant);
         if (floor.isInUnenteredRoom(x, y)) {
             // 未入室の部屋は暗くして中身を見せない（2026-12-13決定）。
             float shade = roomShade(x, y);
@@ -12236,14 +12239,24 @@ public class MallScreen implements Screen, InputProcessor {
             // 下層は場所カテゴリごとに床材・色調を差別化（Issue #454）
             // タスク44／Issue #148：ドアのタイルは金色の敷居色で目立たせる
             // （廊下側にあるため未入室の部屋の暗闇表示とは干渉しない）。
-            float[] c = floor.doors[x][y]
-                    ? DOOR_FLOOR_TINT : LowerMallStyle.floorTint(floor, floorNumber, x, y);
-            batch.setColor(c[0], c[1], c[2], 1f);
+            if (floor.doors[x][y]) {
+                float[] c = DOOR_FLOOR_TINT;
+                batch.setColor(c[0], c[1], c[2], 1f);
+            } else if (shopFloorStyle != null) {
+                batch.setColor(1f, 1f, 1f, 1f);
+            } else {
+                float[] c = LowerMallStyle.floorTint(floor, floorNumber, x, y);
+                batch.setColor(c[0], c[1], c[2], 1f);
+            }
             batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             batch.setColor(1f, 1f, 1f, 1f);
         } else {
-            float[] c = LowerMallStyle.floorTint(floor, floorNumber, x, y);
-            batch.setColor(c[0], c[1], c[2], 1f);
+            if (shopFloorStyle != null) {
+                batch.setColor(1f, 1f, 1f, 1f);
+            } else {
+                float[] c = LowerMallStyle.floorTint(floor, floorNumber, x, y);
+                batch.setColor(c[0], c[1], c[2], 1f);
+            }
             batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
             batch.setColor(1f, 1f, 1f, 1f);
         }
@@ -12931,12 +12944,20 @@ public class MallScreen implements Screen, InputProcessor {
      * 壁は未入室の部屋でも明るく描く（shade は常に1.0）。 */
     private void drawWall(int x, int y, float px, float py) {
         if (floor.tiles[x][y] == Floor.Tile.WALL) {
-            // 下層は明るい現代モール壁（店構え・通路・機能区画で色調分け）、中層以降は寒色暗めで対比（Issue #148, #454）。
-            float[] wt = LowerMallStyle.wallTint(floor, floorNumber, x, y);
-            batch.setColor(wt[0], wt[1], wt[2], 1f);
-            batch.draw(sprites.wallAutoTexture(wallAutoMask(x, y)),
-                    px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
-            batch.setColor(Color.WHITE);
+            // 下層は明るい現代モール壁（店種別の店内内壁・店構え・通路・機能区画で差別化）、中層以降は寒色暗めで対比（Issue #148, #454）。
+            LowerMallStyle.ShopInteriorStyle shopWallStyle =
+                    LowerMallStyle.shopInteriorStyleForWall(floor, floorNumber, x, y);
+            if (shopWallStyle != null) {
+                batch.setColor(Color.WHITE);
+                batch.draw(sprites.shopInteriorWallTexture(shopWallStyle.shopType),
+                        px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
+            } else {
+                float[] wt = LowerMallStyle.wallTint(floor, floorNumber, x, y);
+                batch.setColor(wt[0], wt[1], wt[2], 1f);
+                batch.draw(sprites.wallAutoTexture(wallAutoMask(x, y)),
+                        px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
+                batch.setColor(Color.WHITE);
+            }
         }
         ensureWallDeco();
         int kind = wallDecoKind[x][y];
