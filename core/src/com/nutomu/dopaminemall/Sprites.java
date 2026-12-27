@@ -86,8 +86,8 @@ public class Sprites {
      * [種類0=ポスター、1=ドア、2=シャッター、3=看板、4=窓]。
      * 壁帯102x76px（前面48＋上面28）に位置込みで配置した204x152画像。 */
     public final TextureRegion[][] wallDecal = new TextureRegion[2][5];
-    /** 店種別デカール（ハナ）。添字は MallScreen.DECAL_* の5〜11に対応。 */
-    public final TextureRegion[] shopDecal = new TextureRegion[7];
+    /** 店種別デカール（ハナ）。添字は MallScreen.DECAL_* の5〜12に対応。 */
+    public final TextureRegion[] shopDecal = new TextureRegion[8];
     /** 床ギミックのタイル画像（tilesAtlas から取得）。 */
     private final TextureRegion gimmickSlippery;
     private final TextureRegion gimmickAdhesive;
@@ -167,7 +167,8 @@ public class Sprites {
             wallDecal[1][i] = atlasRegion("wall_decal/" + decalKinds[i] + "_old");
         }
         String[] shopDecalKinds = {"window_boutique", "window_cafe", "window_bookstore",
-                "sign_boutique", "sign_general", "sign_cafe", "sign_bookstore"};
+                "sign_boutique", "sign_general", "sign_cafe", "sign_bookstore",
+                "poster_boutique"};
         for (int i = 0; i < shopDecalKinds.length; i++) {
             shopDecal[i] = atlasRegion("wall_decal/" + shopDecalKinds[i] + "_modern");
         }

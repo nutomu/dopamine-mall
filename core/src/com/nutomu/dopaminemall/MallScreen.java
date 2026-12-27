@@ -167,6 +167,8 @@ public class MallScreen implements Screen, InputProcessor {
     static final int DECAL_SIGN_GENERAL = 9;
     static final int DECAL_SIGN_CAFE = 10;
     static final int DECAL_SIGN_BOOKSTORE = 11;
+    /** ブティック専用ポスター（ハナ、Issue #454）。店構えのポスター枠でのみ使う。 */
+    static final int DECAL_POSTER_BOUTIQUE = 12;
     /** 店舗看板デカールの描画スケール（現行の半分サイズ、Issue #477）。 */
     static final float SHOP_SIGN_DECAL_SCALE = 0.5f;
     static final int VIEW_W = 1280;
