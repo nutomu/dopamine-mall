@@ -610,8 +610,8 @@ public final class Localization {
                 "Attack a shopping cart to push it into enemies. Spin floors bend dashes and carts.",
                 "ショッピングカートは攻撃で押すと転がって敵に当たる。回転床はダッシュと転がる物の向きを曲げる");
         put("help.flr.blackout",
-                "Blackout Floor: Bright around you, dim outside (enemies & minimap stay normal).",
-                "停電フロア：主人公の周囲だけ明るく、外側は薄暗くなる（敵・ミニマップは通常どおり）");
+                "Blackout Floor: Bright around you, very dark outside (minimap shows nearby only; enemies stay normal).",
+                "停電フロア：主人公の周囲だけ明るく、外側はほぼ真っ暗になる（ミニマップも周囲のみ表示。敵の動きは通常どおり）");
 
         put("debug.title",
                 "SPRITE VIEWER",

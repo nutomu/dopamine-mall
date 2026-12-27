@@ -4627,11 +4627,31 @@ final class MallOverlayRenderer {
         batch.draw(whitePixel, ox - 6, oy - 6, borderT, mapH + 12);
         batch.draw(whitePixel, ox + mapW + 6 - borderT, oy - 6, borderT, mapH + 12);
 
+        boolean blackout = (floor.event == FloorEvent.BLACKOUT);
+        int blackoutRadius = FloorEvent.BLACKOUT_MINIMAP_RADIUS_TILES;
+
         batch.setColor(Color.WHITE);
-        batch.draw(staticTex, ox, oy, mapW, mapH);
+        if (blackout) {
+            // 停電フロアでは静的キャッシュを壊さずに主人公周囲の矩形だけを切り出して描く（Issue #545）。
+            int x0 = Math.max(0, playerX - blackoutRadius);
+            int y0 = Math.max(0, playerY - blackoutRadius);
+            int x1 = Math.min(floor.w - 1, playerX + blackoutRadius);
+            int y1 = Math.min(floor.h - 1, playerY + blackoutRadius);
+            int srcW = x1 - x0 + 1;
+            int srcH = y1 - y0 + 1;
+            if (srcW > 0 && srcH > 0) {
+                float drawX = ox + x0 * cell;
+                float drawY = oy + (floor.h - 1 - y1) * cell;
+                batch.draw(staticTex, drawX, drawY, srcW * cell, srcH * cell,
+                        x0, y0, srcW, srcH, false, false);
+            }
+        } else {
+            batch.draw(staticTex, ox, oy, mapW, mapH);
+        }
 
         // 探索済み範囲のエスカレーター（2か所統一、Issue #455）・施設を分かりやすいマーカーで表示する
-        if (floor.visited[floor.stairX][floor.stairY]) {
+        if (floor.visited[floor.stairX][floor.stairY]
+                && (!blackout || FloorEvent.isWithinBlackoutMinimapRadius(playerX, playerY, floor.stairX, floor.stairY))) {
             float mx = ox + floor.stairX * cell;
             float my = oy + (floor.h - 1 - floor.stairY) * cell;
             batch.setColor(1f, 1f, 1f, markerAlpha);
@@ -4639,7 +4659,8 @@ final class MallOverlayRenderer {
             batch.setColor(0.2f, 0.9f, 0.35f, markerAlpha);
             batch.draw(whitePixel, mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
         }
-        if (floor.visited[floor.escX][floor.escY]) {
+        if (floor.visited[floor.escX][floor.escY]
+                && (!blackout || FloorEvent.isWithinBlackoutMinimapRadius(playerX, playerY, floor.escX, floor.escY))) {
             float mx = ox + floor.escX * cell;
             float my = oy + (floor.h - 1 - floor.escY) * cell;
             batch.setColor(1f, 1f, 1f, markerAlpha);
@@ -4663,6 +4684,9 @@ final class MallOverlayRenderer {
             }
             float cx = (fp.x0 + fp.x1) / 2f;
             float cy = (fp.y0 + fp.y1) / 2f;
+            if (blackout && (Math.abs(cx - playerX) > blackoutRadius || Math.abs(cy - playerY) > blackoutRadius)) {
+                continue;
+            }
             float mx = ox + cx * cell;
             float my = oy + (floor.h - 1 - cy) * cell;
             batch.setColor(1f, 0.6f, 0.1f, markerAlpha);
@@ -4678,8 +4702,13 @@ final class MallOverlayRenderer {
 
         for (Enemy e : enemies) {
             boolean stolenHighlight = e.isThief() && e.hasStolenItems();
-            if (!stolenHighlight && !visibility.isVisible(e)) {
-                continue;
+            if (!stolenHighlight) {
+                if (!visibility.isVisible(e)) {
+                    continue;
+                }
+                if (blackout && !FloorEvent.isWithinBlackoutMinimapRadius(playerX, playerY, e.x, e.y)) {
+                    continue;
+                }
             }
             float ex = ox + e.x * cell;
             float ey = oy + (floor.h - e.y - e.tileHeight()) * cell;
@@ -4704,6 +4733,9 @@ final class MallOverlayRenderer {
             for (int i = 0; i < floorNpcs.size(); i++) {
                 DepositNpc.FloorNpc npc = floorNpcs.get(i);
                 if (!floor.inBounds(npc.x, npc.y) || !floor.visited[npc.x][npc.y]) {
+                    continue;
+                }
+                if (blackout && !FloorEvent.isWithinBlackoutMinimapRadius(playerX, playerY, npc.x, npc.y)) {
                     continue;
                 }
                 float nx = ox + npc.x * cell;
