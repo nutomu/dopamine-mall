@@ -820,7 +820,12 @@ final class MallOverlayRenderer {
     private Texture minimapTexture;
     private int minimapCacheW = -1;
     private int minimapCacheH = -1;
+    private Floor minimapCacheFloor;
+    private boolean minimapCacheFullOverlay;
+    private int minimapCacheVersion = Integer.MIN_VALUE;
     private int[] minimapTileRgbaCache;
+    private boolean[] minimapFacilityDiscoveredCache;
+    private int minimapFacilityCacheCount = -1;
 
     MallOverlayRenderer(OrthographicCamera camera, SpriteBatch batch,
                         ShapeRenderer shapes, GlyphLayout layout) {
@@ -853,7 +858,12 @@ final class MallOverlayRenderer {
         }
         minimapCacheW = -1;
         minimapCacheH = -1;
+        minimapCacheFloor = null;
+        minimapCacheFullOverlay = false;
+        minimapCacheVersion = Integer.MIN_VALUE;
         minimapTileRgbaCache = null;
+        minimapFacilityDiscoveredCache = null;
+        minimapFacilityCacheCount = -1;
     }
 
     /** タイトルメニューの矩形（描画とタップ判定で共通。Issue #30）。
@@ -4741,21 +4751,15 @@ final class MallOverlayRenderer {
             batch.setColor(0.2f, 0.9f, 0.35f, markerAlpha);
             batch.draw(whitePixel, mx - 0.5f, my - 0.5f, cell + 1, cell + 1);
         }
-        // 施設：いずれかのタイルが探索済みの場合、中心にオレンジのマーカーを表示する
+        // 施設：いずれかのタイルが探索済みの場合、中心にオレンジのマーカーを表示する（発見判定はキャッシュ、停電クリップは毎フレーム維持）
         for (int i = 0; i < floor.facilities.size(); i++) {
-            FacilityPlacement fp = floor.facilities.get(i);
-            boolean discovered = false;
-            for (int x = fp.x0; x <= fp.x1 && !discovered; x++) {
-                for (int y = fp.y0; y <= fp.y1; y++) {
-                    if (floor.visited[x][y]) {
-                        discovered = true;
-                        break;
-                    }
-                }
-            }
+            boolean discovered = minimapFacilityDiscoveredCache != null
+                    && i < minimapFacilityCacheCount
+                    && minimapFacilityDiscoveredCache[i];
             if (!discovered) {
                 continue;
             }
+            FacilityPlacement fp = floor.facilities.get(i);
             float cx = (fp.x0 + fp.x1) / 2f;
             float cy = (fp.y0 + fp.y1) / 2f;
             if (blackout && (Math.abs(cx - playerX) > blackoutRadius || Math.abs(cy - playerY) > blackoutRadius)) {
@@ -4913,7 +4917,50 @@ final class MallOverlayRenderer {
         return new PixmapTextureData(pixmap, null, false, false, true);
     }
 
-    /** ミニマップ静的レイヤーのキャッシュテクスチャを返し、差分があるときのみ GPU へ再転送する（Issue #305 / #357）。 */
+    /**
+     * ミニマップ静的キャッシュを再走査なしで再利用できるか判定する（Issue #608）。
+     * フロア参照・表示モード・バージョン・サイズがいずれか異なれば再同期が必要。
+     */
+    static boolean isMinimapCacheHit(Floor cachedFloor, boolean cachedFullOverlay, int cachedVersion,
+                                     int cachedW, int cachedH, Floor floor, boolean fullOverlay) {
+        return cachedFloor == floor
+                && cachedFullOverlay == fullOverlay
+                && cachedVersion == floor.minimapVersion()
+                && cachedW == floor.w
+                && cachedH == floor.h;
+    }
+
+    /** 施設ごとの発見済みフラグを {@code out} へ書き込む（Issue #608）。 */
+    static void syncFacilityDiscoveredCache(Floor floor, boolean[] out) {
+        int count = floor.facilities.size();
+        for (int i = 0; i < count; i++) {
+            FacilityPlacement fp = floor.facilities.get(i);
+            boolean discovered = false;
+            for (int x = fp.x0; x <= fp.x1 && !discovered; x++) {
+                for (int y = fp.y0; y <= fp.y1; y++) {
+                    if (floor.visited[x][y]) {
+                        discovered = true;
+                        break;
+                    }
+                }
+            }
+            out[i] = discovered;
+        }
+    }
+
+    private void updateMinimapCacheMeta(Floor floor, boolean fullOverlay) {
+        minimapCacheFloor = floor;
+        minimapCacheFullOverlay = fullOverlay;
+        minimapCacheVersion = floor.minimapVersion();
+        int count = floor.facilities.size();
+        if (minimapFacilityDiscoveredCache == null || minimapFacilityDiscoveredCache.length < count) {
+            minimapFacilityDiscoveredCache = new boolean[count];
+        }
+        syncFacilityDiscoveredCache(floor, minimapFacilityDiscoveredCache);
+        minimapFacilityCacheCount = count;
+    }
+
+    /** ミニマップ静的レイヤーのキャッシュテクスチャを返し、変化時のみ再走査・差分があるときのみ GPU へ再転送する（Issue #305 / #357 / #608）。 */
     private Texture ensureMinimapStaticTexture(Floor floor, boolean fullOverlay) {
         boolean recreate = (minimapTexture == null || minimapPixmap == null
                 || minimapTileRgbaCache == null
@@ -4926,11 +4973,18 @@ final class MallOverlayRenderer {
             minimapPixmap = new Pixmap(floor.w, floor.h, Pixmap.Format.RGBA8888);
             minimapPixmap.setBlending(Pixmap.Blending.None);
             syncMinimapRgbaBuffer(floor, fullOverlay, minimapTileRgbaCache, minimapPixmap, true);
+            updateMinimapCacheMeta(floor, fullOverlay);
             minimapTexture = new Texture(createMinimapTextureData(minimapPixmap));
             minimapTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
             return minimapTexture;
         }
-        if (syncMinimapRgbaBuffer(floor, fullOverlay, minimapTileRgbaCache, minimapPixmap, false)) {
+        if (isMinimapCacheHit(minimapCacheFloor, minimapCacheFullOverlay, minimapCacheVersion,
+                minimapCacheW, minimapCacheH, floor, fullOverlay)) {
+            return minimapTexture;
+        }
+        boolean bufferDirty = syncMinimapRgbaBuffer(floor, fullOverlay, minimapTileRgbaCache, minimapPixmap, false);
+        updateMinimapCacheMeta(floor, fullOverlay);
+        if (bufferDirty) {
             // managed Texture への Texture#draw(Pixmap, int, int) は LibGDX が GdxRuntimeException を投げるため、
             // 同一の PixmapTextureData で load() を呼んで最新 Pixmap を既存 GL ハンドルへ再転送する（Issue #357）。
             minimapTexture.load(minimapTexture.getTextureData());

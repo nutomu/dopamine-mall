@@ -107,4 +107,76 @@ public class MinimapCacheTest {
         assertTrue(MallOverlayRenderer.syncMinimapRgbaBuffer(floor, true, cache, null, false));
         assertFalse(MallOverlayRenderer.syncMinimapRgbaBuffer(floor, true, cache, null, false));
     }
+
+    @Test
+    public void minimapCacheHitChecksFloorOverlayVersionAndSize() {
+        Floor floor = new Floor(FloorType.TENANT, 6, 4);
+        floor.tiles[1][1] = Floor.Tile.FLOOR;
+        int v0 = floor.minimapVersion();
+
+        // 同一フロア・同一表示モード・同一バージョン・同一サイズはキャッシュヒット
+        assertTrue(MallOverlayRenderer.isMinimapCacheHit(floor, false, v0, 6, 4, floor, false));
+
+        // 1) markVisited: 初回は version が進みミス、2回目は変化なし
+        floor.markVisited(1, 1);
+        assertEquals(v0 + 1, floor.minimapVersion());
+        assertFalse(MallOverlayRenderer.isMinimapCacheHit(floor, false, v0, 6, 4, floor, false));
+        int v1 = floor.minimapVersion();
+        floor.markVisited(1, 1);
+        assertEquals(v1, floor.minimapVersion());
+        assertTrue(MallOverlayRenderer.isMinimapCacheHit(floor, false, v1, 6, 4, floor, false));
+
+        // 2) slippery 動的更新（設置で dirty、延長のみは維持、期限切れ解除で dirty）
+        floor.markEnemySlippery(1, 1, 2);
+        int v2 = floor.minimapVersion();
+        assertEquals(v1 + 1, v2);
+        floor.markEnemySlippery(1, 1, 2);
+        assertEquals(v2, floor.minimapVersion());
+        assertEquals(0, floor.tickTemporarySlippery());
+        assertEquals(v2, floor.minimapVersion());
+        assertEquals(1, floor.tickTemporarySlippery());
+        int v3 = floor.minimapVersion();
+        assertEquals(v2 + 1, v3);
+
+        // 3) blockedByObject 更新経路（addSpanningSprite / clearSpanningSprites）
+        assertTrue(floor.addSpanningSprite(
+                new Floor.SpanningSprite("obj", 1, 1, 1, 1, true)));
+        int v4 = floor.minimapVersion();
+        assertEquals(v3 + 1, v4);
+        floor.clearSpanningSprites();
+        int v5 = floor.minimapVersion();
+        assertTrue(v5 > v4);
+
+        // 4) markMinimapDirty（地雷・スイッチ等の無効化通知用）
+        floor.markMinimapDirty();
+        assertEquals(v5 + 1, floor.minimapVersion());
+
+        // 5) fullOverlay 切替・サイズ不一致でミス
+        assertFalse(MallOverlayRenderer.isMinimapCacheHit(floor, false, floor.minimapVersion(), 6, 4, floor, true));
+        assertFalse(MallOverlayRenderer.isMinimapCacheHit(floor, false, floor.minimapVersion(), 5, 4, floor, false));
+        assertFalse(MallOverlayRenderer.isMinimapCacheHit(floor, false, floor.minimapVersion(), 6, 5, floor, false));
+
+        // 6) 直接書き換えで markMinimapDirty() を呼び忘れても、フロア切替（参照不一致）で必ず再同期対象になる
+        Floor otherFloor = new Floor(FloorType.TENANT, 6, 4);
+        otherFloor.visited[1][1] = true; // markMinimapDirty() 未呼び出し
+        assertEquals(0, otherFloor.minimapVersion());
+        assertFalse(MallOverlayRenderer.isMinimapCacheHit(floor, false, 0, 6, 4, otherFloor, false));
+    }
+
+    @Test
+    public void facilityDiscoveredCacheTracksVisitedTiles() {
+        Floor floor = new Floor(FloorType.TENANT, 6, 6);
+        floor.facilities.add(new FacilityPlacement(Facility.INFO_DESK, 1, 1, 2, 2));
+        floor.facilities.add(new FacilityPlacement(Facility.FOOD_COURT, 4, 4, 5, 5));
+        boolean[] discovered = new boolean[2];
+
+        MallOverlayRenderer.syncFacilityDiscoveredCache(floor, discovered);
+        assertFalse(discovered[0]);
+        assertFalse(discovered[1]);
+
+        floor.markVisited(2, 2);
+        MallOverlayRenderer.syncFacilityDiscoveredCache(floor, discovered);
+        assertTrue(discovered[0]);
+        assertFalse(discovered[1]);
+    }
 }
