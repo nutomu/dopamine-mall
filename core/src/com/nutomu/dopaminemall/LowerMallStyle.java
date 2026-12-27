@@ -394,7 +394,9 @@ public final class LowerMallStyle {
      * {@code requireWallAdjacent} が真のときは通路中央への孤立配置を避けて壁際に寄せる。
      */
     public static boolean isSuitableLowerPropTile(Floor floor, int x, int y, boolean requireWallAdjacent) {
-        if (floor == null || !floor.inBounds(x, y) || floor.tiles[x][y] != Floor.Tile.FLOOR) {
+        if (floor == null || !floor.inBounds(x, y)
+                || floor.tiles[x][y] != Floor.Tile.FLOOR
+                || floor.isBlockedByObject(x, y)) {
             return false;
         }
         if (floor.doors[x][y] || isAdjacentToDoor(floor, x, y)) {

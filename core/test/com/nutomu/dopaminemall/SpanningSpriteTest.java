@@ -328,4 +328,91 @@ public class SpanningSpriteTest {
         assertTrue(floor.isWalkable(3, 3));
         assertTrue(floor.isWalkable(4, 4));
     }
+
+    @Test
+    public void canPushCartRejectsBlockedSpanningSpriteTile() {
+        Floor floor = new Floor(FloorType.TENANT, 12, 12);
+        assertTrue(floor.addSpanningSprite(new Floor.SpanningSprite("rack_2x1", 5, 5, 2, 1, true)));
+        assertTrue(floor.addSpanningSprite(new Floor.SpanningSprite(
+                "rug_1x1", 5, 3, 1, 1, false, Floor.SpanningLayer.FLOOR, 1.0f)));
+        Floor.Cart cart = new Floor.Cart(4, 5);
+        floor.carts.add(cart);
+
+        // solid な SpanningSprite 占有マス (5, 5) へは押し込めない
+        assertFalse(GimmickLogic.canPushCart(floor, cart, 1, 0, 3, 5, null));
+        // 通常床 (4, 4) へは押し込める
+        assertTrue(GimmickLogic.canPushCart(floor, cart, 0, -1, 3, 5, null));
+        // 非solid の SpanningSprite マス (5, 3) へは押し込める
+        Floor.Cart cart2 = new Floor.Cart(4, 3);
+        floor.carts.add(cart2);
+        assertTrue(GimmickLogic.canPushCart(floor, cart2, 1, 0, 3, 3, null));
+    }
+
+    @Test
+    public void markEnemySlipperyIgnoresBlockedSpanningSpriteTile() {
+        Floor floor = new Floor(FloorType.TENANT, 12, 12);
+        assertTrue(floor.addSpanningSprite(new Floor.SpanningSprite("mannequin_1x1", 4, 4, 1, 1, true)));
+        assertTrue(floor.addSpanningSprite(new Floor.SpanningSprite(
+                "rug_1x1", 5, 4, 1, 1, false, Floor.SpanningLayer.FLOOR, 1.0f)));
+
+        floor.markEnemySlippery(4, 4, 5);
+        floor.markEnemySlippery(5, 4, 5);
+        floor.markEnemySlippery(6, 4, 5);
+
+        assertFalse(floor.slippery[4][4]);
+        assertEquals(0, floor.slipperyRemainingTurns[4][4]);
+        assertTrue(floor.slippery[5][4]);
+        assertEquals(5, floor.slipperyRemainingTurns[5][4]);
+        assertTrue(floor.slippery[6][4]);
+    }
+
+    @Test
+    public void isSuitableLowerPropTileRejectsBlockedSpanningSpriteTile() {
+        Floor floor = new Floor(FloorType.TENANT, 12, 12);
+        floor.tiles[4][2] = Floor.Tile.WALL;
+        assertTrue(LowerMallStyle.isSuitableLowerPropTile(floor, 4, 3, false));
+        assertTrue(LowerMallStyle.isSuitableLowerPropTile(floor, 4, 3, true));
+
+        assertTrue(floor.addSpanningSprite(new Floor.SpanningSprite("shelf_2x1", 4, 3, 2, 1, true)));
+        assertFalse(LowerMallStyle.isSuitableLowerPropTile(floor, 4, 3, false));
+        assertFalse(LowerMallStyle.isSuitableLowerPropTile(floor, 4, 3, true));
+        assertFalse(LowerMallStyle.isSuitableLowerPropTile(floor, 5, 3, false));
+    }
+
+    @Test
+    public void generatedFloorGimmicksAndCartsDoNotOverlapBlockedSpanningSprites() {
+        int floorsWithSpanning = 0;
+        for (int seed = 1; seed <= 40; seed++) {
+            Floor floor = FloorGenerator.generate(1, 1000L + seed);
+            boolean hasSolid = false;
+            for (Floor.SpanningSprite s : floor.spanningSprites) {
+                if (s.solid) {
+                    hasSolid = true;
+                    break;
+                }
+            }
+            if (hasSolid) {
+                floorsWithSpanning++;
+            }
+            for (Floor.Gimmick g : floor.gimmicks) {
+                assertFalse("gimmick overlaps blocked SpanningSprite at seed=" + seed,
+                        floor.isBlockedByObject(g.x, g.y));
+            }
+            for (Floor.Cart c : floor.carts) {
+                assertFalse("cart overlaps blocked SpanningSprite at seed=" + seed,
+                        floor.isBlockedByObject(c.x, c.y));
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nx = c.x + dx;
+                        int ny = c.y + dy;
+                        if (floor.inBounds(nx, ny)) {
+                            assertFalse("cart adjacent to blocked SpanningSprite at seed=" + seed,
+                                    floor.isBlockedByObject(nx, ny));
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue("expected at least one generated floor with solid SpanningSprites", floorsWithSpanning > 0);
+    }
 }
