@@ -48,6 +48,9 @@ public final class StatusEffect {
         }
     }
 
+    /** {@link Kind#values()} の静的キャッシュ（毎フレームの配列確保回避用、外部への直接公開なし）。 */
+    static final Kind[] KINDS = Kind.values();
+
     /** 毒の1ターンあたりダメージ割合（最大HP比。出発点）。 */
     public static final double POISON_FRACTION_PER_TURN = 0.02;
 
@@ -65,23 +68,37 @@ public final class StatusEffect {
      * 倍速と鈍足は同時には付かず、後から付いた方が上書きする。
      */
     public static final class Holder {
-        private final int[] remaining = new int[Kind.values().length];
+        private final int[] remaining = new int[KINDS.length];
         /** 鈍足・倍速の隔ターン判定用トグル。 */
         private boolean speedToggle = false;
+        private String cachedSummary = "";
+        private boolean cachedJapanese = Localization.isJapanese();
+        private boolean summaryDirty = false;
 
         /** 状態異常を付ける。boss なら持続は半分（最低1ターン）。 */
         public void apply(Kind kind, int duration, boolean boss) {
             int d = boss ? Math.max(1, duration / 2) : Math.max(1, duration);
             if (kind == Kind.HASTE) {
-                remaining[Kind.SLOW.ordinal()] = 0;
+                if (remaining[Kind.SLOW.ordinal()] != 0) {
+                    remaining[Kind.SLOW.ordinal()] = 0;
+                    summaryDirty = true;
+                }
                 speedToggle = false;
             } else if (kind == Kind.SLOW) {
-                remaining[Kind.HASTE.ordinal()] = 0;
+                if (remaining[Kind.HASTE.ordinal()] != 0) {
+                    remaining[Kind.HASTE.ordinal()] = 0;
+                    summaryDirty = true;
+                }
                 if (!has(Kind.SLOW)) {
                     speedToggle = false;
                 }
             }
-            remaining[kind.ordinal()] = Math.max(remaining[kind.ordinal()], d);
+            int idx = kind.ordinal();
+            int next = Math.max(remaining[idx], d);
+            if (next != remaining[idx]) {
+                remaining[idx] = next;
+                summaryDirty = true;
+            }
         }
 
         /** その状態異常が付いているか。 */
@@ -96,7 +113,11 @@ public final class StatusEffect {
 
         /** その状態異常を消す（睡眠が攻撃で解ける等）。 */
         public void clear(Kind kind) {
-            remaining[kind.ordinal()] = 0;
+            int idx = kind.ordinal();
+            if (remaining[idx] != 0) {
+                remaining[idx] = 0;
+                summaryDirty = true;
+            }
             if (kind == Kind.SLOW) {
                 speedToggle = false;
             }
@@ -105,7 +126,10 @@ public final class StatusEffect {
         /** 全ての状態異常を消す（リスタート時等）。 */
         public void clearAll() {
             for (int i = 0; i < remaining.length; i++) {
-                remaining[i] = 0;
+                if (remaining[i] != 0) {
+                    remaining[i] = 0;
+                    summaryDirty = true;
+                }
             }
             speedToggle = false;
         }
@@ -149,10 +173,11 @@ public final class StatusEffect {
          */
         public List<Kind> tick() {
             List<Kind> expired = new ArrayList<Kind>();
-            for (Kind kind : Kind.values()) {
-                int i = kind.ordinal();
+            for (int i = 0; i < KINDS.length; i++) {
+                Kind kind = KINDS[i];
                 if (remaining[i] > 0) {
                     remaining[i]--;
+                    summaryDirty = true;
                     if (remaining[i] == 0) {
                         expired.add(kind);
                         if (kind == Kind.SLOW) {
@@ -166,17 +191,26 @@ public final class StatusEffect {
 
         /** 表示用サマリ（例：「睡眠3 麻痺2」。何もなければ空文字）。 */
         public String summary() {
-            StringBuilder sb = new StringBuilder();
-            for (Kind kind : Kind.values()) {
-                int r = remaining[kind.ordinal()];
+            boolean jp = Localization.isJapanese();
+            if (!summaryDirty && jp == cachedJapanese) {
+                return cachedSummary;
+            }
+            StringBuilder sb = null;
+            for (int i = 0; i < KINDS.length; i++) {
+                int r = remaining[i];
                 if (r > 0) {
-                    if (sb.length() > 0) {
+                    if (sb == null) {
+                        sb = new StringBuilder();
+                    } else {
                         sb.append(' ');
                     }
-                    sb.append(kind.label()).append(r);
+                    sb.append(KINDS[i].label()).append(r);
                 }
             }
-            return sb.toString();
+            cachedSummary = (sb == null) ? "" : sb.toString();
+            cachedJapanese = jp;
+            summaryDirty = false;
+            return cachedSummary;
         }
     }
 }

@@ -5858,7 +5858,7 @@ public class MallScreen implements Screen, InputProcessor {
             return 0;
         }
         int mask = 0;
-        StatusEffect.Kind[] kinds = StatusEffect.Kind.values();
+        StatusEffect.Kind[] kinds = StatusEffect.KINDS;
         for (int i = 0; i < kinds.length; i++) {
             if (!kinds[i].beneficial && status.has(kinds[i])) {
                 mask |= (1 << i);
