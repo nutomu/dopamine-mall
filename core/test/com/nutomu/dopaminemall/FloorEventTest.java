@@ -200,4 +200,28 @@ public class FloorEventTest {
         assertTrue("help.flr.blackout should mention minimap limitation",
                 helpLine.contains("ミニマップも周囲のみ") || helpLine.contains("minimap shows nearby only"));
     }
+
+    @Test
+    public void blackoutAnyTileRadiusHandlesLargeEnemyOccupancy() {
+        // プレイヤー (10, 10)、可視半径 3（[7..13] x [7..13]）
+        // 2×2 巨大敵の4隅：1タイルでも半径内に掛かれば可視（Issue #553）
+        assertTrue(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 6, 6, 2, 2));   // 右下 (7,7) が距離3
+        assertTrue(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 13, 13, 2, 2)); // 左上 (13,13) が距離3
+        assertTrue(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 13, 6, 2, 2));  // 左下 (13,7) が距離3
+        assertTrue(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 6, 13, 2, 2));  // 右上 (7,13) が距離3
+
+        // 1タイル外れて全占有タイルが距離4以上
+        assertFalse(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 5, 6, 2, 2));
+        assertFalse(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 6, 5, 2, 2));
+        assertFalse(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 14, 13, 2, 2));
+        assertFalse(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 13, 14, 2, 2));
+        assertFalse(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 5, 5, 2, 2));
+        assertFalse(FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 14, 14, 2, 2));
+
+        // 1×1 および非正サイズは 1×1 判定と一致
+        assertEquals(FloorEvent.isWithinBlackoutMinimapRadius(10, 10, 7, 7),
+                FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 7, 7, 1, 1));
+        assertEquals(FloorEvent.isWithinBlackoutMinimapRadius(10, 10, 6, 6),
+                FloorEvent.isAnyTileWithinBlackoutMinimapRadius(10, 10, 6, 6, 0, 0));
+    }
 }
