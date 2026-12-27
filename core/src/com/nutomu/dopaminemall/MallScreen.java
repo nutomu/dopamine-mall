@@ -233,6 +233,15 @@ public class MallScreen implements Screen, InputProcessor {
     private float playerVy;
     /** smoothMove の結果受け渡し用（毎フレームの確保を避ける）。 */
     private final float[] smoothOut = new float[4];
+    /** 描画補間の経由点キュー（論理位置の履歴）。
+     * 論理位置は描画が追いつく前に次のマスへ進む（長押し先行発行・
+     * 連打バッファ・2方向同時押しの途中経過）ため、描画が最新目標へ
+     * 直接向かうと「下→右」のような2ターン移動が直線補間になり、
+     * 角の壁マスを横切ってすり抜けたように見える（2026-12-27指摘）。
+     * 描画は経由点を順に辿り、実際の移動経路に沿って進む。 */
+    private final List<int[]> playerRenderWaypoints = new ArrayList<int[]>();
+    private int lastPlayerLogicalX = Integer.MIN_VALUE;
+    private int lastPlayerLogicalY = Integer.MIN_VALUE;
     /** プレイヤーの向き（0=南〜7=南東）。 */
     private int playerFacing = 0;
     /** 方向転換の予約（Fキー。タスク43）：次に押した方向キーで向きだけ変える。 */
@@ -13635,11 +13644,28 @@ public class MallScreen implements Screen, InputProcessor {
         if (walkAnimTime >= WALK_CYCLE) {
             walkAnimTime -= WALK_CYCLE;
         }
-        smoothMove(playerRx, playerRy, playerVx, playerVy, playerX, playerY, delta);
+        updatePlayerRenderWaypoints();
+        float targetX = playerX;
+        float targetY = playerY;
+        boolean brakeAtTarget = true;
+        if (!playerRenderWaypoints.isEmpty()) {
+            int[] wp = playerRenderWaypoints.get(0);
+            targetX = wp[0];
+            targetY = wp[1];
+            // 後続の経由点がある間は中間点で制動せず、速度を保って通過する。
+            brakeAtTarget = playerRenderWaypoints.size() <= 1;
+        }
+        smoothMove(playerRx, playerRy, playerVx, playerVy, targetX, targetY, delta,
+                brakeAtTarget);
         playerRx = smoothOut[0];
         playerRy = smoothOut[1];
         playerVx = smoothOut[2];
         playerVy = smoothOut[3];
+        if (!playerRenderWaypoints.isEmpty()
+                && Math.abs(playerRx - targetX) < 0.001f
+                && Math.abs(playerRy - targetY) < 0.001f) {
+            playerRenderWaypoints.remove(0);
+        }
         for (Enemy e : enemies) {
             smoothMove(e.rx, e.ry, e.vx, e.vy, e.x, e.y, delta);
             e.rx = smoothOut[0];
@@ -13678,6 +13704,33 @@ public class MallScreen implements Screen, InputProcessor {
         return 1f / MOVE_TIME * Math.min(1.414f, ratio) * catchUp;
     }
 
+    /** 論理位置の変化を描画経由点として記録する。
+     * ワープ等で描画位置が論理位置へスナップ済みの場合はキューを捨てる。 */
+    private void updatePlayerRenderWaypoints() {
+        if (playerX == lastPlayerLogicalX && playerY == lastPlayerLogicalY) {
+            return;
+        }
+        lastPlayerLogicalX = playerX;
+        lastPlayerLogicalY = playerY;
+        if (Math.abs(playerRx - playerX) < 0.001f
+                && Math.abs(playerRy - playerY) < 0.001f) {
+            playerRenderWaypoints.clear();
+            return;
+        }
+        enqueueRenderWaypoint(playerRenderWaypoints, playerX, playerY);
+    }
+
+    /** 経由点を末尾へ追加する（直前と同一座標は重複させない）。 */
+    static void enqueueRenderWaypoint(List<int[]> waypoints, int x, int y) {
+        if (!waypoints.isEmpty()) {
+            int[] last = waypoints.get(waypoints.size() - 1);
+            if (last[0] == x && last[1] == y) {
+                return;
+            }
+        }
+        waypoints.add(new int[]{x, y});
+    }
+
     /** 描画位置 (rx,ry) と速度 (vx,vy) を目標 (tx,ty) へ滑らかに進め、
      * 結果を smoothOut に入れる。最高速度は基本 1/MOVE_TIME マス/秒で、
      * 滑りなどで遅れが大きいときだけ追いつき速度にする。
@@ -13686,6 +13739,11 @@ public class MallScreen implements Screen, InputProcessor {
      * 速度ベクトル自体が連続的に変化する。 */
     private void smoothMove(float rx, float ry, float vx, float vy,
             float tx, float ty, float delta) {
+        smoothMove(rx, ry, vx, vy, tx, ty, delta, true);
+    }
+
+    private void smoothMove(float rx, float ry, float vx, float vy,
+            float tx, float ty, float delta, boolean brakeAtTarget) {
         float dx = tx - rx;
         float dy = ty - ry;
         float dist = (float) Math.sqrt(dx * dx + dy * dy);
@@ -13707,7 +13765,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (dist > 0.0001f) {
             // 制動距離 v^2/(2a) が残り距離に収まる速度まで落とす。
             float brakeSpeed = (float) Math.sqrt(2f * accel * dist);
-            float speed = Math.min(maxSpeed, brakeSpeed);
+            float speed = brakeAtTarget ? Math.min(maxSpeed, brakeSpeed) : maxSpeed;
             desiredVx = dx / dist * speed;
             desiredVy = dy / dist * speed;
         }
@@ -13729,8 +13787,10 @@ public class MallScreen implements Screen, InputProcessor {
             // 目標へ到達（行き過ぎ防止）。速度も止める。
             rx = tx;
             ry = ty;
-            vx = 0f;
-            vy = 0f;
+            if (brakeAtTarget) {
+                vx = 0f;
+                vy = 0f;
+            }
         } else {
             rx += stepX;
             ry += stepY;
