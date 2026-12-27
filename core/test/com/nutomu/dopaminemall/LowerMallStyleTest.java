@@ -303,4 +303,133 @@ public class LowerMallStyleTest {
             assertEquals((float) MallScreen.WALL_DECO_H, rect[3], 0.001f);
         }
     }
+
+    @Test
+    public void allShopInteriorStylesCoverFourShopTypesWithDistinctLowContrastPatterns() {
+        LowerMallStyle.ShopInteriorStyle[] styles = LowerMallStyle.allShopInteriorStyles();
+        assertEquals(4, styles.length);
+        for (int i = 0; i < styles.length; i++) {
+            LowerMallStyle.ShopInteriorStyle a = styles[i];
+            assertNotNull(a);
+            assertTrue("Floor contrast should stay low for readability", a.floorContrast <= 0.12f);
+            assertTrue("Wall contrast should stay low for readability", a.wallContrast <= 0.12f);
+            for (int j = i + 1; j < styles.length; j++) {
+                LowerMallStyle.ShopInteriorStyle b = styles[j];
+                assertNotEquals(a.shopType, b.shopType);
+                assertNotEquals("Each shop type must have a distinct floor pattern", a.floorPattern, b.floorPattern);
+                assertNotEquals("Each shop type must have a distinct wall pattern", a.wallPattern, b.wallPattern);
+            }
+        }
+        for (TenantShopType t : TenantShopType.values()) {
+            assertNotNull("Missing ShopInteriorStyle for " + t, LowerMallStyle.shopInteriorStyle(t));
+        }
+    }
+
+    @Test
+    public void shopInteriorStyleForFloorAndWallRespectsLowerTierAndKeepsFacade() {
+        Floor f = new Floor(FloorType.TENANT, 16, 12);
+        int roomId = f.addRoom(2, 2, 8, 6);
+        for (int x = 2; x <= 8; x++) {
+            f.tiles[x][2] = Floor.Tile.WALL;
+            f.tiles[x][6] = Floor.Tile.WALL;
+        }
+        for (int y = 2; y <= 6; y++) {
+            f.tiles[2][y] = Floor.Tile.WALL;
+            f.tiles[8][y] = Floor.Tile.WALL;
+        }
+        f.tiles[5][6] = Floor.Tile.FLOOR;
+        f.doors[5][6] = true;
+        f.roomId[5][6] = -1;
+        RoomInfo cafe = new RoomInfo(roomId, 2, 2, 8, 6, 1, false);
+        cafe.shopType = TenantShopType.CAFE;
+        f.rooms.add(cafe);
+
+        // 下層の店内床
+        LowerMallStyle.ShopInteriorStyle floorSt = LowerMallStyle.shopInteriorStyleForFloor(f, 5, 4, 4);
+        assertNotNull(floorSt);
+        assertEquals(TenantShopType.CAFE, floorSt.shopType);
+        // 廊下は null
+        assertEquals(null, LowerMallStyle.shopInteriorStyleForFloor(f, 5, 4, 9));
+        // 中層以降（51F〜）は null
+        assertEquals(null, LowerMallStyle.shopInteriorStyleForFloor(f, 51, 4, 4));
+
+        // 北内壁（南側が店内床）
+        LowerMallStyle.ShopInteriorStyle northWallSt = LowerMallStyle.shopInteriorStyleForWall(f, 5, 4, 2);
+        assertNotNull(northWallSt);
+        assertEquals(TenantShopType.CAFE, northWallSt.shopType);
+        // 側壁（東側が店内床）
+        LowerMallStyle.ShopInteriorStyle sideWallSt = LowerMallStyle.shopInteriorStyleForWall(f, 5, 2, 4);
+        assertNotNull(sideWallSt);
+        assertEquals(TenantShopType.CAFE, sideWallSt.shopType);
+        // 通路側の店構え外壁は既存表現維持のため null
+        assertTrue(LowerMallStyle.isShopFacadeWall(f, 3, 6));
+        assertEquals(null, LowerMallStyle.shopInteriorStyleForWall(f, 5, 3, 6));
+        // 中層以降（51F〜）は null
+        assertEquals(null, LowerMallStyle.shopInteriorStyleForWall(f, 51, 4, 2));
+    }
+
+    @Test
+    public void proceduralShopFloorAndWallPixelsAreDistinctAndDeterministic() {
+        LowerMallStyle.ShopInteriorStyle[] styles = LowerMallStyle.allShopInteriorStyles();
+        float[][] avgFloor = new float[styles.length][3];
+        float[][] avgWall = new float[styles.length][3];
+        float[] rgbA = new float[3];
+        float[] rgbB = new float[3];
+
+        for (int i = 0; i < styles.length; i++) {
+            LowerMallStyle.ShopInteriorStyle st = styles[i];
+            int samples = 0;
+            for (int py = 0; py < LowerMallStyle.SHOP_FLOOR_TEX_SIZE; py += 4) {
+                for (int px = 0; px < LowerMallStyle.SHOP_FLOOR_TEX_SIZE; px += 4) {
+                    LowerMallStyle.computeShopFloorPixelRgb(st, px, py, 0, rgbA);
+                    LowerMallStyle.computeShopFloorPixelRgb(st, px, py, 0, rgbB);
+                    assertArrayEquals("Floor pixel generation must be deterministic", rgbA, rgbB, 0.0001f);
+                    for (int c = 0; c < 3; c++) {
+                        assertTrue(rgbA[c] >= 0f && rgbA[c] <= 1f);
+                        avgFloor[i][c] += rgbA[c];
+                    }
+                    samples++;
+                }
+            }
+            for (int c = 0; c < 3; c++) {
+                avgFloor[i][c] /= samples;
+            }
+
+            samples = 0;
+            for (int py = LowerMallStyle.SHOP_WALL_TOP_PX + 2; py < LowerMallStyle.SHOP_WALL_TEX_H - 2; py += 3) {
+                for (int px = 0; px < LowerMallStyle.SHOP_WALL_TEX_W; px += 4) {
+                    LowerMallStyle.computeShopWallPixelRgb(st, px, py, rgbA);
+                    for (int c = 0; c < 3; c++) {
+                        assertTrue(rgbA[c] >= 0f && rgbA[c] <= 1f);
+                        avgWall[i][c] += rgbA[c];
+                    }
+                    samples++;
+                }
+            }
+            for (int c = 0; c < 3; c++) {
+                avgWall[i][c] /= samples;
+            }
+
+            // 上部壁紙と巾木の色が区別できること
+            LowerMallStyle.computeShopWallPixelRgb(st, 10, LowerMallStyle.SHOP_WALL_TOP_PX + 10, rgbA);
+            LowerMallStyle.computeShopWallPixelRgb(st, 10, LowerMallStyle.SHOP_WALL_TEX_H - 3, rgbB);
+            float baseDiff = Math.abs(rgbA[0] - rgbB[0]) + Math.abs(rgbA[1] - rgbB[1]) + Math.abs(rgbA[2] - rgbB[2]);
+            assertTrue("Wallpaper and baseboard should be distinguishable for " + st.shopType, baseDiff > 0.2f);
+        }
+
+        for (int i = 0; i < styles.length; i++) {
+            for (int j = i + 1; j < styles.length; j++) {
+                float floorDist = Math.abs(avgFloor[i][0] - avgFloor[j][0])
+                        + Math.abs(avgFloor[i][1] - avgFloor[j][1])
+                        + Math.abs(avgFloor[i][2] - avgFloor[j][2]);
+                float wallDist = Math.abs(avgWall[i][0] - avgWall[j][0])
+                        + Math.abs(avgWall[i][1] - avgWall[j][1])
+                        + Math.abs(avgWall[i][2] - avgWall[j][2]);
+                assertTrue("Floor colors should differ between " + styles[i].shopType + " and " + styles[j].shopType,
+                        floorDist > 0.05f);
+                assertTrue("Wall colors should differ between " + styles[i].shopType + " and " + styles[j].shopType,
+                        wallDist > 0.05f);
+            }
+        }
+    }
 }
