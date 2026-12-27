@@ -13796,11 +13796,9 @@ public class MallScreen implements Screen, InputProcessor {
         int frame = 0;
         if (sprites.enemyFrameCount(e.kind, e.isBoss) > 1) {
             int phase = System.identityHashCode(e) & 7;
-            frame = ((int) (walkAnimTime / (WALK_CYCLE / 8f)) + phase) % 8;
+            frame = ((int) (walkAnimTime / (WALK_CYCLE / 8f)) + phase) & 7;
         }
-        sprites.drawCharacter(batch,
-                sprites.enemySpriteName(e.kind, e.facing, frame, e.isBoss),
-                px, py, height);
+        sprites.drawEnemy(batch, e.kind, e.isBoss, e.facing, frame, px, py, height);
     }
 
     /** NPCをNPCスプライト（デフォルメ由来、正面のみ、歩行なし）で描画する。
@@ -14080,18 +14078,17 @@ public class MallScreen implements Screen, InputProcessor {
             float progress = 1f - waitHopTimer / WAIT_HOP_TIME;
             py += (float) Math.sin(progress * Math.PI) * 0.12f * TILE;
         }
-        String name;
         if (heroAction != null && heroActionTimer > 0) {
             // 正面アクション（飲む／食べる／罠リアクション）：向きに
             // よらず正面スプライトを8フレーム再生する。
+            // （Issue #593: アクション中は今回のキャッシュ化スコープ外）
             float elapsed = HERO_ACTION_TIME - heroActionTimer;
             int frame = Math.min(HERO_ACTION_FRAMES - 1,
                     (int) (elapsed / (HERO_ACTION_TIME / HERO_ACTION_FRAMES)));
-            name = sprites.heroActionSpriteName(heroAction, frame);
+            sprites.drawCharacter(batch, sprites.heroActionSpriteName(heroAction, frame), px, py, TILE);
         } else {
-            name = sprites.heroSpriteName(playerFacing, walkFrame());
+            sprites.drawHero(batch, playerFacing, walkFrame(), px, py, TILE);
         }
-        sprites.drawCharacter(batch, name, px, py, TILE);
     }
 
     /** プレイヤーが移動の補間中かどうか（歩行フレームと静止の切り替え用）。 */
