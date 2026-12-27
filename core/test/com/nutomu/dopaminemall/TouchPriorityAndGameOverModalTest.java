@@ -24,56 +24,68 @@ public class TouchPriorityAndGameOverModalTest {
                 MallScreen.resolveTouchModalLayer(
                         false, false, false, true, false, false,
                         false, false, false, true, true,
-                        false, false, false, false, false));
+                        false, false, false, false, false, false));
 
         assertEquals(MallScreen.TouchModalLayer.DEBUG,
                 MallScreen.resolveTouchModalLayer(
                         false, false, false, false, true, false,
                         false, false, false, true, true,
-                        false, false, false, false, false));
+                        false, false, false, false, false, false));
 
         assertEquals(MallScreen.TouchModalLayer.DEBUG,
                 MallScreen.resolveTouchModalLayer(
                         false, false, false, false, false, true,
                         false, false, false, true, true,
-                        false, false, false, false, false));
+                        false, false, false, false, false, false));
 
         assertEquals(MallScreen.TouchModalLayer.ENCYCLOPEDIA,
                 MallScreen.resolveTouchModalLayer(
                         false, false, false, false, false, false,
                         true, false, false, true, true,
-                        false, false, false, false, false));
+                        false, false, false, false, false, false));
 
         assertEquals(MallScreen.TouchModalLayer.TITLE,
                 MallScreen.resolveTouchModalLayer(
                         false, false, false, false, false, false,
                         false, true, false, true, true,
-                        false, false, false, false, false));
+                        false, false, false, false, false, false));
 
         assertEquals(MallScreen.TouchModalLayer.GAME_OVER,
                 MallScreen.resolveTouchModalLayer(
                         false, false, false, false, false, false,
                         false, false, true, true, true,
-                        false, false, false, false, false));
+                        false, false, false, false, false, false));
 
-        // 上位画面がすべて閉じていればダンジョン内モーダル層として SKILLS -> LOG -> ... の順に解決される
+        // 上位画面がすべて閉じていればダンジョン内モーダル層として SKILLS -> LOG -> INFO_DESK_MENU -> NPC_MENU ... の順に解決される
         assertEquals(MallScreen.TouchModalLayer.SKILLS,
                 MallScreen.resolveTouchModalLayer(
                         false, false, false, false, false, false,
                         false, false, false, true, true,
-                        true, true, true, true, true));
+                        true, true, true, true, true, true));
 
         assertEquals(MallScreen.TouchModalLayer.LOG,
                 MallScreen.resolveTouchModalLayer(
                         false, false, false, false, false, false,
                         false, false, false, false, true,
-                        true, true, true, true, true));
+                        true, true, true, true, true, true));
+
+        assertEquals(MallScreen.TouchModalLayer.INFO_DESK_MENU,
+                MallScreen.resolveTouchModalLayer(
+                        false, false, false, false, false, false,
+                        false, false, false, false, false,
+                        true, true, true, true, true, true));
+
+        assertEquals(MallScreen.TouchModalLayer.NPC_MENU,
+                MallScreen.resolveTouchModalLayer(
+                        false, false, false, false, false, false,
+                        false, false, false, false, false,
+                        false, true, true, true, true, true));
 
         assertEquals(MallScreen.TouchModalLayer.DUNGEON,
                 MallScreen.resolveTouchModalLayer(
                         false, false, false, false, false, false,
                         false, false, false, false, false,
-                        false, false, false, false, false));
+                        false, false, false, false, false, false));
     }
 
     @Test

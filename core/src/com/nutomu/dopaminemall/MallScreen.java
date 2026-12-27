@@ -703,7 +703,7 @@ public class MallScreen implements Screen, InputProcessor {
     private final NpcDialog npcDialog = new NpcDialog();
     private int selectedNpcItem = 0;
     boolean showInfoDeskMenu = false;
-    private int infoDeskMenuIndex = 0;
+    int infoDeskMenuIndex = 0;
     private static final int INFO_DESK_MENU_COUNT = 3;
     private final CustomShopSession customShop = new CustomShopSession();
     private final float[] customTouchBtnGeom = new float[4];
@@ -8695,7 +8695,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (isStartKey(keycode)) {
             TabKeyAction tabAction = resolveTabKeyAction(
                     titleScreen, gameOver, debugMenu, spriteDebug,
-                    showStairsConfirm, showShopMenu, showNpcMenu);
+                    showStairsConfirm, showShopMenu, showNpcMenu, showInfoDeskMenu);
             if (tabAction == TabKeyAction.OPEN_PAUSE) {
                 openPauseMenu();
                 sfx.playSelect();
@@ -9548,14 +9548,15 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * モーダル／画面状態に応じた Tab キー押下時の挙動を返す（Issue #346）。
-     * ショップ・NPC・階段確認の表示中は多重オープン防止のため無効化し、
+     * モーダル／画面状態に応じた Tab キー押下時の挙動を返す（Issue #346 / #579）。
+     * ショップ・NPC・案内所・階段確認の表示中は多重オープン防止のため無効化し、
      * タイトル／ゲームオーバー／デバッグ画面では従来通りヘルプを開く。
      */
     static TabKeyAction resolveTabKeyAction(
             boolean titleScreen, boolean gameOver, boolean debugMenu, boolean spriteDebug,
-            boolean showStairsConfirm, boolean showShopMenu, boolean showNpcMenu) {
-        if (showStairsConfirm || showShopMenu || showNpcMenu) {
+            boolean showStairsConfirm, boolean showShopMenu, boolean showNpcMenu,
+            boolean showInfoDeskMenu) {
+        if (showStairsConfirm || showShopMenu || showNpcMenu || showInfoDeskMenu) {
             return TabKeyAction.IGNORE;
         }
         if (titleScreen || gameOver || debugMenu || spriteDebug) {
@@ -9586,6 +9587,7 @@ public class MallScreen implements Screen, InputProcessor {
         showEncyclopedia = false;
         showHelp = false;
         showSettings = false;
+        showInfoDeskMenu = false;
         showPauseMenu = true;
         pauseMenuIndex = MallOverlayRenderer.PAUSE_ROW_RESUME;
         pauseConfirmQuit = false;
@@ -9698,24 +9700,25 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * ダンジョン内でXメニュー集約タブが開いているかを判定する純粋関数（Issue #177 / #326 / #346）。
-     * ショップ・NPC・階段確認モーダル表示中は多重オープン防止のため常に false とする。
+     * ダンジョン内でXメニュー集約タブが開いているかを判定する純粋関数（Issue #177 / #326 / #346 / #579）。
+     * ショップ・NPC・案内所・階段確認モーダル表示中は多重オープン防止のため常に false とする。
      */
     static boolean isStartMenuOpenState(
             boolean titleScreen, boolean gameOver, boolean debugMenu, boolean spriteDebug,
             boolean showPauseMenu, boolean showStairsConfirm, boolean showShopMenu, boolean showNpcMenu,
+            boolean showInfoDeskMenu,
             boolean showInventory, boolean showSkills, boolean showLog,
             boolean showEncyclopedia, boolean showHelp, boolean showSettings) {
         return !titleScreen && !gameOver && !debugMenu && !spriteDebug && !showPauseMenu
-                && !showStairsConfirm && !showShopMenu && !showNpcMenu
+                && !showStairsConfirm && !showShopMenu && !showNpcMenu && !showInfoDeskMenu
                 && (showInventory || showSkills || showLog || showEncyclopedia || showHelp || showSettings);
     }
 
-    /** ダンジョン内でXメニュー集約タブのいずれかが開いているか（Issue #177 / #326 / #346）。 */
+    /** ダンジョン内でXメニュー集約タブのいずれかが開いているか（Issue #177 / #326 / #346 / #579）。 */
     private boolean isStartMenuOpen() {
         return isStartMenuOpenState(
                 titleScreen, gameOver, debugMenu, spriteDebug,
-                showPauseMenu, showStairsConfirm, showShopMenu, showNpcMenu,
+                showPauseMenu, showStairsConfirm, showShopMenu, showNpcMenu, showInfoDeskMenu,
                 showInventory, showSkills, showLog, showEncyclopedia, showHelp, showSettings);
     }
 
@@ -10153,6 +10156,7 @@ public class MallScreen implements Screen, InputProcessor {
         GAME_OVER,
         SKILLS,
         LOG,
+        INFO_DESK_MENU,
         NPC_MENU,
         SHOP_MENU,
         STAIRS_CONFIRM,
@@ -10162,7 +10166,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * touchDown() で最前面として入力を受け取るモーダル層を返す純粋判定ヘルパー（Issue #352）。
+     * touchDown() で最前面として入力を受け取るモーダル層を返す純粋判定ヘルパー（Issue #352 / #579）。
      * showSkills / showLog は story / debug / encyclopedia / title / gameOver より後ろのダンジョン内モーダル層に位置する。
      */
     static TouchModalLayer resolveTouchModalLayer(
@@ -10170,7 +10174,7 @@ public class MallScreen implements Screen, InputProcessor {
             boolean storyActive, boolean spriteDebug, boolean debugMenu,
             boolean showEncyclopedia, boolean titleScreen, boolean gameOver,
             boolean showSkills, boolean showLog,
-            boolean showNpcMenu, boolean showShopMenu, boolean showStairsConfirm,
+            boolean showInfoDeskMenu, boolean showNpcMenu, boolean showShopMenu, boolean showStairsConfirm,
             boolean showInventory, boolean quickActionOpen) {
         if (showPauseMenu) {
             return TouchModalLayer.PAUSE_MENU;
@@ -10201,6 +10205,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (showLog) {
             return TouchModalLayer.LOG;
+        }
+        if (showInfoDeskMenu) {
+            return TouchModalLayer.INFO_DESK_MENU;
         }
         if (showNpcMenu) {
             return TouchModalLayer.NPC_MENU;
@@ -11088,7 +11095,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 停電フロア用の暗転マスク（HUD・ミニマップより下に描画し、点滅は入れない。Issue #266）。
         drawBlackoutOverlay(pcx, pcy);
         boolean showPlayOverlays = !showPauseMenu && !showInventory && !showSkills && !showLog && !showStairsConfirm
-                && !showShopMenu && !showNpcMenu && !showEncyclopedia
+                && !showShopMenu && !showNpcMenu && !showInfoDeskMenu && !showEncyclopedia
                 && !storyManager.isShowing() && !gameOver && !showHelp && !showSettings;
         drawHud(showPlayOverlays);
         if (minimapMode != 0) {
@@ -11756,7 +11763,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 現在開いているメニューで選んでいる位置（一覧サイズでクランプ）。メニューがなければ -1。 */
-    private int currentMenuFocus() {
+    int currentMenuFocus() {
         if (showSettings) {
             return Math.max(0, Math.min(selectedSetting, MallOverlayRenderer.SETTINGS_ROW_COUNT - 1));
         }
@@ -11788,6 +11795,9 @@ public class MallScreen implements Screen, InputProcessor {
         if (showShopMenu) {
             int size = ShopMenu.entriesFor(activeShopKind).size();
             return size <= 0 ? -1 : Math.max(0, Math.min(selectedShopItem, size - 1));
+        }
+        if (showInfoDeskMenu) {
+            return Math.max(0, Math.min(infoDeskMenuIndex, INFO_DESK_MENU_COUNT - 1));
         }
         if (showNpcMenu) {
             if (activeNpc != null && activeNpc.returning) {
