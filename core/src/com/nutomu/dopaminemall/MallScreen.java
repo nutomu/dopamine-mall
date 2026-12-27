@@ -645,7 +645,8 @@ public class MallScreen implements Screen, InputProcessor {
     }
     private boolean monsterHouseAnnounced = false;
     /** 施設の案内メッセージ（Q6・Q15：案内所とトイレのふるまい）。階ごとに1回だけ出す。 */
-    private boolean infoDeskAnnounced = false;
+    /** 案内所の軽量な受付嬢NPC（Issue #559 第1弾）。 */
+    final InfoDeskNpc infoDeskNpc = new InfoDeskNpc();
     private boolean toiletAnnounced = false;
 
     /** 音楽・タイトル画面・店内放送・演出（M6）。 */
@@ -826,6 +827,7 @@ public class MallScreen implements Screen, InputProcessor {
         static final int KIND_PLAYER = 5;
         static final int KIND_NPC = 6;
         static final int KIND_CART = 7;
+        static final int KIND_RECEPTIONIST = 8;
 
         int kind;
         /** 足元の画面座標（ワールド座標、y-up。北ほど大きい）。ソートキー。 */
@@ -1032,6 +1034,7 @@ public class MallScreen implements Screen, InputProcessor {
         spawnProps();
         isBossFloor = Enemy.isBossFloor(floorNumber);
         spawnDepositNpcs();
+        infoDeskNpc.spawnForFloor(floor);
         preloadFloorSprites();
         bossRoomActivated = false;
         playerStuckStage = 0;
@@ -1042,7 +1045,6 @@ public class MallScreen implements Screen, InputProcessor {
         activeThrowAnims.clear();
         throwImpactEffects.clear();
         monsterHouseAnnounced = false;
-        infoDeskAnnounced = false;
         toiletAnnounced = false;
         currentFacility = facilityAt(playerX, playerY);
         announcedRoomIds.clear();
@@ -1107,7 +1109,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (!floor.carts.isEmpty()) {
             sprites.propTexture(Sprites.Prop.CART);
         }
-        if (!depositNpcs.floorNpcs().isEmpty()) {
+        if (!depositNpcs.floorNpcs().isEmpty() || infoDeskNpc.isPresent()) {
             sprites.preloadEnemy(Enemy.Kind.CHARISMATIC_CLERK, false);
             sprites.preloadEnemy(Enemy.Kind.MEDDLESOME_CLERK, false);
         }
@@ -1712,14 +1714,19 @@ public class MallScreen implements Screen, InputProcessor {
             int preNy = playerY + dy;
             boolean hasPreEnemy = enemyAt(preNx, preNy) != null;
             DepositNpc.FloorNpc preNpc = hasPreEnemy ? null : depositNpcs.npcAt(preNx, preNy);
-            if (resolvePreCheckNpcBump(playerStatus, hasPreEnemy, preNpc != null)
+            boolean preReceptionist = !hasPreEnemy && preNpc == null && infoDeskNpc.isAt(preNx, preNy);
+            if (resolvePreCheckNpcBump(playerStatus, hasPreEnemy, preNpc != null || preReceptionist)
                     == NpcBumpAction.OPEN_MENU_NO_TURN) {
-                // 預かりNPC（Issue #151 / #377）：非行動不能・非混乱時は beginPlayerAction() より前に拾い、
-                // ターン非消費・鈍足トグル非消費でメニューを開く（Aボタン会話 openNpcMenuInFront() と一貫）。
-                // 吸着床の脱出判定より前のため、吸着中も脱出判定なしでメニューが開く現行線引きを維持する。
+                // 預かりNPC・受付嬢NPC（Issue #151 / #377 / #559）：非行動不能・非混乱時は beginPlayerAction() より前に拾い、
+                // ターン非消費・鈍足トグル非消費で会話する（Aボタン会話と一貫）。
+                // 吸着床の脱出判定より前のため、吸着中も脱出判定なしで会話が開く現行線引きを維持する。
                 blockedCartTarget = null;
                 playerFacing = directionOf(dx, dy);
-                openNpcMenu(preNpc);
+                if (preNpc != null) {
+                    openNpcMenu(preNpc);
+                } else {
+                    talkToReceptionist();
+                }
                 return false;
             }
             if (!hasPreEnemy) {
@@ -1775,7 +1782,8 @@ public class MallScreen implements Screen, InputProcessor {
         // 衝突SE＋1ターン消費とし、メニューを閉じて方向キーを押し直すリロールを防ぐ。
         // メッセージは混乱時に既に msg.status_confused が出ているため、新規文言を足さずそのまま残す。
         DepositNpc.FloorNpc bumpedNpc = depositNpcs.npcAt(nx, ny);
-        if (bumpedNpc != null) {
+        boolean bumpedReceptionist = bumpedNpc == null && infoDeskNpc.isAt(nx, ny);
+        if (bumpedNpc != null || bumpedReceptionist) {
             if (resolvePostActionNpcBump(confused) == NpcBumpAction.CONFUSED_BUMP_CONSUME_TURN) {
                 sfx.playBump();
                 turn++;
@@ -1783,7 +1791,11 @@ public class MallScreen implements Screen, InputProcessor {
                 enemyTurn();
                 return true;
             }
-            openNpcMenu(bumpedNpc);
+            if (bumpedNpc != null) {
+                openNpcMenu(bumpedNpc);
+            } else {
+                talkToReceptionist();
+            }
             return false;
         }
         // ショッピングカート（Issue #249）：方向キー単独移動では押さず障害物として止める（攻撃で押す）。
@@ -2151,10 +2163,61 @@ public class MallScreen implements Screen, InputProcessor {
         return depositNpcs.npcAt(fx, fy);
     }
 
-    /** 向き先の預かりNPCメニューを開く（ターンは消費しない、Issue #151）。 */
+    /** 向き先に案内所の受付嬢NPCがいるか（Issue #559）。 */
+    private boolean isReceptionistInFrontOfPlayer() {
+        if (floor == null || !infoDeskNpc.isPresent()) {
+            return false;
+        }
+        int fx = playerX + DIR_DXY[playerFacing][0];
+        int fy = playerY + DIR_DXY[playerFacing][1];
+        return floor.inBounds(fx, fy) && infoDeskNpc.isAt(fx, fy);
+    }
+
+    /** 向き先の預かりNPCまたは案内所の受付嬢NPCへ話しかける（ターン非消費、Issue #151 / #559）。 */
     private boolean openNpcMenuInFront() {
         DepositNpc.FloorNpc npc = npcInFrontOfPlayer();
-        return npc != null && openNpcMenu(npc);
+        if (npc != null) {
+            return openNpcMenu(npc);
+        }
+        if (isReceptionistInFrontOfPlayer()) {
+            return talkToReceptionist();
+        }
+        return false;
+    }
+
+    /** 案内所の受付嬢NPCに話しかけ、最新のフロア情報をローテーションで案内してもらう（ターン非消費、Issue #559）。 */
+    private boolean talkToReceptionist() {
+        if (gameOver || !infoDeskNpc.isPresent()) {
+            return false;
+        }
+        if (playerStatus.incapacitated()) {
+            bufferedMoves.clear();
+            beginPlayerAction();
+            return false;
+        }
+        int remainingItems = items != null ? items.size() : 0;
+        int remainingEnemies = enemies != null ? enemies.size() : 0;
+        boolean hasTrader = false;
+        boolean hasCustomShop = false;
+        List<DepositNpc.FloorNpc> floorNpcs = depositNpcs.floorNpcs();
+        for (int i = 0; i < floorNpcs.size(); i++) {
+            DepositNpc.NpcKind k = floorNpcs.get(i).kind;
+            if (k == DepositNpc.NpcKind.TRADER) {
+                hasTrader = true;
+            } else if (k == DepositNpc.NpcKind.BLACKSMITH) {
+                hasCustomShop = true;
+            }
+        }
+        int[] offset = nearestEscalatorOffset(floor, playerX, playerY);
+        int dist = Math.max(Math.abs(offset[0]), Math.abs(offset[1]));
+        String msg = infoDeskNpc.nextFloorInfoMessage(
+                remainingItems, remainingEnemies, hasTrader, hasCustomShop,
+                compassName(offset[0], offset[1]), dist);
+        setMessage(msg);
+        sfx.playSelect();
+        recordEvent("info_desk");
+        bufferedMoves.clear();
+        return true;
     }
 
     /** 指定した預かりNPCのメニューを開く（Issue #151）。 */
@@ -4238,15 +4301,7 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(Localization.t("shop.food_court_hint"));
             }
         }
-        if (fp.kind == Facility.INFO_DESK && !infoDeskAnnounced) {
-            infoDeskAnnounced = true;
-            int[] offset = nearestEscalatorOffset(floor, playerX, playerY);
-            int dx = offset[0];
-            int dy = offset[1];
-            int dist = Math.max(Math.abs(dx), Math.abs(dy));
-            setMessage(Localization.t("msg.info_desk", compassName(dx, dy), dist));
-            recordEvent("info_desk");
-        } else if (fp.kind == Facility.TOILET && !toiletAnnounced) {
+        if (fp.kind == Facility.TOILET && !toiletAnnounced) {
             toiletAnnounced = true;
             setMessage(Localization.t("msg.toilet"));
             recordEvent("toilet");
@@ -5087,7 +5142,8 @@ public class MallScreen implements Screen, InputProcessor {
                 || !floor.isWalkable(nx, ny) || floor.cartAt(nx, ny) != null) {
             // タスク25／Issue #148：ダッシュが障害物やカートで止まったときも
             // 対象に応じた衝突メッセージを1回だけ出す（敵・預かりNPCの前で止まったときは出さない）。
-            if (!dashBumpShown && enemyAt(nx, ny) == null && depositNpcs.npcAt(nx, ny) == null) {
+            if (!dashBumpShown && enemyAt(nx, ny) == null && depositNpcs.npcAt(nx, ny) == null
+                    && !infoDeskNpc.isAt(nx, ny)) {
                 String bumpKey = !floor.isWalkable(nx, ny)
                         ? floor.bumpMessageKeyAt(nx, ny) : "msg.bump_cart";
                 showBumpMessage(bumpKey);
@@ -5201,7 +5257,6 @@ public class MallScreen implements Screen, InputProcessor {
                     && gimmickTile.kind == Floor.GimmickKind.SPIN;
             int roomBefore = floor.roomId[playerX][playerY];
             boolean mhBefore = monsterHouseAnnounced;
-            boolean infoBefore = infoDeskAnnounced;
             boolean toiletBefore = toiletAnnounced;
             int floorBefore = floorNumber;
             int prevX = playerX;
@@ -5263,7 +5318,6 @@ public class MallScreen implements Screen, InputProcessor {
             // 部屋への入口・モンスターハウス・施設案内で止まる。
             if ((roomBefore < 0 && floor.roomId[playerX][playerY] >= 0)
                     || monsterHouseAnnounced != mhBefore
-                    || infoDeskAnnounced != infoBefore
                     || toiletAnnounced != toiletBefore) {
                 break;
             }
@@ -8332,6 +8386,7 @@ public class MallScreen implements Screen, InputProcessor {
         selectedItem = 0;
         selectedShopItem = 0;
         depositNpcs.reset();
+        infoDeskNpc.reset();
         npcDialog.clearDone();
         selectedNpcItem = 0;
         lastAction = "";
@@ -9128,7 +9183,7 @@ public class MallScreen implements Screen, InputProcessor {
                     notificationBanner.hasPendingMessages(),
                     onStairsTile(),
                     enemyInFrontOfPlayer(),
-                    npcInFrontOfPlayer() != null,
+                    npcInFrontOfPlayer() != null || isReceptionistInFrontOfPlayer(),
                     activeShopKindAtPlayer() != null,
                     cartInFrontOfPlayer());
             switch (action) {
@@ -12718,6 +12773,21 @@ public class MallScreen implements Screen, InputProcessor {
             r.npc = npc;
             renderables.add(r);
         }
+        if (infoDeskNpc.isPresent()) {
+            int rcx = infoDeskNpc.x();
+            int rcy = infoDeskNpc.y();
+            if (floor.inBounds(rcx, rcy) && floor.visited[rcx][rcy]
+                    && rcx >= rx0 && rcx <= rx1 && rcy >= ry0 && rcy <= ry1) {
+                Renderable r = obtainRenderable();
+                r.kind = Renderable.KIND_RECEPTIONIST;
+                r.footX = tileX(rcx);
+                r.footY = tileY(rcy);
+                r.x = rcx;
+                r.y = rcy;
+                r.id = 0;
+                renderables.add(r);
+            }
+        }
         Renderable p = obtainRenderable();
         p.kind = Renderable.KIND_PLAYER;
         p.footX = tileX(playerRx);
@@ -12889,6 +12959,9 @@ public class MallScreen implements Screen, InputProcessor {
                 break;
             case Renderable.KIND_NPC:
                 drawNpc(r.npc);
+                break;
+            case Renderable.KIND_RECEPTIONIST:
+                drawReceptionist();
                 break;
             case Renderable.KIND_CART:
                 drawCart(r.cart, r.footX, r.footY);
@@ -13370,6 +13443,26 @@ public class MallScreen implements Screen, InputProcessor {
         batch.setColor(1f, 1f, 1f, 1f);
     }
 
+    /** 案内所の受付嬢NPCをカウンター位置に描画する（専用スプライト未配置時は店員スプライト＋制服系ティント、Issue #559）。 */
+    private void drawReceptionist() {
+        if (!infoDeskNpc.isPresent()) {
+            return;
+        }
+        float px = tileX(infoDeskNpc.x());
+        float py = tileY(infoDeskNpc.y()) + TILE * 0.10f;
+        try {
+            batch.setColor(1f, 1f, 1f, 1f);
+            sprites.drawCharacter(batch, "npc_receptionist", px, py, TILE);
+            return;
+        } catch (Exception ignored) {
+            // 専用アセット未配置時は店員スプライトへフォールバック。
+        }
+        batch.setColor(0.76f, 0.90f, 1.0f, 1f);
+        sprites.drawCharacter(batch, sprites.enemySpriteName(Enemy.Kind.MEDDLESOME_CLERK, 0, 0, false),
+                px, py, TILE);
+        batch.setColor(1f, 1f, 1f, 1f);
+    }
+
     /**
      * ワールド座標系の後半オーバーレイ描画（霧テクスチャパーティクル → 敵の状態異常ラベル → NPCラベル）を
      * 単一の SpriteBatch.begin()/end() に統合し、描画対象が0件のフレームでは begin() 自体を省略する（Issue #216）。
@@ -13454,7 +13547,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** 預かりNPCの頭上ラベルを描画する（返却待ちのときは受取マーク付き、Issue #151 / #216）。 */
     private boolean drawNpcLabels(boolean batchStarted) {
         List<DepositNpc.FloorNpc> npcs = depositNpcs.floorNpcs();
-        if (npcs.isEmpty()) {
+        if (npcs.isEmpty() && !infoDeskNpc.isPresent()) {
             return batchStarted;
         }
         BitmapFont labelFont = Fonts.hudSmallFont;
@@ -13486,6 +13579,27 @@ public class MallScreen implements Screen, InputProcessor {
             }
             labelFont.draw(batch, text, px - layout.width / 2f, py + TILE + 22f);
             drewAny = true;
+        }
+        if (infoDeskNpc.isPresent()) {
+            int rcx = infoDeskNpc.x();
+            int rcy = infoDeskNpc.y();
+            if (floor.inBounds(rcx, rcy) && floor.visited[rcx][rcy]) {
+                float px = tileX(rcx);
+                float py = tileY(rcy);
+                if (Math.abs(px - camera.position.x) <= VIEW_W / 2f + 60
+                        && Math.abs(py - camera.position.y) <= VIEW_H / 2f + 100) {
+                    if (!batchStarted) {
+                        batch.setProjectionMatrix(camera.combined);
+                        batch.begin();
+                        batchStarted = true;
+                    }
+                    String text = Localization.t("npc.receptionist_name");
+                    layout.setText(labelFont, text);
+                    labelFont.setColor(0.55f, 0.92f, 1.0f, 1f);
+                    labelFont.draw(batch, text, px - layout.width / 2f, py + TILE + 26f);
+                    drewAny = true;
+                }
+            }
         }
         if (drewAny) {
             labelFont.setColor(1f, 1f, 1f, 1f);

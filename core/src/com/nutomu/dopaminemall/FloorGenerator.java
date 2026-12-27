@@ -1420,6 +1420,7 @@ public class FloorGenerator {
         boolean skipNorthFurniture = (kind == Facility.GAME_CENTER
                 && hasFacilityWallRun(floor, x0, x1, y0 - 1));
         int furniture = skipNorthFurniture ? 0 : kind.furnitureCount();
+        int placedCount = 0;
         for (int i = 0; i < furniture; i++) {
             int fx;
             int fy;
@@ -1448,6 +1449,7 @@ public class FloorGenerator {
                 continue;
             }
             floor.tiles[fx][fy] = kind.furnitureTile;
+            placedCount++;
             // フードコート：テーブルの北側に椅子を置く。
             if (kind == Facility.FOOD_COURT) {
                 int sx = fx;
@@ -1458,6 +1460,22 @@ public class FloorGenerator {
                         && (sx != floor.escX || sy != floor.escY)
                         && (sx != floor.stairX || sy != floor.stairY)) {
                     floor.tiles[sx][sy] = Floor.Tile.SEAT;
+                }
+            }
+        }
+        // 案内所は受付嬢NPCの定位置となるカウンターを必ず1個配置する（Issue #559）。
+        if (kind == Facility.INFO_DESK && placedCount == 0) {
+            outer:
+            for (int fy = y0; fy <= y1; fy++) {
+                for (int fx = x0; fx <= x1; fx++) {
+                    if (floor.tiles[fx][fy] == Floor.Tile.FLOOR
+                            && !isNearDoor(floor, fx, fy)
+                            && (fx != floor.startX || fy != floor.startY)
+                            && (fx != floor.escX || fy != floor.escY)
+                            && (fx != floor.stairX || fy != floor.stairY)) {
+                        floor.tiles[fx][fy] = Floor.Tile.COUNTER;
+                        break outer;
+                    }
                 }
             }
         }

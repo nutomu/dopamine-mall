@@ -1034,8 +1034,25 @@ public final class Localization {
         put("npc.dialog.trader_deposit_done", "Catch you later.", "また後で会おうぜ");
         put("npc.dialog.trader_claim", "Got your trade. Take it.", "交換してきた。受け取ってくれ");
         put("npc.dialog.trader_claim_done", "Thanks for the trade.", "まいどあり");
-        put("msg.info_desk", "Info desk: an escalator is %s, about %d tiles away.",
-                "案内所：エスカレーターは%sの方、約%dマス先にあるよ。");
+        put("npc.receptionist_name", "RECEPTIONIST", "受付嬢");
+        put("msg.info_desk", "Receptionist: An escalator is %s, about %d tiles away.",
+                "受付嬢：エスカレーターは%sの方、約%dマス先にあるよ。");
+        put("msg.info_desk_items", "Receptionist: There are %d items left on this floor.",
+                "受付嬢：このフロアにはアイテムが残り%d個あるよ。");
+        put("msg.info_desk_items_none", "Receptionist: Looks like you've picked up all items on this floor.",
+                "受付嬢：このフロアのアイテムは全部拾ったみたいだよ。");
+        put("msg.info_desk_enemies", "Receptionist: There are %d enemies left on this floor.",
+                "受付嬢：このフロアには敵が残り%d体いるよ。");
+        put("msg.info_desk_enemies_none", "Receptionist: Looks like there are no enemies left on this floor.",
+                "受付嬢：このフロアに敵はもういないみたいだよ。");
+        put("msg.info_desk_npcs_both", "Receptionist: Both the Reseller and Custom Shop are on this floor.",
+                "受付嬢：このフロアには転売ヤーもカスタム屋も来ているよ。");
+        put("msg.info_desk_npcs_trader", "Receptionist: The Reseller is on this floor.",
+                "受付嬢：このフロアには転売ヤーが来ているよ。");
+        put("msg.info_desk_npcs_custom", "Receptionist: The Custom Shop is on this floor.",
+                "受付嬢：このフロアにはカスタム屋が来ているよ。");
+        put("msg.info_desk_npcs_none", "Receptionist: Neither the Reseller nor Custom Shop is on this floor.",
+                "受付嬢：このフロアに転売ヤーもカスタム屋もいないみたいだよ。");
         put("msg.toilet", "A toilet. Nothing special happens here.",
                 "トイレだ。特に何も起きない。");
         put("dir.n", "north", "北");

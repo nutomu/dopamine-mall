@@ -11,8 +11,8 @@ package com.nutomu.dopaminemall;
  */
 public enum Facility {
     INFO_DESK("案内所", "INFO DESK",
-            "階段の方角と距離を教えてくれる",
-            "Shows direction and distance to stairs",
+            "受付嬢に話しかけるとフロア情報を教えてくれる",
+            "Talk to the receptionist for floor info",
             Floor.Tile.COUNTER),
     TOILET("トイレ", "TOILET",
             "モールのトイレ。特別な効果はない",
