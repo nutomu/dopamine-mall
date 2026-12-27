@@ -1222,6 +1222,32 @@ public class Sprites {
         return cachedRegion("cart_side");
     }
 
+    /** 複数マス画像のスプライトリージョンをキー名から解決する（未登録時は null、Issue #534）。 */
+    public TextureRegion spanningSpriteTexture(String spriteKey) {
+        if (spriteKey == null || spriteKey.isEmpty()) {
+            return null;
+        }
+        TextureRegion r = regionCache.get(spriteKey);
+        if (r != null) {
+            return r;
+        }
+        r = worldAtlas.findRegion(spriteKey);
+        if (r == null) {
+            r = tilesAtlas.findRegion(spriteKey);
+        }
+        if (r == null) {
+            r = charactersAtlas.findRegion(spriteKey);
+        }
+        if (r == null && Gdx.files != null
+                && Gdx.files.internal("sprites2d/" + spriteKey + ".png").exists()) {
+            r = new TextureRegion(cached(spriteKey));
+        }
+        if (r != null) {
+            regionCache.put(spriteKey, r);
+        }
+        return r;
+    }
+
     /** 指定した敵種別の全方向・全歩行フレームを事前にキャッシュへ読み込む（Issue #87）。 */
     public void preloadEnemy(Enemy.Kind kind, boolean isBoss) {
         int frames = Math.max(1, enemyFrameCount(kind, isBoss));

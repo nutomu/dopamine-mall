@@ -284,6 +284,8 @@ final class GameStateSerializer {
                 sb.append(",\"y\":").append(c.y).append('}');
             }
             sb.append(']');
+            sb.append(",\"spanningSprites\":");
+            sb.append(s.floor.serializeSpanningSpritesJson());
             sb.append(",\"bossRoom\":");
             if (s.floor.hasBossRoom) {
                 sb.append("{\"x0\":").append(s.floor.bossRoomX0);
@@ -303,7 +305,7 @@ final class GameStateSerializer {
             }
         } else {
             sb.append(",\"stairs\":null,\"escalator\":null,\"facilities\":[]");
-            sb.append(",\"slippery\":[],\"gimmicks\":[],\"carts\":[]");
+            sb.append(",\"slippery\":[],\"gimmicks\":[],\"carts\":[],\"spanningSprites\":[]");
             sb.append(",\"bossRoom\":null");
         }
         sb.append(",\"message\":");

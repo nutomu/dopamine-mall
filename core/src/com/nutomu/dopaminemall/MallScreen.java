@@ -799,10 +799,11 @@ public class MallScreen implements Screen, InputProcessor {
         static final int KIND_ITEM = 0;
         static final int KIND_WALL = 1;
         static final int KIND_TERRAIN = 2;
-        static final int KIND_ENEMY = 3;
-        static final int KIND_PLAYER = 4;
-        static final int KIND_NPC = 5;
-        static final int KIND_CART = 6;
+        static final int KIND_SPANNING_SPRITE = 3;
+        static final int KIND_ENEMY = 4;
+        static final int KIND_PLAYER = 5;
+        static final int KIND_NPC = 6;
+        static final int KIND_CART = 7;
 
         int kind;
         /** 足元の画面座標（ワールド座標、y-up。北ほど大きい）。ソートキー。 */
@@ -818,13 +819,14 @@ public class MallScreen implements Screen, InputProcessor {
         Prop prop;
         DepositNpc.FloorNpc npc;
         Floor.Cart cart;
+        Floor.SpanningSprite spanningSprite;
     }
 
     /** 足元Yソート用コンパレータ（1インスタンスを使い回す）。
      * footYの降順（北＝奥から先に描く）。同値は種別ランクの昇順
      * （同じ足元Yではキャラが壁・家具より後に＝手前に描かれる）、
      * 次にfootXの昇順（西から描く）、最後にIDの昇順で決定的にする。 */
-    private static final Comparator<Renderable> RENDERABLE_ORDER =
+    static final Comparator<Renderable> RENDERABLE_ORDER =
             new Comparator<Renderable>() {
                 @Override
                 public int compare(Renderable a, Renderable b) {
@@ -865,6 +867,7 @@ public class MallScreen implements Screen, InputProcessor {
         r.prop = null;
         r.npc = null;
         r.cart = null;
+        r.spanningSprite = null;
         r.shade = 1f;
         return r;
     }
@@ -12223,8 +12226,7 @@ public class MallScreen implements Screen, InputProcessor {
         float diamondHalf = diamondSize / 2f;
         for (int y = y0; y <= y1; y++) {
             for (int x = x0; x <= x1; x++) {
-                Floor.Tile t = floor.tiles[x][y];
-                if (!t.isWalkable() || floor.isInUnenteredRoom(x, y)) {
+                if (!floor.isWalkable(x, y) || floor.isInUnenteredRoom(x, y)) {
                     continue;
                 }
                 float px = tileX(x);
@@ -12251,19 +12253,19 @@ public class MallScreen implements Screen, InputProcessor {
                 if (LowerMallStyle.isLowerTier(floorNumber) && !floor.doors[x][y]) {
                     LowerMallStyle.FloorZone zone = LowerMallStyle.resolveFloorZone(floor, x, y);
                     batch.setColor(0.18f, 0.16f, 0.14f, 0.22f);
-                    if (y > 0 && floor.tiles[x][y - 1].isWalkable() && !floor.isInUnenteredRoom(x, y - 1)
+                    if (y > 0 && floor.isWalkable(x, y - 1) && !floor.isInUnenteredRoom(x, y - 1)
                             && LowerMallStyle.resolveFloorZone(floor, x, y - 1) != zone) {
                         batch.draw(white, left, py + half - 2f, TILE, 2f);
                     }
-                    if (y + 1 < floor.h && floor.tiles[x][y + 1].isWalkable() && !floor.isInUnenteredRoom(x, y + 1)
+                    if (y + 1 < floor.h && floor.isWalkable(x, y + 1) && !floor.isInUnenteredRoom(x, y + 1)
                             && LowerMallStyle.resolveFloorZone(floor, x, y + 1) != zone) {
                         batch.draw(white, left, bottom, TILE, 2f);
                     }
-                    if (x > 0 && floor.tiles[x - 1][y].isWalkable() && !floor.isInUnenteredRoom(x - 1, y)
+                    if (x > 0 && floor.isWalkable(x - 1, y) && !floor.isInUnenteredRoom(x - 1, y)
                             && LowerMallStyle.resolveFloorZone(floor, x - 1, y) != zone) {
                         batch.draw(white, left, bottom, 2f, TILE);
                     }
-                    if (x + 1 < floor.w && floor.tiles[x + 1][y].isWalkable() && !floor.isInUnenteredRoom(x + 1, y)
+                    if (x + 1 < floor.w && floor.isWalkable(x + 1, y) && !floor.isInUnenteredRoom(x + 1, y)
                             && LowerMallStyle.resolveFloorZone(floor, x + 1, y) != zone) {
                         batch.draw(white, px + half - 2f, bottom, 2f, TILE);
                     }
@@ -12572,6 +12574,28 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             }
         }
+        for (int i = 0; i < floor.spanningSprites.size(); i++) {
+            Floor.SpanningSprite s = floor.spanningSprites.get(i);
+            if (s == null || s.layer != Floor.SpanningLayer.OBJECT) {
+                continue;
+            }
+            if (!isSpanningSpriteInView(s, rx0, rx1, ry0, ry1)) {
+                continue;
+            }
+            if (!isSpanningSpriteVisited(floor, s)) {
+                continue;
+            }
+            Renderable r = obtainRenderable();
+            r.kind = Renderable.KIND_SPANNING_SPRITE;
+            r.footX = spanningSpriteFootX(s);
+            r.footY = spanningSpriteFootY(s);
+            r.x = s.x;
+            r.y = s.southY();
+            r.id = 300000 + i;
+            r.shade = spanningSpriteRoomShade(floor, s);
+            r.spanningSprite = s;
+            renderables.add(r);
+        }
         for (int i = 0; i < floor.carts.size(); i++) {
             Floor.Cart c = floor.carts.get(i);
             ProjectileAndCartLogic.CartPushAnim anim = findCartAnim(c);
@@ -12682,6 +12706,101 @@ public class MallScreen implements Screen, InputProcessor {
         batch.setColor(1f, 1f, 1f, 1f);
     }
 
+    /** 複数マス画像の描画矩形計算用バッファ（フレーム内GC回避、Issue #534）。 */
+    private final float[] spanningDrawRectBuf = new float[4];
+
+    /** 複数マス画像の占有矩形がカリング範囲 [rx0..rx1] x [ry0..ry1] と交差するか（Issue #534）。 */
+    static boolean isSpanningSpriteInView(Floor.SpanningSprite s, int rx0, int rx1, int ry0, int ry1) {
+        return s != null
+                && s.x + s.tileW - 1 >= rx0 && s.x <= rx1
+                && s.y + s.tileH - 1 >= ry0 && s.y <= ry1;
+    }
+
+    /** 複数マス画像の占有マスのうち1マスでも既踏なら true（Issue #534）。 */
+    static boolean isSpanningSpriteVisited(Floor floor, Floor.SpanningSprite s) {
+        if (floor == null || s == null) {
+            return false;
+        }
+        for (int ty = s.y; ty < s.y + s.tileH; ty++) {
+            for (int tx = s.x; tx < s.x + s.tileW; tx++) {
+                if (floor.inBounds(tx, ty) && floor.visited[tx][ty]) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** 複数マス画像の明度。全マスが未入室部屋のときのみ暗色（0.05f）、1マスでも入室済み／廊下なら通常（1f）（Issue #534）。 */
+    static float spanningSpriteRoomShade(Floor floor, Floor.SpanningSprite s) {
+        if (floor == null || s == null) {
+            return 1f;
+        }
+        boolean anyInBounds = false;
+        for (int ty = s.y; ty < s.y + s.tileH; ty++) {
+            for (int tx = s.x; tx < s.x + s.tileW; tx++) {
+                if (floor.inBounds(tx, ty)) {
+                    anyInBounds = true;
+                    if (!floor.isInUnenteredRoom(tx, ty)) {
+                        return 1f;
+                    }
+                }
+            }
+        }
+        return anyInBounds ? 0.05f : 1f;
+    }
+
+    /** 複数マス画像の足元X（フットプリント横中央、Issue #534）。 */
+    static float spanningSpriteFootX(Floor.SpanningSprite s) {
+        return tileX(s.x + (s.tileW - 1) / 2f);
+    }
+
+    /** 複数マス画像の足元Y（フットプリント南端行＋footOffsetY、Issue #534）。 */
+    static float spanningSpriteFootY(Floor.SpanningSprite s) {
+        return tileY(s.y + s.tileH - 1) + s.footOffsetY;
+    }
+
+    /**
+     * 複数マス画像のワールド描画矩形 [x, y, w, h] を計算して {@code outRect} に書き込む（Issue #534）。
+     * 幅は {@code tileW * TILE}、高さは画像のアスペクト比を維持し、南端行の下辺を基準に上方へ伸ばす。
+     */
+    static boolean computeSpanningSpriteDrawRect(Floor.SpanningSprite s, int regionW, int regionH, float[] outRect) {
+        if (s == null || regionW <= 0 || regionH <= 0 || outRect == null || outRect.length < 4) {
+            return false;
+        }
+        float drawW = s.tileW * TILE;
+        float drawH = drawW * regionH / (float) regionW;
+        float footX = spanningSpriteFootX(s);
+        float footY = spanningSpriteFootY(s);
+        outRect[0] = footX - drawW / 2f;
+        outRect[1] = footY - TILE / 2f;
+        outRect[2] = drawW;
+        outRect[3] = drawH;
+        return true;
+    }
+
+    /** 複数マス画像を描画する（単純上書き・カリングなし、未入室暗色化・色リセット付き、Issue #534）。 */
+    private void drawSpanningSprite(Floor.SpanningSprite s, float shade) {
+        if (s == null || sprites == null) {
+            return;
+        }
+        TextureRegion tex = sprites.spanningSpriteTexture(s.spriteKey);
+        if (tex == null) {
+            return;
+        }
+        if (computeSpanningSpriteDrawRect(
+                s, tex.getRegionWidth(), tex.getRegionHeight(), spanningDrawRectBuf)) {
+            if (shade < 1f) {
+                batch.setColor(shade, shade, shade * 1.3f, 1f);
+            } else {
+                batch.setColor(1f, 1f, 1f, 1f);
+            }
+            batch.draw(tex, spanningDrawRectBuf[0], spanningDrawRectBuf[1],
+                    spanningDrawRectBuf[2], spanningDrawRectBuf[3]);
+            batch.setColor(1f, 1f, 1f, 1f);
+        }
+    }
+
     /** Renderable 1つを既存の描画メソッドで描く（batch.begin() の中で呼ぶこと）。
      * 未入室の部屋の家具は暗色化する（壁は明るいまま）。 */
     private void drawRenderable(Renderable r, float bob) {
@@ -12701,6 +12820,9 @@ public class MallScreen implements Screen, InputProcessor {
                 } else {
                     drawTerrain(floor.tiles[r.x][r.y], r.x, r.y, tileX(r.x), tileY(r.y), r.shade);
                 }
+                break;
+            case Renderable.KIND_SPANNING_SPRITE:
+                drawSpanningSprite(r.spanningSprite, r.shade);
                 break;
             case Renderable.KIND_ENEMY:
                 drawCharacter(r.enemy);
