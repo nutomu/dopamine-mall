@@ -170,4 +170,83 @@ public class UnifiedEdgeDarknessTest {
         float alphaBehind1 = MallHudRenderer.computeBottomDarknessAlpha(textTop1, h1, 1f);
         assertTrue("1行表示時のテキスト背後暗転が十分な濃さを保つこと: " + alphaBehind1, alphaBehind1 > 0.45f);
     }
+
+    @Test
+    public void vertexGridCacheMatchesDirectCalculationForAllVertices() {
+        MallHudRenderer.EdgeDarknessCache cache = new MallHudRenderer.EdgeDarknessCache();
+        float totalH = MallHudRenderer.computeBottomDarknessHeight(3f);
+        float dungeonRight = RIGHT_X - SIDE_W;
+        float[] xs = new float[MallHudRenderer.DARKNESS_GRID_COLS];
+        for (int i = 0; i <= MallHudRenderer.DARKNESS_SIDE_COLS; i++) {
+            xs[i] = LEFT_X + SIDE_W * ((float) i / MallHudRenderer.DARKNESS_SIDE_COLS);
+            xs[MallHudRenderer.DARKNESS_SIDE_COLS + 1 + i] =
+                    dungeonRight + SIDE_W * ((float) i / MallHudRenderer.DARKNESS_SIDE_COLS);
+        }
+
+        float[] msgAlphas = {0f, 0.35f, 1f};
+        float[] dangers = {0f, 0.6f, 1f};
+        for (float msgAlpha : msgAlphas) {
+            for (float danger : dangers) {
+                cache.update(msgAlpha, danger);
+                for (int r = 0; r < MallHudRenderer.DARKNESS_GRID_ROWS; r++) {
+                    float dy = totalH * ((float) r / MallHudRenderer.DARKNESS_BOTTOM_ROWS);
+                    float expectedBottom = MallHudRenderer.computeBottomDarknessAlpha(dy, totalH, msgAlpha);
+                    for (int c = 0; c < MallHudRenderer.DARKNESS_GRID_COLS; c++) {
+                        float expectedSide = MallHudRenderer.computeSideDarknessAlpha(xs[c], LEFT_X, RIGHT_X, SIDE_W);
+                        float expectedAlpha = MallHudRenderer.computeCombinedDarknessAlpha(expectedSide, expectedBottom);
+                        float expectedRed = MallHudRenderer.computeCombinedDarknessRed(expectedSide, expectedAlpha, danger);
+                        assertEquals("alpha mismatch at (r=" + r + ", c=" + c + ", msg=" + msgAlpha + ")",
+                                expectedAlpha, cache.alpha[r][c], EPS);
+                        assertEquals("red mismatch at (r=" + r + ", c=" + c + ", msg=" + msgAlpha + ", danger=" + danger + ")",
+                                expectedRed, cache.red[r][c], EPS);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    public void vertexGridCacheSkipsSteadyStateAndClearsRedWhenDangerReturnsToZero() {
+        MallHudRenderer.EdgeDarknessCache cache = new MallHudRenderer.EdgeDarknessCache();
+        assertTrue("初期キャッシュキーは NaN であること", Float.isNaN(cache.cachedBottomMessageAlpha));
+        assertTrue("初期 danger キーは NaN であること", Float.isNaN(cache.cachedDopamineDanger));
+
+        // 初回は 0f でも確実に初期化される
+        cache.update(0f, 0f);
+        assertEquals(1, cache.alphaRecomputeCount);
+        assertEquals(0, cache.redRecomputeCount);
+        assertEquals(0f, cache.cachedBottomMessageAlpha, 0f);
+        assertEquals(0f, cache.cachedDopamineDanger, 0f);
+
+        // メッセージ定常表示（1.0f）では再計算されない
+        cache.update(1f, 0f);
+        assertEquals(2, cache.alphaRecomputeCount);
+        assertEquals(0, cache.redRecomputeCount);
+        cache.update(1f, 0f);
+        assertEquals(2, cache.alphaRecomputeCount);
+        assertEquals(0, cache.redRecomputeCount);
+
+        // danger > 0 で赤みだけ再計算（alpha は不変）
+        cache.update(1f, 0.8f);
+        assertEquals(2, cache.alphaRecomputeCount);
+        assertEquals(1, cache.redRecomputeCount);
+        assertTrue("左端の赤みが正であること", cache.red[0][0] > 0f);
+        assertEquals("中央の赤みは 0 であること", 0f, cache.red[0][MallHudRenderer.DARKNESS_SIDE_COLS], 0f);
+
+        // 同じ danger では再計算しない
+        cache.update(1f, 0.8f);
+        assertEquals(2, cache.alphaRecomputeCount);
+        assertEquals(1, cache.redRecomputeCount);
+
+        // messageAlpha 不変のまま danger が 0f に戻ったフレームで赤みが全頂点 0 になる
+        cache.update(1f, 0f);
+        assertEquals(2, cache.alphaRecomputeCount);
+        assertEquals(1, cache.redRecomputeCount);
+        for (int r = 0; r < MallHudRenderer.DARKNESS_GRID_ROWS; r++) {
+            for (int c = 0; c < MallHudRenderer.DARKNESS_GRID_COLS; c++) {
+                assertEquals("danger=0 復帰時に赤みが残らないこと (r=" + r + ", c=" + c + ")",
+                        0f, cache.red[r][c], 0f);
+            }
+        }
+    }
 }
