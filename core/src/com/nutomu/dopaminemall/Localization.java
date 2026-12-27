@@ -53,8 +53,8 @@ public final class Localization {
         put("enc.tab_titles", "Titles", "称号");
         put("enc.progress", "Seen %d%%  Defeated %d%%  Details %d%%",
                 "目撃 %d%%  撃破 %d%%  詳細 %d%%");
-        put("enc.hint", "Left/Right: Sub-tab / Up/Down: Select / A,Enter: Equip / B,X,Esc: Close",
-                "左右でサブタブ / 上下で選択 / A・Enterで決定 / B・X・Escで閉じる");
+        put("enc.hint", "Left/Right: Sub-tab  Up/Down: Select  [A]: Equip  [B]/[X]: Close",
+                "左右：サブタブ  上下：選択  [A]：決定  [B]/[X]：閉じる");
         // Startメニュー集約タブ・ログ履歴画面（Issue #177）
         put("menu.tab_items", "Items", "持ち物");
         put("menu.tab_skills", "Skills", "スキル");
@@ -73,8 +73,8 @@ public final class Localization {
         put("pause.return_title", "Return to Title", "タイトルに戻る");
         put("pause.suspend_unavailable", "Suspend save is not available yet.", "中断セーブ機能は準備中です");
         put("pause.hint",
-                "Up/Down: Select  /  A: Confirm  /  B / START: Resume",
-                "上下：選択 ／ A：決定 ／ B・START：ゲームに戻る");
+                "Up/Down: Select  [A]: Confirm  [B]/[START]: Resume",
+                "上下：選択  [A]：決定  [B]/[START]：ゲームに戻る");
         put("pause.confirm_title", "Return to Title?", "タイトルに戻りますか？");
         put("pause.confirm_no_save_1", "Suspend Save: None", "中断セーブ：なし");
         put("pause.confirm_no_save_2",
@@ -87,8 +87,8 @@ public final class Localization {
         put("pause.confirm_yes", "Yes (Return to Title)", "はい（タイトルに戻る）");
         put("pause.confirm_no", "No (Back to Pause)", "いいえ（ポーズに戻る）");
         put("pause.confirm_hint",
-                "Up/Down: Select  /  A: Confirm  /  B: Cancel",
-                "上下：選択 ／ A：決定 ／ B：キャンセル");
+                "Up/Down: Select  [A]: Confirm  [B]: Cancel",
+                "上下：選択  [A]：決定  [B]：キャンセル");
         // 設定画面（Issue #240）
         put("settings.title", "SETTINGS", "設定");
         put("settings.gamepad_layout", "Button Layout", "ボタンレイアウト");
@@ -112,13 +112,13 @@ public final class Localization {
         put("settings.lang_ja", "Japanese", "日本語");
         put("settings.lang_en", "English", "English");
         put("settings.hint",
-                "Up/Down: Select  Left/Right: Toggle  B/Esc: Close",
-                "上下: 選択  左右: 切替  B・Esc: 閉じる");
-        put("menu.tab_hint", "L1/R1: Tabs",
-                "L1・R1: タブ切替");
+                "Up/Down: Select  Left/Right: Toggle  [B]: Close",
+                "上下：選択  左右：切替  [B]：閉じる");
+        put("menu.tab_hint", "[L1]/[R1]: Tabs",
+                "[L1]/[R1]：タブ切替");
         put("log.title", "MESSAGE LOG  (%d/%d)", "ログ履歴  （%d/%d）");
-        put("log.hint", "Up/Down: Scroll  /  Left/Right: Page  /  L1/R1: Tabs  /  B/Esc: Close",
-                "上下: スクロール  /  左右: ページ移動  /  L1・R1: タブ切替  /  B・Esc: 閉じる");
+        put("log.hint", "Up/Down: Scroll  Left/Right: Page  [L1]/[R1]: Tabs  [B]: Close",
+                "上下：スクロール  左右：ページ移動  [L1]/[R1]：タブ切替  [B]：閉じる");
         put("log.empty", "(no log entries yet)", "（まだログがありません）");
         put("enc.unseen", "Undiscovered", "未発見");
         put("enc.floor_range", "Floors: %dF-%dF", "出現: %dF〜%dF");
@@ -401,8 +401,8 @@ public final class Localization {
         put("title.gen_dp100_streak_30", "30-Floor Hype Streak", "高揚の30連突破");
         put("title.gen_dp100_streak_30_cond", "Clear 30 floors in a row at 100%+ DP", "DP100%以上を維持して連続30フロア突破");
         put("title.menu_hint",
-                "Enter: confirm  N: cancel  Tab: help",
-                "エンター：決定  N：キャンセル  Tab：操作説明");
+                "[A]: Confirm  [B]: Cancel",
+                "[A]：決定  [B]：キャンセル");
         put("title.keys1",
                 "Move: Arrow keys / QWE / ASD / ZXC",
                 "移動：矢印キー／QWE・ASD・ZXC");
@@ -421,11 +421,11 @@ public final class Localization {
                 "HELP",
                 "ヘルプ");
         put("help.hint",
-                "Left/Right: Section  /  B / Esc: Close",
-                "左右：セクション切替 ／ B・Esc：閉じる");
+                "Left/Right: Section  [B]: Close",
+                "左右：セクション切替  [B]：閉じる");
         put("help.hint_tabs",
-                "Left/Right: Section  /  L1/R1: Tabs  /  B / X / Esc: Close",
-                "左右：セクション切替 ／ L1・R1：タブ切替 ／ B・X・Esc：閉じる");
+                "Left/Right: Section  [L1]/[R1]: Tabs  [B]/[X]: Close",
+                "左右：セクション切替  [L1]/[R1]：タブ切替  [B]/[X]：閉じる");
 
         // セクションタブ見出し（5セクション）
         put("help.sec.gamepad.tab",
@@ -629,8 +629,8 @@ public final class Localization {
                 "ATTACK",
                 "武器使用");
         put("debug.hint",
-                "Left/Right: character  N/Back: title",
-                "左右キー：キャラ切替  N/Back：タイトルへ");
+                "Left/Right: Character  [B]: Title",
+                "左右：キャラ切替  [B]：タイトルへ");
         put("debug.cell",
                 "%dx%d  %d frames",
                 "%dx%d  %dフレーム");
@@ -826,8 +826,8 @@ public final class Localization {
         put("shop.food_court_title", "TICKET MACHINE", "食券機");
         put("shop.sale_tag", " [SALE 20% OFF]", " ［タイムセール20%OFF］");
         put("shop.header", "Gold: %s    Bag: %d/%d", "所持金: %s    持ち物: %d/%d");
-        put("shop.hint", "Up/Down or 1-5: Select / A,Enter: Buy / B,Esc: Close",
-                "上下・数字で選択 / A・Enterで買う / B・Escで閉じる");
+        put("shop.hint", "Up/Down: Select  [A]: Buy  [B]: Close",
+                "上下：選択  [A]：買う  [B]：閉じる");
         put("shop.meal_full", "Set Meal", "定食");
         put("shop.meal_full_desc", "Full HP + DP+40", "その場で食事（HP全回復・DP+40）");
         put("shop.meal_light", "Light Snack", "軽食");
@@ -839,23 +839,23 @@ public final class Localization {
         put("shop.inv_full", "Bag is full!", "持ち物がいっぱいで買えない！");
         put("shop.max_carry", "Cannot carry any more!", "これ以上持てない！");
         put("shop.already_full", "HP and DP are already full.", "HPもDPも満タンだ。");
-        put("shop.vending_hint", "A vending machine (A/Enter to buy).", "自販機がある（A/Enterで買える）");
-        put("shop.food_court_hint", "Ticket machine (A/Enter to buy).", "食券機がある（A/Enterで買える）");
+        put("shop.vending_hint", "A vending machine ([A] to buy).", "自販機がある（[A]で買える）");
+        put("shop.food_court_hint", "Ticket machine ([A] to buy).", "食券機がある（[A]で買える）");
         // NPC（カスタム屋・転売ヤー、Issue #151 / #198 / #200）。
         put("npc.blacksmith_name", "CUSTOM SHOP", "カスタム屋");
         put("npc.trader_name", "RESELLER", "転売ヤー");
         put("npc.blacksmith_desc", "Customize weapon/armor on the spot by attaching an item.", "武器・防具にアイテムをくっつけてその場で魔改造");
         put("npc.trader_desc", "Leave 1 item for a 3-step warashibe trade (returns in 3-5F).", "アイテムを1つあずけてわらしべ交換（3〜5階後）");
         put("npc.header", "Gold: %s    Fee: %s    Bag: %d/%d", "所持金: %s    費用: %s    持ち物: %d/%d");
-        put("npc.deposit_hint", "Up/Down or 1-9: Select / A,Enter: Leave / B,Esc: Close", "上下・数字で選択 / A・Enterであずける / B・Escで閉じる");
+        put("npc.deposit_hint", "Up/Down: Select  [A]: Leave  [B]: Close", "上下：選択  [A]：あずける  [B]：閉じる");
         put("npc.claim_title", "%s  Receive", "%s　受取");
-        put("npc.claim_hint", "A,Enter: Receive item / B,Esc: Close", "A・Enterで受け取る / B・Escで閉じる");
+        put("npc.claim_hint", "[A]: Receive item  [B]: Close", "[A]：受け取る  [B]：閉じる");
         put("npc.claim_deposited", "Left on %dF: %s", "%dFであずけた品：%s");
         put("npc.claim_result", "Ready to receive: %s", "受取アイテム：%s");
         put("npc.claim_history_label", "Trade history", "わらしべ交換履歴");
         put("npc.claim_action", "Receive %s", "%sを受け取る");
-        put("npc.footer_deposit", "Deposit  [A/Enter] Leave  [B/Select] Close", "あずける  [A/Enter]あずける  [B/Select]閉じる");
-        put("npc.footer_claim", "Receive  [A/Enter] Receive  [B/Select] Close", "受取  [A/Enter]受け取る  [B/Select]閉じる");
+        put("npc.footer_deposit", "Deposit  [A]: Leave  [B]/[Select]: Close", "あずける  [A]：あずける  [B]/[Select]：閉じる");
+        put("npc.footer_claim", "Receive  [A]: Receive  [B]/[Select]: Close", "受取  [A]：受け取る  [B]/[Select]：閉じる");
         put("npc.claim_inv_full_hold", "Bag is full - item is held until you make room.", "持ち物がいっぱいのため受け取れません（保持されます）");
         put("npc.claim_max_carry_hold", "Carry limit reached - item is held until you make room.", "所持上限のため受け取れません（保持されます）");
         put("npc.claim_make_room_hint", "Make space in your bag and talk again.", "持ち物を整理してから、また話しかけてください");
@@ -880,14 +880,14 @@ public final class Localization {
         put("custom.no_effects", "No effects", "効果なし");
         put("custom.preview_enhance", "Enhance: %s -> %s  Fee: %s", "強化値: %s → %s  費用: %s");
         put("custom.preview_overflow", " (overflow -> +5%/pt bonus, max +15%)", "（上限超過は+5%/点ボーナス変換）");
-        put("custom.choice_hint", "Pick granted effects (max 2) [A/Enter] Confirm  [B] Back", "付与効果を選択（上限2） [A/Enter]確定  [B]戻る");
+        put("custom.choice_hint", "Pick granted effects (max 2)  [A]: Confirm  [B]: Back", "付与効果を選択（上限2）  [A]：確定  [B]：戻る");
         put("custom.choice_single", "Confirm customization: %s", "確定: %s");
         put("custom.need_two_items", "Need a base weapon/armor and an item to attach.", "ベース装備とくっつけるアイテムの2つ以上が必要。");
         put("custom.same_item", "Cannot attach the base item to itself.", "ベース自身はくっつけるアイテムにできない。");
         put("custom.done", "Customized %s using %s (-%s): %s (%s)", "%sを%sでカスタムした（-%s）！ 強化値%s（%s）");
         put("custom.done_overflow", "Customized %s using %s (-%s): %s, combo bonus +%d%% (%s)", "%sを%sでカスタムした（-%s）！ 強化値%s・超過ボーナス+%d%%（%s）");
-        put("custom.repair_hint", "  [R/X] Repair to 0 (%s)", "  [R/X] 修理して0へ戻す（%s）");
-        put("custom.repair_button", "[R/X] Repair (%s)", "[R/X] 修理（%s）");
+        put("custom.repair_hint", "  [X]: Repair to 0 (%s)", "  [X]：修理して0へ戻す（%s）");
+        put("custom.repair_button", "[X] Repair (%s)", "[X] 修理（%s）");
         put("custom.repair_done", "Repaired %s (%s -> 0, -%s)!", "%sを修理した（強化値 %s → 0、-%s）！");
         put("custom.repair_not_needed", "Only degraded equipment (< 0) can be repaired.", "マイナス強化値の装備だけ修理できる。");
         put("custom.preview_combo", "Synth Effect: %s (%d%% proc)", "合成効果: %s（発動率%d%%）");
@@ -944,13 +944,13 @@ public final class Localization {
         put("custom.confirm_gold", "Gold: %s", "所持金: %s");
         put("custom.sale_inline", "Time Sale -20%%", "タイムセール -20%%");
         put("custom.regular_price_label", "List", "定価");
-        put("custom.footer_entry", "Entry  [A/Enter] Select  [B/Select] Close", "入口  [A/Enter]決定  [B/Select]閉じる");
-        put("custom.footer_repair", "Repair  [A/Enter] Repair  [B] Back  [Select] Exit", "修理  [A/Enter]修理  [B]戻る  [Select]終了");
-        put("custom.footer_step1", "Customize 1/4  [A/Enter] Select  [B] Back  [Select] Exit", "魔改造 1/4  [A/Enter]決定  [B]戻る  [Select]終了");
-        put("custom.footer_step2", "Customize 2/4  [A/Enter] Select  [B] Back  [Select] Exit", "魔改造 2/4  [A/Enter]決定  [B]戻る  [Select]終了");
-        put("custom.footer_step3", "Customize 3/4  [A/Enter] Confirm  [B] Back  [Select] Exit", "魔改造 3/4  [A/Enter]決定  [B]戻る  [Select]終了");
-        put("custom.footer_step4", "Customize 4/4  [A/Enter] Check/Confirm  [B] Back  [Select] Exit", "魔改造 4/4  [A/Enter]チェック/決定  [B]戻る  [Select]終了");
-        put("custom.footer_confirm", "Confirm  [A/Enter] Confirm  [B] Back  [Select] Exit", "確認  [A/Enter]確定  [B]戻る  [Select]終了");
+        put("custom.footer_entry", "Entry  [A]: Select  [B]/[Select]: Close", "入口  [A]：決定  [B]/[Select]：閉じる");
+        put("custom.footer_repair", "Repair  [A]: Repair  [B]: Back  [Select]: Exit", "修理  [A]：修理  [B]：戻る  [Select]：終了");
+        put("custom.footer_step1", "Customize 1/4  [A]: Select  [B]: Back  [Select]: Exit", "魔改造 1/4  [A]：決定  [B]：戻る  [Select]：終了");
+        put("custom.footer_step2", "Customize 2/4  [A]: Select  [B]: Back  [Select]: Exit", "魔改造 2/4  [A]：決定  [B]：戻る  [Select]：終了");
+        put("custom.footer_step3", "Customize 3/4  [A]: Confirm  [B]: Back  [Select]: Exit", "魔改造 3/4  [A]：決定  [B]：戻る  [Select]：終了");
+        put("custom.footer_step4", "Customize 4/4  [A]: Check/Confirm  [B]: Back  [Select]: Exit", "魔改造 4/4  [A]：チェック/決定  [B]：戻る  [Select]：終了");
+        put("custom.footer_confirm", "Confirm  [A]: Confirm  [B]: Back  [Select]: Exit", "確認  [A]：確定  [B]：戻る  [Select]：終了");
         // 効果段階（松竹梅＋連続攻撃用 特上・運・乱、Issue #521 / #522）
         put("effect.tier.ume", "Ume", "梅");
         put("effect.tier.take", "Take", "竹");
@@ -1095,8 +1095,8 @@ public final class Localization {
         // Xメニュー「スキル」タブ（Issue #330）
         put("skills.title", "SKILLS", "スキル");
         put("skills.current_dp", "Current DP: %d%%", "現在DP：%d%%");
-        put("skills.hint", "Up/Down: Select  [A]/[Enter]: Use  [L1]/[R1]: Tabs  [B]/[X]: Close",
-                "上下：選択  [A]/[Enter]：発動  [L1]/[R1]：タブ切替  [B]/[X]：閉じる");
+        put("skills.hint", "Up/Down: Select  [A]: Use  [L1]/[R1]: Tabs  [B]/[X]: Close",
+                "上下：選択  [A]：発動  [L1]/[R1]：タブ切替  [B]/[X]：閉じる");
         put("skills.need_dp", "Not enough DP", "DP不足");
         put("skills.no_target", "No target in range", "対象なし");
         put("quick.dp.hit_and_away", "Hit-and-Away", "ヒットアンドアウェイ");
@@ -1121,13 +1121,13 @@ public final class Localization {
                 "そのアイテムはもう持っていない。");
 
         put("inv.title", "ITEMS  (%d/%d)", "持ち物  （%d/%d）");
-        put("inv.hint1", "D-pad: select  [A]/[Enter] use  [B]/[I] close  /  1-0: first 10",
-                "十字キー：選択  [A]/[Enter]使う  [B]/[I]閉じる");
-        put("inv.hint2", "", "数字キー1-0：先頭10個を使う／装備");
+        put("inv.hint1", "D-pad: Select  [A]: Use  [B]: Close",
+                "十字キー：選択  [A]：使う  [B]：閉じる");
+        put("inv.hint2", "", "");
         put("inv.empty", "(empty)", "（からっぽ）");
         put("inv.sort_hint",
-                "[A]/[Enter]: Use  [Y]: Sort by equip & type  [B]/[X]: Close",
-                "[A]/[Enter]：使う  [Y]：装備と種類別に並べ替え  [B]/[X]：閉じる");
+                "[A]: Use  [Y]: Sort by equip & type  [B]/[X]: Close",
+                "[A]：使う  [Y]：装備と種類別に並べ替え  [B]/[X]：閉じる");
         // 強さの内訳サブ枠（Issue #511 / #519）
         put("inv.status_badge", "[R1] Stats", "[R1] 強さ内訳");
         put("status.title", "STATS BREAKDOWN", "強さの内訳");
@@ -1494,8 +1494,8 @@ public final class Localization {
 
         // デバッグ用ストーリー一気通貫閲覧の操作ガイド（Issue #323）
         put("story.browse.hint",
-                "A: Next   Left/Right: Jump Scene   B: Back",
-                "A：次へ   左右：場面移動   B：戻る");
+                "[A]: Next  Left/Right: Jump Scene  [B]: Back",
+                "[A]：次へ  左右：場面移動  [B]：戻る");
     }
 
     private Localization() {
