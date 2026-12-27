@@ -124,7 +124,7 @@ public final class WeaponCombat {
         int comboHits = 1;
         if (weapon != null && weapon.comboEffect != null
                 && weapon.comboEffect.kind == ComboEffect.Kind.WEAPON_FOLLOW_UP) {
-            comboHits = ComboEffect.rollFollowUpHitCount(weapon.comboEffect.tier, rng);
+            comboHits = ComboEffect.rollFollowUpHitCount(weapon.comboEffect.effectiveTier(), rng);
         }
         int maxHits = Math.max(baseHits, comboHits);
         List<HitOutcome> hits = new ArrayList<HitOutcome>(maxHits);
