@@ -49,15 +49,19 @@ public class TitleFoundationTest {
                     break;
                 case MIDDLE:
                     middle++;
+                    assertTrue("Middle tier titles should be enabled", spec.enabled);
                     break;
                 case UPPER:
                     upper++;
+                    assertTrue("Upper tier titles should be enabled", spec.enabled);
                     break;
                 case INFINITE:
                     infinite++;
+                    assertFalse("Infinite tier titles remain pending for next stage", spec.enabled);
                     break;
                 case GENERAL:
                     general++;
+                    assertTrue("General tier titles should be enabled", spec.enabled);
                     break;
                 default:
                     break;
@@ -101,12 +105,13 @@ public class TitleFoundationTest {
 
         // 2. 安定IDベースの永続化：後から条件数値が変わった場合（現在条件を満たさない状態）でも既解放IDが維持される
         Encyclopedia persisted = new Encyclopedia();
-        persisted.deserialize("", "lower_boss_9f", "", "lower_boss_9f;legacy_explorer;middle_boss_59f");
+        persisted.deserialize("", "lower_boss_9f", "", "lower_boss_9f;legacy_explorer;middle_boss_59f;inf_dist_90");
         assertTrue(persisted.isTitleUnlocked(Encyclopedia.Title.LOWER_BOSS_9F));
         assertTrue(persisted.isTitleUnlocked(Encyclopedia.Title.MALL_EXPLORER));
+        assertTrue(persisted.isTitleUnlocked(Encyclopedia.Title.MIDDLE_BOSS_59F));
         assertEquals(Encyclopedia.Title.LOWER_BOSS_9F, persisted.selectedTitle());
-        // 将来の未実装IDも壊さず保持される
-        assertTrue(persisted.serializeUnlockedTitleIds().contains("middle_boss_59f"));
+        // 将来の未有効化IDも壊さず保持される
+        assertTrue(persisted.serializeUnlockedTitleIds().contains("inf_dist_90"));
 
         // 3. 統計カウンタのラウンドトリップと壊れた入力耐性
         Encyclopedia withStats = new Encyclopedia();
@@ -155,9 +160,9 @@ public class TitleFoundationTest {
             Localization.setLanguage(Localization.Language.JAPANESE);
             Encyclopedia enc = new Encyclopedia();
             int total = enc.totalUnlockableTitles();
-            assertEquals(36, total);
+            assertEquals(106, total);
             assertEquals(0, enc.unlockedTitleCount());
-            assertEquals(36, enc.lockedTitleCount());
+            assertEquals(106, enc.lockedTitleCount());
 
             // 初期状態では NONE のみ表示され、未解放の称号名・条件は一切含まれない
             List<String> rows = MallOverlayRenderer.buildTitleTabVisibleRows(enc);
@@ -173,20 +178,20 @@ public class TitleFoundationTest {
                         rows.get(0).contains(t.conditionLabel()));
             }
             String summaryBefore = enc.formatTitleSummary();
-            assertTrue(summaryBefore.contains("0 / 36"));
-            assertTrue(summaryBefore.contains("36"));
+            assertTrue(summaryBefore.contains("0 / 106"));
+            assertTrue(summaryBefore.contains("106"));
 
-            // 1件解放すると一覧が2件になり、未解放個数が35へ減る
+            // 1件解放すると一覧が2件になり、未解放個数が105へ減る
             enc.titleStats().onFloorEntered(10, 100f);
             assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.LOWER_FLOOR_10F));
             assertEquals(1, enc.unlockedTitleCount());
-            assertEquals(35, enc.lockedTitleCount());
+            assertEquals(105, enc.lockedTitleCount());
             List<String> rowsAfter = MallOverlayRenderer.buildTitleTabVisibleRows(enc);
             assertEquals(2, rowsAfter.size());
             assertTrue(rowsAfter.get(1).contains(Encyclopedia.Title.LOWER_FLOOR_10F.label()));
             String summaryAfter = enc.formatTitleSummary();
-            assertTrue(summaryAfter.contains("1 / 36"));
-            assertTrue(summaryAfter.contains("35"));
+            assertTrue(summaryAfter.contains("1 / 106"));
+            assertTrue(summaryAfter.contains("105"));
         } finally {
             Localization.setLanguage(prev);
         }
@@ -340,5 +345,334 @@ public class TitleFoundationTest {
         st2.onFloorCleared(4, 25f);
         assertTrue(enc2.isTitleUnlocked(Encyclopedia.Title.LOWER_DP0_RECOVER));
         assertTrue(enc2.isTitleUnlocked(Encyclopedia.Title.LOWER_NO_DAMAGE));
+    }
+
+    @Test
+    public void allSeventyMiddleUpperAndGeneralTitlesUnlockOnExactConditions() {
+        Encyclopedia enc = new Encyclopedia();
+        TitleStats st = enc.titleStats();
+        Random alwaysMiss = new FixedRandom(0.99);
+        Random alwaysHit = new FixedRandom(0.0);
+
+        // --- 中層20 ---
+        int[] midBossFloors = {59, 64, 69, 74, 79};
+        Encyclopedia.Title[] midBossTitles = {
+                Encyclopedia.Title.MIDDLE_BOSS_59F,
+                Encyclopedia.Title.MIDDLE_BOSS_64F,
+                Encyclopedia.Title.MIDDLE_BOSS_69F,
+                Encyclopedia.Title.MIDDLE_BOSS_74F,
+                Encyclopedia.Title.MIDDLE_BOSS_79F
+        };
+        for (int i = 0; i < midBossFloors.length; i++) {
+            assertFalse(enc.isTitleUnlocked(midBossTitles[i]));
+            st.recordEnemyDefeated(midBossFloors[i], true, 100f, false);
+            assertTrue(enc.isTitleUnlocked(midBossTitles[i]));
+        }
+
+        int[] midFloors = {60, 70, 80};
+        Encyclopedia.Title[] midFloorTitles = {
+                Encyclopedia.Title.MIDDLE_FLOOR_60F,
+                Encyclopedia.Title.MIDDLE_FLOOR_70F,
+                Encyclopedia.Title.MIDDLE_FLOOR_80F
+        };
+        for (int i = 0; i < midFloors.length; i++) {
+            assertFalse(enc.isTitleUnlocked(midFloorTitles[i]));
+            st.onFloorEntered(midFloors[i], 100f);
+            assertTrue(enc.isTitleUnlocked(midFloorTitles[i]));
+        }
+
+        assertTrue("Middle enemy pool should have at least 5 kinds", enc.middleTotalKinds() >= 5);
+        int midSeen = 0;
+        for (Enemy.Kind k : Enemy.Kind.values()) {
+            if (!Encyclopedia.isMiddleFloorEnemy(k)) {
+                continue;
+            }
+            enc.recordSeen(k);
+            midSeen++;
+            if (midSeen == 5) {
+                assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_SEEN_5));
+            }
+        }
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_SEEN_ALL));
+
+        int midDef = 0;
+        for (Enemy.Kind k : Enemy.Kind.values()) {
+            if (!Encyclopedia.isMiddleFloorEnemy(k)) {
+                continue;
+            }
+            enc.recordDefeat(k, alwaysMiss);
+            midDef++;
+            if (midDef == 5) {
+                assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_DEFEATED_5));
+            }
+        }
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_DEFEATED_ALL));
+
+        int midMast = 0;
+        for (Enemy.Kind k : Enemy.Kind.values()) {
+            if (!Encyclopedia.isMiddleFloorEnemy(k)) {
+                continue;
+            }
+            enc.recordDefeat(k, alwaysHit);
+            midMast++;
+            if (midMast == 5) {
+                assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_MASTERED_5));
+            }
+        }
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_MASTERED_ALL));
+
+        while (st.middleKills() < 100) {
+            st.recordEnemyDefeated(55, false, 100f, false);
+        }
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_KILLS_100));
+        assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_KILLS_300));
+        while (st.middleKills() < 300) {
+            st.recordEnemyDefeated(55, false, 100f, false);
+        }
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_KILLS_300));
+
+        assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_GOLD_100K));
+        st.recordGoldGained(60, 100000);
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_GOLD_100K));
+
+        assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_DP200));
+        st.onFloorEntered(61, 100f);
+        st.onDopamineChanged(61, 200f);
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_DP200));
+
+        assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_DP150_BOSS));
+        st.recordEnemyDefeated(59, true, 150f, false);
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_DP150_BOSS));
+
+        assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_NO_DAMAGE));
+        st.onFloorEntered(62, 100f);
+        st.onFloorCleared(62, 100f);
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_NO_DAMAGE));
+
+        // --- 上層10（出現除外種のツチノコ・雪男を含めなくても全種達成可能であること） ---
+        assertFalse(Encyclopedia.isUpperFloorEnemy(Enemy.Kind.TSUCHINOKO));
+        assertFalse(Encyclopedia.isUpperFloorEnemy(Enemy.Kind.YETI));
+        assertTrue("Upper enemy pool should have at least 5 kinds", enc.upperTotalKinds() >= 5);
+
+        assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_84F));
+        st.recordEnemyDefeated(84, true, 100f, false);
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_84F));
+
+        assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_89F));
+        st.recordEnemyDefeated(89, true, 100f, false);
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_89F));
+
+        assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_FLOOR_85F));
+        st.onFloorEntered(85, 100f);
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_FLOOR_85F));
+
+        int upSeen = 0;
+        for (Enemy.Kind k : Enemy.Kind.values()) {
+            if (!Encyclopedia.isUpperFloorEnemy(k)) {
+                continue;
+            }
+            enc.recordSeen(k);
+            upSeen++;
+            if (upSeen == 5) {
+                assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_SEEN_5));
+            }
+        }
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_SEEN_ALL));
+
+        int upDef = 0;
+        for (Enemy.Kind k : Enemy.Kind.values()) {
+            if (!Encyclopedia.isUpperFloorEnemy(k)) {
+                continue;
+            }
+            enc.recordDefeat(k, alwaysMiss);
+            upDef++;
+            if (upDef == 5) {
+                assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_DEFEATED_5));
+            }
+        }
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_DEFEATED_ALL));
+
+        int upMast = 0;
+        for (Enemy.Kind k : Enemy.Kind.values()) {
+            if (!Encyclopedia.isUpperFloorEnemy(k)) {
+                continue;
+            }
+            enc.recordDefeat(k, alwaysHit);
+            upMast++;
+            if (upMast == 5) {
+                assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_MASTERED_5));
+            }
+        }
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_MASTERED_ALL));
+
+        while (st.upperKills() < 100) {
+            st.recordEnemyDefeated(82, false, 100f, false);
+        }
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_KILLS_100));
+
+        // --- 階層無関係40 ---
+        Encyclopedia genEnc = new Encyclopedia();
+        TitleStats gst = genEnc.titleStats();
+
+        int[] runTargets = {1, 5, 10, 30, 50, 100};
+        Encyclopedia.Title[] runTitles = {
+                Encyclopedia.Title.GEN_RUNS_1,
+                Encyclopedia.Title.GEN_RUNS_5,
+                Encyclopedia.Title.GEN_RUNS_10,
+                Encyclopedia.Title.GEN_RUNS_30,
+                Encyclopedia.Title.GEN_RUNS_50,
+                Encyclopedia.Title.GEN_RUNS_100
+        };
+        for (int i = 0; i < runTargets.length; i++) {
+            assertFalse(genEnc.isTitleUnlocked(runTitles[i]));
+            while (gst.totalRuns() < runTargets[i]) {
+                gst.onRunStarted();
+            }
+            assertTrue(genEnc.isTitleUnlocked(runTitles[i]));
+        }
+
+        int[] killTargets = {100, 500, 1000, 3000, 10000};
+        Encyclopedia.Title[] killTitles = {
+                Encyclopedia.Title.GEN_KILLS_100,
+                Encyclopedia.Title.GEN_KILLS_500,
+                Encyclopedia.Title.GEN_KILLS_1000,
+                Encyclopedia.Title.GEN_KILLS_3000,
+                Encyclopedia.Title.GEN_KILLS_10000
+        };
+        for (int i = 0; i < killTargets.length; i++) {
+            assertFalse(genEnc.isTitleUnlocked(killTitles[i]));
+            while (gst.totalKills() < killTargets[i]) {
+                gst.recordEnemyDefeated(1, false, 100f, false);
+            }
+            assertTrue(genEnc.isTitleUnlocked(killTitles[i]));
+        }
+
+        long[] goldTargets = {50000L, 200000L, 1000000L, 5000000L, 20000000L};
+        Encyclopedia.Title[] goldTitles = {
+                Encyclopedia.Title.GEN_GOLD_50000,
+                Encyclopedia.Title.GEN_GOLD_200000,
+                Encyclopedia.Title.GEN_GOLD_1000000,
+                Encyclopedia.Title.GEN_GOLD_5000000,
+                Encyclopedia.Title.GEN_GOLD_20000000
+        };
+        for (int i = 0; i < goldTargets.length; i++) {
+            assertFalse(genEnc.isTitleUnlocked(goldTitles[i]));
+            long diff = goldTargets[i] - gst.totalGold();
+            gst.recordGoldGained(1, (int) diff);
+            assertTrue(genEnc.isTitleUnlocked(goldTitles[i]));
+        }
+
+        int[] customTargets = {10, 30, 100};
+        Encyclopedia.Title[] customTitles = {
+                Encyclopedia.Title.GEN_CUSTOM_10,
+                Encyclopedia.Title.GEN_CUSTOM_30,
+                Encyclopedia.Title.GEN_CUSTOM_100
+        };
+        for (int i = 0; i < customTargets.length; i++) {
+            assertFalse(genEnc.isTitleUnlocked(customTitles[i]));
+            while (gst.customShopUses() < customTargets[i]) {
+                gst.recordCustomShopUse();
+            }
+            assertTrue(genEnc.isTitleUnlocked(customTitles[i]));
+        }
+
+        int[] resellerTargets = {10, 30, 100};
+        Encyclopedia.Title[] resellerTitles = {
+                Encyclopedia.Title.GEN_RESELLER_10,
+                Encyclopedia.Title.GEN_RESELLER_30,
+                Encyclopedia.Title.GEN_RESELLER_100
+        };
+        for (int i = 0; i < resellerTargets.length; i++) {
+            assertFalse(genEnc.isTitleUnlocked(resellerTitles[i]));
+            while (gst.resellerUses() < resellerTargets[i]) {
+                gst.recordResellerUse();
+            }
+            assertTrue(genEnc.isTitleUnlocked(resellerTitles[i]));
+        }
+
+        int[] saleTargets = {20, 50, 100};
+        Encyclopedia.Title[] saleTitles = {
+                Encyclopedia.Title.GEN_TIMESALE_20,
+                Encyclopedia.Title.GEN_TIMESALE_50,
+                Encyclopedia.Title.GEN_TIMESALE_100
+        };
+        for (int i = 0; i < saleTargets.length; i++) {
+            assertFalse(genEnc.isTitleUnlocked(saleTitles[i]));
+            while (gst.timeSalePurchases() < saleTargets[i]) {
+                gst.recordTimeSalePurchase();
+            }
+            assertTrue(genEnc.isTitleUnlocked(saleTitles[i]));
+        }
+
+        int[] gadgetTargets = {50, 150, 300};
+        Encyclopedia.Title[] gadgetTitles = {
+                Encyclopedia.Title.GEN_GADGET_50,
+                Encyclopedia.Title.GEN_GADGET_150,
+                Encyclopedia.Title.GEN_GADGET_300
+        };
+        for (int i = 0; i < gadgetTargets.length; i++) {
+            assertFalse(genEnc.isTitleUnlocked(gadgetTitles[i]));
+            while (gst.gadgetUses() < gadgetTargets[i]) {
+                gst.recordGadgetUse();
+            }
+            assertTrue(genEnc.isTitleUnlocked(gadgetTitles[i]));
+        }
+
+        int[] throwTargets = {30, 100, 300};
+        Encyclopedia.Title[] throwTitles = {
+                Encyclopedia.Title.GEN_THROW_30,
+                Encyclopedia.Title.GEN_THROW_100,
+                Encyclopedia.Title.GEN_THROW_300
+        };
+        for (int i = 0; i < throwTargets.length; i++) {
+            assertFalse(genEnc.isTitleUnlocked(throwTitles[i]));
+            while (gst.throwKills() < throwTargets[i]) {
+                gst.recordEnemyDefeated(1, false, 100f, true);
+            }
+            assertTrue(genEnc.isTitleUnlocked(throwTitles[i]));
+        }
+
+        int[] dp200Targets = {1, 10, 50};
+        Encyclopedia.Title[] dp200Titles = {
+                Encyclopedia.Title.GEN_DP200_1,
+                Encyclopedia.Title.GEN_DP200_10,
+                Encyclopedia.Title.GEN_DP200_50
+        };
+        for (int i = 0; i < dp200Targets.length; i++) {
+            assertFalse(genEnc.isTitleUnlocked(dp200Titles[i]));
+            while (gst.totalDp200Count() < dp200Targets[i]) {
+                gst.recordDp200Reached(1);
+            }
+            assertTrue(genEnc.isTitleUnlocked(dp200Titles[i]));
+        }
+
+        int[] dp150BossTargets = {1, 5, 20};
+        Encyclopedia.Title[] dp150BossTitles = {
+                Encyclopedia.Title.GEN_DP150_BOSS_1,
+                Encyclopedia.Title.GEN_DP150_BOSS_5,
+                Encyclopedia.Title.GEN_DP150_BOSS_20
+        };
+        for (int i = 0; i < dp150BossTargets.length; i++) {
+            assertFalse(genEnc.isTitleUnlocked(dp150BossTitles[i]));
+            while (gst.totalDp150BossKills() < dp150BossTargets[i]) {
+                gst.recordEnemyDefeated(9, true, 150f, false);
+            }
+            assertTrue(genEnc.isTitleUnlocked(dp150BossTitles[i]));
+        }
+
+        int[] streakTargets = {10, 20, 30};
+        Encyclopedia.Title[] streakTitles = {
+                Encyclopedia.Title.GEN_DP100_STREAK_10,
+                Encyclopedia.Title.GEN_DP100_STREAK_20,
+                Encyclopedia.Title.GEN_DP100_STREAK_30
+        };
+        for (int i = 0; i < streakTargets.length; i++) {
+            assertFalse(genEnc.isTitleUnlocked(streakTitles[i]));
+            while (gst.maxDp100ClearStreak() < streakTargets[i]) {
+                gst.onFloorEntered(1, 100f);
+                gst.onFloorCleared(1, 100f);
+            }
+            assertTrue(genEnc.isTitleUnlocked(streakTitles[i]));
+        }
     }
 }
