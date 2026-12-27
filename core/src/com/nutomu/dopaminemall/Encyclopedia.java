@@ -395,52 +395,11 @@ public final class Encyclopedia {
             }
         }
 
-        // 4. 90F以遠100（段階制・入口からの到達距離読み替え対応・次段階で有効化予定）
-        int[] infDistSteps = {90, 95, 100, 110, 120, 150, 200, 300, 500, 1000};
-        for (int d : infDistSteps) {
-            list.add(new TitleSpec("inf_dist_" + d, TitleTier.INFINITE, Metric.INFINITE_DISTANCE, d, false));
-        }
-        int[] infKindSteps = {1, 3, 5, 10, 15, 20, 30, 40, 50};
-        for (int k : infKindSteps) {
-            list.add(new TitleSpec("inf_seen_" + k, TitleTier.INFINITE, Metric.INFINITE_SEEN_KINDS, k, false));
-        }
-        list.add(new TitleSpec("inf_seen_all", TitleTier.INFINITE, Metric.INFINITE_SEEN_ALL, 1, false));
-        for (int k : infKindSteps) {
-            list.add(new TitleSpec("inf_defeated_" + k, TitleTier.INFINITE, Metric.INFINITE_DEFEATED_KINDS, k, false));
-        }
-        list.add(new TitleSpec("inf_defeated_all", TitleTier.INFINITE, Metric.INFINITE_DEFEATED_ALL, 1, false));
-        for (int k : infKindSteps) {
-            list.add(new TitleSpec("inf_mastered_" + k, TitleTier.INFINITE, Metric.INFINITE_MASTERED_KINDS, k, false));
-        }
-        list.add(new TitleSpec("inf_mastered_all", TitleTier.INFINITE, Metric.INFINITE_MASTERED_ALL, 1, false));
-        int[] infKillSteps = {10, 50, 100, 300, 500, 1000, 3000, 5000, 10000, 30000};
-        for (int k : infKillSteps) {
-            list.add(new TitleSpec("inf_kills_" + k, TitleTier.INFINITE, Metric.INFINITE_KILLS, k, false));
-        }
-        int[] sameKindSteps = {10, 30, 100, 300, 1000};
-        for (int k : sameKindSteps) {
-            list.add(new TitleSpec("inf_same1_" + k, TitleTier.INFINITE, Metric.SAME_KIND_KILLS_1, k, false));
-        }
-        for (int k : sameKindSteps) {
-            list.add(new TitleSpec("inf_same5_" + k, TitleTier.INFINITE, Metric.SAME_KIND_KILLS_5, k, false));
-        }
-        long[] infGoldSteps = {
-                100000L, 300000L, 1000000L, 3000000L, 10000000L,
-                30000000L, 100000000L, 300000000L, 1000000000L, 3000000000L
-        };
-        for (long g : infGoldSteps) {
-            list.add(new TitleSpec("inf_gold_" + g, TitleTier.INFINITE, Metric.INFINITE_GOLD, g, false));
-        }
-        int[] infDp200Steps = {1, 5, 10, 30, 50, 100, 300, 500, 1000, 3000};
-        for (int n : infDp200Steps) {
-            list.add(new TitleSpec("inf_dp200_" + n, TitleTier.INFINITE, Metric.INFINITE_DP200, n, false));
-        }
-        int[] infNoDmgSteps = {1, 3, 5, 10, 20, 30, 50, 100, 200, 500};
-        for (int n : infNoDmgSteps) {
-            list.add(new TitleSpec("inf_nodmg_" + n, TitleTier.INFINITE, Metric.INFINITE_NO_DAMAGE_CLEAR, n, false));
-        }
-        for (int n : infNoDmgSteps) {
-            list.add(new TitleSpec("inf_entries_" + n, TitleTier.INFINITE, Metric.INFINITE_ENTRIES, n, false));
+        // 4. 90F以遠100（有効化済み・入口からの到達距離読み替え対応）
+        for (Title t : Title.values()) {
+            if (t.tier == TitleTier.INFINITE) {
+                list.add(new TitleSpec(t.id, t.tier, t.metric, t.requiredValue, true));
+            }
         }
 
         // 5. 階層無関係40（有効化済み）
@@ -687,7 +646,209 @@ public final class Encyclopedia {
         GEN_DP100_STREAK_20("gen_dp100_streak_20", TitleTier.GENERAL, "title.gen_dp100_streak_20", "title.gen_dp100_streak_20_cond", "title.buff_dp10",
                 Metric.DP100_CLEAR_STREAK, 20, 0, 0, 10f),
         GEN_DP100_STREAK_30("gen_dp100_streak_30", TitleTier.GENERAL, "title.gen_dp100_streak_30", "title.gen_dp100_streak_30_cond", "title.buff_hp2_gold150",
-                Metric.DP100_CLEAR_STREAK, 30, 150, 2, 0f);
+                Metric.DP100_CLEAR_STREAK, 30, 150, 2, 0f),
+
+        // 90F以遠100称号（Issue #265 最終段階有効化・入口からの到達距離読み替え対応）
+        INF_DIST_90("inf_dist_90", TitleTier.INFINITE, "title.inf_dist_90", "title.inf_dist_90_cond", "title.buff_gold100",
+                Metric.INFINITE_DISTANCE, 90, 100, 0, 0f),
+        INF_DIST_95("inf_dist_95", TitleTier.INFINITE, "title.inf_dist_95", "title.inf_dist_95_cond", "title.buff_gold100",
+                Metric.INFINITE_DISTANCE, 95, 100, 0, 0f),
+        INF_DIST_100("inf_dist_100", TitleTier.INFINITE, "title.inf_dist_100", "title.inf_dist_100_cond", "title.buff_hp1",
+                Metric.INFINITE_DISTANCE, 100, 0, 1, 0f),
+        INF_DIST_110("inf_dist_110", TitleTier.INFINITE, "title.inf_dist_110", "title.inf_dist_110_cond", "title.buff_hp1",
+                Metric.INFINITE_DISTANCE, 110, 0, 1, 0f),
+        INF_DIST_120("inf_dist_120", TitleTier.INFINITE, "title.inf_dist_120", "title.inf_dist_120_cond", "title.buff_dp5",
+                Metric.INFINITE_DISTANCE, 120, 0, 0, 5f),
+        INF_DIST_150("inf_dist_150", TitleTier.INFINITE, "title.inf_dist_150", "title.inf_dist_150_cond", "title.buff_dp5",
+                Metric.INFINITE_DISTANCE, 150, 0, 0, 5f),
+        INF_DIST_200("inf_dist_200", TitleTier.INFINITE, "title.inf_dist_200", "title.inf_dist_200_cond", "title.buff_gold150",
+                Metric.INFINITE_DISTANCE, 200, 150, 0, 0f),
+        INF_DIST_300("inf_dist_300", TitleTier.INFINITE, "title.inf_dist_300", "title.inf_dist_300_cond", "title.buff_hp2",
+                Metric.INFINITE_DISTANCE, 300, 0, 2, 0f),
+        INF_DIST_500("inf_dist_500", TitleTier.INFINITE, "title.inf_dist_500", "title.inf_dist_500_cond", "title.buff_hp2_gold150",
+                Metric.INFINITE_DISTANCE, 500, 150, 2, 0f),
+        INF_DIST_1000("inf_dist_1000", TitleTier.INFINITE, "title.inf_dist_1000", "title.inf_dist_1000_cond", "title.buff_hp2_gold150",
+                Metric.INFINITE_DISTANCE, 1000, 150, 2, 0f),
+        INF_SEEN_1("inf_seen_1", TitleTier.INFINITE, "title.inf_seen_1", "title.inf_seen_1_cond", "title.buff_gold100",
+                Metric.INFINITE_SEEN_KINDS, 1, 100, 0, 0f),
+        INF_SEEN_3("inf_seen_3", TitleTier.INFINITE, "title.inf_seen_3", "title.inf_seen_3_cond", "title.buff_gold100",
+                Metric.INFINITE_SEEN_KINDS, 3, 100, 0, 0f),
+        INF_SEEN_5("inf_seen_5", TitleTier.INFINITE, "title.inf_seen_5", "title.inf_seen_5_cond", "title.buff_hp1",
+                Metric.INFINITE_SEEN_KINDS, 5, 0, 1, 0f),
+        INF_SEEN_10("inf_seen_10", TitleTier.INFINITE, "title.inf_seen_10", "title.inf_seen_10_cond", "title.buff_hp1",
+                Metric.INFINITE_SEEN_KINDS, 10, 0, 1, 0f),
+        INF_SEEN_15("inf_seen_15", TitleTier.INFINITE, "title.inf_seen_15", "title.inf_seen_15_cond", "title.buff_dp5",
+                Metric.INFINITE_SEEN_KINDS, 15, 0, 0, 5f),
+        INF_SEEN_20("inf_seen_20", TitleTier.INFINITE, "title.inf_seen_20", "title.inf_seen_20_cond", "title.buff_dp5",
+                Metric.INFINITE_SEEN_KINDS, 20, 0, 0, 5f),
+        INF_SEEN_30("inf_seen_30", TitleTier.INFINITE, "title.inf_seen_30", "title.inf_seen_30_cond", "title.buff_gold150",
+                Metric.INFINITE_SEEN_KINDS, 30, 150, 0, 0f),
+        INF_SEEN_40("inf_seen_40", TitleTier.INFINITE, "title.inf_seen_40", "title.inf_seen_40_cond", "title.buff_hp2",
+                Metric.INFINITE_SEEN_KINDS, 40, 0, 2, 0f),
+        INF_SEEN_50("inf_seen_50", TitleTier.INFINITE, "title.inf_seen_50", "title.inf_seen_50_cond", "title.buff_dp10",
+                Metric.INFINITE_SEEN_KINDS, 50, 0, 0, 10f),
+        INF_SEEN_ALL("inf_seen_all", TitleTier.INFINITE, "title.inf_seen_all", "title.inf_seen_all_cond", "title.buff_gold200",
+                Metric.INFINITE_SEEN_ALL, 1, 200, 0, 0f),
+        INF_DEFEATED_1("inf_defeated_1", TitleTier.INFINITE, "title.inf_defeated_1", "title.inf_defeated_1_cond", "title.buff_gold100",
+                Metric.INFINITE_DEFEATED_KINDS, 1, 100, 0, 0f),
+        INF_DEFEATED_3("inf_defeated_3", TitleTier.INFINITE, "title.inf_defeated_3", "title.inf_defeated_3_cond", "title.buff_gold100",
+                Metric.INFINITE_DEFEATED_KINDS, 3, 100, 0, 0f),
+        INF_DEFEATED_5("inf_defeated_5", TitleTier.INFINITE, "title.inf_defeated_5", "title.inf_defeated_5_cond", "title.buff_hp1",
+                Metric.INFINITE_DEFEATED_KINDS, 5, 0, 1, 0f),
+        INF_DEFEATED_10("inf_defeated_10", TitleTier.INFINITE, "title.inf_defeated_10", "title.inf_defeated_10_cond", "title.buff_hp1",
+                Metric.INFINITE_DEFEATED_KINDS, 10, 0, 1, 0f),
+        INF_DEFEATED_15("inf_defeated_15", TitleTier.INFINITE, "title.inf_defeated_15", "title.inf_defeated_15_cond", "title.buff_dp5",
+                Metric.INFINITE_DEFEATED_KINDS, 15, 0, 0, 5f),
+        INF_DEFEATED_20("inf_defeated_20", TitleTier.INFINITE, "title.inf_defeated_20", "title.inf_defeated_20_cond", "title.buff_dp5",
+                Metric.INFINITE_DEFEATED_KINDS, 20, 0, 0, 5f),
+        INF_DEFEATED_30("inf_defeated_30", TitleTier.INFINITE, "title.inf_defeated_30", "title.inf_defeated_30_cond", "title.buff_gold150",
+                Metric.INFINITE_DEFEATED_KINDS, 30, 150, 0, 0f),
+        INF_DEFEATED_40("inf_defeated_40", TitleTier.INFINITE, "title.inf_defeated_40", "title.inf_defeated_40_cond", "title.buff_hp2",
+                Metric.INFINITE_DEFEATED_KINDS, 40, 0, 2, 0f),
+        INF_DEFEATED_50("inf_defeated_50", TitleTier.INFINITE, "title.inf_defeated_50", "title.inf_defeated_50_cond", "title.buff_dp10",
+                Metric.INFINITE_DEFEATED_KINDS, 50, 0, 0, 10f),
+        INF_DEFEATED_ALL("inf_defeated_all", TitleTier.INFINITE, "title.inf_defeated_all", "title.inf_defeated_all_cond", "title.buff_hp3",
+                Metric.INFINITE_DEFEATED_ALL, 1, 0, 3, 0f),
+        INF_MASTERED_1("inf_mastered_1", TitleTier.INFINITE, "title.inf_mastered_1", "title.inf_mastered_1_cond", "title.buff_gold100",
+                Metric.INFINITE_MASTERED_KINDS, 1, 100, 0, 0f),
+        INF_MASTERED_3("inf_mastered_3", TitleTier.INFINITE, "title.inf_mastered_3", "title.inf_mastered_3_cond", "title.buff_gold100",
+                Metric.INFINITE_MASTERED_KINDS, 3, 100, 0, 0f),
+        INF_MASTERED_5("inf_mastered_5", TitleTier.INFINITE, "title.inf_mastered_5", "title.inf_mastered_5_cond", "title.buff_hp1",
+                Metric.INFINITE_MASTERED_KINDS, 5, 0, 1, 0f),
+        INF_MASTERED_10("inf_mastered_10", TitleTier.INFINITE, "title.inf_mastered_10", "title.inf_mastered_10_cond", "title.buff_hp1",
+                Metric.INFINITE_MASTERED_KINDS, 10, 0, 1, 0f),
+        INF_MASTERED_15("inf_mastered_15", TitleTier.INFINITE, "title.inf_mastered_15", "title.inf_mastered_15_cond", "title.buff_dp5",
+                Metric.INFINITE_MASTERED_KINDS, 15, 0, 0, 5f),
+        INF_MASTERED_20("inf_mastered_20", TitleTier.INFINITE, "title.inf_mastered_20", "title.inf_mastered_20_cond", "title.buff_dp5",
+                Metric.INFINITE_MASTERED_KINDS, 20, 0, 0, 5f),
+        INF_MASTERED_30("inf_mastered_30", TitleTier.INFINITE, "title.inf_mastered_30", "title.inf_mastered_30_cond", "title.buff_gold150",
+                Metric.INFINITE_MASTERED_KINDS, 30, 150, 0, 0f),
+        INF_MASTERED_40("inf_mastered_40", TitleTier.INFINITE, "title.inf_mastered_40", "title.inf_mastered_40_cond", "title.buff_hp2",
+                Metric.INFINITE_MASTERED_KINDS, 40, 0, 2, 0f),
+        INF_MASTERED_50("inf_mastered_50", TitleTier.INFINITE, "title.inf_mastered_50", "title.inf_mastered_50_cond", "title.buff_dp10",
+                Metric.INFINITE_MASTERED_KINDS, 50, 0, 0, 10f),
+        INF_MASTERED_ALL("inf_mastered_all", TitleTier.INFINITE, "title.inf_mastered_all", "title.inf_mastered_all_cond", "title.buff_hp2_gold150",
+                Metric.INFINITE_MASTERED_ALL, 1, 150, 2, 0f),
+        INF_KILLS_10("inf_kills_10", TitleTier.INFINITE, "title.inf_kills_10", "title.inf_kills_10_cond", "title.buff_gold100",
+                Metric.INFINITE_KILLS, 10, 100, 0, 0f),
+        INF_KILLS_50("inf_kills_50", TitleTier.INFINITE, "title.inf_kills_50", "title.inf_kills_50_cond", "title.buff_gold100",
+                Metric.INFINITE_KILLS, 50, 100, 0, 0f),
+        INF_KILLS_100("inf_kills_100", TitleTier.INFINITE, "title.inf_kills_100", "title.inf_kills_100_cond", "title.buff_hp1",
+                Metric.INFINITE_KILLS, 100, 0, 1, 0f),
+        INF_KILLS_300("inf_kills_300", TitleTier.INFINITE, "title.inf_kills_300", "title.inf_kills_300_cond", "title.buff_hp1",
+                Metric.INFINITE_KILLS, 300, 0, 1, 0f),
+        INF_KILLS_500("inf_kills_500", TitleTier.INFINITE, "title.inf_kills_500", "title.inf_kills_500_cond", "title.buff_dp5",
+                Metric.INFINITE_KILLS, 500, 0, 0, 5f),
+        INF_KILLS_1000("inf_kills_1000", TitleTier.INFINITE, "title.inf_kills_1000", "title.inf_kills_1000_cond", "title.buff_dp5",
+                Metric.INFINITE_KILLS, 1000, 0, 0, 5f),
+        INF_KILLS_3000("inf_kills_3000", TitleTier.INFINITE, "title.inf_kills_3000", "title.inf_kills_3000_cond", "title.buff_gold150",
+                Metric.INFINITE_KILLS, 3000, 150, 0, 0f),
+        INF_KILLS_5000("inf_kills_5000", TitleTier.INFINITE, "title.inf_kills_5000", "title.inf_kills_5000_cond", "title.buff_hp2",
+                Metric.INFINITE_KILLS, 5000, 0, 2, 0f),
+        INF_KILLS_10000("inf_kills_10000", TitleTier.INFINITE, "title.inf_kills_10000", "title.inf_kills_10000_cond", "title.buff_dp10",
+                Metric.INFINITE_KILLS, 10000, 0, 0, 10f),
+        INF_KILLS_30000("inf_kills_30000", TitleTier.INFINITE, "title.inf_kills_30000", "title.inf_kills_30000_cond", "title.buff_hp3",
+                Metric.INFINITE_KILLS, 30000, 0, 3, 0f),
+        INF_SAME1_10("inf_same1_10", TitleTier.INFINITE, "title.inf_same1_10", "title.inf_same1_10_cond", "title.buff_gold100",
+                Metric.SAME_KIND_KILLS_1, 10, 100, 0, 0f),
+        INF_SAME1_30("inf_same1_30", TitleTier.INFINITE, "title.inf_same1_30", "title.inf_same1_30_cond", "title.buff_hp1",
+                Metric.SAME_KIND_KILLS_1, 30, 0, 1, 0f),
+        INF_SAME1_100("inf_same1_100", TitleTier.INFINITE, "title.inf_same1_100", "title.inf_same1_100_cond", "title.buff_dp5",
+                Metric.SAME_KIND_KILLS_1, 100, 0, 0, 5f),
+        INF_SAME1_300("inf_same1_300", TitleTier.INFINITE, "title.inf_same1_300", "title.inf_same1_300_cond", "title.buff_hp2",
+                Metric.SAME_KIND_KILLS_1, 300, 0, 2, 0f),
+        INF_SAME1_1000("inf_same1_1000", TitleTier.INFINITE, "title.inf_same1_1000", "title.inf_same1_1000_cond", "title.buff_hp3",
+                Metric.SAME_KIND_KILLS_1, 1000, 0, 3, 0f),
+        INF_SAME5_10("inf_same5_10", TitleTier.INFINITE, "title.inf_same5_10", "title.inf_same5_10_cond", "title.buff_gold100",
+                Metric.SAME_KIND_KILLS_5, 10, 100, 0, 0f),
+        INF_SAME5_30("inf_same5_30", TitleTier.INFINITE, "title.inf_same5_30", "title.inf_same5_30_cond", "title.buff_hp1",
+                Metric.SAME_KIND_KILLS_5, 30, 0, 1, 0f),
+        INF_SAME5_100("inf_same5_100", TitleTier.INFINITE, "title.inf_same5_100", "title.inf_same5_100_cond", "title.buff_dp5",
+                Metric.SAME_KIND_KILLS_5, 100, 0, 0, 5f),
+        INF_SAME5_300("inf_same5_300", TitleTier.INFINITE, "title.inf_same5_300", "title.inf_same5_300_cond", "title.buff_hp2",
+                Metric.SAME_KIND_KILLS_5, 300, 0, 2, 0f),
+        INF_SAME5_1000("inf_same5_1000", TitleTier.INFINITE, "title.inf_same5_1000", "title.inf_same5_1000_cond", "title.buff_hp3",
+                Metric.SAME_KIND_KILLS_5, 1000, 0, 3, 0f),
+        INF_GOLD_100000("inf_gold_100000", TitleTier.INFINITE, "title.inf_gold_100000", "title.inf_gold_100000_cond", "title.buff_gold100",
+                Metric.INFINITE_GOLD, 100000L, 100, 0, 0f),
+        INF_GOLD_300000("inf_gold_300000", TitleTier.INFINITE, "title.inf_gold_300000", "title.inf_gold_300000_cond", "title.buff_gold100",
+                Metric.INFINITE_GOLD, 300000L, 100, 0, 0f),
+        INF_GOLD_1000000("inf_gold_1000000", TitleTier.INFINITE, "title.inf_gold_1000000", "title.inf_gold_1000000_cond", "title.buff_hp1",
+                Metric.INFINITE_GOLD, 1000000L, 0, 1, 0f),
+        INF_GOLD_3000000("inf_gold_3000000", TitleTier.INFINITE, "title.inf_gold_3000000", "title.inf_gold_3000000_cond", "title.buff_hp1",
+                Metric.INFINITE_GOLD, 3000000L, 0, 1, 0f),
+        INF_GOLD_10000000("inf_gold_10000000", TitleTier.INFINITE, "title.inf_gold_10000000", "title.inf_gold_10000000_cond", "title.buff_dp5",
+                Metric.INFINITE_GOLD, 10000000L, 0, 0, 5f),
+        INF_GOLD_30000000("inf_gold_30000000", TitleTier.INFINITE, "title.inf_gold_30000000", "title.inf_gold_30000000_cond", "title.buff_dp5",
+                Metric.INFINITE_GOLD, 30000000L, 0, 0, 5f),
+        INF_GOLD_100000000("inf_gold_100000000", TitleTier.INFINITE, "title.inf_gold_100000000", "title.inf_gold_100000000_cond", "title.buff_gold150",
+                Metric.INFINITE_GOLD, 100000000L, 150, 0, 0f),
+        INF_GOLD_300000000("inf_gold_300000000", TitleTier.INFINITE, "title.inf_gold_300000000", "title.inf_gold_300000000_cond", "title.buff_hp2",
+                Metric.INFINITE_GOLD, 300000000L, 0, 2, 0f),
+        INF_GOLD_1000000000("inf_gold_1000000000", TitleTier.INFINITE, "title.inf_gold_1000000000", "title.inf_gold_1000000000_cond", "title.buff_dp10",
+                Metric.INFINITE_GOLD, 1000000000L, 0, 0, 10f),
+        INF_GOLD_3000000000("inf_gold_3000000000", TitleTier.INFINITE, "title.inf_gold_3000000000", "title.inf_gold_3000000000_cond", "title.buff_hp3",
+                Metric.INFINITE_GOLD, 3000000000L, 0, 3, 0f),
+        INF_DP200_1("inf_dp200_1", TitleTier.INFINITE, "title.inf_dp200_1", "title.inf_dp200_1_cond", "title.buff_gold100",
+                Metric.INFINITE_DP200, 1, 100, 0, 0f),
+        INF_DP200_5("inf_dp200_5", TitleTier.INFINITE, "title.inf_dp200_5", "title.inf_dp200_5_cond", "title.buff_gold100",
+                Metric.INFINITE_DP200, 5, 100, 0, 0f),
+        INF_DP200_10("inf_dp200_10", TitleTier.INFINITE, "title.inf_dp200_10", "title.inf_dp200_10_cond", "title.buff_hp1",
+                Metric.INFINITE_DP200, 10, 0, 1, 0f),
+        INF_DP200_30("inf_dp200_30", TitleTier.INFINITE, "title.inf_dp200_30", "title.inf_dp200_30_cond", "title.buff_hp1",
+                Metric.INFINITE_DP200, 30, 0, 1, 0f),
+        INF_DP200_50("inf_dp200_50", TitleTier.INFINITE, "title.inf_dp200_50", "title.inf_dp200_50_cond", "title.buff_dp5",
+                Metric.INFINITE_DP200, 50, 0, 0, 5f),
+        INF_DP200_100("inf_dp200_100", TitleTier.INFINITE, "title.inf_dp200_100", "title.inf_dp200_100_cond", "title.buff_dp5",
+                Metric.INFINITE_DP200, 100, 0, 0, 5f),
+        INF_DP200_300("inf_dp200_300", TitleTier.INFINITE, "title.inf_dp200_300", "title.inf_dp200_300_cond", "title.buff_gold150",
+                Metric.INFINITE_DP200, 300, 150, 0, 0f),
+        INF_DP200_500("inf_dp200_500", TitleTier.INFINITE, "title.inf_dp200_500", "title.inf_dp200_500_cond", "title.buff_hp2",
+                Metric.INFINITE_DP200, 500, 0, 2, 0f),
+        INF_DP200_1000("inf_dp200_1000", TitleTier.INFINITE, "title.inf_dp200_1000", "title.inf_dp200_1000_cond", "title.buff_dp10",
+                Metric.INFINITE_DP200, 1000, 0, 0, 10f),
+        INF_DP200_3000("inf_dp200_3000", TitleTier.INFINITE, "title.inf_dp200_3000", "title.inf_dp200_3000_cond", "title.buff_hp3",
+                Metric.INFINITE_DP200, 3000, 0, 3, 0f),
+        INF_NODMG_1("inf_nodmg_1", TitleTier.INFINITE, "title.inf_nodmg_1", "title.inf_nodmg_1_cond", "title.buff_gold100",
+                Metric.INFINITE_NO_DAMAGE_CLEAR, 1, 100, 0, 0f),
+        INF_NODMG_3("inf_nodmg_3", TitleTier.INFINITE, "title.inf_nodmg_3", "title.inf_nodmg_3_cond", "title.buff_gold100",
+                Metric.INFINITE_NO_DAMAGE_CLEAR, 3, 100, 0, 0f),
+        INF_NODMG_5("inf_nodmg_5", TitleTier.INFINITE, "title.inf_nodmg_5", "title.inf_nodmg_5_cond", "title.buff_hp1",
+                Metric.INFINITE_NO_DAMAGE_CLEAR, 5, 0, 1, 0f),
+        INF_NODMG_10("inf_nodmg_10", TitleTier.INFINITE, "title.inf_nodmg_10", "title.inf_nodmg_10_cond", "title.buff_hp1",
+                Metric.INFINITE_NO_DAMAGE_CLEAR, 10, 0, 1, 0f),
+        INF_NODMG_20("inf_nodmg_20", TitleTier.INFINITE, "title.inf_nodmg_20", "title.inf_nodmg_20_cond", "title.buff_dp5",
+                Metric.INFINITE_NO_DAMAGE_CLEAR, 20, 0, 0, 5f),
+        INF_NODMG_30("inf_nodmg_30", TitleTier.INFINITE, "title.inf_nodmg_30", "title.inf_nodmg_30_cond", "title.buff_dp5",
+                Metric.INFINITE_NO_DAMAGE_CLEAR, 30, 0, 0, 5f),
+        INF_NODMG_50("inf_nodmg_50", TitleTier.INFINITE, "title.inf_nodmg_50", "title.inf_nodmg_50_cond", "title.buff_gold150",
+                Metric.INFINITE_NO_DAMAGE_CLEAR, 50, 150, 0, 0f),
+        INF_NODMG_100("inf_nodmg_100", TitleTier.INFINITE, "title.inf_nodmg_100", "title.inf_nodmg_100_cond", "title.buff_hp2",
+                Metric.INFINITE_NO_DAMAGE_CLEAR, 100, 0, 2, 0f),
+        INF_NODMG_200("inf_nodmg_200", TitleTier.INFINITE, "title.inf_nodmg_200", "title.inf_nodmg_200_cond", "title.buff_dp10",
+                Metric.INFINITE_NO_DAMAGE_CLEAR, 200, 0, 0, 10f),
+        INF_NODMG_500("inf_nodmg_500", TitleTier.INFINITE, "title.inf_nodmg_500", "title.inf_nodmg_500_cond", "title.buff_hp3",
+                Metric.INFINITE_NO_DAMAGE_CLEAR, 500, 0, 3, 0f),
+        INF_ENTRIES_1("inf_entries_1", TitleTier.INFINITE, "title.inf_entries_1", "title.inf_entries_1_cond", "title.buff_gold100",
+                Metric.INFINITE_ENTRIES, 1, 100, 0, 0f),
+        INF_ENTRIES_3("inf_entries_3", TitleTier.INFINITE, "title.inf_entries_3", "title.inf_entries_3_cond", "title.buff_gold100",
+                Metric.INFINITE_ENTRIES, 3, 100, 0, 0f),
+        INF_ENTRIES_5("inf_entries_5", TitleTier.INFINITE, "title.inf_entries_5", "title.inf_entries_5_cond", "title.buff_hp1",
+                Metric.INFINITE_ENTRIES, 5, 0, 1, 0f),
+        INF_ENTRIES_10("inf_entries_10", TitleTier.INFINITE, "title.inf_entries_10", "title.inf_entries_10_cond", "title.buff_hp1",
+                Metric.INFINITE_ENTRIES, 10, 0, 1, 0f),
+        INF_ENTRIES_20("inf_entries_20", TitleTier.INFINITE, "title.inf_entries_20", "title.inf_entries_20_cond", "title.buff_dp5",
+                Metric.INFINITE_ENTRIES, 20, 0, 0, 5f),
+        INF_ENTRIES_30("inf_entries_30", TitleTier.INFINITE, "title.inf_entries_30", "title.inf_entries_30_cond", "title.buff_dp5",
+                Metric.INFINITE_ENTRIES, 30, 0, 0, 5f),
+        INF_ENTRIES_50("inf_entries_50", TitleTier.INFINITE, "title.inf_entries_50", "title.inf_entries_50_cond", "title.buff_gold150",
+                Metric.INFINITE_ENTRIES, 50, 150, 0, 0f),
+        INF_ENTRIES_100("inf_entries_100", TitleTier.INFINITE, "title.inf_entries_100", "title.inf_entries_100_cond", "title.buff_hp2",
+                Metric.INFINITE_ENTRIES, 100, 0, 2, 0f),
+        INF_ENTRIES_200("inf_entries_200", TitleTier.INFINITE, "title.inf_entries_200", "title.inf_entries_200_cond", "title.buff_dp10",
+                Metric.INFINITE_ENTRIES, 200, 0, 0, 10f),
+        INF_ENTRIES_500("inf_entries_500", TitleTier.INFINITE, "title.inf_entries_500", "title.inf_entries_500_cond", "title.buff_hp3",
+                Metric.INFINITE_ENTRIES, 500, 0, 3, 0f);
 
         /** セーブ永続化用の安定した文字列ID（仮称や閾値が変わっても不変）。 */
         public final String id;

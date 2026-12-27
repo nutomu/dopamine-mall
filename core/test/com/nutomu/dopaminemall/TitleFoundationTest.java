@@ -57,7 +57,7 @@ public class TitleFoundationTest {
                     break;
                 case INFINITE:
                     infinite++;
-                    assertFalse("Infinite tier titles remain pending for next stage", spec.enabled);
+                    assertTrue("Infinite tier titles should be enabled", spec.enabled);
                     break;
                 case GENERAL:
                     general++;
@@ -160,9 +160,9 @@ public class TitleFoundationTest {
             Localization.setLanguage(Localization.Language.JAPANESE);
             Encyclopedia enc = new Encyclopedia();
             int total = enc.totalUnlockableTitles();
-            assertEquals(106, total);
+            assertEquals(206, total);
             assertEquals(0, enc.unlockedTitleCount());
-            assertEquals(106, enc.lockedTitleCount());
+            assertEquals(206, enc.lockedTitleCount());
 
             // 初期状態では NONE のみ表示され、未解放の称号名・条件は一切含まれない
             List<String> rows = MallOverlayRenderer.buildTitleTabVisibleRows(enc);
@@ -178,20 +178,20 @@ public class TitleFoundationTest {
                         rows.get(0).contains(t.conditionLabel()));
             }
             String summaryBefore = enc.formatTitleSummary();
-            assertTrue(summaryBefore.contains("0 / 106"));
-            assertTrue(summaryBefore.contains("106"));
+            assertTrue(summaryBefore.contains("0 / 206"));
+            assertTrue(summaryBefore.contains("206"));
 
-            // 1件解放すると一覧が2件になり、未解放個数が105へ減る
+            // 1件解放すると一覧が2件になり、未解放個数が205へ減る
             enc.titleStats().onFloorEntered(10, 100f);
             assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.LOWER_FLOOR_10F));
             assertEquals(1, enc.unlockedTitleCount());
-            assertEquals(105, enc.lockedTitleCount());
+            assertEquals(205, enc.lockedTitleCount());
             List<String> rowsAfter = MallOverlayRenderer.buildTitleTabVisibleRows(enc);
             assertEquals(2, rowsAfter.size());
             assertTrue(rowsAfter.get(1).contains(Encyclopedia.Title.LOWER_FLOOR_10F.label()));
             String summaryAfter = enc.formatTitleSummary();
-            assertTrue(summaryAfter.contains("1 / 106"));
-            assertTrue(summaryAfter.contains("105"));
+            assertTrue(summaryAfter.contains("1 / 206"));
+            assertTrue(summaryAfter.contains("205"));
         } finally {
             Localization.setLanguage(prev);
         }
@@ -674,5 +674,187 @@ public class TitleFoundationTest {
             }
             assertTrue(genEnc.isTitleUnlocked(streakTitles[i]));
         }
+    }
+
+    @Test
+    public void allInfiniteFloorTitleMetricsUnlockOnExactThresholds() {
+        Encyclopedia enc = new Encyclopedia();
+        TitleStats st = enc.titleStats();
+
+        // 1. 到達距離（recordInfiniteDistance 接続）
+        int[] distTargets = {90, 95, 100, 110, 120, 150, 200, 300, 500, 1000};
+        Encyclopedia.Title[] distTitles = {
+                Encyclopedia.Title.INF_DIST_90,
+                Encyclopedia.Title.INF_DIST_95,
+                Encyclopedia.Title.INF_DIST_100,
+                Encyclopedia.Title.INF_DIST_110,
+                Encyclopedia.Title.INF_DIST_120,
+                Encyclopedia.Title.INF_DIST_150,
+                Encyclopedia.Title.INF_DIST_200,
+                Encyclopedia.Title.INF_DIST_300,
+                Encyclopedia.Title.INF_DIST_500,
+                Encyclopedia.Title.INF_DIST_1000
+        };
+        for (int i = 0; i < distTargets.length; i++) {
+            assertFalse(enc.isTitleUnlocked(distTitles[i]));
+            st.recordInfiniteDistance(distTargets[i]);
+            assertTrue(enc.isTitleUnlocked(distTitles[i]));
+        }
+
+        // 2. 90F以遠 累計撃破
+        int[] killTargets = {10, 50, 100, 300, 500, 1000, 3000, 5000, 10000, 30000};
+        Encyclopedia.Title[] killTitles = {
+                Encyclopedia.Title.INF_KILLS_10,
+                Encyclopedia.Title.INF_KILLS_50,
+                Encyclopedia.Title.INF_KILLS_100,
+                Encyclopedia.Title.INF_KILLS_300,
+                Encyclopedia.Title.INF_KILLS_500,
+                Encyclopedia.Title.INF_KILLS_1000,
+                Encyclopedia.Title.INF_KILLS_3000,
+                Encyclopedia.Title.INF_KILLS_5000,
+                Encyclopedia.Title.INF_KILLS_10000,
+                Encyclopedia.Title.INF_KILLS_30000
+        };
+        for (int i = 0; i < killTargets.length; i++) {
+            assertFalse(enc.isTitleUnlocked(killTitles[i]));
+            while (st.infiniteKills() < killTargets[i]) {
+                st.recordEnemyDefeated(90, false, 100f, false);
+            }
+            assertTrue(enc.isTitleUnlocked(killTitles[i]));
+        }
+
+        // 3. 同一種撃破（1種 / 5種）
+        Enemy.Kind[] active = Encyclopedia.activeEnemyKinds();
+        assertTrue("Need at least 5 active enemy kinds", active.length >= 5);
+        Random miss = new FixedRandom(0.99);
+        int[] sameTargets = {10, 30, 100, 300, 1000};
+        Encyclopedia.Title[] same1Titles = {
+                Encyclopedia.Title.INF_SAME1_10,
+                Encyclopedia.Title.INF_SAME1_30,
+                Encyclopedia.Title.INF_SAME1_100,
+                Encyclopedia.Title.INF_SAME1_300,
+                Encyclopedia.Title.INF_SAME1_1000
+        };
+        Encyclopedia.Title[] same5Titles = {
+                Encyclopedia.Title.INF_SAME5_10,
+                Encyclopedia.Title.INF_SAME5_30,
+                Encyclopedia.Title.INF_SAME5_100,
+                Encyclopedia.Title.INF_SAME5_300,
+                Encyclopedia.Title.INF_SAME5_1000
+        };
+        for (int i = 0; i < sameTargets.length; i++) {
+            assertFalse(enc.isTitleUnlocked(same1Titles[i]));
+            assertFalse(enc.isTitleUnlocked(same5Titles[i]));
+            int prev = i == 0 ? 0 : sameTargets[i - 1];
+            int add = sameTargets[i] - prev;
+            for (int c = 0; c < add; c++) {
+                enc.recordDefeat(active[0], miss);
+            }
+            assertTrue(enc.isTitleUnlocked(same1Titles[i]));
+            assertFalse(enc.isTitleUnlocked(same5Titles[i]));
+            for (int k = 1; k < 5; k++) {
+                for (int c = 0; c < add; c++) {
+                    enc.recordDefeat(active[k], miss);
+                }
+            }
+            assertTrue(enc.isTitleUnlocked(same5Titles[i]));
+        }
+
+        // 4. 90F以遠 累計獲得金（30億円まで long オーバーフローなし）
+        long[] goldTargets = {
+                100000L, 300000L, 1000000L, 3000000L, 10000000L,
+                30000000L, 100000000L, 300000000L, 1000000000L, 3000000000L
+        };
+        Encyclopedia.Title[] goldTitles = {
+                Encyclopedia.Title.INF_GOLD_100000,
+                Encyclopedia.Title.INF_GOLD_300000,
+                Encyclopedia.Title.INF_GOLD_1000000,
+                Encyclopedia.Title.INF_GOLD_3000000,
+                Encyclopedia.Title.INF_GOLD_10000000,
+                Encyclopedia.Title.INF_GOLD_30000000,
+                Encyclopedia.Title.INF_GOLD_100000000,
+                Encyclopedia.Title.INF_GOLD_300000000,
+                Encyclopedia.Title.INF_GOLD_1000000000,
+                Encyclopedia.Title.INF_GOLD_3000000000
+        };
+        for (int i = 0; i < goldTargets.length; i++) {
+            assertFalse(enc.isTitleUnlocked(goldTitles[i]));
+            long diff = goldTargets[i] - st.infiniteGold();
+            while (diff > 0L) {
+                int chunk = diff > 1_000_000_000L ? 1_000_000_000 : (int) diff;
+                st.recordGoldGained(90, chunk);
+                diff -= chunk;
+            }
+            assertTrue(enc.isTitleUnlocked(goldTitles[i]));
+        }
+
+        // 5. 90F以遠 DP200% / ノーダメージ突破 / 到達回数
+        int[] dpTargets = {1, 5, 10, 30, 50, 100, 300, 500, 1000, 3000};
+        Encyclopedia.Title[] dpTitles = {
+                Encyclopedia.Title.INF_DP200_1,
+                Encyclopedia.Title.INF_DP200_5,
+                Encyclopedia.Title.INF_DP200_10,
+                Encyclopedia.Title.INF_DP200_30,
+                Encyclopedia.Title.INF_DP200_50,
+                Encyclopedia.Title.INF_DP200_100,
+                Encyclopedia.Title.INF_DP200_300,
+                Encyclopedia.Title.INF_DP200_500,
+                Encyclopedia.Title.INF_DP200_1000,
+                Encyclopedia.Title.INF_DP200_3000
+        };
+        for (int i = 0; i < dpTargets.length; i++) {
+            assertFalse(enc.isTitleUnlocked(dpTitles[i]));
+            while (st.infiniteDp200Count() < dpTargets[i]) {
+                st.recordDp200Reached(90);
+            }
+            assertTrue(enc.isTitleUnlocked(dpTitles[i]));
+        }
+
+        int[] ndTargets = {1, 3, 5, 10, 20, 30, 50, 100, 200, 500};
+        Encyclopedia.Title[] ndTitles = {
+                Encyclopedia.Title.INF_NODMG_1,
+                Encyclopedia.Title.INF_NODMG_3,
+                Encyclopedia.Title.INF_NODMG_5,
+                Encyclopedia.Title.INF_NODMG_10,
+                Encyclopedia.Title.INF_NODMG_20,
+                Encyclopedia.Title.INF_NODMG_30,
+                Encyclopedia.Title.INF_NODMG_50,
+                Encyclopedia.Title.INF_NODMG_100,
+                Encyclopedia.Title.INF_NODMG_200,
+                Encyclopedia.Title.INF_NODMG_500
+        };
+        Encyclopedia.Title[] entryTitles = {
+                Encyclopedia.Title.INF_ENTRIES_1,
+                Encyclopedia.Title.INF_ENTRIES_3,
+                Encyclopedia.Title.INF_ENTRIES_5,
+                Encyclopedia.Title.INF_ENTRIES_10,
+                Encyclopedia.Title.INF_ENTRIES_20,
+                Encyclopedia.Title.INF_ENTRIES_30,
+                Encyclopedia.Title.INF_ENTRIES_50,
+                Encyclopedia.Title.INF_ENTRIES_100,
+                Encyclopedia.Title.INF_ENTRIES_200,
+                Encyclopedia.Title.INF_ENTRIES_500
+        };
+        for (int i = 0; i < ndTargets.length; i++) {
+            assertFalse(enc.isTitleUnlocked(ndTitles[i]));
+            assertFalse(enc.isTitleUnlocked(entryTitles[i]));
+            while (st.infiniteNoDamageClears() < ndTargets[i]) {
+                st.onRunStarted();
+                st.onFloorEntered(90, 100f);
+                st.onFloorCleared(90, 100f);
+            }
+            assertTrue(enc.isTitleUnlocked(ndTitles[i]));
+            assertTrue(enc.isTitleUnlocked(entryTitles[i]));
+        }
+    }
+
+    @Test
+    public void mallScreenConnectsInfiniteDistanceHook() throws Exception {
+        String source = new String(
+                java.nio.file.Files.readAllBytes(
+                        java.nio.file.Paths.get("src/com/nutomu/dopaminemall/MallScreen.java")),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue("MallScreen must call recordInfiniteDistance(floorNumber) on 90F+",
+                source.contains("recordInfiniteDistance(floorNumber)"));
     }
 }

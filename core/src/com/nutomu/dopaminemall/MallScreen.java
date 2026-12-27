@@ -1071,6 +1071,9 @@ public class MallScreen implements Screen, InputProcessor {
         if (!titleScreen) {
             boolean[] titlesBefore = encyclopedia.titleUnlockSnapshot();
             encyclopedia.titleStats().onFloorEntered(floorNumber, dopamine);
+            if (floorNumber >= TitleStats.INFINITE_MIN_FLOOR) {
+                encyclopedia.titleStats().recordInfiniteDistance(floorNumber);
+            }
             syncAndSaveTitleProgress(titlesBefore);
             updateMusic();
             showFloorBanner();
