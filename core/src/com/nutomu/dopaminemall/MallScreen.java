@@ -232,8 +232,8 @@ public class MallScreen implements Screen, InputProcessor {
     /** プレイヤー描画補間の速度（タイル/秒）。開始・停止・方向転換で
      * 速度が瞬時に切り替わると離散的／揺り戻すように見えるため、
      * 速度自体を連続的に変化させる（2026-12-13、にゅーいちの指摘）。 */
-    private float playerVx;
-    private float playerVy;
+    float playerVx;
+    float playerVy;
     /** smoothMove の結果受け渡し用（毎フレームの確保を避ける）。 */
     private final float[] smoothOut = new float[4];
     /** 描画補間の経由点キュー（論理位置の履歴）。
@@ -242,9 +242,9 @@ public class MallScreen implements Screen, InputProcessor {
      * 直接向かうと「下→右」のような2ターン移動が直線補間になり、
      * 角の壁マスを横切ってすり抜けたように見える（2026-12-27指摘）。
      * 描画は経由点を順に辿り、実際の移動経路に沿って進む。 */
-    private final List<int[]> playerRenderWaypoints = new ArrayList<int[]>();
-    private int lastPlayerLogicalX = Integer.MIN_VALUE;
-    private int lastPlayerLogicalY = Integer.MIN_VALUE;
+    final List<int[]> playerRenderWaypoints = new ArrayList<int[]>();
+    int lastPlayerLogicalX = Integer.MIN_VALUE;
+    int lastPlayerLogicalY = Integer.MIN_VALUE;
     /** プレイヤーの向き（0=南〜7=南東）。 */
     private int playerFacing = 0;
     /** 方向転換の予約（Fキー。タスク43）：次に押した方向キーで向きだけ変える。 */
@@ -992,10 +992,7 @@ public class MallScreen implements Screen, InputProcessor {
         floor = FloorGenerator.generate(floorNumber, floorSeed);
         playerX = floor.startX;
         playerY = floor.startY;
-        playerRx = playerX;
-        playerRy = playerY;
-        playerVx = 0f;
-        playerVy = 0f;
+        snapPlayerRenderPosition();
         playerFacing = 0;
         walkAnimTime = 0f;
         moveDist = 0f;
@@ -3138,10 +3135,7 @@ public class MallScreen implements Screen, InputProcessor {
                 playerX = warpDest[0];
                 playerY = warpDest[1];
                 lastTryMoveWarped = true;
-                playerRx = playerX;
-                playerRy = playerY;
-                playerVx = 0f;
-                playerVy = 0f;
+                snapPlayerRenderPosition();
                 playerStuckStage = 0;
                 updateVisibility();
                 setMessage(Localization.t("msg.gimmick_warp"));
@@ -5387,10 +5381,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // 瞬間移動：描画位置を到着地点へ即座に合わせる。敵もこの間に
         // 何ターンも動いているので、同じく描画位置を合わせる。
-        playerRx = playerX;
-        playerRy = playerY;
-        playerVx = 0f;
-        playerVy = 0f;
+        snapPlayerRenderPosition();
         for (Enemy e : enemies) {
             e.rx = e.x;
             e.ry = e.y;
@@ -13991,9 +13982,20 @@ public class MallScreen implements Screen, InputProcessor {
         return 1f / MOVE_TIME * Math.min(1.414f, ratio) * catchUp;
     }
 
+    /** プレイヤーの描画位置・速度を論理位置へ即座に合わせ、古い移動経由点を破棄する（Issue #552）。 */
+    void snapPlayerRenderPosition() {
+        playerRx = playerX;
+        playerRy = playerY;
+        playerVx = 0f;
+        playerVy = 0f;
+        playerRenderWaypoints.clear();
+        lastPlayerLogicalX = playerX;
+        lastPlayerLogicalY = playerY;
+    }
+
     /** 論理位置の変化を描画経由点として記録する。
      * ワープ等で描画位置が論理位置へスナップ済みの場合はキューを捨てる。 */
-    private void updatePlayerRenderWaypoints() {
+    void updatePlayerRenderWaypoints() {
         if (playerX == lastPlayerLogicalX && playerY == lastPlayerLogicalY) {
             return;
         }

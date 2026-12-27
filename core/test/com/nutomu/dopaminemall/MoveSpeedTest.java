@@ -60,4 +60,64 @@ public class MoveSpeedTest {
         assertEquals(6, waypoints.get(1)[0]);
         assertEquals(6, waypoints.get(1)[1]);
     }
+
+    @Test
+    public void snapPlayerRenderPositionClearsWaypointsEvenWhenLogicalPosMatches() {
+        // 補間途中に古い経由点が残った状態で、直前の論理座標と同じ座標へスナップしても
+        // 古い経由点がクリアされ逆走しないことを検証する（Issue #552）。
+        MallScreen screen = new MallScreen(null);
+        screen.playerX = 5;
+        screen.playerY = 6;
+        screen.playerRx = 5f;
+        screen.playerRy = 5.2f;
+        screen.playerVx = 0f;
+        screen.playerVy = 2.0f;
+        screen.updatePlayerRenderWaypoints();
+
+        screen.playerX = 5;
+        screen.playerY = 7;
+        screen.updatePlayerRenderWaypoints();
+        assertEquals(2, screen.playerRenderWaypoints.size());
+
+        // (5, 7) のままスナップ（前フロア最終座標と偶然一致するケース相当）
+        screen.snapPlayerRenderPosition();
+        assertEquals(5f, screen.playerRx, 0.0001f);
+        assertEquals(7f, screen.playerRy, 0.0001f);
+        assertEquals(0f, screen.playerVx, 0.0001f);
+        assertEquals(0f, screen.playerVy, 0.0001f);
+        assertEquals(5, screen.lastPlayerLogicalX);
+        assertEquals(7, screen.lastPlayerLogicalY);
+        assertTrue("waypoints should be cleared on snap", screen.playerRenderWaypoints.isEmpty());
+
+        // 次フレームの更新でもキューが空のまま維持される
+        screen.updatePlayerRenderWaypoints();
+        assertTrue("waypoints should remain empty after update", screen.playerRenderWaypoints.isEmpty());
+    }
+
+    @Test
+    public void snapPlayerRenderPositionFollowedBySameFrameStepDoesNotKeepStaleWaypoints() {
+        // スナップ直後の同一フレーム内に次の1歩移動が発生しても、
+        // スナップ前の古い経由点が残らず新しい移動先のみが積まれることを検証する（Issue #552）。
+        MallScreen screen = new MallScreen(null);
+        screen.playerX = 2;
+        screen.playerY = 3;
+        screen.playerRx = 2f;
+        screen.playerRy = 2.1f;
+        screen.updatePlayerRenderWaypoints();
+        assertEquals(1, screen.playerRenderWaypoints.size());
+
+        // ワープ等で (10, 10) へスナップ
+        screen.playerX = 10;
+        screen.playerY = 10;
+        screen.snapPlayerRenderPosition();
+        assertTrue(screen.playerRenderWaypoints.isEmpty());
+
+        // 同一フレーム内に (11, 10) へ1歩移動してから updatePlayerRenderWaypoints() が呼ばれる
+        screen.playerX = 11;
+        screen.playerY = 10;
+        screen.updatePlayerRenderWaypoints();
+        assertEquals(1, screen.playerRenderWaypoints.size());
+        assertEquals(11, screen.playerRenderWaypoints.get(0)[0]);
+        assertEquals(10, screen.playerRenderWaypoints.get(0)[1]);
+    }
 }
