@@ -317,6 +317,7 @@ final class GimmickLogic {
         int ny = cart.y + dy;
         if (!floor.inBounds(nx, ny)
                 || floor.tiles[nx][ny] != Floor.Tile.FLOOR
+                || floor.isBlockedByObject(nx, ny)
                 || (nx == playerX && ny == playerY)
                 || floor.isInBossRoom(nx, ny)
                 || (depositNpcs != null && depositNpcs.npcAt(nx, ny) != null)) {

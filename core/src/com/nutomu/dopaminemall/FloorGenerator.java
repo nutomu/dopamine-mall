@@ -443,6 +443,7 @@ public class FloorGenerator {
                 int ny = y + dy;
                 if (!floor.inBounds(nx, ny)
                         || floor.tiles[nx][ny] != Floor.Tile.FLOOR
+                        || floor.isBlockedByObject(nx, ny)
                         || floor.doors[nx][ny]
                         || floor.isInBossRoom(nx, ny)
                         || (nx == floor.bossDoorX && ny == floor.bossDoorY)
@@ -568,7 +569,9 @@ public class FloorGenerator {
     }
 
     private static boolean canPlaceGimmick(Floor floor, int x, int y) {
-        if (floor.tiles[x][y] != Floor.Tile.FLOOR || floor.doors[x][y]) {
+        if (floor.tiles[x][y] != Floor.Tile.FLOOR
+                || floor.isBlockedByObject(x, y)
+                || floor.doors[x][y]) {
             return false;
         }
         if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= 3) {

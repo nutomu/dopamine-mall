@@ -1120,7 +1120,7 @@ public class MallScreen implements Screen, InputProcessor {
             tries++;
             int x = 1 + (int) (random.nextDouble() * (floor.w - 2));
             int y = 1 + (int) (random.nextDouble() * (floor.h - 2));
-            if (floor.tiles[x][y] != Floor.Tile.FLOOR) {
+            if (floor.tiles[x][y] != Floor.Tile.FLOOR || floor.isBlockedByObject(x, y)) {
                 continue;
             }
             if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= 2) {
@@ -1180,6 +1180,7 @@ public class MallScreen implements Screen, InputProcessor {
         for (int y = fp.y0; y <= fp.y1; y++) {
             for (int x = fp.x0; x <= fp.x1; x++) {
                 if (floor.tiles[x][y] == Floor.Tile.FLOOR
+                        && !floor.isBlockedByObject(x, y)
                         && (x != floor.startX || y != floor.startY)
                         && (x != floor.escX || y != floor.escY)
                         && (x != floor.stairX || y != floor.stairY)
