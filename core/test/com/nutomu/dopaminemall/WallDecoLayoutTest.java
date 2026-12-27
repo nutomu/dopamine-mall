@@ -191,4 +191,20 @@ public class WallDecoLayoutTest {
         assertTrue("Expected shop room interior shelf wall deco on generated tenant floors",
                 tenantShelfCount > 0);
     }
+
+    @Test
+    public void lowerMallTenantInteriorWallSkipsSupermarketShelfDecoOnly() {
+        assertFalse(MallScreen.shouldDrawWallDeco(null, -1));
+        assertTrue(MallScreen.shouldDrawWallDeco(null, MallScreen.DECO_SUPERMARKET));
+        assertTrue(MallScreen.shouldDrawWallDeco(null, MallScreen.DECO_GAME_CENTER));
+
+        for (LowerMallStyle.ShopInteriorStyle style : LowerMallStyle.allShopInteriorStyles()) {
+            assertFalse("No deco should not draw for " + style.shopType,
+                    MallScreen.shouldDrawWallDeco(style, -1));
+            assertFalse("Lower-mall tenant wall must skip DECO_SUPERMARKET for " + style.shopType,
+                    MallScreen.shouldDrawWallDeco(style, MallScreen.DECO_SUPERMARKET));
+            assertTrue("Non-supermarket deco must still draw for " + style.shopType,
+                    MallScreen.shouldDrawWallDeco(style, MallScreen.DECO_GAME_CENTER));
+        }
+    }
 }

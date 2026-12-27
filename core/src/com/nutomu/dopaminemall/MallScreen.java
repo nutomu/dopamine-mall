@@ -13233,10 +13233,10 @@ public class MallScreen implements Screen, InputProcessor {
      * 装飾帯だけだと上面が欠けて浮いて見えるため、上面は通常壁を残す。
      * 壁は未入室の部屋でも明るく描く（shade は常に1.0）。 */
     private void drawWall(int x, int y, float px, float py) {
+        LowerMallStyle.ShopInteriorStyle shopWallStyle = null;
         if (floor.tiles[x][y] == Floor.Tile.WALL) {
             // 下層は明るい現代モール壁（店種別の店内内壁・店構え・通路・機能区画で差別化）、中層以降は寒色暗めで対比（Issue #148, #454）。
-            LowerMallStyle.ShopInteriorStyle shopWallStyle =
-                    LowerMallStyle.shopInteriorStyleForWall(floor, floorNumber, x, y);
+            shopWallStyle = LowerMallStyle.shopInteriorStyleForWall(floor, floorNumber, x, y);
             if (shopWallStyle != null) {
                 batch.setColor(Color.WHITE);
                 batch.draw(sprites.shopInteriorWallTexture(shopWallStyle.shopType),
@@ -13251,7 +13251,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         ensureWallDeco();
         int kind = wallDecoKind[x][y];
-        if (kind >= 0) {
+        if (shouldDrawWallDeco(shopWallStyle, kind)) {
             batch.draw(sprites.wallDecoTexture(kind, wallDecoSlice[x][y]),
                     px - TILE / 2f, py - TILE / 2f, TILE, WALL_DECO_H);
         }
@@ -13264,6 +13264,16 @@ public class MallScreen implements Screen, InputProcessor {
                     tmpWallDecalRect[0], tmpWallDecalRect[1],
                     tmpWallDecalRect[2], tmpWallDecalRect[3]);
         }
+    }
+
+    /**
+     * 壁装飾（商品棚・ゲーム機）を描画するか判定する（Issue #583）。
+     * 下層テナント店舗の店種別壁紙が描かれる北側内壁では、全面を覆ってしまう
+     * DECO_SUPERMARKET（商品棚セット絵）のみ描画をスキップする。
+     * 配置データ自体は残すため computeWallDecals() の汎用デカール流入も防げる。
+     */
+    static boolean shouldDrawWallDeco(LowerMallStyle.ShopInteriorStyle shopWallStyle, int decoKind) {
+        return decoKind >= 0 && !(shopWallStyle != null && decoKind == DECO_SUPERMARKET);
     }
 
     /**
