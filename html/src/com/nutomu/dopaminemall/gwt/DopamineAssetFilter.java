@@ -110,6 +110,11 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "stairs",
         "stage",
         "bench",
+        "boutique_mannequin",
+        "boutique_rack",
+        "boutique_curtain",
+        "boutique_shoe_shelf",
+        "boutique_bag_shelf",
         // world.atlas: エフェクト（3）
         "fog",
         "slash",

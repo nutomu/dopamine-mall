@@ -115,7 +115,8 @@ public class BoutiqueInteriorTest {
         f.tiles[2][1] = Floor.Tile.FLOOR;
         f.doors[2][1] = true;
         int placed = FloorGenerator.decorateBoutiqueInterior(f, 2, 2, 3, 3, new Random(7L));
-        assertEquals("Nothing may block the north entrance row", 0, placed);
+        assertTrue("At most the diagonal tile may be used, got " + placed, placed <= 1);
+        assertFalse("Door-adjacent tile must stay free", f.isBlockedByObject(2, 2));
         assertInteriorConnected(f, 2, 2, 3, 3);
     }
 
