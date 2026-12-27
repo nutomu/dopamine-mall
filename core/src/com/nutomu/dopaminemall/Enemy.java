@@ -271,8 +271,10 @@ public class Enemy {
         GIANT_MASCOT("巨大着ぐるみ", "Giant Mascot", 'B', 0.64, 0.33, 0.03, 51, 80, 0.0, 0.9f, 0.5f, 0.1f, 150),
         /** 大天使：89Fの大ボス（HP寄り配分・2×2巨大ボス）、記号 'B'、明るい金色。 */
         ARCHANGEL("大天使", "Archangel", 'B', 0.66, 0.32, 0.02, 89, 89, 0.0, 1.0f, 0.95f, 0.3f, 90),
-        /** バイト田中：下層モブ兼9F中ボス、記号 'B'、水色。 */
-        PART_TIMER("バイト田中", "Part-Timer Tanaka", 'B', 0.47, 0.53, 0.00, 1, 50, 12.0, 0.6f, 0.8f, 1.0f, 60),
+        /** アルバイト：下層モブ（無名の一般店員）、記号 'B'、水色。 */
+        PART_TIME_WORKER("アルバイト", "Part-Timer", 'B', 0.47, 0.53, 0.00, 1, 50, 12.0, 0.6f, 0.8f, 1.0f, 60),
+        /** バイト田中：9Fの中ボス専用（ステータス配分は据え置き）、記号 'B'、水色。 */
+        PART_TIMER("バイト田中", "Part-Timer Tanaka", 'B', 0.47, 0.53, 0.00, 9, 9, 0.0, 0.6f, 0.8f, 1.0f, 60),
         /** バイトリーダー：19Fの中ボス（HP寄り配分）、記号 'B'、青緑色。 */
         SHIFT_LEADER("バイトリーダー", "Shift Leader", 'B', 0.64, 0.35, 0.01, 19, 19, 0.0, 0.3f, 0.8f, 0.8f, 70),
         /** エリート社員：下層モブ兼29F中ボス、記号 'B'、灰青色。 */
@@ -395,6 +397,7 @@ public class Enemy {
                 case CLEANER:
                 case DISTORTED_GUARD:
                 case DISTORTED_CLEANER:
+                case PART_TIME_WORKER:
                 case PART_TIMER:
                 case SHIFT_LEADER:
                 case EMPLOYEE:
@@ -728,14 +731,11 @@ public class Enemy {
 
     /**
      * 現在の言語での表示名を返す。
-     * 通常モブのアルバイト／社員は無名の一般店員として「アルバイト」／「社員」を返し、
-     * 固定ボス（bossRank != NONE）のみ固有名称（「バイト田中」／「エリート社員」）を返す。
+     * 通常モブの社員は無名の一般店員として「社員」を返し、
+     * 固定ボス（bossRank != NONE）のみ固有名称（「エリート社員」）を返す。
      */
     public String label() {
         if (bossRank == BossRank.NONE) {
-            if (kind == Kind.PART_TIMER) {
-                return Localization.isJapanese() ? "アルバイト" : "Part-Timer";
-            }
             if (kind == Kind.EMPLOYEE) {
                 return Localization.isJapanese() ? "社員" : "Employee";
             }
