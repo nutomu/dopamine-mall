@@ -13629,12 +13629,9 @@ public class MallScreen implements Screen, InputProcessor {
         // 足元影は (a4) drawRenderableShadows() で一括描画済み（Issue #354）。
         String spriteName = npc.kind == DepositNpc.NpcKind.BLACKSMITH
                 ? "npc_custom_shop" : "npc_reseller";
-        try {
-            batch.setColor(1f, 1f, 1f, 1f);
-            sprites.drawCharacter(batch, spriteName, px, py, TILE);
+        batch.setColor(1f, 1f, 1f, 1f);
+        if (sprites.tryDrawCharacter(batch, spriteName, px, py, TILE)) {
             return;
-        } catch (Exception ignored) {
-            // NPCスプライト未配置時は下のフォールバックで描く。
         }
         Enemy.Kind spriteKind = npc.kind == DepositNpc.NpcKind.BLACKSMITH
                 ? Enemy.Kind.CHARISMATIC_CLERK : Enemy.Kind.MEDDLESOME_CLERK;
@@ -13651,12 +13648,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         float px = tileX(infoDeskNpc.x());
         float py = tileY(infoDeskNpc.y()) + TILE * 0.10f;
-        try {
-            batch.setColor(1f, 1f, 1f, 1f);
-            sprites.drawCharacter(batch, "npc_receptionist", px, py, TILE);
+        batch.setColor(1f, 1f, 1f, 1f);
+        if (sprites.tryDrawCharacter(batch, "npc_receptionist", px, py, TILE)) {
             return;
-        } catch (Exception ignored) {
-            // 専用アセット未配置時は店員スプライトへフォールバック。
         }
         batch.setColor(0.76f, 0.90f, 1.0f, 1f);
         sprites.drawCharacter(batch, sprites.enemySpriteName(Enemy.Kind.MEDDLESOME_CLERK, 0, 0, false),
