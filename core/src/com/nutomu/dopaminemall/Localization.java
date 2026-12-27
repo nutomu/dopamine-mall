@@ -869,7 +869,7 @@ public final class Localization {
         put("npc.max_enhanced", "That equipment is already at max enhancement (+5).", "その装備はもう最大強化（+5）だ。");
         put("npc.already_deposited", "Already holding an item for you.", "すでにあずけ中だ。");
         put("npc.deposited_blacksmith", "Customized %s at Custom Shop (-%s).", "カスタム屋で%sをカスタムした（-%s）。");
-        put("npc.deposited_trader", "Left %s with Reseller (-%s). Meet again in 3-5F!", "転売ヤーに%sをあずけた（-%s）。3-5階後でまた！");
+        put("npc.deposited_trader", "Left %s with Reseller (-%s).", "転売ヤーに%sをあずけた（-%s）。");
         put("npc.claimed_blacksmith", "Received customized %s from Custom Shop!", "カスタム屋から%sを受け取った！");
         // カスタム屋即時カスタム・効果転移（Issue #200）。
         put("custom.step_base", "Step 1/3: Pick base weapon or armor", "1/3: ベースにする武器・防具を選択");

@@ -288,12 +288,12 @@ public class DepositNpcTest {
                 assertFalse("Old name 'トレード商' remained in " + key + ": " + text, text.contains("トレード商"));
                 assertFalse("Old name 'リペア屋' remained in " + key + ": " + text, text.contains("リペア屋"));
             }
-            assertTrue(Localization.t("npc.deposited_trader").contains("転売ヤー"));
+            assertEquals("転売ヤーに%sをあずけた（-%s）。", Localization.t("npc.deposited_trader"));
             assertTrue(Localization.t("npc.claimed_trader").contains("転売ヤー"));
 
             Localization.setLanguage(Localization.Language.ENGLISH);
             assertEquals("RESELLER", DepositNpc.NpcKind.TRADER.label());
-            assertTrue(Localization.t("npc.deposited_trader").contains("Reseller"));
+            assertEquals("Left %s with Reseller (-%s).", Localization.t("npc.deposited_trader"));
             assertTrue(Localization.t("npc.claimed_trader").contains("Reseller"));
         } finally {
             Localization.setLanguage(prev);
