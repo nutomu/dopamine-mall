@@ -11020,13 +11020,10 @@ public class MallScreen implements Screen, InputProcessor {
         int x1 = Math.min(floor.w - 1, (int) ((camera.position.x + VIEW_W / 2f) / TILE) + 2);
         int y0 = Math.max(0, (int) ((-camera.position.y - VIEW_H / 2f) / TILE) - 2);
         int y1 = Math.min(floor.h - 1, (int) ((-camera.position.y + VIEW_H / 2f) / TILE) + 2);
-        // 床タイル（floor_*_a/b）はすべて単一ページ tiles.atlas 内のリージョンのため、
-        // 不要なバリアント二重走査を行わず1回の走査で描く（Issue #312）。
-        for (int y = y0; y <= y1; y++) {
-            for (int x = x0; x <= x1; x++) {
-                drawFloorBase(x, y, floorVariant(x, y));
-            }
-        }
+        // 床本体パスをテクスチャ種別ごとに2パス分離する（Issue #573 / #454 / #312）。
+        // パス1: 通常床（tilesAtlas）。店内床が視界内にあればフラグを立て、
+        // パス2: 店内床（shopInteriorFloorAtlas）をまとめて描画する（最大2フラッシュ）。
+        drawFloorBasePasses(x0, x1, y0, y1);
         // 滑る床の光沢オーバーレイ（床本体パスと分けて描画順を保つ）。
         for (int y = y0; y <= y1; y++) {
             for (int x = x0; x <= x1; x++) {
@@ -12438,52 +12435,85 @@ public class MallScreen implements Screen, InputProcessor {
                 FLOOR_EDGE_CLEAR, FLOOR_EDGE_DARK, FLOOR_EDGE_DARK, FLOOR_EDGE_CLEAR);
     }
 
-    private void drawFloorBase(int x, int y, int variant) {
-        Floor.Tile t = floor.tiles[x][y];
-        if (t == Floor.Tile.WALL) {
+    /**
+     * 床本体をテクスチャ種別ごとに2パス分離して描画する（Issue #573 / #454 / #312）。
+     * 床タイル同士は重ならないため描画結果は単一走査と完全一致し、
+     * tilesAtlas と shopInteriorFloorAtlas の往復を最大2フラッシュへ削減する。
+     */
+    private void drawFloorBasePasses(int x0, int x1, int y0, int y1) {
+        boolean hasShopInteriorFloor = false;
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                Floor.Tile t = floor.tiles[x][y];
+                if (t == Floor.Tile.WALL) {
+                    continue;
+                }
+                if (LowerMallStyle.shopInteriorStyleForFloor(floor, floorNumber, x, y) != null) {
+                    hasShopInteriorFloor = true;
+                    continue;
+                }
+                drawRegularFloorBase(x, y, t, floorVariant(x, y));
+            }
+        }
+        if (!hasShopInteriorFloor) {
             return;
         }
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                Floor.Tile t = floor.tiles[x][y];
+                if (t == Floor.Tile.WALL) {
+                    continue;
+                }
+                LowerMallStyle.ShopInteriorStyle shopFloorStyle =
+                        LowerMallStyle.shopInteriorStyleForFloor(floor, floorNumber, x, y);
+                if (shopFloorStyle == null) {
+                    continue;
+                }
+                drawShopInteriorFloorBase(x, y, t, floorVariant(x, y), shopFloorStyle);
+            }
+        }
+    }
+
+    private void drawRegularFloorBase(int x, int y, Floor.Tile t, int variant) {
         float px = tileX(x);
         float py = tileY(y);
-        LowerMallStyle.ShopInteriorStyle shopFloorStyle =
-                LowerMallStyle.shopInteriorStyleForFloor(floor, floorNumber, x, y);
-        TextureRegion floorTex = shopFloorStyle != null
-                ? sprites.shopInteriorFloorTexture(shopFloorStyle.shopType, variant)
-                : sprites.floorTexture(LowerMallStyle.floorTextureKind(floor, floorNumber, x, y), variant);
+        TextureRegion floorTex = sprites.floorTexture(
+                LowerMallStyle.floorTextureKind(floor, floorNumber, x, y), variant);
+        applyFloorBaseColor(x, y, t, false);
+        batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+        batch.setColor(1f, 1f, 1f, 1f);
+    }
+
+    private void drawShopInteriorFloorBase(int x, int y, Floor.Tile t, int variant,
+                                           LowerMallStyle.ShopInteriorStyle shopFloorStyle) {
+        float px = tileX(x);
+        float py = tileY(y);
+        TextureRegion floorTex = sprites.shopInteriorFloorTexture(shopFloorStyle.shopType, variant);
+        applyFloorBaseColor(x, y, t, true);
+        batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+        batch.setColor(1f, 1f, 1f, 1f);
+    }
+
+    private void applyFloorBaseColor(int x, int y, Floor.Tile t, boolean isShopInterior) {
         if (floor.isInUnenteredRoom(x, y)) {
             // 未入室の部屋は暗くして中身を見せない（2026-12-13決定）。
             float shade = roomShade(x, y);
             batch.setColor(shade, shade, shade * 1.3f, 1f);
-            batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
-            batch.setColor(1f, 1f, 1f, 1f);
             return;
         }
         // 到達済みエリアは画面内すべて明るく表示する（未踏の廊下も明るい。
         // 敵・アイテム等の表示は visited で別途制御する）。
-        if (t == Floor.Tile.FLOOR) {
+        if (t == Floor.Tile.FLOOR && floor.doors[x][y]) {
             // 下層は場所カテゴリごとに床材・色調を差別化（Issue #454）
             // タスク44／Issue #148：ドアのタイルは金色の敷居色で目立たせる
             // （廊下側にあるため未入室の部屋の暗闇表示とは干渉しない）。
-            if (floor.doors[x][y]) {
-                float[] c = DOOR_FLOOR_TINT;
-                batch.setColor(c[0], c[1], c[2], 1f);
-            } else if (shopFloorStyle != null) {
-                batch.setColor(1f, 1f, 1f, 1f);
-            } else {
-                float[] c = LowerMallStyle.floorTint(floor, floorNumber, x, y);
-                batch.setColor(c[0], c[1], c[2], 1f);
-            }
-            batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
+            float[] c = DOOR_FLOOR_TINT;
+            batch.setColor(c[0], c[1], c[2], 1f);
+        } else if (isShopInterior) {
             batch.setColor(1f, 1f, 1f, 1f);
         } else {
-            if (shopFloorStyle != null) {
-                batch.setColor(1f, 1f, 1f, 1f);
-            } else {
-                float[] c = LowerMallStyle.floorTint(floor, floorNumber, x, y);
-                batch.setColor(c[0], c[1], c[2], 1f);
-            }
-            batch.draw(floorTex, px - TILE / 2f, py - TILE / 2f, TILE, TILE);
-            batch.setColor(1f, 1f, 1f, 1f);
+            float[] c = LowerMallStyle.floorTint(floor, floorNumber, x, y);
+            batch.setColor(c[0], c[1], c[2], 1f);
         }
     }
 
