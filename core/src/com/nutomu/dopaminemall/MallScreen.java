@@ -4830,30 +4830,58 @@ public class MallScreen implements Screen, InputProcessor {
 
     // ============ 操作（Q8/Q9/Q11/Q12/Q13：長押し・修飾ボタン） ============
 
+    // Issue #587: 毎フレーム入力判定のゼロアロケーション用定数（読み取り専用・外部非公開）。
+    private static final int[] DELTA_UP = {0, -1};
+    private static final int[] DELTA_DOWN = {0, 1};
+    private static final int[] DELTA_LEFT = {-1, 0};
+    private static final int[] DELTA_RIGHT = {1, 0};
+    private static final int[] DELTA_UP_LEFT = {-1, -1};
+    private static final int[] DELTA_UP_RIGHT = {1, -1};
+    private static final int[] DELTA_DOWN_LEFT = {-1, 1};
+    private static final int[] DELTA_DOWN_RIGHT = {1, 1};
+    private static final int[] DIAGONAL_KEYS = {
+            Input.Keys.Q, Input.Keys.E, Input.Keys.Z, Input.Keys.C
+    };
+    private static final int[] CARDINAL_KEYS = {
+            Input.Keys.UP, Input.Keys.DOWN,
+            Input.Keys.LEFT, Input.Keys.RIGHT,
+            Input.Keys.W, Input.Keys.X, Input.Keys.A, Input.Keys.D
+    };
+    private static final int[] FACING_KEYS = {
+            Input.Keys.UP, Input.Keys.DOWN,
+            Input.Keys.LEFT, Input.Keys.RIGHT,
+            Input.Keys.W, Input.Keys.X, Input.Keys.A, Input.Keys.D,
+            Input.Keys.Q, Input.Keys.E, Input.Keys.Z, Input.Keys.C
+    };
+    /** {@link #heldDirection()} / {@link #heldFacingDirection()} の再利用バッファ（呼び出し側で保持・変更禁止）。 */
+    private final int[] heldDirectionBuf = new int[2];
+    private final int[] heldFacingDirectionBuf = new int[2];
+
     /** 方向キーの移動量を返す（方向キーでなければ null）。
+     * 返却配列は共有の読み取り専用静的配列のため、呼び出し側で絶対に変更しないこと（Issue #587）。
      * 2026-12-08 キーボード配置変更：下は X キー（S は待機になった）。 */
     private static int[] directionDelta(int keycode) {
         switch (keycode) {
             case Input.Keys.UP:
             case Input.Keys.W:
-                return new int[]{0, -1};
+                return DELTA_UP;
             case Input.Keys.DOWN:
             case Input.Keys.X:
-                return new int[]{0, 1};
+                return DELTA_DOWN;
             case Input.Keys.LEFT:
             case Input.Keys.A:
-                return new int[]{-1, 0};
+                return DELTA_LEFT;
             case Input.Keys.RIGHT:
             case Input.Keys.D:
-                return new int[]{1, 0};
+                return DELTA_RIGHT;
             case Input.Keys.Q:
-                return new int[]{-1, -1};
+                return DELTA_UP_LEFT;
             case Input.Keys.E:
-                return new int[]{1, -1};
+                return DELTA_UP_RIGHT;
             case Input.Keys.Z:
-                return new int[]{-1, 1};
+                return DELTA_DOWN_LEFT;
             case Input.Keys.C:
-                return new int[]{1, 1};
+                return DELTA_DOWN_RIGHT;
             default:
                 return null;
         }
@@ -5040,8 +5068,18 @@ public class MallScreen implements Screen, InputProcessor {
      * 押下中の上下左右成分から方向を合成する（Issue #245 / #330）。
      * 2方向同時押し（例: 上＋右）は斜めになる。
      * {@code diagonalOnly == true}（R1斜め移動アシスト押下中）は斜め以外の単方向入力を無視して {@code null} を返す。
+     * 既存テスト互換のため新規配列を返す。ホットパスでは {@link #composeHeldDirection(int, int, boolean, int[])} を使う。
      */
     static int[] composeHeldDirection(int dx, int dy, boolean diagonalOnly) {
+        return composeHeldDirection(dx, dy, diagonalOnly, null);
+    }
+
+    /**
+     * {@link #composeHeldDirection(int, int, boolean)} のゼロアロケーション版（Issue #587）。
+     * {@code out} が非 null（長さ2以上）ならそこへ書き込んで返し、null なら新規 {@code int[2]} を返す。
+     * 方向が確定しない場合は {@code out} を変更せず {@code null} を返す。
+     */
+    static int[] composeHeldDirection(int dx, int dy, boolean diagonalOnly, int[] out) {
         if (dx > 1) dx = 1;
         if (dx < -1) dx = -1;
         if (dy > 1) dy = 1;
@@ -5052,46 +5090,46 @@ public class MallScreen implements Screen, InputProcessor {
         if (diagonalOnly && (dx == 0 || dy == 0)) {
             return null;
         }
-        return new int[]{dx, dy};
+        int[] target = (out != null) ? out : new int[2];
+        target[0] = dx;
+        target[1] = dy;
+        return target;
     }
 
     /** 今押されている方向キーから移動方向を決める。移動しない場合は null。
+     * 返却配列は読み取り専用の共有静的配列または再利用バッファのため、呼び出し側で保持・変更せず即座に読むこと（Issue #587）。
      * Q/E/Z/C は単独で斜め。十字キー・W/X/A/D の2方向同時押しも斜め。R1押下中は斜めのみ許可（Issue #330）。 */
     private int[] heldDirection() {
-        for (int k : new int[]{Input.Keys.Q, Input.Keys.E, Input.Keys.Z, Input.Keys.C}) {
+        for (int k : DIAGONAL_KEYS) {
             if (isHeld(k)) {
                 return directionDelta(k);
             }
         }
         int dx = 0;
         int dy = 0;
-        for (int k : new int[]{Input.Keys.UP, Input.Keys.DOWN,
-                Input.Keys.LEFT, Input.Keys.RIGHT,
-                Input.Keys.W, Input.Keys.X, Input.Keys.A, Input.Keys.D}) {
+        for (int k : CARDINAL_KEYS) {
             if (isHeld(k)) {
                 int[] d = directionDelta(k);
                 dx += d[0];
                 dy += d[1];
             }
         }
-        return composeHeldDirection(dx, dy, isR1Held());
+        return composeHeldDirection(dx, dy, isR1Held(), heldDirectionBuf);
     }
 
-    /** 向き変更用に、今押されている方向キーをそのまま合成する（Issue #245）。 */
+    /** 向き変更用に、今押されている方向キーをそのまま合成する（Issue #245）。
+     * 返却配列は再利用バッファのため、呼び出し側で保持・変更せず即座に読むこと（Issue #587）。 */
     private int[] heldFacingDirection() {
         int dx = 0;
         int dy = 0;
-        for (int k : new int[]{Input.Keys.UP, Input.Keys.DOWN,
-                Input.Keys.LEFT, Input.Keys.RIGHT,
-                Input.Keys.W, Input.Keys.X, Input.Keys.A, Input.Keys.D,
-                Input.Keys.Q, Input.Keys.E, Input.Keys.Z, Input.Keys.C}) {
+        for (int k : FACING_KEYS) {
             if (isHeld(k)) {
                 int[] d = directionDelta(k);
                 dx += d[0];
                 dy += d[1];
             }
         }
-        return composeHeldDirection(dx, dy);
+        return composeHeldDirection(dx, dy, false, heldFacingDirectionBuf);
     }
 
     /** 方向キーの keyDown での移動。押下中の方向を合成して決めるため、
