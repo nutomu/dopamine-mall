@@ -258,6 +258,27 @@ public class Floor {
     /** 座標からギミックを O(1) で引くためのキャッシュ（gimmicks の追加に追従）。 */
     private Gimmick[][] gimmickGrid;
     private int gimmickGridSynced = 0;
+    /** ミニマップ静的レイヤーの再同期判定用バージョンカウンタ（Issue #608）。 */
+    private int minimapVersion = 0;
+
+    /** ミニマップ静的レイヤーのバージョン番号を返す（Issue #608）。 */
+    public int minimapVersion() {
+        return minimapVersion;
+    }
+
+    /** ミニマップ静的レイヤーの再同期を要求する（Issue #608）。 */
+    public void markMinimapDirty() {
+        minimapVersion++;
+    }
+
+    /** 指定タイルを探索済みにし、未探索から変化した場合のみミニマップを dirty 化する（Issue #608）。 */
+    public void markVisited(int x, int y) {
+        if (!inBounds(x, y) || visited[x][y]) {
+            return;
+        }
+        visited[x][y] = true;
+        minimapVersion++;
+    }
 
     /** そのタイルのギミックを返す（無効化された地雷は除く）。なければ null。 */
     public Gimmick gimmickAt(int x, int y) {
@@ -502,10 +523,17 @@ public class Floor {
         }
         spanningSprites.add(sprite);
         if (sprite.solid) {
+            boolean changed = false;
             for (int ty = sprite.y; ty < sprite.y + sprite.tileH; ty++) {
                 for (int tx = sprite.x; tx < sprite.x + sprite.tileW; tx++) {
-                    blockedByObject[tx][ty] = true;
+                    if (!blockedByObject[tx][ty]) {
+                        blockedByObject[tx][ty] = true;
+                        changed = true;
+                    }
                 }
+            }
+            if (changed) {
+                markMinimapDirty();
             }
         }
         return true;
@@ -533,6 +561,7 @@ public class Floor {
                 }
             }
         }
+        markMinimapDirty();
     }
 
     /** 複数マス画像一覧と占有フラグをすべてクリアする（Issue #534）。 */
@@ -699,7 +728,10 @@ public class Floor {
         if (slippery[x][y] && slipperyRemainingTurns[x][y] == 0) {
             return;
         }
-        slippery[x][y] = true;
+        if (!slippery[x][y]) {
+            slippery[x][y] = true;
+            markMinimapDirty();
+        }
         if (slipperyRemainingTurns[x][y] < durationTurns) {
             slipperyRemainingTurns[x][y] = durationTurns;
         }
@@ -729,6 +761,9 @@ public class Floor {
                     }
                 }
             }
+        }
+        if (expired > 0) {
+            markMinimapDirty();
         }
         return expired;
     }

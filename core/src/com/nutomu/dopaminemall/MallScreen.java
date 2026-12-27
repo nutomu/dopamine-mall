@@ -1439,7 +1439,7 @@ public class MallScreen implements Screen, InputProcessor {
             for (int x = 0; x < floor.w; x++) {
                 for (int y = 0; y < floor.h; y++) {
                     if (floor.roomId[x][y] == playerRoom) {
-                        floor.visited[x][y] = true;
+                        floor.markVisited(x, y);
                     }
                 }
             }
@@ -1448,7 +1448,7 @@ public class MallScreen implements Screen, InputProcessor {
         for (int x = 0; x < floor.w; x++) {
             for (int y = 0; y < floor.h; y++) {
                 if (dist[x][y] >= 0 && dist[x][y] <= SIGHT) {
-                    floor.visited[x][y] = true;
+                    floor.markVisited(x, y);
                     for (int dx = -1; dx <= 1; dx++) {
                         for (int dy = -1; dy <= 1; dy++) {
                             int nx = x + dx;
@@ -1462,7 +1462,7 @@ public class MallScreen implements Screen, InputProcessor {
                                     && floor.tiles[nx][ny] != Floor.Tile.WALL) {
                                 continue;
                             }
-                            floor.visited[nx][ny] = true;
+                            floor.markVisited(nx, ny);
                         }
                     }
                 }
@@ -3312,6 +3312,7 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         mine.active = false;
+        floor.markMinimapDirty();
         // 被害範囲は周囲8マス固定、ダメージは少しランダム（±1/8。
         // 数値は調整前提、2026-12-13決定）。
         int damage = GimmickLogic.calcMineDamage(
@@ -3386,7 +3387,10 @@ public class MallScreen implements Screen, InputProcessor {
      * 1回だけ発動して消える。敵が踏んでも発動しない。
      */
     private void triggerSwitchFloor(Floor.Gimmick g) {
-        g.active = false;
+        if (g.active) {
+            g.active = false;
+            floor.markMinimapDirty();
+        }
         Floor.SwitchColor color = g.switchColor == null
                 ? Floor.SwitchColor.YELLOW : g.switchColor;
         Random random = GimmickLogic.switchFloorRng(
