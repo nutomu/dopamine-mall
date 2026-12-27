@@ -476,8 +476,8 @@ public final class Localization {
 
         // 1. 操作：ゲームパッド
         put("help.gp.move",
-                "Move: D-pad (Hold R1 for diagonals only. Web also supports Left Stick)",
-                "移動：十字キー（R1長押しでななめ移動アシスト。Web版は左スティックも可）");
+                "Move: D-pad  [Hold R1: Diagonals only]  (Web: Left Stick)",
+                "移動：十字キー  [R1長押し：ななめ移動のみ]（Web版は左スティックも可）");
         put("help.gp.confirm",
                 "Confirm / Attack / Talk: %s  (Wait 1 turn when no enemy; moving into an enemy attacks)",
                 "決定・攻撃・話す：%s（敵がいないときに1ターン待機／敵のいるマスへ移動でも攻撃）");

@@ -510,11 +510,17 @@ public class MallScreen implements Screen, InputProcessor {
     /** 方向キー押しっぱなし移動の最小発行間隔（秒、Issue #372）。
      * updateBufferedMove のクールダウンと揃え、remain == 0f でも毎フレーム連射を防ぐ。 */
     static final float HOLD_MOVE_MIN_INTERVAL = MOVE_TIME * 0.8f;
+    /** 方向キー押しっぱなし移動の初回ディレイ（秒、Issue #560）。
+     * 左スティック等の短い倒し込みで意図せず2マス進んでしまう誤爆を防ぐため、
+     * 1歩目→2歩目のみ {@link #HOLD_MOVE_MIN_INTERVAL} より長く待ち、3歩目以降は維持する。 */
+    static final float HOLD_MOVE_INITIAL_DELAY = 0.40f;
     /** 方向キー押しっぱなし移動の経過時間と方向（2026-12-13）。
      * 移動アニメーション（MOVE_TIME）と同じ間隔で次の1マスへ進む。 */
     float holdMoveTimer = 0f;
     int holdMoveDx = 0;
     int holdMoveDy = 0;
+    /** 方向キー長押しで2歩目以降（連続移動状態）に入ったか（Issue #560）。 */
+    boolean holdMoveRepeating = false;
     /** 押しっぱなしで壁・敵・状態異常等に当たって止まった方向（離すまで再試行しない）。 */
     boolean holdMoveBlocked = false;
     /** A＋B押しっぱなし足踏み（Issue #255）の経過時間と、連続待機に入ったか。
@@ -5383,6 +5389,7 @@ public class MallScreen implements Screen, InputProcessor {
             holdMoveTimer = 0f;
             holdMoveDx = 0;
             holdMoveDy = 0;
+            holdMoveRepeating = false;
             holdMoveBlocked = false;
             resetHoldWait();
             return;
@@ -5405,6 +5412,7 @@ public class MallScreen implements Screen, InputProcessor {
         holdMoveTimer = 0f;
         holdMoveDx = 0;
         holdMoveDy = 0;
+        holdMoveRepeating = false;
         holdMoveBlocked = false;
         int[] dir = heldDirection();
         if (dir == null) {
@@ -5447,6 +5455,7 @@ public class MallScreen implements Screen, InputProcessor {
             holdMoveTimer = 0f;
             holdMoveDx = 0;
             holdMoveDy = 0;
+            holdMoveRepeating = false;
             holdMoveBlocked = false;
             return;
         }
@@ -5454,6 +5463,7 @@ public class MallScreen implements Screen, InputProcessor {
             holdMoveDx = dir[0];
             holdMoveDy = dir[1];
             holdMoveTimer = 0f;
+            holdMoveRepeating = false;
             holdMoveBlocked = false;
             return;
         }
@@ -5481,14 +5491,15 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         holdMoveTimer += delta;
-        // 目標タイルまで残り0.3マス以下かつ最小間隔を満たしたら次の一歩を発行する。
-        // 鈍足スキップ等で remain == 0f のままでも毎フレーム連射しないよう
-        // HOLD_MOVE_MIN_INTERVAL（MOVE_TIME * 0.8f）で下限ガードする（Issue #372）。
+        // 目標タイルまで残り0.3マス以下かつ経過時間ガードを満たしたら次の一歩を発行する。
+        // 1歩目→2歩目は HOLD_MOVE_INITIAL_DELAY（Issue #560）、3歩目以降は
+        // HOLD_MOVE_MIN_INTERVAL（MOVE_TIME * 0.8f、Issue #372）で下限ガードする。
         float remain = playerRenderLag();
-        if (!canTriggerHoldMoveStep(holdMoveTimer, remain)) {
+        if (!canTriggerHoldMoveStep(holdMoveTimer, remain, holdMoveRepeating)) {
             return;
         }
         holdMoveTimer = 0f;
+        holdMoveRepeating = true;
         int nx = playerX + dir[0];
         int ny = playerY + dir[1];
         if (enemyAt(nx, ny) != null || !floor.isWalkable(nx, ny)
@@ -5516,12 +5527,22 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * 方向キー長押し移動の次の一歩を発行してよいかを判定する（Issue #372）。
+     * 方向キー長押し移動の次の一歩を発行してよいかを判定する（Issue #372 / #560）。
+     * 目標タイルまでの残距離が 0.3 マス以下かつ、連続移動中は {@link #HOLD_MOVE_MIN_INTERVAL}、
+     * 1歩目→2歩目の初回は {@link #HOLD_MOVE_INITIAL_DELAY} を満たす場合のみ {@code true}。
+     */
+    static boolean canTriggerHoldMoveStep(float holdMoveTimer, float remain, boolean repeating) {
+        float threshold = repeating ? HOLD_MOVE_MIN_INTERVAL : HOLD_MOVE_INITIAL_DELAY;
+        return holdMoveTimer >= threshold && remain <= 0.3f;
+    }
+
+    /**
+     * 方向キー長押し移動の次の一歩を発行してよいかを判定する（Issue #372 互換）。
      * 目標タイルまでの残距離が 0.3 マス以下かつ、最小間隔（{@link #HOLD_MOVE_MIN_INTERVAL}）を
      * 満たす場合のみ {@code true}。
      */
     static boolean canTriggerHoldMoveStep(float holdMoveTimer, float remain) {
-        return holdMoveTimer >= HOLD_MOVE_MIN_INTERVAL && remain <= 0.3f;
+        return canTriggerHoldMoveStep(holdMoveTimer, remain, true);
     }
 
     /**
@@ -13961,11 +13982,12 @@ public class MallScreen implements Screen, InputProcessor {
         viewport.update(width, height, true);
     }
 
-    /** ホールド移動の経過・方向・停止ロックをリセットする（Issue #351）。 */
+    /** ホールド移動の経過・方向・停止ロックをリセットする（Issue #351 / #560）。 */
     void resetHoldMove() {
         holdMoveTimer = 0f;
         holdMoveDx = 0;
         holdMoveDy = 0;
+        holdMoveRepeating = false;
         holdMoveBlocked = false;
     }
 
@@ -14006,6 +14028,7 @@ public class MallScreen implements Screen, InputProcessor {
                 || holdMoveTimer != 0f
                 || holdMoveDx != 0
                 || holdMoveDy != 0
+                || holdMoveRepeating
                 || holdMoveBlocked
                 || holdWaitTimer != 0f
                 || holdWaitRepeating
@@ -14032,6 +14055,7 @@ public class MallScreen implements Screen, InputProcessor {
         holdMoveTimer = 0.25f;
         holdMoveDx = 1;
         holdMoveDy = 0;
+        holdMoveRepeating = true;
         holdMoveBlocked = true;
         holdWaitTimer = 0.5f;
         holdWaitRepeating = true;

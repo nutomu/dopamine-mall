@@ -60,6 +60,20 @@ public class HoldMoveSafetyTest {
                 MallScreen.canTriggerHoldMoveStep(minInterval, 0.3f));
         assertFalse("最小間隔到達でも remain>0.3f なら発火しないこと",
                 MallScreen.canTriggerHoldMoveStep(minInterval + 0.5f, 0.31f));
+
+        // Issue #560: 初回（1歩目→2歩目）は HOLD_MOVE_INITIAL_DELAY が必要
+        float initialDelay = MallScreen.HOLD_MOVE_INITIAL_DELAY;
+        assertTrue("初回ディレイは最小間隔より長いこと", initialDelay > minInterval);
+        assertFalse("初回は最小間隔に到達しても発火しないこと",
+                MallScreen.canTriggerHoldMoveStep(minInterval, 0f, false));
+        assertFalse("初回は初回ディレイ未満では発火しないこと",
+                MallScreen.canTriggerHoldMoveStep(initialDelay - 0.01f, 0f, false));
+        assertTrue("初回は初回ディレイ到達かつ remain<=0.3f で発火すること",
+                MallScreen.canTriggerHoldMoveStep(initialDelay, 0f, false));
+        assertFalse("初回ディレイ到達でも remain>0.3f なら発火しないこと",
+                MallScreen.canTriggerHoldMoveStep(initialDelay + 0.5f, 0.31f, false));
+        assertTrue("連続移動中（3歩目以降）は最小間隔で発火すること",
+                MallScreen.canTriggerHoldMoveStep(minInterval, 0f, true));
     }
 
     @Test
@@ -175,8 +189,10 @@ public class HoldMoveSafetyTest {
         assertEquals("最小間隔未満では鈍足スキップも発火しないこと", turnBefore, screen.turn);
         assertFalse("最小間隔待機中はブロックされないこと", screen.holdMoveBlocked);
 
-        // 最小間隔到達で鈍足スキップターンが1回だけ発火し、ブロックされず継続できること
-        screen.updateHoldMove(MallScreen.HOLD_MOVE_MIN_INTERVAL);
+        // 初回は最小間隔に到達してもまだ発火せず、初回ディレイ到達で初めて発火する（Issue #560）
+        screen.updateHoldMove(MallScreen.HOLD_MOVE_MIN_INTERVAL - (10f / 60f));
+        assertEquals("初回は最小間隔到達だけでは発火しないこと", turnBefore, screen.turn);
+        screen.updateHoldMove(MallScreen.HOLD_MOVE_INITIAL_DELAY - MallScreen.HOLD_MOVE_MIN_INTERVAL);
         assertEquals("鈍足スキップで1ターンだけ進むこと", turnBefore + 1, screen.turn);
         assertEquals("スキップターンなので座標は変わらないこと", 6, screen.playerX);
         assertFalse("鈍足スキップでは holdMoveBlocked にならないこと", screen.holdMoveBlocked);
@@ -202,7 +218,7 @@ public class HoldMoveSafetyTest {
         adhesiveScreen.floor.gimmicks.add(adhesive);
         adhesiveScreen.heldKeys.add(Integer.valueOf(Input.Keys.RIGHT));
         adhesiveScreen.updateHoldMove(1f / 60f); // 方向登録
-        adhesiveScreen.updateHoldMove(MallScreen.HOLD_MOVE_MIN_INTERVAL); // (6,5)の吸着床を踏む
+        adhesiveScreen.updateHoldMove(MallScreen.HOLD_MOVE_INITIAL_DELAY); // (6,5)の吸着床を踏む
         assertEquals(6, adhesiveScreen.playerX);
         assertTrue("吸着床にハマること", adhesiveScreen.playerStuckStage > 0);
         assertTrue("吸着床を踏んだ直後に holdMoveBlocked になること", adhesiveScreen.holdMoveBlocked);
@@ -238,7 +254,7 @@ public class HoldMoveSafetyTest {
         warpScreen.floor.gimmicks.add(warp);
         warpScreen.heldKeys.add(Integer.valueOf(Input.Keys.RIGHT));
         warpScreen.updateHoldMove(1f / 60f); // 方向登録
-        warpScreen.updateHoldMove(MallScreen.HOLD_MOVE_MIN_INTERVAL); // (6,5)のワープ床を踏む
+        warpScreen.updateHoldMove(MallScreen.HOLD_MOVE_INITIAL_DELAY); // (6,5)のワープ床を踏む
         assertEquals(10, warpScreen.playerX);
         assertEquals(8, warpScreen.playerY);
         assertTrue("ワープ直後に holdMoveBlocked になること", warpScreen.holdMoveBlocked);
