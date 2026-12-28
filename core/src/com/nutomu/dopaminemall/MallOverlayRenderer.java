@@ -841,6 +841,7 @@ final class MallOverlayRenderer {
     private final int[] quickItemBeltBuf = new int[3];
     private final int[] quickSkillBeltBuf = new int[3];
     private final QuickActionRenderCache quickActionCache = new QuickActionRenderCache();
+    private final EncyclopediaRenderCache encyclopediaCache = new EncyclopediaRenderCache();
 
     /** ミニマップ静的レイヤーのテクスチャキャッシュ（Issue #305）。 */
     private Pixmap minimapPixmap;
@@ -1214,12 +1215,14 @@ final class MallOverlayRenderer {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        encyclopediaCache.updateAssets(Localization.getLanguage(), hudFont, smallFont);
+        TextWidthMeasurer hudMeasurer = fontWidthMeasurer(hudFont);
+        encyclopediaCache.updateTabs(hudMeasurer);
         float tabTextY = (y0 - 55f) + 49f / 2f + hudFont.getCapHeight() / 2f;
         for (int i = 0; i < ENCYCLOPEDIA_TAB_COUNT; i++) {
             float tx = encyclopediaTabX(x0, i);
-            String tabLabel = encyclopediaTabLabel(i);
-            layout.setText(hudFont, tabLabel);
-            float lx = tx + (ENCYCLOPEDIA_TAB_W - layout.width) / 2f;
+            String tabLabel = encyclopediaCache.tabLabels[i];
+            float lx = tx + (ENCYCLOPEDIA_TAB_W - encyclopediaCache.tabWidths[i]) / 2f;
             hudFont.setColor(i == activeEncTab ? UiTheme.TAB_ACTIVE_TEXT : UiTheme.TEXT_MUTED);
             hudFont.draw(batch, tabLabel, lx, tabTextY);
         }
@@ -1227,14 +1230,12 @@ final class MallOverlayRenderer {
 
         if (tab == 0) {
             final float maxListTextW = ENCYCLOPEDIA_LIST_W - MENU_TEXT_X_OFFSET - 14f;
-            TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
             int end = Math.min(kinds.length, windowStart + ENCYCLOPEDIA_VISIBLE_ROWS);
             for (int i = windowStart; i < end; i++) {
                 float rowY = encyclopediaRowBaseline(y0, lineH, i - windowStart);
                 Enemy.Kind k = kinds[i];
                 Encyclopedia.Stage st = enc.stageOf(k);
-                String rowLabel = truncateToWidth(
-                        Encyclopedia.formatListRowLabel(k, st), maxListTextW, listMeasurer);
+                String rowLabel = encyclopediaCache.enemyRowText(i - windowStart, k, st, maxListTextW, hudMeasurer);
                 boolean sel = (i == clampedCursor);
                 hudFont.setColor(UiTheme.rowTextColor(
                         sel, false, st == Encyclopedia.Stage.MASTERED, st == Encyclopedia.Stage.UNSEEN));
@@ -1272,35 +1273,26 @@ final class MallOverlayRenderer {
                     batch.setColor(Color.WHITE);
                 }
 
-                // 右ペイン：段階別の属性・詳細情報
+                // 右ペイン：段階別の属性・詳細情報（Issue #642：リスト・専用GlyphLayoutをキャッシュ）
                 float infoX = infoRect[0];
                 float cursorY = infoRect[1];
                 float infoW = infoRect[2];
-                List<String> detailLines = buildEncyclopediaDetailLines(enc, selKind);
+                encyclopediaCache.updateDetail(enc, selKind, st, infoW, hudFont, smallFont);
                 if (st == Encyclopedia.Stage.UNSEEN) {
                     hudFont.setColor(0.70f, 0.74f, 0.82f, 0.95f);
-                    hudFont.draw(batch, detailLines.get(0), infoX, cursorY);
+                    hudFont.draw(batch, encyclopediaCache.detailLines.get(0), infoX, cursorY);
                 } else {
-                    hudFont.setColor(st == Encyclopedia.Stage.MASTERED ? Color.CYAN : Color.WHITE);
-                    layout.setText(hudFont, selKind.label(), hudFont.getColor(), infoW,
-                            com.badlogic.gdx.utils.Align.left, true);
-                    hudFont.draw(batch, layout, infoX, cursorY);
-                    cursorY -= Math.max(32f, layout.height) + 14f;
+                    hudFont.draw(batch, encyclopediaCache.detailHeadingLayout, infoX, cursorY);
+                    cursorY -= Math.max(32f, encyclopediaCache.detailHeadingLayout.height) + 14f;
 
-                    for (int li = 0; li < detailLines.size(); li++) {
-                        String line = detailLines.get(li);
+                    int lineCount = encyclopediaCache.detailLines.size();
+                    for (int li = 0; li < lineCount; li++) {
                         if (li == 2 || li == 5) {
                             cursorY -= ENCYCLOPEDIA_INFO_SECTION_GAP;
                         }
-                        if (li >= 5) {
-                            smallFont.setColor(Color.CYAN);
-                        } else {
-                            smallFont.setColor(0.95f, 0.97f, 1f, 1f);
-                        }
-                        layout.setText(smallFont, line, smallFont.getColor(), infoW,
-                                com.badlogic.gdx.utils.Align.left, true);
-                        smallFont.draw(batch, layout, infoX, cursorY);
-                        cursorY -= Math.max(ENCYCLOPEDIA_INFO_LINE_H, layout.height + 8f);
+                        GlyphLayout lineLayout = encyclopediaCache.detailLineLayouts[li];
+                        smallFont.draw(batch, lineLayout, infoX, cursorY);
+                        cursorY -= Math.max(ENCYCLOPEDIA_INFO_LINE_H, lineLayout.height + 8f);
                     }
                 }
             }
@@ -1326,13 +1318,13 @@ final class MallOverlayRenderer {
                 smallFont.draw(batch, Localization.t("enc.title_col_cond"), condX, headerY);
             }
 
-            TextWidthMeasurer hudMeasurer = fontWidthMeasurer(hudFont);
             TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
             Texture whitePixel = sprites != null ? sprites.whitePixel : null;
-            String equippedBadgeLabel = Localization.t("enc.title_badge_equipped");
+            String badgeText = encyclopediaCache.badgeText(equipW - UiTheme.SPACE_SM, smallMeasurer);
             int end = Math.min(visibleTitles.size(), windowStart + maxRows);
             for (int i = windowStart; i < end; i++) {
-                float rowY = encyclopediaRowBaselineForTab(y0, lineH, tab, i - windowStart);
+                int rowIdx = i - windowStart;
+                float rowY = encyclopediaRowBaselineForTab(y0, lineH, tab, rowIdx);
                 Encyclopedia.Title t = visibleTitles.get(i);
                 boolean equipped = enc.selectedTitle() == t;
                 boolean sel = (i == clampedCursor);
@@ -1340,34 +1332,32 @@ final class MallOverlayRenderer {
                 // 装備列：固定幅のシアン系バッジ（カーソル選択時の黄色と競合せず同時に判別可能）。
                 if (equipped) {
                     float badgeY = rowY - 19f;
-                    String badgeText = truncateToWidth(equippedBadgeLabel, equipW - UiTheme.SPACE_SM, smallMeasurer);
                     UiTheme.drawEquippedBadge(batch, whitePixel, smallFont, layout,
                             equipX, badgeY, equipW, UiTheme.BADGE_H, badgeText);
                 }
 
-                // 称号名列・効果列・解放条件列（各列ごとに幅省略して後ろの列をずらさない。String[]確保回避）。
+                // 称号名列・効果列・解放条件列（各列ごとに幅省略結果をキャッシュ、Issue #642）。
                 hudFont.setColor(sel ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
-                hudFont.draw(batch, truncateToWidth(t.label(), nameW, hudMeasurer), nameX, rowY);
+                hudFont.draw(batch, encyclopediaCache.titleNameText(rowIdx, t, nameW, hudMeasurer), nameX, rowY);
 
                 smallFont.setColor(sel ? UiTheme.SELECT_TEXT : UiTheme.TEXT_SECONDARY);
-                smallFont.draw(batch, truncateToWidth(t.buffLabel(), effectW, smallMeasurer), effectX, rowY - 1f);
+                smallFont.draw(batch, encyclopediaCache.titleEffectText(rowIdx, t, effectW, smallMeasurer), effectX, rowY - 1f);
 
                 if (!inDungeon) {
                     smallFont.setColor(sel ? UiTheme.SELECT_SUB_TEXT : UiTheme.TEXT_MUTED);
-                    smallFont.draw(batch, truncateToWidth(t.conditionLabel(), condW, smallMeasurer), condX, rowY - 1f);
+                    smallFont.draw(batch, encyclopediaCache.titleCondText(rowIdx, t, condW, smallMeasurer), condX, rowY - 1f);
                 }
             }
             // visibleTitles は Title.NONE を必ず含むため、サイズ-1 が解放済み称号数と一致する（Issue #629）。
-            String summary = enc.formatTitleSummary(Math.max(0, visibleTitles.size() - 1));
+            String summary = encyclopediaCache.summaryText(enc, Math.max(0, visibleTitles.size() - 1));
             smallFont.setColor(UiTheme.TEXT_MUTED);
             smallFont.draw(batch, summary, x0 + MENU_PAD_X, titleNoteDividerY - 18f);
             if (inDungeon) {
                 boolean pendingChange = enc.selectedTitle() != runTitle;
-                String note = Localization.t("enc.title_next_run_note");
-                layout.setText(smallFont, note);
+                encyclopediaCache.updateNote(smallMeasurer);
                 smallFont.setColor(pendingChange ? UiTheme.WARNING_TEXT : UiTheme.TEXT_MUTED);
-                smallFont.draw(batch, note,
-                        x0 + panelW - MENU_PAD_X - layout.width,
+                smallFont.draw(batch, encyclopediaCache.noteText,
+                        x0 + panelW - MENU_PAD_X - encyclopediaCache.noteWidth,
                         titleNoteDividerY - 18f);
             }
         }
@@ -2976,6 +2966,269 @@ final class MallOverlayRenderer {
             unselectedDescLayout.setText(headFont, Localization.t("quick.unselected.desc"), color,
                     maxW, com.badlogic.gdx.utils.Align.left, true);
             return unselectedDescLayout;
+        }
+    }
+
+    /**
+     * drawEncyclopedia() の毎フレーム truncateToWidth() 計測・詳細行リスト確保・折り返しレイアウト・
+     * タイトルサマリー・タブ/フッター幅計測をキャッシュする（Issue #642 / 案2）。
+     * 言語・hudFont/smallFont 参照・行内容・ステージ・討伐数・列幅・解放数の変化時のみ再計算する。
+     */
+    static final class EncyclopediaRenderCache {
+        static final int ENEMY_MAX_ROWS = ENCYCLOPEDIA_VISIBLE_ROWS;
+        static final int TITLE_MAX_ROWS = Math.max(1, ENCYCLOPEDIA_VISIBLE_ROWS - 2);
+        static final int TAB_COUNT = ENCYCLOPEDIA_TAB_COUNT;
+        static final int INITIAL_DETAIL_LAYOUTS = 8;
+        private static final Color DETAIL_BODY_COLOR = new Color(0.95f, 0.97f, 1f, 1f);
+
+        private Localization.Language lang = null;
+        private BitmapFont cachedHudFont = null;
+        private BitmapFont cachedSmallFont = null;
+
+        // タブ見出し（2件）
+        private boolean tabsValid = false;
+        final String[] tabLabels = new String[TAB_COUNT];
+        final float[] tabWidths = new float[TAB_COUNT];
+
+        // 敵図鑑タブ左一覧（最大13行）
+        private final boolean[] enemyRowValid = new boolean[ENEMY_MAX_ROWS];
+        private final Enemy.Kind[] enemyRowKinds = new Enemy.Kind[ENEMY_MAX_ROWS];
+        private final Encyclopedia.Stage[] enemyRowStages = new Encyclopedia.Stage[ENEMY_MAX_ROWS];
+        private final float[] enemyRowMaxW = new float[ENEMY_MAX_ROWS];
+        final String[] enemyRowTexts = new String[ENEMY_MAX_ROWS];
+
+        // 敵図鑑タブ右詳細ペイン（リスト・専用 GlyphLayout）
+        private boolean detailValid = false;
+        private Enemy.Kind detailKind = null;
+        private Encyclopedia.Stage detailStage = null;
+        private int detailDefeats = Integer.MIN_VALUE;
+        private float detailInfoW = Float.NaN;
+        private boolean detailHeadingMastered = false;
+        List<String> detailLines = null;
+        final GlyphLayout detailHeadingLayout = new GlyphLayout();
+        GlyphLayout[] detailLineLayouts = new GlyphLayout[INITIAL_DETAIL_LAYOUTS];
+
+        // 称号タブ：装備中バッジ
+        private boolean badgeValid = false;
+        private float badgeMaxW = Float.NaN;
+        String badgeText = "";
+
+        // 称号タブ一覧テーブル（最大11行 × 3列）
+        private final boolean[] titleNameValid = new boolean[TITLE_MAX_ROWS];
+        private final Encyclopedia.Title[] titleNameItems = new Encyclopedia.Title[TITLE_MAX_ROWS];
+        private final float[] titleNameMaxW = new float[TITLE_MAX_ROWS];
+        final String[] titleNameTexts = new String[TITLE_MAX_ROWS];
+
+        private final boolean[] titleEffectValid = new boolean[TITLE_MAX_ROWS];
+        private final Encyclopedia.Title[] titleEffectItems = new Encyclopedia.Title[TITLE_MAX_ROWS];
+        private final float[] titleEffectMaxW = new float[TITLE_MAX_ROWS];
+        final String[] titleEffectTexts = new String[TITLE_MAX_ROWS];
+
+        private final boolean[] titleCondValid = new boolean[TITLE_MAX_ROWS];
+        private final Encyclopedia.Title[] titleCondItems = new Encyclopedia.Title[TITLE_MAX_ROWS];
+        private final float[] titleCondMaxW = new float[TITLE_MAX_ROWS];
+        final String[] titleCondTexts = new String[TITLE_MAX_ROWS];
+
+        // 称号タブフッター
+        private boolean summaryValid = false;
+        private int summaryUnlockedCount = Integer.MIN_VALUE;
+        String summaryText = "";
+
+        private boolean noteValid = false;
+        String noteText = "";
+        float noteWidth = 0f;
+
+        EncyclopediaRenderCache() {
+            for (int i = 0; i < detailLineLayouts.length; i++) {
+                detailLineLayouts[i] = new GlyphLayout();
+            }
+        }
+
+        void updateAssets(Localization.Language currentLang, BitmapFont hudFont, BitmapFont smallFont) {
+            boolean langChanged = (lang != currentLang);
+            boolean hudFontChanged = (cachedHudFont != hudFont);
+            boolean smallFontChanged = (cachedSmallFont != smallFont);
+
+            if (langChanged || hudFontChanged || smallFontChanged) {
+                lang = currentLang;
+                cachedHudFont = hudFont;
+                cachedSmallFont = smallFont;
+            }
+            if (langChanged || hudFontChanged) {
+                tabsValid = false;
+                invalidateEnemyRows();
+                invalidateTitleColumn(titleNameValid, titleNameItems, titleNameMaxW, titleNameTexts);
+                detailValid = false;
+            }
+            if (langChanged || smallFontChanged) {
+                badgeValid = false;
+                invalidateTitleColumn(titleEffectValid, titleEffectItems, titleEffectMaxW, titleEffectTexts);
+                invalidateTitleColumn(titleCondValid, titleCondItems, titleCondMaxW, titleCondTexts);
+                noteValid = false;
+                detailValid = false;
+            }
+            if (langChanged) {
+                summaryValid = false;
+            }
+        }
+
+        private void invalidateEnemyRows() {
+            for (int i = 0; i < ENEMY_MAX_ROWS; i++) {
+                enemyRowValid[i] = false;
+                enemyRowKinds[i] = null;
+                enemyRowStages[i] = null;
+                enemyRowMaxW[i] = Float.NaN;
+                enemyRowTexts[i] = null;
+            }
+        }
+
+        private static void invalidateTitleColumn(boolean[] valid, Encyclopedia.Title[] items,
+                                                  float[] maxW, String[] texts) {
+            for (int i = 0; i < valid.length; i++) {
+                valid[i] = false;
+                items[i] = null;
+                maxW[i] = Float.NaN;
+                texts[i] = null;
+            }
+        }
+
+        void updateTabs(TextWidthMeasurer hudMeasurer) {
+            if (tabsValid) {
+                return;
+            }
+            tabsValid = true;
+            for (int i = 0; i < TAB_COUNT; i++) {
+                String label = encyclopediaTabLabel(i);
+                tabLabels[i] = label;
+                tabWidths[i] = hudMeasurer.measure(label);
+            }
+        }
+
+        String enemyRowText(int row, Enemy.Kind kind, Encyclopedia.Stage stage,
+                            float maxW, TextWidthMeasurer hudMeasurer) {
+            if (enemyRowValid[row]
+                    && enemyRowKinds[row] == kind
+                    && enemyRowStages[row] == stage
+                    && enemyRowMaxW[row] == maxW) {
+                return enemyRowTexts[row];
+            }
+            enemyRowValid[row] = true;
+            enemyRowKinds[row] = kind;
+            enemyRowStages[row] = stage;
+            enemyRowMaxW[row] = maxW;
+            String text = truncateToWidth(Encyclopedia.formatListRowLabel(kind, stage), maxW, hudMeasurer);
+            enemyRowTexts[row] = text;
+            return text;
+        }
+
+        void updateDetail(Encyclopedia enc, Enemy.Kind selKind, Encyclopedia.Stage stage,
+                          float infoW, BitmapFont hudFont, BitmapFont smallFont) {
+            int defeats = enc.defeatsOf(selKind);
+            boolean mastered = (stage == Encyclopedia.Stage.MASTERED);
+            if (detailValid
+                    && detailKind == selKind
+                    && detailStage == stage
+                    && detailDefeats == defeats
+                    && detailInfoW == infoW
+                    && detailHeadingMastered == mastered) {
+                return;
+            }
+            detailValid = true;
+            detailKind = selKind;
+            detailStage = stage;
+            detailDefeats = defeats;
+            detailInfoW = infoW;
+            detailHeadingMastered = mastered;
+            detailLines = buildEncyclopediaDetailLines(enc, selKind);
+
+            if (stage == Encyclopedia.Stage.UNSEEN) {
+                return;
+            }
+            Color headingColor = mastered ? Color.CYAN : Color.WHITE;
+            detailHeadingLayout.setText(hudFont, selKind.label(), headingColor, infoW,
+                    com.badlogic.gdx.utils.Align.left, true);
+
+            int count = detailLines.size();
+            if (count > detailLineLayouts.length) {
+                GlyphLayout[] expanded = new GlyphLayout[count];
+                for (int i = 0; i < detailLineLayouts.length; i++) {
+                    expanded[i] = detailLineLayouts[i];
+                }
+                for (int i = detailLineLayouts.length; i < count; i++) {
+                    expanded[i] = new GlyphLayout();
+                }
+                detailLineLayouts = expanded;
+            }
+            for (int li = 0; li < count; li++) {
+                Color lineColor = (li >= 5) ? Color.CYAN : DETAIL_BODY_COLOR;
+                detailLineLayouts[li].setText(smallFont, detailLines.get(li), lineColor, infoW,
+                        com.badlogic.gdx.utils.Align.left, true);
+            }
+        }
+
+        String badgeText(float maxW, TextWidthMeasurer smallMeasurer) {
+            if (badgeValid && badgeMaxW == maxW) {
+                return badgeText;
+            }
+            badgeValid = true;
+            badgeMaxW = maxW;
+            badgeText = truncateToWidth(Localization.t("enc.title_badge_equipped"), maxW, smallMeasurer);
+            return badgeText;
+        }
+
+        String titleNameText(int row, Encyclopedia.Title t, float maxW, TextWidthMeasurer hudMeasurer) {
+            if (titleNameValid[row] && titleNameItems[row] == t && titleNameMaxW[row] == maxW) {
+                return titleNameTexts[row];
+            }
+            titleNameValid[row] = true;
+            titleNameItems[row] = t;
+            titleNameMaxW[row] = maxW;
+            String text = truncateToWidth(t.label(), maxW, hudMeasurer);
+            titleNameTexts[row] = text;
+            return text;
+        }
+
+        String titleEffectText(int row, Encyclopedia.Title t, float maxW, TextWidthMeasurer smallMeasurer) {
+            if (titleEffectValid[row] && titleEffectItems[row] == t && titleEffectMaxW[row] == maxW) {
+                return titleEffectTexts[row];
+            }
+            titleEffectValid[row] = true;
+            titleEffectItems[row] = t;
+            titleEffectMaxW[row] = maxW;
+            String text = truncateToWidth(t.buffLabel(), maxW, smallMeasurer);
+            titleEffectTexts[row] = text;
+            return text;
+        }
+
+        String titleCondText(int row, Encyclopedia.Title t, float maxW, TextWidthMeasurer smallMeasurer) {
+            if (titleCondValid[row] && titleCondItems[row] == t && titleCondMaxW[row] == maxW) {
+                return titleCondTexts[row];
+            }
+            titleCondValid[row] = true;
+            titleCondItems[row] = t;
+            titleCondMaxW[row] = maxW;
+            String text = truncateToWidth(t.conditionLabel(), maxW, smallMeasurer);
+            titleCondTexts[row] = text;
+            return text;
+        }
+
+        String summaryText(Encyclopedia enc, int unlockedCount) {
+            if (summaryValid && summaryUnlockedCount == unlockedCount) {
+                return summaryText;
+            }
+            summaryValid = true;
+            summaryUnlockedCount = unlockedCount;
+            summaryText = enc.formatTitleSummary(unlockedCount);
+            return summaryText;
+        }
+
+        void updateNote(TextWidthMeasurer smallMeasurer) {
+            if (noteValid) {
+                return;
+            }
+            noteValid = true;
+            noteText = Localization.t("enc.title_next_run_note");
+            noteWidth = smallMeasurer.measure(noteText);
         }
     }
 

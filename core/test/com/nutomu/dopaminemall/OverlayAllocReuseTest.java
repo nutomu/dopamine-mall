@@ -605,4 +605,123 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void encyclopediaRenderCacheReusesOnStaticFrameAndInvalidatesOnMutations() {
+        MallOverlayRenderer.EncyclopediaRenderCache cache = new MallOverlayRenderer.EncyclopediaRenderCache();
+        BitmapFont hudFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont hudFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+        final int[] hudCalls = new int[1];
+        final int[] smallCalls = new int[1];
+        MallOverlayRenderer.TextWidthMeasurer hudM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                hudCalls[0]++;
+                return text.length() * 10f;
+            }
+        };
+        MallOverlayRenderer.TextWidthMeasurer smallM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                smallCalls[0]++;
+                return text.length() * 8f;
+            }
+        };
+
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            Encyclopedia enc = new Encyclopedia();
+            Enemy.Kind kind = Encyclopedia.activeEnemyKinds()[0];
+            enc.recordSeen(kind);
+
+            // 初回フレーム
+            cache.updateAssets(Localization.getLanguage(), hudFontA, smallFontA);
+            cache.updateTabs(hudM);
+            String tab0_1 = cache.tabLabels[0];
+            String enemyRow0_1 = cache.enemyRowText(0, kind, enc.stageOf(kind), 240f, hudM);
+            cache.updateDetail(enc, kind, enc.stageOf(kind), 320f, hudFontA, smallFontA);
+            List<String> detail1 = cache.detailLines;
+            String badge1 = cache.badgeText(120f, smallM);
+            String tName1 = cache.titleNameText(0, Encyclopedia.Title.NONE, 200f, hudM);
+            String tEff1 = cache.titleEffectText(0, Encyclopedia.Title.NONE, 220f, smallM);
+            String tCond1 = cache.titleCondText(0, Encyclopedia.Title.NONE, 260f, smallM);
+            String sum1 = cache.summaryText(enc, 0);
+            cache.updateNote(smallM);
+            String note1 = cache.noteText;
+
+            int hAfter1 = hudCalls[0];
+            int sAfter1 = smallCalls[0];
+            assertTrue(hAfter1 > 0);
+            assertTrue(sAfter1 > 0);
+
+            // 静止フレーム：全エントリ再計測0回・同一参照再利用
+            cache.updateAssets(Localization.getLanguage(), hudFontA, smallFontA);
+            cache.updateTabs(hudM);
+            assertSame(tab0_1, cache.tabLabels[0]);
+            assertSame(enemyRow0_1, cache.enemyRowText(0, kind, enc.stageOf(kind), 240f, hudM));
+            cache.updateDetail(enc, kind, enc.stageOf(kind), 320f, hudFontA, smallFontA);
+            assertSame("静止フレームではdetailLinesリストが再生成されないこと", detail1, cache.detailLines);
+            assertSame(badge1, cache.badgeText(120f, smallM));
+            assertSame(tName1, cache.titleNameText(0, Encyclopedia.Title.NONE, 200f, hudM));
+            assertSame(tEff1, cache.titleEffectText(0, Encyclopedia.Title.NONE, 220f, smallM));
+            assertSame(tCond1, cache.titleCondText(0, Encyclopedia.Title.NONE, 260f, smallM));
+            assertSame(sum1, cache.summaryText(enc, 0));
+            cache.updateNote(smallM);
+            assertSame(note1, cache.noteText);
+            assertEquals("静止フレームでhud再計測0回", hAfter1, hudCalls[0]);
+            assertEquals("静止フレームでsmall再計測0回", sAfter1, smallCalls[0]);
+
+            // 討伐数・ステージ変化で敵詳細キャッシュ無効化
+            enc.recordDefeat(kind, new java.util.Random(1L));
+            cache.updateDetail(enc, kind, enc.stageOf(kind), 320f, hudFontA, smallFontA);
+            assertNotSame("討伐・段階変化でdetailLinesが更新されること", detail1, cache.detailLines);
+            List<String> detailDefeated = cache.detailLines;
+            assertTrue("段階2以上は討伐数行を含むこと", detailDefeated.size() >= 5);
+
+            // 列幅変化で該当セルだけ無効化
+            int hBeforeW = hudCalls[0];
+            cache.titleNameText(0, Encyclopedia.Title.NONE, 140f, hudM);
+            assertTrue("幅変化で称号名が再計測されること", hudCalls[0] > hBeforeW);
+
+            // 解放数変化でサマリー無効化
+            String sum2 = cache.summaryText(enc, 3);
+            assertFalse("解放数変化でサマリーが更新されること", sum1.equals(sum2));
+
+            // smallFont 参照差し替えで smallFont 依存のみ無効化（タブ・敵詳細も更新）
+            cache.updateAssets(Localization.getLanguage(), hudFontA, smallFontB);
+            int sBeforeSmallReload = smallCalls[0];
+            cache.updateNote(smallM);
+            cache.badgeText(120f, smallM);
+            assertTrue("smallFont参照変化でnote/badgeが再計測されること", smallCalls[0] > sBeforeSmallReload);
+            int hBeforeTabAfterSmall = hudCalls[0];
+            cache.updateTabs(hudM);
+            assertEquals("smallFontのみの変化でタブ幅は再計測されないこと", hBeforeTabAfterSmall, hudCalls[0]);
+
+            // hudFont 参照差し替えで hudFont 依存（タブ・敵一覧・称号名・敵詳細）を無効化
+            cache.updateAssets(Localization.getLanguage(), hudFontB, smallFontB);
+            int hBeforeHudReload = hudCalls[0];
+            cache.updateTabs(hudM);
+            cache.enemyRowText(0, kind, enc.stageOf(kind), 240f, hudM);
+            cache.titleNameText(0, Encyclopedia.Title.NONE, 140f, hudM);
+            assertTrue("hudFont参照変化でtab/enemy/titleNameが再計測されること", hudCalls[0] > hBeforeHudReload);
+            cache.updateDetail(enc, kind, enc.stageOf(kind), 320f, hudFontB, smallFontB);
+            assertNotSame("hudFont参照変化でdetailLinesも無効化されること", detailDefeated, cache.detailLines);
+
+            // 言語切替で全項目無効化
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), hudFontB, smallFontB);
+            cache.updateTabs(hudM);
+            assertFalse("言語切替でタブ見出しが切り替わること", tab0_1.equals(cache.tabLabels[0]));
+            cache.updateNote(smallM);
+            assertFalse("言語切替でnoteが切り替わること", note1.equals(cache.noteText));
+            String sumEn = cache.summaryText(enc, 3);
+            assertFalse("言語切替でサマリーが切り替わること", sum2.equals(sumEn));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
