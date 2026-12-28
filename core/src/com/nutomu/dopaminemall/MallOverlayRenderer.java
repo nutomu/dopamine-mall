@@ -4854,6 +4854,49 @@ final class MallOverlayRenderer {
         String confirmGoldStr = "";
         float confirmGoldWidth = 0f;
 
+        // 共通フッター・ボタン幅・入口画面・ステップ1/2一覧（Issue #686）
+        private boolean footerValid = false;
+        private String cachedFooterText = null;
+        private float cachedFooterMaxW = Float.NaN;
+        String footerFittedText = "";
+
+        private boolean buttonLabelValid = false;
+        private String cachedButtonLabel = null;
+        float buttonLabelWidth = 0f;
+
+        private boolean entryLabelsValid = false;
+        String entryTitleNormal = "";
+        String entryTitleSale = "";
+        String entryFooter = "";
+        String entryPrompt = "";
+        final String[] entryOptionLabels = new String[CustomShopSession.ENTRY_OPTION_COUNT];
+
+        private boolean itemSelectLabelsValid = false;
+        String itemSelectTitle = "";
+        String itemSelectFooterStep1 = "";
+        String itemSelectFooterStep2 = "";
+        String itemSelectPromptStep1 = "";
+        String itemSelectPromptStep2 = "";
+        String itemSelectEmptyBag = "";
+
+        private boolean itemSelectPrefixValid = false;
+        String itemSelectEquippedTag = "";
+        float itemSelectPrefixW = 0f;
+
+        private boolean itemSelectRowsValid = false;
+        private float itemSelectRowsPanelW = Float.NaN;
+        private boolean itemSelectRowsIsStep2 = false;
+        private int itemSelectRowsBaseIdx = -1;
+        private int itemSelectRowsTotalSize = 0;
+        private int itemSelectRowsStart = 0;
+        private int itemSelectRowsCount = 0;
+        private final Item.Kind[] itemSelectRowKinds = new Item.Kind[CUSTOM_LIST_VISIBLE_ROWS];
+        private final int[] itemSelectRowEnhance = new int[CUSTOM_LIST_VISIBLE_ROWS];
+        private final int[] itemSelectRowCounts = new int[CUSTOM_LIST_VISIBLE_ROWS];
+        private final boolean[] itemSelectRowCustomized = new boolean[CUSTOM_LIST_VISIBLE_ROWS];
+        final String[] itemSelectRowTexts = new String[CUSTOM_LIST_VISIBLE_ROWS];
+        final boolean[] itemSelectRowSelectable = new boolean[CUSTOM_LIST_VISIBLE_ROWS];
+
         private static String normalizeVal(String val) {
             return (val != null && !val.isEmpty()) ? val : "-";
         }
@@ -4883,6 +4926,12 @@ final class MallOverlayRenderer {
                 effectsStateValid = false;
                 confirmRowsValid = false;
                 confirmCostValid = false;
+                footerValid = false;
+                buttonLabelValid = false;
+                entryLabelsValid = false;
+                itemSelectLabelsValid = false;
+                itemSelectPrefixValid = false;
+                itemSelectRowsValid = false;
             }
             if (cachedSmallFont != smallFont) {
                 cachedSmallFont = smallFont;
@@ -4893,6 +4942,7 @@ final class MallOverlayRenderer {
                 comboStepValid = false;
                 effectsCandValid = false;
                 confirmCostValid = false;
+                footerValid = false;
             }
         }
 
@@ -4905,6 +4955,9 @@ final class MallOverlayRenderer {
                 comboStepValid = false;
                 effectsCandValid = false;
                 confirmRowsValid = false;
+                buttonLabelValid = false;
+                itemSelectPrefixValid = false;
+                itemSelectRowsValid = false;
             }
         }
 
@@ -5252,6 +5305,160 @@ final class MallOverlayRenderer {
             }
             confirmGoldStr = Localization.t("custom.confirm_gold", Localization.formatCurrency(playerGold));
             confirmGoldWidth = smallMeasurer.measure(confirmGoldStr);
+        }
+
+        /**
+         * 魔改造ショップ全画面共通フッターの省略結果をキャッシュ更新する（Issue #686）。
+         */
+        String updateFooter(String footerText, float maxW, TextWidthMeasurer smallMeasurer) {
+            if (footerValid && cachedFooterMaxW == maxW && strEq(cachedFooterText, footerText)) {
+                return footerFittedText;
+            }
+            footerValid = true;
+            cachedFooterText = footerText;
+            cachedFooterMaxW = maxW;
+            footerFittedText = truncateToWidth(footerText, maxW, smallMeasurer);
+            return footerFittedText;
+        }
+
+        /**
+         * 魔改造ショップのボタンラベル幅を単一スロットでキャッシュ更新する（Issue #686）。
+         * 現行の drawCustomShopMenu() は画面排他切り替えのため1フレーム1回（drawNpcClaimMenu() も排他）。
+         */
+        float updateButtonLabelWidth(String label, TextWidthMeasurer hudMeasurer) {
+            if (buttonLabelValid && strEq(cachedButtonLabel, label)) {
+                return buttonLabelWidth;
+            }
+            buttonLabelValid = true;
+            cachedButtonLabel = label;
+            buttonLabelWidth = hudMeasurer.measure(label);
+            return buttonLabelWidth;
+        }
+
+        /**
+         * 魔改造ショップ入口画面の固定ラベル・セール見出しをキャッシュ更新する（Issue #686）。
+         */
+        void updateEntryLabels() {
+            if (entryLabelsValid) {
+                return;
+            }
+            entryLabelsValid = true;
+            entryTitleNormal = DepositNpc.NpcKind.BLACKSMITH.label();
+            entryTitleSale = entryTitleNormal + Localization.t("shop.sale_tag");
+            entryFooter = Localization.t("custom.footer_entry");
+            entryPrompt = Localization.t("custom.entry_prompt");
+            for (int i = 0; i < CustomShopSession.ENTRY_OPTION_COUNT; i++) {
+                entryOptionLabels[i] = (i == CustomShopSession.ENTRY_CUSTOMIZE)
+                        ? Localization.t("custom.entry_customize")
+                        : (i == CustomShopSession.ENTRY_REPAIR
+                                ? Localization.t("custom.entry_repair")
+                                : Localization.t("custom.entry_leave"));
+            }
+        }
+
+        /**
+         * 魔改造ステップ1/2（ベース・素材選択）の固定ラベルをキャッシュ更新する（Issue #686）。
+         */
+        void updateItemSelectLabels() {
+            if (itemSelectLabelsValid) {
+                return;
+            }
+            itemSelectLabelsValid = true;
+            itemSelectTitle = Localization.t("custom.title_customize");
+            itemSelectFooterStep1 = Localization.t("custom.footer_step1");
+            itemSelectFooterStep2 = Localization.t("custom.footer_step2");
+            itemSelectPromptStep1 = Localization.t("custom.step1_prompt");
+            itemSelectPromptStep2 = Localization.t("custom.step2_prompt");
+            itemSelectEmptyBag = Localization.t("npc.empty_bag");
+        }
+
+        /**
+         * 魔改造ステップ1/2の装備タグと prefix 幅をキャッシュ更新する（Issue #686）。
+         */
+        void updateItemSelectPrefix(TextWidthMeasurer hudMeasurer) {
+            if (itemSelectPrefixValid) {
+                return;
+            }
+            itemSelectPrefixValid = true;
+            itemSelectEquippedTag = Localization.t("npc.tag_equipped");
+            itemSelectPrefixW = hudMeasurer.measure(itemSelectEquippedTag + " ");
+            itemSelectRowsValid = false;
+        }
+
+        /**
+         * 魔改造ステップ1/2の可視行テキストと選択可否をキャッシュ更新する（Issue #686）。
+         * items.size() >= 2 が selectable に影響するため totalSize もキーに含める。
+         */
+        void updateItemSelectRows(float panelW, boolean isStep2, int baseIdx,
+                                  List<Item> items, int start, int end,
+                                  TextWidthMeasurer hudMeasurer) {
+            int totalSize = items == null ? 0 : items.size();
+            int count = Math.max(0, Math.min(CUSTOM_LIST_VISIBLE_ROWS, end - start));
+            boolean match = itemSelectRowsValid
+                    && itemSelectRowsPanelW == panelW
+                    && itemSelectRowsIsStep2 == isStep2
+                    && itemSelectRowsBaseIdx == baseIdx
+                    && itemSelectRowsTotalSize == totalSize
+                    && itemSelectRowsStart == start
+                    && itemSelectRowsCount == count;
+            if (match) {
+                for (int r = 0; r < count; r++) {
+                    Item it = items.get(start + r);
+                    boolean customized = CustomShop.isCustomized(it);
+                    if (itemSelectRowKinds[r] != it.kind
+                            || itemSelectRowEnhance[r] != it.enhanceLevel
+                            || itemSelectRowCounts[r] != it.count
+                            || itemSelectRowCustomized[r] != customized) {
+                        match = false;
+                        break;
+                    }
+                }
+            }
+            if (match) {
+                return;
+            }
+            itemSelectRowsValid = true;
+            itemSelectRowsPanelW = panelW;
+            itemSelectRowsIsStep2 = isStep2;
+            itemSelectRowsBaseIdx = baseIdx;
+            itemSelectRowsTotalSize = totalSize;
+            itemSelectRowsStart = start;
+            itemSelectRowsCount = count;
+            for (int r = 0; r < count; r++) {
+                int idx = start + r;
+                Item it = items.get(idx);
+                boolean customized = CustomShop.isCustomized(it);
+                boolean selectable;
+                String statusTag = "";
+                if (!isStep2) {
+                    selectable = CustomShop.isEligibleBase(it) && totalSize >= 2;
+                    if (!CustomShop.isEligibleBase(it)) {
+                        statusTag = Localization.t("npc.tag_invalid");
+                    } else if (it.enhanceLevel >= Item.MAX_ENHANCE) {
+                        statusTag = Localization.t("npc.tag_max");
+                    }
+                } else {
+                    selectable = (idx != baseIdx);
+                    if (idx == baseIdx) {
+                        statusTag = Localization.t("custom.tag_base");
+                    }
+                }
+                itemSelectRowKinds[r] = it.kind;
+                itemSelectRowEnhance[r] = it.enhanceLevel;
+                itemSelectRowCounts[r] = it.count;
+                itemSelectRowCustomized[r] = customized;
+                itemSelectRowSelectable[r] = selectable;
+                float maxBodyW = npcMenuBodyMaxWidth(panelW, itemSelectPrefixW) - (customized ? 86f : 0f);
+                itemSelectRowTexts[r] = formatNpcItemRowText(it, statusTag, maxBodyW, hudMeasurer);
+            }
+            for (int r = count; r < CUSTOM_LIST_VISIBLE_ROWS; r++) {
+                itemSelectRowKinds[r] = null;
+                itemSelectRowEnhance[r] = 0;
+                itemSelectRowCounts[r] = 0;
+                itemSelectRowCustomized[r] = false;
+                itemSelectRowSelectable[r] = false;
+                itemSelectRowTexts[r] = "";
+            }
         }
 
         /**
@@ -6855,8 +7062,9 @@ final class MallOverlayRenderer {
         hudFont.draw(batch, titleText, x0 + MENU_PAD_X, y0 - 16f);
         smallFont.setColor(UiTheme.TEXT_MUTED);
         TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        customShopCache.updateAssets(Localization.getLanguage(), smallFont);
         smallFont.draw(batch,
-                truncateToWidth(footerText, panelW - MENU_PAD_X * 2f, smallMeasurer),
+                customShopCache.updateFooter(footerText, panelW - MENU_PAD_X * 2f, smallMeasurer),
                 x0 + MENU_PAD_X, y0 - panelH + 23f);
     }
 
@@ -6889,8 +7097,9 @@ final class MallOverlayRenderer {
     private void drawCustomShopButtonLabel(float bx, float by, float bw, float bh,
                                            String label, boolean primary, boolean focused, boolean enabled) {
         BitmapFont hudFont = Fonts.hudFont;
-        layout.setText(hudFont, label);
-        float tx = bx + (bw - layout.width) * 0.5f;
+        customShopCache.updateHudFont(hudFont);
+        float labelW = customShopCache.updateButtonLabelWidth(label, fontWidthMeasurer(hudFont));
+        float tx = bx + (bw - labelW) * 0.5f;
         float ty = by + bh * 0.5f + hudFont.getCapHeight() * 0.5f;
         if (!enabled) {
             hudFont.setColor(UiTheme.TEXT_DISABLED);
@@ -7076,22 +7285,20 @@ final class MallOverlayRenderer {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        String title = DepositNpc.NpcKind.BLACKSMITH.label()
-                + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
-        drawCustomShopHeaderAndFooter(x0, y0, panelW, panelH, title, Localization.t("custom.footer_entry"));
+        customShopCache.updateAssets(Localization.getLanguage(), smallFont);
+        customShopCache.updateEntryLabels();
+        String title = floorEvent == FloorEvent.SALE
+                ? customShopCache.entryTitleSale : customShopCache.entryTitleNormal;
+        drawCustomShopHeaderAndFooter(x0, y0, panelW, panelH, title, customShopCache.entryFooter);
 
         smallFont.setColor(UiTheme.TEXT_SECONDARY);
-        smallFont.draw(batch, Localization.t("custom.entry_prompt"), x0 + MENU_PAD_X, y0 - 74f);
+        smallFont.draw(batch, customShopCache.entryPrompt, x0 + MENU_PAD_X, y0 - 74f);
 
         float textX = x0 + MENU_TEXT_X_OFFSET + 6f;
         for (int i = 0; i < CustomShopSession.ENTRY_OPTION_COUNT; i++) {
             float ry = customEntryRowY(y0, i);
             float baseline = ry + CUSTOM_ENTRY_ROW_H * 0.5f + hudFont.getCapHeight() * 0.5f;
-            String label = (i == CustomShopSession.ENTRY_CUSTOMIZE)
-                    ? Localization.t("custom.entry_customize")
-                    : (i == CustomShopSession.ENTRY_REPAIR
-                            ? Localization.t("custom.entry_repair")
-                            : Localization.t("custom.entry_leave"));
+            String label = customShopCache.entryOptionLabels[i];
             hudFont.setColor(i == sel ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
             hudFont.draw(batch, label, textX, baseline);
         }
@@ -7290,48 +7497,39 @@ final class MallOverlayRenderer {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        customShopCache.updateAssets(Localization.getLanguage(), smallFont);
+        customShopCache.updateItemSelectLabels();
         drawCustomShopHeaderAndFooter(x0, y0, panelW, panelH,
-                Localization.t("custom.title_customize"),
-                Localization.t(isStep2 ? "custom.footer_step2" : "custom.footer_step1"));
+                customShopCache.itemSelectTitle,
+                isStep2 ? customShopCache.itemSelectFooterStep2 : customShopCache.itemSelectFooterStep1);
         drawCustomShopFlowchartText(x0, y0, panelW, isStep2 ? 2 : 1, baseVal, "", "", "");
 
         smallFont.setColor(UiTheme.TEXT_SECONDARY);
         smallFont.draw(batch,
-                Localization.t(isStep2 ? "custom.step2_prompt" : "custom.step1_prompt"),
+                isStep2 ? customShopCache.itemSelectPromptStep2 : customShopCache.itemSelectPromptStep1,
                 x0 + MENU_PAD_X, y0 - 136f);
 
         float textX = x0 + MENU_TEXT_X_OFFSET;
         if (items.isEmpty()) {
             hudFont.setColor(UiTheme.TEXT_MUTED);
-            hudFont.draw(batch, Localization.t("npc.empty_bag"), textX, y0 - 178f);
+            hudFont.draw(batch, customShopCache.itemSelectEmptyBag, textX, y0 - 178f);
         } else {
             TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
-            String equippedTag = Localization.t("npc.tag_equipped");
-            float prefixW = listMeasurer.measure(equippedTag + " ");
+            customShopCache.updateHudFont(hudFont);
+            customShopCache.updateItemSelectPrefix(listMeasurer);
+            customShopCache.updateItemSelectRows(panelW, isStep2, baseIdx, items, start, end, listMeasurer);
+            String equippedTag = customShopCache.itemSelectEquippedTag;
+            float prefixW = customShopCache.itemSelectPrefixW;
             for (int i = start; i < end; i++) {
                 Item it = items.get(i);
-                float ry = customListRowY(y0, true, i - start);
+                int visRow = i - start;
+                float ry = customListRowY(y0, true, visRow);
                 float baseline = ry + CUSTOM_LIST_ROW_H * 0.5f + hudFont.getCapHeight() * 0.5f;
                 boolean isSel = (i == sel);
                 boolean equipped = (it == equippedWeapon || it == equippedArmor);
                 boolean customized = CustomShop.isCustomized(it);
-                boolean selectable;
-                String statusTag = "";
-                if (!isStep2) {
-                    selectable = CustomShop.isEligibleBase(it) && items.size() >= 2;
-                    if (!CustomShop.isEligibleBase(it)) {
-                        statusTag = Localization.t("npc.tag_invalid");
-                    } else if (it.enhanceLevel >= Item.MAX_ENHANCE) {
-                        statusTag = Localization.t("npc.tag_max");
-                    }
-                } else {
-                    selectable = (i != baseIdx);
-                    if (i == baseIdx) {
-                        statusTag = Localization.t("custom.tag_base");
-                    }
-                }
-                float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW) - (customized ? 86f : 0f);
-                String rowText = formatNpcItemRowText(it, statusTag, maxBodyW, listMeasurer);
+                boolean selectable = customShopCache.itemSelectRowSelectable[visRow];
+                String rowText = customShopCache.itemSelectRowTexts[visRow];
                 // 選択可能行は [E] 常時青＋本体名は状態色、選択不可行は [E] もグレー（A案、Issue #506）
                 if (equipped) {
                     hudFont.setColor(UiTheme.equippedMarkerColor(selectable));
