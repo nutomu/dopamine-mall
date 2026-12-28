@@ -840,6 +840,7 @@ final class MallOverlayRenderer {
     private final float[] quickChipW = new float[QuickActionSelector.SLOT_COUNT];
     private final int[] quickItemBeltBuf = new int[3];
     private final int[] quickSkillBeltBuf = new int[3];
+    private final QuickActionRenderCache quickActionCache = new QuickActionRenderCache();
 
     /** ミニマップ静的レイヤーのテクスチャキャッシュ（Issue #305）。 */
     private Pixmap minimapPixmap;
@@ -2578,6 +2579,405 @@ final class MallOverlayRenderer {
     }
 
     private final InventoryRenderCache inventoryCache = new InventoryRenderCache();
+
+    /**
+     * drawQuickActionSelector() の毎フレーム文字列生成・truncateToWidth() 計測・折り返しレイアウトを
+     * キャッシュする（Issue #640 / 案2）。
+     * 言語・フォント参照・最大幅・アイテム/スキル属性・使用可否（色）の変化時のみ再計算する。
+     */
+    static final class QuickActionRenderCache {
+        static final int SLOT_BELT_LEN = 3;
+        static final int SLOT_ENTRY_COUNT = QuickActionSelector.SLOT_COUNT * SLOT_BELT_LEN;
+
+        private Localization.Language lang = null;
+        private BitmapFont cachedTitleFont = null;
+        private BitmapFont cachedHeadFont = null;
+        private BitmapFont cachedSmallFont = null;
+
+        // 4方向スロット帯（最大12件）固定配列
+        private final boolean[] slotValid = new boolean[SLOT_ENTRY_COUNT];
+        private final Item.Kind[] slotKinds = new Item.Kind[SLOT_ENTRY_COUNT];
+        private final int[] slotEnhances = new int[SLOT_ENTRY_COUNT];
+        private final BitmapFont[] slotFonts = new BitmapFont[SLOT_ENTRY_COUNT];
+        private final float[] slotMaxW = new float[SLOT_ENTRY_COUNT];
+        final String[] slotTexts = new String[SLOT_ENTRY_COUNT];
+
+        // スキル帯（3件）固定配列
+        private final boolean[] skillValid = new boolean[SLOT_BELT_LEN];
+        private final int[] skillIndices = new int[SLOT_BELT_LEN];
+        private final BitmapFont[] skillFonts = new BitmapFont[SLOT_BELT_LEN];
+        private final float[] skillMaxW = new float[SLOT_BELT_LEN];
+        final String[] skillTexts = new String[SLOT_BELT_LEN];
+
+        // 下帯：アイテム空
+        private boolean emptyTitleValid = false;
+        private float emptyTitleMaxW = Float.NaN;
+        String emptyTitleText = "";
+
+        // 下帯：アイテム選択中（タイトル）
+        private boolean itemTitleValid = false;
+        private Item.Kind itemTitleKind = null;
+        private int itemTitleEnhance = Integer.MIN_VALUE;
+        private float itemTitleMaxW = Float.NaN;
+        BitmapFont itemTitleFont = null;
+        String itemTitleText = "";
+
+        // 下帯：アイテム選択中（効果文・折り返し）
+        private boolean itemDescValid = false;
+        private Item.Kind itemDescKind = null;
+        private int itemDescEnhance = Integer.MIN_VALUE;
+        private ComboEffect itemDescComboEffect = null;
+        private int itemDescComboBonusPercent = 0;
+        private int itemDescEffectCount = -1;
+        private ItemEffect.Kind[] itemDescEffectKinds = new ItemEffect.Kind[4];
+        private Enemy.Category[] itemDescEffectTargets = new Enemy.Category[4];
+        private int[] itemDescEffectPowers = new int[4];
+        private float itemDescMaxW = Float.NaN;
+        private boolean itemDescUsable = false;
+        String itemDescText = "";
+        final GlyphLayout itemDescLayout = new GlyphLayout();
+
+        // 下帯：アイテム所持数文字列
+        private boolean ownedValid = false;
+        private int ownedQty = Integer.MIN_VALUE;
+        private boolean ownedUsable = false;
+        String ownedText = "";
+
+        // 下帯：スキル選択中（タイトル・説明・消費DP）
+        private boolean skillTitleValid = false;
+        private int skillTitleIndex = -1;
+        private float skillTitleMaxW = Float.NaN;
+        BitmapFont skillDetailFont = null;
+        String skillDetailTitleText = "";
+
+        private boolean skillDescValid = false;
+        private int skillDescIndex = -1;
+        private float skillDescMaxW = Float.NaN;
+        private boolean skillDescUsable = false;
+        String skillDescText = "";
+        final GlyphLayout skillDescLayout = new GlyphLayout();
+
+        private boolean skillCostValid = false;
+        private int skillCostValue = Integer.MIN_VALUE;
+        private boolean skillCostUsable = false;
+        String skillCostText = "";
+
+        // 下帯：未選択
+        private boolean unselectedTitleValid = false;
+        private float unselectedTitleMaxW = Float.NaN;
+        String unselectedTitleText = "";
+
+        private boolean unselectedDescValid = false;
+        private float unselectedDescMaxW = Float.NaN;
+        final GlyphLayout unselectedDescLayout = new GlyphLayout();
+
+        void updateAssets(Localization.Language currentLang,
+                          BitmapFont titleFont,
+                          BitmapFont headFont,
+                          BitmapFont smallFont) {
+            boolean langChanged = (lang != currentLang);
+            boolean titleFontChanged = (cachedTitleFont != titleFont);
+            boolean headFontChanged = (cachedHeadFont != headFont);
+            boolean smallFontChanged = (cachedSmallFont != smallFont);
+
+            if (langChanged || titleFontChanged || headFontChanged || smallFontChanged) {
+                lang = currentLang;
+                cachedTitleFont = titleFont;
+                cachedHeadFont = headFont;
+                cachedSmallFont = smallFont;
+            }
+            if (langChanged) {
+                invalidateAllSlots();
+                invalidateAllSkills();
+                emptyTitleValid = false;
+                itemTitleValid = false;
+                itemDescValid = false;
+                ownedValid = false;
+                skillTitleValid = false;
+                skillDescValid = false;
+                skillCostValid = false;
+                unselectedTitleValid = false;
+                unselectedDescValid = false;
+                return;
+            }
+            if (headFontChanged || smallFontChanged) {
+                for (int i = 0; i < SLOT_ENTRY_COUNT; i++) {
+                    if (slotValid[i] && slotFonts[i] != headFont && slotFonts[i] != smallFont) {
+                        slotValid[i] = false;
+                        slotTexts[i] = null;
+                    }
+                }
+                for (int i = 0; i < SLOT_BELT_LEN; i++) {
+                    if (skillValid[i] && skillFonts[i] != headFont && skillFonts[i] != smallFont) {
+                        skillValid[i] = false;
+                        skillTexts[i] = null;
+                    }
+                }
+            }
+            if (titleFontChanged) {
+                emptyTitleValid = false;
+            }
+            if (titleFontChanged || headFontChanged) {
+                itemTitleValid = false;
+                skillTitleValid = false;
+            }
+            if (headFontChanged) {
+                itemDescValid = false;
+                skillDescValid = false;
+                unselectedTitleValid = false;
+                unselectedDescValid = false;
+            }
+        }
+
+        private void invalidateAllSlots() {
+            for (int i = 0; i < SLOT_ENTRY_COUNT; i++) {
+                slotValid[i] = false;
+                slotKinds[i] = null;
+                slotEnhances[i] = Integer.MIN_VALUE;
+                slotFonts[i] = null;
+                slotMaxW[i] = Float.NaN;
+                slotTexts[i] = null;
+            }
+        }
+
+        private void invalidateAllSkills() {
+            for (int i = 0; i < SLOT_BELT_LEN; i++) {
+                skillValid[i] = false;
+                skillIndices[i] = -1;
+                skillFonts[i] = null;
+                skillMaxW[i] = Float.NaN;
+                skillTexts[i] = null;
+            }
+        }
+
+        void clearSlotLabel(int slot, int beltPos) {
+            int idx = slot * SLOT_BELT_LEN + beltPos;
+            slotValid[idx] = false;
+            slotKinds[idx] = null;
+            slotEnhances[idx] = Integer.MIN_VALUE;
+            slotFonts[idx] = null;
+            slotMaxW[idx] = Float.NaN;
+            slotTexts[idx] = null;
+        }
+
+        String slotLabel(int slot, int beltPos, Item item, BitmapFont font,
+                         float maxW, TextWidthMeasurer measurer) {
+            int idx = slot * SLOT_BELT_LEN + beltPos;
+            if (slotValid[idx]
+                    && slotKinds[idx] == item.kind
+                    && slotEnhances[idx] == item.enhanceLevel
+                    && slotFonts[idx] == font
+                    && slotMaxW[idx] == maxW) {
+                return slotTexts[idx];
+            }
+            slotValid[idx] = true;
+            slotKinds[idx] = item.kind;
+            slotEnhances[idx] = item.enhanceLevel;
+            slotFonts[idx] = font;
+            slotMaxW[idx] = maxW;
+            String raw = formatQuickActionSlotItemLabel(item);
+            slotTexts[idx] = truncateToWidth(raw, maxW, measurer);
+            return slotTexts[idx];
+        }
+
+        void clearSkillLabel(int beltPos) {
+            skillValid[beltPos] = false;
+            skillIndices[beltPos] = -1;
+            skillFonts[beltPos] = null;
+            skillMaxW[beltPos] = Float.NaN;
+            skillTexts[beltPos] = null;
+        }
+
+        String skillLabel(int beltPos, int skillIdx, String rawLabel, BitmapFont font,
+                          float maxW, TextWidthMeasurer measurer) {
+            if (skillValid[beltPos]
+                    && skillIndices[beltPos] == skillIdx
+                    && skillFonts[beltPos] == font
+                    && skillMaxW[beltPos] == maxW) {
+                return skillTexts[beltPos];
+            }
+            skillValid[beltPos] = true;
+            skillIndices[beltPos] = skillIdx;
+            skillFonts[beltPos] = font;
+            skillMaxW[beltPos] = maxW;
+            skillTexts[beltPos] = truncateToWidth(rawLabel, maxW, measurer);
+            return skillTexts[beltPos];
+        }
+
+        String emptyTitle(float maxW, TextWidthMeasurer titleMeasurer) {
+            if (emptyTitleValid && emptyTitleMaxW == maxW) {
+                return emptyTitleText;
+            }
+            emptyTitleValid = true;
+            emptyTitleMaxW = maxW;
+            emptyTitleText = truncateToWidth(Localization.t("quick.empty"), maxW, titleMeasurer);
+            return emptyTitleText;
+        }
+
+        void updateItemTitle(Item item, BitmapFont titleFont, BitmapFont headFont, float maxW,
+                             TextWidthMeasurer titleMeasurer, TextWidthMeasurer headMeasurer) {
+            if (itemTitleValid
+                    && itemTitleKind == item.kind
+                    && itemTitleEnhance == item.enhanceLevel
+                    && itemTitleMaxW == maxW) {
+                return;
+            }
+            itemTitleValid = true;
+            itemTitleKind = item.kind;
+            itemTitleEnhance = item.enhanceLevel;
+            itemTitleMaxW = maxW;
+            String raw = formatQuickActionSlotItemLabel(item);
+            if (titleMeasurer.measure(raw) > maxW) {
+                itemTitleFont = headFont;
+                itemTitleText = truncateToWidth(raw, maxW, headMeasurer);
+            } else {
+                itemTitleFont = titleFont;
+                itemTitleText = truncateToWidth(raw, maxW, titleMeasurer);
+            }
+        }
+
+        private boolean itemDescEffectsMatch(List<ItemEffect> effects) {
+            int sz = effects == null ? 0 : effects.size();
+            if (sz != itemDescEffectCount) {
+                return false;
+            }
+            for (int i = 0; i < sz; i++) {
+                ItemEffect fx = effects.get(i);
+                if (fx.kind != itemDescEffectKinds[i]
+                        || fx.targetCategory != itemDescEffectTargets[i]
+                        || fx.powerRarity != itemDescEffectPowers[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private void snapshotItemDescEffects(List<ItemEffect> effects) {
+            int sz = effects == null ? 0 : effects.size();
+            if (sz > itemDescEffectKinds.length) {
+                itemDescEffectKinds = new ItemEffect.Kind[sz];
+                itemDescEffectTargets = new Enemy.Category[sz];
+                itemDescEffectPowers = new int[sz];
+            }
+            itemDescEffectCount = sz;
+            for (int i = 0; i < sz; i++) {
+                ItemEffect fx = effects.get(i);
+                itemDescEffectKinds[i] = fx.kind;
+                itemDescEffectTargets[i] = fx.targetCategory;
+                itemDescEffectPowers[i] = fx.powerRarity;
+            }
+        }
+
+        void updateItemDesc(Item item, BitmapFont headFont, float maxW,
+                            boolean usable, Color color) {
+            if (itemDescValid
+                    && itemDescKind == item.kind
+                    && itemDescEnhance == item.enhanceLevel
+                    && itemDescComboEffect == item.comboEffect
+                    && itemDescComboBonusPercent == item.comboBonusPercent
+                    && itemDescMaxW == maxW
+                    && itemDescUsable == usable
+                    && itemDescEffectsMatch(item.effects)) {
+                return;
+            }
+            itemDescValid = true;
+            itemDescKind = item.kind;
+            itemDescEnhance = item.enhanceLevel;
+            itemDescComboEffect = item.comboEffect;
+            itemDescComboBonusPercent = item.comboBonusPercent;
+            itemDescMaxW = maxW;
+            itemDescUsable = usable;
+            snapshotItemDescEffects(item.effects);
+            itemDescText = formatInventoryEffectLine(item);
+            itemDescLayout.setText(headFont, itemDescText, color, maxW,
+                    com.badlogic.gdx.utils.Align.left, true);
+        }
+
+        String ownedText(int qty, boolean usable) {
+            if (ownedValid && ownedQty == qty && ownedUsable == usable) {
+                return ownedText;
+            }
+            ownedValid = true;
+            ownedQty = qty;
+            ownedUsable = usable;
+            String t = Localization.t("quick.qty", qty);
+            if (!usable) {
+                t = t + "  /  " + Localization.t("quick.disabled");
+            }
+            ownedText = t;
+            return ownedText;
+        }
+
+        void updateSkillTitle(int skillIdx, String rawTitle, BitmapFont titleFont, BitmapFont headFont,
+                              float maxW, TextWidthMeasurer titleMeasurer, TextWidthMeasurer headMeasurer) {
+            if (skillTitleValid && skillTitleIndex == skillIdx && skillTitleMaxW == maxW) {
+                return;
+            }
+            skillTitleValid = true;
+            skillTitleIndex = skillIdx;
+            skillTitleMaxW = maxW;
+            if (titleMeasurer.measure(rawTitle) > maxW) {
+                skillDetailFont = headFont;
+                skillDetailTitleText = truncateToWidth(rawTitle, maxW, headMeasurer);
+            } else {
+                skillDetailFont = titleFont;
+                skillDetailTitleText = truncateToWidth(rawTitle, maxW, titleMeasurer);
+            }
+        }
+
+        void updateSkillDesc(int skillIdx, String rawDesc, BitmapFont headFont, float maxW,
+                             boolean usable, Color color) {
+            if (skillDescValid
+                    && skillDescIndex == skillIdx
+                    && skillDescMaxW == maxW
+                    && skillDescUsable == usable) {
+                return;
+            }
+            skillDescValid = true;
+            skillDescIndex = skillIdx;
+            skillDescMaxW = maxW;
+            skillDescUsable = usable;
+            skillDescText = rawDesc;
+            skillDescLayout.setText(headFont, skillDescText, color, maxW,
+                    com.badlogic.gdx.utils.Align.left, true);
+        }
+
+        String skillCostText(int cost, boolean usable) {
+            if (skillCostValid && skillCostValue == cost && skillCostUsable == usable) {
+                return skillCostText;
+            }
+            skillCostValid = true;
+            skillCostValue = cost;
+            skillCostUsable = usable;
+            String t = Localization.t("quick.dp.cost", cost);
+            if (!usable) {
+                t = t + "  /  " + Localization.t("quick.disabled");
+            }
+            skillCostText = t;
+            return skillCostText;
+        }
+
+        String unselectedTitle(float maxW, TextWidthMeasurer headMeasurer) {
+            if (unselectedTitleValid && unselectedTitleMaxW == maxW) {
+                return unselectedTitleText;
+            }
+            unselectedTitleValid = true;
+            unselectedTitleMaxW = maxW;
+            unselectedTitleText = truncateToWidth(Localization.t("quick.unselected.title"), maxW, headMeasurer);
+            return unselectedTitleText;
+        }
+
+        GlyphLayout unselectedDesc(BitmapFont headFont, float maxW, Color color) {
+            if (unselectedDescValid && unselectedDescMaxW == maxW) {
+                return unselectedDescLayout;
+            }
+            unselectedDescValid = true;
+            unselectedDescMaxW = maxW;
+            unselectedDescLayout.setText(headFont, Localization.t("quick.unselected.desc"), color,
+                    maxW, com.badlogic.gdx.utils.Align.left, true);
+            return unselectedDescLayout;
+        }
+    }
 
     /** 持ち物一覧：トルネコ式のオーバーレイ表示（装備中＋持ち物の統合ビュー、行頭[E]統一、右上にHP表示。Issue #182 / #482 / #483）。 */
     void drawInventory(List<Item> inventory, int bagCount, int selectedItem,
@@ -6306,6 +6706,10 @@ final class MallOverlayRenderer {
         BitmapFont titleFont = Fonts.font;
         BitmapFont headFont = Fonts.hudFont;
         BitmapFont smallFont = Fonts.hudSmallFont;
+        TextWidthMeasurer titleMeasurer = fontWidthMeasurer(titleFont);
+        TextWidthMeasurer headMeasurer = fontWidthMeasurer(headFont);
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        quickActionCache.updateAssets(Localization.getLanguage(), titleFont, headFont, smallFont);
 
         // グループ名チップの配置計算（枠線を一部消す位置とテキスト描画で共有・ワーク配列再利用）
         String[] groupLabels = quickGroupLabels;
@@ -6571,21 +6975,22 @@ final class MallOverlayRenderer {
                 for (int k = 0; k < 3; k++) {
                     int idx = belt[k];
                     if (idx < 0 || idx >= list.size()) {
+                        quickActionCache.clearSlotLabel(s, k);
                         continue;
                     }
-                    String name = formatQuickActionSlotItemLabel(list.get(idx));
+                    Item beltItem = list.get(idx);
                     float rowCy = anchorCy + stepY * k + animShiftY;
                     if (k == 0 && selected) {
                         headFont.setColor(selectedItemUsable ? QUICK_SLOT_INK_DARK : QUICK_DESC_USABLE_COLOR);
-                        String txt = truncateToWidth(name, sw - 54f, fontWidthMeasurer(headFont));
+                        String txt = quickActionCache.slotLabel(s, k, beltItem, headFont, sw - 54f, headMeasurer);
                         drawCentered(headFont, txt, centerX, rowCy + headFont.getCapHeight() / 2f);
                     } else if (k == 1) {
                         smallFont.setColor(QUICK_SLOT_ITEM_TEXT);
-                        String txt = truncateToWidth(name, maxW, fontWidthMeasurer(smallFont));
+                        String txt = quickActionCache.slotLabel(s, k, beltItem, smallFont, maxW, smallMeasurer);
                         drawCentered(smallFont, txt, centerX, rowCy + smallFont.getCapHeight() / 2f);
                     } else {
                         smallFont.setColor(QUICK_SLOT_ITEM_FADE);
-                        String txt = truncateToWidth(name, maxW, fontWidthMeasurer(smallFont));
+                        String txt = quickActionCache.slotLabel(s, k, beltItem, smallFont, maxW, smallMeasurer);
                         drawCentered(smallFont, txt, centerX, rowCy + smallFont.getCapHeight() / 2f);
                     }
                 }
@@ -6601,30 +7006,33 @@ final class MallOverlayRenderer {
 
                 // アンカー（k=0）
                 if (belt[0] >= 0 && belt[0] < list.size() && selected) {
-                    String name = formatQuickActionSlotItemLabel(list.get(belt[0]));
                     smallFont.setColor(selectedItemUsable ? QUICK_SLOT_INK_DARK : QUICK_DESC_USABLE_COLOR);
-                    String txt = truncateToWidth(name, pillW - 12f, fontWidthMeasurer(smallFont));
+                    String txt = quickActionCache.slotLabel(s, 0, list.get(belt[0]), smallFont, pillW - 12f, smallMeasurer);
                     drawCentered(smallFont, txt, anchorCx + animShiftX * 0.35f, rowCy + smallFont.getCapHeight() / 2f);
+                } else {
+                    quickActionCache.clearSlotLabel(s, 0);
                 }
                 // 次（k=1）
                 if (belt[1] >= 0 && belt[1] < list.size()) {
-                    String name = formatQuickActionSlotItemLabel(list.get(belt[1]));
                     smallFont.setColor(QUICK_SLOT_ITEM_TEXT);
                     float nextW = 78f;
                     float nextCx = isLeft
                             ? (sx + sw - 12f - pillW - 44f + animShiftX * 0.5f)
                             : (sx + 12f + pillW + 44f + animShiftX * 0.5f);
-                    String txt = truncateToWidth(name, nextW, fontWidthMeasurer(smallFont));
+                    String txt = quickActionCache.slotLabel(s, 1, list.get(belt[1]), smallFont, nextW, smallMeasurer);
                     drawCentered(smallFont, txt, nextCx, rowCy + smallFont.getCapHeight() / 2f);
+                } else {
+                    quickActionCache.clearSlotLabel(s, 1);
                 }
                 // 次の次（k=2：端フェード）
                 if (belt[2] >= 0 && belt[2] < list.size()) {
-                    String name = formatQuickActionSlotItemLabel(list.get(belt[2]));
                     smallFont.setColor(QUICK_SLOT_ITEM_FADE);
                     float fadeW = 54f;
                     float fadeCx = isLeft ? (sx + 30f) : (sx + sw - 30f);
-                    String txt = truncateToWidth(name, fadeW, fontWidthMeasurer(smallFont));
+                    String txt = quickActionCache.slotLabel(s, 2, list.get(belt[2]), smallFont, fadeW, smallMeasurer);
                     drawCentered(smallFont, txt, fadeCx, rowCy + smallFont.getCapHeight() / 2f);
+                } else {
+                    quickActionCache.clearSlotLabel(s, 2);
                 }
             }
         }
@@ -6642,18 +7050,24 @@ final class MallOverlayRenderer {
 
         if (skillBelt[0] >= 0 && skillBelt[0] < skillLabels.length) {
             smallFont.setColor(QUICK_SLOT_ITEM_TEXT);
-            String txt = truncateToWidth(skillLabels[skillBelt[0]], sbW - 40f, fontWidthMeasurer(smallFont));
+            String txt = quickActionCache.skillLabel(0, skillBelt[0], skillLabels[skillBelt[0]], smallFont, sbW - 40f, smallMeasurer);
             drawCentered(smallFont, txt, skillCenterX, skillCenterY + 58f + skillShiftY + smallFont.getCapHeight() / 2f);
+        } else {
+            quickActionCache.clearSkillLabel(0);
         }
         if (skillBelt[1] >= 0 && skillBelt[1] < skillLabels.length && isSkillMode) {
             headFont.setColor(selUsable ? QUICK_SLOT_INK_DARK : QUICK_DESC_USABLE_COLOR);
-            String txt = truncateToWidth(skillLabels[skillBelt[1]], skPillW - 18f, fontWidthMeasurer(headFont));
+            String txt = quickActionCache.skillLabel(1, skillBelt[1], skillLabels[skillBelt[1]], headFont, skPillW - 18f, headMeasurer);
             drawCentered(headFont, txt, skillCenterX, skillCenterY + skillShiftY * 0.4f + headFont.getCapHeight() / 2f);
+        } else {
+            quickActionCache.clearSkillLabel(1);
         }
         if (skillBelt[2] >= 0 && skillBelt[2] < skillLabels.length) {
             smallFont.setColor(QUICK_SLOT_ITEM_TEXT);
-            String txt = truncateToWidth(skillLabels[skillBelt[2]], sbW - 40f, fontWidthMeasurer(smallFont));
+            String txt = quickActionCache.skillLabel(2, skillBelt[2], skillLabels[skillBelt[2]], smallFont, sbW - 40f, smallMeasurer);
             drawCentered(smallFont, txt, skillCenterX, skillCenterY - 58f + skillShiftY + smallFont.getCapHeight() / 2f);
+        } else {
+            quickActionCache.clearSkillLabel(2);
         }
 
         // 下帯：詳細表示（左＝カテゴリ＆名前、中央＝説明＆所持数/消費DP、右＝A決定）
@@ -6663,36 +7077,30 @@ final class MallOverlayRenderer {
                 smallFont.setColor(QUICK_AREA_ITEM_TITLE_ACTIVE);
                 smallFont.draw(batch, quickActionSlotGroupLabel(selSlot), lay.detailLeftX, bottomTopY - 24f);
                 titleFont.setColor(QUICK_TITLE_DISABLED_COLOR);
-                titleFont.draw(batch, truncateToWidth(Localization.t("quick.empty"),
-                        lay.detailLeftW, fontWidthMeasurer(titleFont)), lay.detailLeftX, bottomTopY - 58f);
+                titleFont.draw(batch, quickActionCache.emptyTitle(lay.detailLeftW, titleMeasurer),
+                        lay.detailLeftX, bottomTopY - 58f);
                 smallFont.setColor(QUICK_SUB_TEXT_COLOR);
                 smallFont.draw(batch, Localization.t("quick.unselected.cancel"), lay.detailMidX, lay.bottomY + 30f);
             } else {
                 smallFont.setColor(QUICK_AREA_ITEM_TITLE_ACTIVE);
                 smallFont.draw(batch, selectedItem.kind.category().label(), lay.detailLeftX, bottomTopY - 24f);
-                String itemTitle = formatQuickActionSlotItemLabel(selectedItem);
-                BitmapFont nameFont = titleFont;
-                layout.setText(titleFont, itemTitle);
-                if (layout.width > lay.detailLeftW) {
-                    nameFont = headFont;
-                }
+                quickActionCache.updateItemTitle(selectedItem, titleFont, headFont, lay.detailLeftW,
+                        titleMeasurer, headMeasurer);
+                BitmapFont nameFont = quickActionCache.itemTitleFont;
                 nameFont.setColor(selectedItemUsable ? Color.WHITE : QUICK_TITLE_DISABLED_COLOR);
-                nameFont.draw(batch, truncateToWidth(itemTitle, lay.detailLeftW, fontWidthMeasurer(nameFont)),
+                nameFont.draw(batch, quickActionCache.itemTitleText,
                         lay.detailLeftX, bottomTopY - 58f);
 
                 // 説明文（最大2行折り返し）
-                String desc = formatInventoryEffectLine(selectedItem);
-                headFont.setColor(selectedItemUsable ? QUICK_DESC_USABLE_COLOR : QUICK_DESC_DISABLED_COLOR);
-                layout.setText(headFont, desc, headFont.getColor(), lay.detailMidW,
-                        com.badlogic.gdx.utils.Align.left, true);
-                headFont.draw(batch, layout, lay.detailMidX, bottomTopY - 24f);
+                Color descColor = selectedItemUsable ? QUICK_DESC_USABLE_COLOR : QUICK_DESC_DISABLED_COLOR;
+                quickActionCache.updateItemDesc(selectedItem, headFont, lay.detailMidW,
+                        selectedItemUsable, descColor);
+                headFont.setColor(descColor);
+                headFont.draw(batch, quickActionCache.itemDescLayout, lay.detailMidX, bottomTopY - 24f);
 
                 // 所持数（使用不可時のみ補足）
                 int qty = QuickActionSelector.countKindInSlot(selSlot, selectedItem.kind, inventory, equippedWeapon);
-                String ownedText = Localization.t("quick.qty", qty);
-                if (!selectedItemUsable) {
-                    ownedText = ownedText + "  /  " + Localization.t("quick.disabled");
-                }
+                String ownedText = quickActionCache.ownedText(qty, selectedItemUsable);
                 smallFont.setColor(selectedItemUsable ? QUICK_SUB_TEXT_COLOR : QUICK_META_DISABLED_COLOR);
                 smallFont.draw(batch, ownedText, lay.detailMidX, lay.bottomY + 30f);
             }
@@ -6704,38 +7112,32 @@ final class MallOverlayRenderer {
             String skillDesc = (selSkill == QuickActionSelector.DP_SKILL_HIT_AND_AWAY)
                     ? Localization.t("quick.dp.hit_and_away_desc")
                     : Localization.t("quick.dp.tackle_desc");
-            BitmapFont nameFont = titleFont;
-            layout.setText(titleFont, skillTitle);
-            if (layout.width > lay.detailLeftW) {
-                nameFont = headFont;
-            }
+            quickActionCache.updateSkillTitle(selSkill, skillTitle, titleFont, headFont,
+                    lay.detailLeftW, titleMeasurer, headMeasurer);
+            BitmapFont nameFont = quickActionCache.skillDetailFont;
             nameFont.setColor(selUsable ? Color.WHITE : QUICK_TITLE_DISABLED_COLOR);
-            nameFont.draw(batch, truncateToWidth(skillTitle, lay.detailLeftW, fontWidthMeasurer(nameFont)),
+            nameFont.draw(batch, quickActionCache.skillDetailTitleText,
                     lay.detailLeftX, lay.bottomY + lay.bottomH / 2f + nameFont.getCapHeight() / 2f - 4f);
 
-            headFont.setColor(selUsable ? QUICK_DESC_USABLE_COLOR : QUICK_DESC_DISABLED_COLOR);
-            layout.setText(headFont, skillDesc, headFont.getColor(), lay.detailMidW,
-                    com.badlogic.gdx.utils.Align.left, true);
-            headFont.draw(batch, layout, lay.detailMidX, bottomTopY - 24f);
+            Color descColor = selUsable ? QUICK_DESC_USABLE_COLOR : QUICK_DESC_DISABLED_COLOR;
+            quickActionCache.updateSkillDesc(selSkill, skillDesc, headFont, lay.detailMidW, selUsable, descColor);
+            headFont.setColor(descColor);
+            headFont.draw(batch, quickActionCache.skillDescLayout, lay.detailMidX, bottomTopY - 24f);
 
             int cost = QuickActionSelector.dpSkillCost(selSkill);
-            String costText = Localization.t("quick.dp.cost", cost);
-            if (!selUsable) {
-                costText = costText + "  /  " + Localization.t("quick.disabled");
-            }
+            String costText = quickActionCache.skillCostText(cost, selUsable);
             smallFont.setColor(selUsable ? QUICK_SUB_TEXT_COLOR : QUICK_META_DISABLED_COLOR);
             smallFont.draw(batch, costText, lay.detailMidX, lay.bottomY + 30f);
         } else {
             // 未選択時の下帯：「方向キー / X・Y で選択」＋説明文＋小さく「L1を離すとキャンセル」
             headFont.setColor(Color.WHITE);
-            headFont.draw(batch, truncateToWidth(Localization.t("quick.unselected.title"),
-                    lay.detailLeftW, fontWidthMeasurer(headFont)),
+            headFont.draw(batch, quickActionCache.unselectedTitle(lay.detailLeftW, headMeasurer),
                     lay.detailLeftX, lay.bottomY + lay.bottomH / 2f + headFont.getCapHeight() / 2f - 4f);
 
             headFont.setColor(QUICK_DESC_USABLE_COLOR);
-            layout.setText(headFont, Localization.t("quick.unselected.desc"), headFont.getColor(),
-                    lay.detailMidW, com.badlogic.gdx.utils.Align.left, true);
-            headFont.draw(batch, layout, lay.detailMidX, bottomTopY - 24f);
+            GlyphLayout unselectedLayout = quickActionCache.unselectedDesc(
+                    headFont, lay.detailMidW, QUICK_DESC_USABLE_COLOR);
+            headFont.draw(batch, unselectedLayout, lay.detailMidX, bottomTopY - 24f);
 
             smallFont.setColor(QUICK_SUB_TEXT_COLOR);
             smallFont.draw(batch, Localization.t("quick.unselected.cancel"), lay.detailMidX, lay.bottomY + 30f);

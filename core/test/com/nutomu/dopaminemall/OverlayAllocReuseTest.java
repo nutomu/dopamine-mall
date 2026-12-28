@@ -480,4 +480,129 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void quickActionRenderCacheReusesOnStaticFrameAndInvalidatesOnMutations() {
+        MallOverlayRenderer.QuickActionRenderCache cache = new MallOverlayRenderer.QuickActionRenderCache();
+        BitmapFont titleFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont titleFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont headFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont headFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+        final int[] titleCalls = new int[1];
+        final int[] headCalls = new int[1];
+        final int[] smallCalls = new int[1];
+        final float[] titleCharW = new float[] { 12f };
+        MallOverlayRenderer.TextWidthMeasurer titleM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                titleCalls[0]++;
+                return text.length() * titleCharW[0];
+            }
+        };
+        MallOverlayRenderer.TextWidthMeasurer headM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                headCalls[0]++;
+                return text.length() * 10f;
+            }
+        };
+        MallOverlayRenderer.TextWidthMeasurer smallM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                smallCalls[0]++;
+                return text.length() * 8f;
+            }
+        };
+
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            Item drink = new Item(Item.Kind.DRINK, 0, 0);
+            Item pan = new Item(Item.Kind.FRYING_PAN, 2, 0);
+            String hitAway = Localization.t("quick.dp.hit_and_away");
+
+            // 初回フレーム
+            cache.updateAssets(Localization.getLanguage(), titleFontA, headFontA, smallFontA);
+            String slot0_1 = cache.slotLabel(QuickActionSelector.DIR_UP, 0, drink, headFontA, 160f, headM);
+            String slot1_1 = cache.slotLabel(QuickActionSelector.DIR_UP, 1, pan, smallFontA, 180f, smallM);
+            String skill1_1 = cache.skillLabel(1, QuickActionSelector.DP_SKILL_HIT_AND_AWAY, hitAway, headFontA, 180f, headM);
+            String empty1 = cache.emptyTitle(200f, titleM);
+            cache.updateItemTitle(pan, titleFontA, headFontA, 220f, titleM, headM);
+            assertSame("幅が収まる場合はtitleFont選択", titleFontA, cache.itemTitleFont);
+            String itemTitle1 = cache.itemTitleText;
+            String owned1 = cache.ownedText(2, true);
+            cache.updateSkillTitle(QuickActionSelector.DP_SKILL_HIT_AND_AWAY, hitAway, titleFontA, headFontA, 220f, titleM, headM);
+            String cost1 = cache.skillCostText(20, true);
+            String unsel1 = cache.unselectedTitle(220f, headM);
+
+            int tAfter1 = titleCalls[0];
+            int hAfter1 = headCalls[0];
+            int sAfter1 = smallCalls[0];
+
+            // 静止フレーム：全エントリ再計測0回・同一参照再利用
+            cache.updateAssets(Localization.getLanguage(), titleFontA, headFontA, smallFontA);
+            assertSame(slot0_1, cache.slotLabel(QuickActionSelector.DIR_UP, 0, drink, headFontA, 160f, headM));
+            assertSame(slot1_1, cache.slotLabel(QuickActionSelector.DIR_UP, 1, pan, smallFontA, 180f, smallM));
+            assertSame(skill1_1, cache.skillLabel(1, QuickActionSelector.DP_SKILL_HIT_AND_AWAY, hitAway, headFontA, 180f, headM));
+            assertSame(empty1, cache.emptyTitle(200f, titleM));
+            cache.updateItemTitle(pan, titleFontA, headFontA, 220f, titleM, headM);
+            assertSame(itemTitle1, cache.itemTitleText);
+            assertSame(owned1, cache.ownedText(2, true));
+            cache.updateSkillTitle(QuickActionSelector.DP_SKILL_HIT_AND_AWAY, hitAway, titleFontA, headFontA, 220f, titleM, headM);
+            assertSame(cost1, cache.skillCostText(20, true));
+            assertSame(unsel1, cache.unselectedTitle(220f, headM));
+            assertEquals("静止フレームでtitle再計測0回", tAfter1, titleCalls[0]);
+            assertEquals("静止フレームでhead再計測0回", hAfter1, headCalls[0]);
+            assertEquals("静止フレームでsmall再計測0回", sAfter1, smallCalls[0]);
+
+            // 空スロット・空スキルクリアで古い文字列を残さない
+            cache.clearSlotLabel(QuickActionSelector.DIR_UP, 1);
+            cache.clearSkillLabel(1);
+            assertEquals(null, cache.slotTexts[QuickActionSelector.DIR_UP * MallOverlayRenderer.QuickActionRenderCache.SLOT_BELT_LEN + 1]);
+            assertEquals(null, cache.skillTexts[1]);
+
+            // スロット帯のフォント・幅切替（UP/DOWN k=0 の選択↔非選択）で無効化
+            int sBeforeSwitch = smallCalls[0];
+            cache.slotLabel(QuickActionSelector.DIR_UP, 0, drink, smallFontA, 180f, smallM);
+            assertTrue("k=0のフォント・幅切替で再計測されること", smallCalls[0] > sBeforeSwitch);
+
+            // enhanceLevel 変更でスロット帯・下帯タイトル無効化
+            int hBeforeEnh = headCalls[0];
+            pan.enhanceLevel = 3;
+            cache.slotLabel(QuickActionSelector.DIR_UP, 1, pan, headFontA, 180f, headM);
+            assertTrue("enhanceLevel変更でスロット再計測", headCalls[0] > hBeforeEnh);
+
+            // アイテムタイトルの幅超過による headFont フォールバック
+            titleCharW[0] = 60f;
+            cache.updateItemTitle(pan, titleFontA, headFontA, 120f, titleM, headM);
+            assertSame("幅超過時はheadFontへフォールバック", headFontA, cache.itemTitleFont);
+
+            // 所持数・使用可否変化で ownedText / skillCostText 無効化
+            assertFalse(owned1.equals(cache.ownedText(3, true)));
+            assertFalse(cache.ownedText(3, true).equals(cache.ownedText(3, false)));
+            assertFalse(cost1.equals(cache.skillCostText(20, false)));
+
+            // フォント参照差し替えで関連エントリ無効化
+            cache.updateAssets(Localization.getLanguage(), titleFontB, headFontB, smallFontB);
+            int hBeforeFontReload = headCalls[0];
+            cache.slotLabel(QuickActionSelector.DIR_UP, 1, pan, headFontB, 180f, headM);
+            assertTrue("headFont参照変化でスロット再計測", headCalls[0] > hBeforeFontReload);
+            int tBeforeEmptyReload = titleCalls[0];
+            cache.emptyTitle(200f, titleM);
+            assertTrue("titleFont参照変化でemptyTitle再計測", titleCalls[0] > tBeforeEmptyReload);
+
+            // 言語切替で無効化
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), titleFontB, headFontB, smallFontB);
+            int hBeforeLang = headCalls[0];
+            String unselEn = cache.unselectedTitle(220f, headM);
+            assertTrue("言語切替でunselectedTitle再計測", headCalls[0] > hBeforeLang);
+            assertFalse("言語切替で文言が切り替わること", unsel1.equals(unselEn));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
