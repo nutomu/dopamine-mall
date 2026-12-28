@@ -119,7 +119,7 @@ public class CustomShopTest {
         assertEquals(ItemEffect.crit(80), merged.get(0));
         assertEquals(ItemEffect.slayer(Enemy.Category.CELESTIAL), merged.get(1));
 
-        // 異種3効果（傘: DOUBLE_ATTACK + ダンベル: CRIT:80, SLAYER:CELESTIAL）→ プレビューで C(3,2)=3択を選べる
+        // 異種3効果（傘: ATTACK_UP:1 + ダンベル: CRIT:80, SLAYER:CELESTIAL）→ プレビューで C(3,2)=3択を選べる
         Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
         assertFalse(CustomShop.isCustomized(umbrella));
         CustomShop.Preview prev = CustomShop.preview(umbrella, dumbbell, FloorEvent.NONE);
@@ -132,7 +132,7 @@ public class CustomShopTest {
             assertEquals(2, choice.size());
         }
 
-        // 2番目の選択肢（DOUBLE_ATTACK + SLAYER:CELESTIAL）を選んで即時実行
+        // 2番目の選択肢（ATTACK_UP:1 + SLAYER:CELESTIAL）を選んで即時実行
         List<Item> inv = new ArrayList<Item>();
         inv.add(umbrella);
         inv.add(dumbbell);
@@ -144,7 +144,7 @@ public class CustomShopTest {
         assertSame(umbrella, inv.get(0));
         assertTrue(CustomShop.isCustomized(umbrella));
         assertEquals(2, umbrella.effects.size());
-        assertTrue(umbrella.hasDoubleAttack());
+        assertEquals(10, umbrella.attackUpPercent());
         assertTrue(umbrella.hasSlayerAgainst(Enemy.Category.CELESTIAL));
         assertEquals(0.0, umbrella.critChance(), 1e-6);
     }
@@ -179,9 +179,9 @@ public class CustomShopTest {
         assertEquals(CustomShop.EnhanceBonusTier.NONE, diffRes.enhanceBonusTier);
         assertEquals(0, diffRes.overflowPoints);
         // 付与効果の転移は異種でも正常に機能する
-        assertTrue(base.hasDoubleAttack());
+        assertEquals(10, base.attackUpPercent());
         assertTrue(base.hasSlayerAgainst(Enemy.Category.CUSTOMER));
-        assertEquals(6.25, WeaponCombat.perHitAttack(10.0, base), 1e-6);
+        assertEquals(10.0, WeaponCombat.perHitAttack(10.0, base), 1e-6);
 
         // 同じ装備（同一 Item.Kind、強化値・効果違い）なら強化値が上がる
         Item sameMat = new Item(Item.Kind.FRYING_PAN, 0, 0);
@@ -437,7 +437,7 @@ public class CustomShopTest {
                 CustomShop.executeWithSelectedEffects(inv0, 0, 1, new boolean[0], true,
                         null, coat1, 2000, FloorEvent.NONE, new FixedIntRandom(0)).status);
 
-        // 1件: 傘（DOUBLE_ATTACK）+ 効果なしアイテム → 初期選択 [true]、[false]は拒否
+        // 1件: 傘（ATTACK_UP:1）+ 効果なしアイテム → 初期選択 [true]、[false]は拒否
         Item umb1 = new Item(Item.Kind.UMBRELLA, 0, 0);
         Item drink1 = new Item(Item.Kind.DRINK, 0, 0);
         List<CustomShop.EffectCandidate> c1 = CustomShop.buildEffectCandidates(umb1, drink1);

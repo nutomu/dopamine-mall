@@ -387,7 +387,8 @@ public class Item {
             switch (this) {
                 case UMBRELLA:
                 case BAT:
-                    list.add(ItemEffect.doubleAttack());
+                    // Issue #513: 固有の2回攻撃を廃止し、R依存の攻撃力アップ(%)へ統一（複数回攻撃は合成効果のみ）
+                    list.add(ItemEffect.attackUp(rarity));
                     break;
                 case FRYING_PAN:
                     list.add(ItemEffect.slayer(Enemy.Category.CUSTOMER));
@@ -411,9 +412,13 @@ public class Item {
             return Collections.unmodifiableList(list);
         }
 
-        /** 初期の付与効果として2回攻撃を持つ武器種かどうか。 */
+        /**
+         * 初期の付与効果として2回攻撃を持つ武器種かどうか。
+         * @deprecated Issue #513 により固有の2回攻撃は廃止されたため常に {@code false} を返す。
+         */
+        @Deprecated
         public boolean hasInnateDoubleAttack() {
-            return this == UMBRELLA || this == BAT;
+            return false;
         }
 
         /** 初期の付与効果に特効を持つ場合、その対象カテゴリを返す（持たなければ null）。 */
