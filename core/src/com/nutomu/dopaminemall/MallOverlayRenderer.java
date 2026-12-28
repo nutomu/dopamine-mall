@@ -3692,6 +3692,102 @@ final class MallOverlayRenderer {
 
     private final ShopMenuRenderCache shopMenuCache = new ShopMenuRenderCache();
 
+    /** 魔改造ショップのフローチャート・魔改造済バッジ描画用キャッシュ（Issue #651）。 */
+    static final class CustomShopRenderCache {
+        private static final String[] FLOW_TITLE_KEYS = {
+            "custom.flow_1",
+            "custom.flow_2",
+            "custom.flow_3",
+            "custom.flow_4"
+        };
+
+        private Localization.Language lang = null;
+        private BitmapFont cachedSmallFont = null;
+
+        // フローチャート部: lang / smallFont / panelW / 正規化後 val1〜val4
+        private boolean flowchartValid = false;
+        private float cachedPanelW = Float.NaN;
+        private final String[] cachedVals = new String[4];
+        final String[] stepTitles = new String[4];
+        final float[] stepTitleWidths = new float[4];
+        final String[] stepVals = new String[4];
+        final float[] stepValWidths = new float[4];
+
+        // 魔改造済バッジ部: lang / smallFont
+        private boolean badgeValid = false;
+        String badgeText = "";
+        float badgeTextWidth = 0f;
+
+        private static String normalizeVal(String val) {
+            return (val != null && !val.isEmpty()) ? val : "-";
+        }
+
+        private static boolean strEq(String a, String b) {
+            return a == null ? b == null : a.equals(b);
+        }
+
+        void updateAssets(Localization.Language currentLang, BitmapFont smallFont) {
+            if (lang != currentLang) {
+                lang = currentLang;
+                cachedSmallFont = null;
+                flowchartValid = false;
+                badgeValid = false;
+            }
+            if (cachedSmallFont != smallFont) {
+                cachedSmallFont = smallFont;
+                flowchartValid = false;
+                badgeValid = false;
+            }
+        }
+
+        void updateFlowchart(float panelW, String val1, String val2, String val3, String val4,
+                             TextWidthMeasurer smallMeasurer) {
+            String d0 = normalizeVal(val1);
+            String d1 = normalizeVal(val2);
+            String d2 = normalizeVal(val3);
+            String d3 = normalizeVal(val4);
+            if (flowchartValid && cachedPanelW == panelW
+                    && strEq(cachedVals[0], d0)
+                    && strEq(cachedVals[1], d1)
+                    && strEq(cachedVals[2], d2)
+                    && strEq(cachedVals[3], d3)) {
+                return;
+            }
+            flowchartValid = true;
+            cachedPanelW = panelW;
+            cachedVals[0] = d0;
+            cachedVals[1] = d1;
+            cachedVals[2] = d2;
+            cachedVals[3] = d3;
+
+            float pad = MENU_PAD_X;
+            float arrowGap = 18f;
+            float boxW = (panelW - pad * 2f - arrowGap * 3f) * 0.25f;
+            float labelMaxW = boxW - 8f;
+            for (int i = 0; i < 4; i++) {
+                String stepTitle = Localization.t(FLOW_TITLE_KEYS[i]);
+                String fittedTitle = truncateToWidth(stepTitle, labelMaxW, smallMeasurer);
+                stepTitles[i] = fittedTitle;
+                stepTitleWidths[i] = smallMeasurer.measure(fittedTitle);
+
+                String fittedVal = truncateToWidth(cachedVals[i], boxW, smallMeasurer);
+                stepVals[i] = fittedVal;
+                stepValWidths[i] = smallMeasurer.measure(fittedVal);
+            }
+        }
+
+        void updateCustomizedBadge(TextWidthMeasurer smallMeasurer) {
+            if (badgeValid) {
+                return;
+            }
+            badgeValid = true;
+            badgeText = Localization.t("custom.badge_customized");
+            badgeTextWidth = smallMeasurer.measure(badgeText);
+        }
+    }
+
+    private final CustomShopRenderCache customShopCache = new CustomShopRenderCache();
+
     /** 持ち物一覧：トルネコ式のオーバーレイ表示（装備中＋持ち物の統合ビュー、行頭[E]統一、右上にHP表示。Issue #182 / #482 / #483）。 */
     void drawInventory(List<Item> inventory, int bagCount, int selectedItem,
                        Item equippedWeapon, Item equippedArmor,
@@ -4814,41 +4910,28 @@ final class MallOverlayRenderer {
                                              String val1, String val2, String val3, String val4) {
         BitmapFont smallFont = Fonts.hudSmallFont;
         TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        customShopCache.updateAssets(Localization.getLanguage(), smallFont);
+        customShopCache.updateFlowchart(panelW, val1, val2, val3, val4, smallMeasurer);
         float pad = MENU_PAD_X;
         float arrowGap = 18f;
         float boxW = (panelW - pad * 2f - arrowGap * 3f) * 0.25f;
         float boxH = 44f;
         float boxBottom = y0 - 104f;
-        float labelMaxW = boxW - 8f;
         for (int i = 0; i < 4; i++) {
             float bx = x0 + pad + i * (boxW + arrowGap);
             boolean active = (i + 1 == activeStep);
-            String stepTitle;
-            String val;
-            if (i == 0) {
-                stepTitle = Localization.t("custom.flow_1");
-                val = val1;
-            } else if (i == 1) {
-                stepTitle = Localization.t("custom.flow_2");
-                val = val2;
-            } else if (i == 2) {
-                stepTitle = Localization.t("custom.flow_3");
-                val = val3;
-            } else {
-                stepTitle = Localization.t("custom.flow_4");
-                val = val4;
-            }
-            String fittedTitle = truncateToWidth(stepTitle, labelMaxW, smallMeasurer);
-            layout.setText(smallFont, fittedTitle);
-            float tx = bx + (boxW - layout.width) * 0.5f;
+            String val = (i == 0) ? val1 : (i == 1) ? val2 : (i == 2) ? val3 : val4;
+
+            String fittedTitle = customShopCache.stepTitles[i];
+            float titleW = customShopCache.stepTitleWidths[i];
+            float tx = bx + (boxW - titleW) * 0.5f;
             float ty = boxBottom + boxH * 0.5f + smallFont.getCapHeight() * 0.5f;
             smallFont.setColor(active ? UiTheme.SELECT_TEXT : UiTheme.TEXT_DISABLED);
             smallFont.draw(batch, fittedTitle, tx, ty);
 
-            String displayVal = (val != null && !val.isEmpty()) ? val : "-";
-            String fittedVal = truncateToWidth(displayVal, boxW, smallMeasurer);
-            layout.setText(smallFont, fittedVal);
-            float vx = bx + (boxW - layout.width) * 0.5f;
+            String fittedVal = customShopCache.stepVals[i];
+            float valW = customShopCache.stepValWidths[i];
+            float vx = bx + (boxW - valW) * 0.5f;
             float vy = boxBottom - 8f;
             smallFont.setColor((val != null && !val.isEmpty()) ? UiTheme.GOLD_TEXT : UiTheme.TEXT_DISABLED);
             smallFont.draw(batch, fittedVal, vx, vy);
@@ -4872,9 +4955,10 @@ final class MallOverlayRenderer {
     /** 魔改造済ピルバッジ（文字パス）。 */
     private void drawCustomizedBadgeText(float rightEdgeX, float centerY, float badgeW) {
         BitmapFont smallFont = Fonts.hudSmallFont;
-        String badge = Localization.t("custom.badge_customized");
-        layout.setText(smallFont, badge);
-        float tx = rightEdgeX - badgeW + (badgeW - layout.width) * 0.5f;
+        customShopCache.updateAssets(Localization.getLanguage(), smallFont);
+        customShopCache.updateCustomizedBadge(fontWidthMeasurer(smallFont));
+        String badge = customShopCache.badgeText;
+        float tx = rightEdgeX - badgeW + (badgeW - customShopCache.badgeTextWidth) * 0.5f;
         float ty = centerY + smallFont.getCapHeight() * 0.5f;
         smallFont.setColor(UiTheme.GOLD_TEXT);
         smallFont.draw(batch, badge, tx, ty);
