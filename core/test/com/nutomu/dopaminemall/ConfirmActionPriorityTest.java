@@ -6,8 +6,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Aボタン（決定／攻撃／話す／待機）の優先順位判定の単体テスト（Issue #314, #327, #332）。
- * 優先順位：メッセージ送り → 階段 → 正面の敵への攻撃 → 正面NPC → ショップ → 正面カートへの攻撃 → 1ターン待機。
+ * Aボタン（決定／攻撃／話す／待機）の優先順位判定の単体テスト（Issue #314, #327, #332, #666）。
+ * 優先順位：メッセージ送り → 階段 → 正面の敵への攻撃 → 正面NPC → 正面カートへの攻撃 → ショップ → 1ターン待機。
  */
 public class ConfirmActionPriorityTest {
 
@@ -16,6 +16,13 @@ public class ConfirmActionPriorityTest {
         assertEquals(
                 MallScreen.ConfirmAction.ATTACK,
                 MallScreen.resolveConfirmAction(false, false, true, false, true, false));
+    }
+
+    @Test
+    public void cartOverlappingShopPrioritizesAttack() {
+        assertEquals(
+                MallScreen.ConfirmAction.ATTACK,
+                MallScreen.resolveConfirmAction(false, false, false, false, true, true));
     }
 
     @Test
@@ -36,16 +43,16 @@ public class ConfirmActionPriorityTest {
     }
 
     @Test
-    public void withoutEnemyInFrontNpcThenShopThenCartThenWait() {
+    public void withoutEnemyInFrontNpcThenCartThenShopThenWait() {
         assertEquals(
                 MallScreen.ConfirmAction.NPC,
                 MallScreen.resolveConfirmAction(false, false, false, true, true, true));
         assertEquals(
-                MallScreen.ConfirmAction.SHOP,
+                MallScreen.ConfirmAction.ATTACK,
                 MallScreen.resolveConfirmAction(false, false, false, false, true, true));
         assertEquals(
-                MallScreen.ConfirmAction.ATTACK,
-                MallScreen.resolveConfirmAction(false, false, false, false, false, true));
+                MallScreen.ConfirmAction.SHOP,
+                MallScreen.resolveConfirmAction(false, false, false, false, true, false));
         assertEquals(
                 MallScreen.ConfirmAction.WAIT,
                 MallScreen.resolveConfirmAction(false, false, false, false, false, false));
