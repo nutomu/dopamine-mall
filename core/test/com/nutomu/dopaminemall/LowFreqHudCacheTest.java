@@ -164,4 +164,61 @@ public class LowFreqHudCacheTest {
             Localization.setLanguage(prev);
         }
     }
+
+    @Test
+    public void headingWidthsReuseAndInvalidateIndependentlyOfLowFreqRebuild() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallHudRenderer.LowFreqHudCache cache = new MallHudRenderer.LowFreqHudCache();
+            MallHudRenderer.HudState s = baseState();
+            assertTrue(cache.update(s));
+            assertEquals(1, cache.rebuildCount());
+
+            Object fontA = new Object();
+            Object fontB = new Object();
+            final int[] calls = {0};
+            final float[] scale = {8f};
+            MallHudRenderer.TextWidthMeasurer measurer = str -> {
+                calls[0]++;
+                return str.length() * scale[0];
+            };
+
+            float lv1 = cache.lvLabelWidth("Lv", fontA, measurer);
+            float atk1 = cache.atkTitleWidth(fontA, measurer);
+            float def1 = cache.defTitleWidth(fontA, measurer);
+            assertEquals(3, calls[0]);
+            assertEquals(2 * 8f, lv1, 0.001f);
+
+            // 静止フレーム: 再計測0回・LowFreqHudCache再構築なし
+            assertEquals(lv1, cache.lvLabelWidth("Lv", fontA, measurer), 0.001f);
+            assertEquals(atk1, cache.atkTitleWidth(fontA, measurer), 0.001f);
+            assertEquals(def1, cache.defTitleWidth(fontA, measurer), 0.001f);
+            assertEquals(3, calls[0]);
+            assertEquals(1, cache.rebuildCount());
+
+            // フォント参照変化: LowFreqHudCache全体を再構築せずに幅だけ再計測
+            scale[0] = 11f;
+            float lv2 = cache.lvLabelWidth("Lv", fontB, measurer);
+            float atk2 = cache.atkTitleWidth(fontB, measurer);
+            float def2 = cache.defTitleWidth(fontB, measurer);
+            assertEquals(6, calls[0]);
+            assertEquals(1, cache.rebuildCount());
+            assertEquals(2 * 11f, lv2, 0.001f);
+            assertNotEquals(atk1, atk2);
+            assertNotEquals(def1, def2);
+
+            // 言語切替でタイトル文字列変化 → 幅も再計測
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            assertTrue(cache.update(s));
+            cache.atkTitleWidth(fontB, measurer);
+            cache.defTitleWidth(fontB, measurer);
+            assertEquals(8, calls[0]);
+            // Lv は同一文字列・同一フォントなので再計測しない
+            assertEquals(lv2, cache.lvLabelWidth("Lv", fontB, measurer), 0.001f);
+            assertEquals(8, calls[0]);
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
 }

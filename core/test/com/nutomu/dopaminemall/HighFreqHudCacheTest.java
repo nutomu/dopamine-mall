@@ -142,4 +142,50 @@ public class HighFreqHudCacheTest {
             Localization.setLanguage(prev);
         }
     }
+
+    @Test
+    public void statusBadgeWidthReusesAndInvalidatesOnFontLangAndRem() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            StatusEffect.Kind kind = StatusEffect.KINDS[0];
+            Object fontA = new Object();
+            Object fontB = new Object();
+            final int[] calls = {0};
+            final float[] scale = {8f};
+            MallHudRenderer.TextWidthMeasurer measurer = s -> {
+                calls[0]++;
+                return s.length() * scale[0];
+            };
+
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallHudRenderer.HighFreqHudCache cache = new MallHudRenderer.HighFreqHudCache();
+
+            float w1 = cache.statusBadgeWidth(0, kind, 3, Localization.Language.JAPANESE, fontA, measurer);
+            assertEquals(1, calls[0]);
+            assertEquals((kind.label() + 3).length() * 8f, w1, 0.001f);
+
+            // 静止フレーム: 再計測0回
+            float w2 = cache.statusBadgeWidth(0, kind, 3, Localization.Language.JAPANESE, fontA, measurer);
+            assertEquals(1, calls[0]);
+            assertEquals(w1, w2, 0.001f);
+
+            // 残りターン変化で再計測
+            float wRem = cache.statusBadgeWidth(0, kind, 12, Localization.Language.JAPANESE, fontA, measurer);
+            assertEquals(2, calls[0]);
+            assertNotEquals(w1, wRem);
+
+            // フォント参照変化で再計測
+            scale[0] = 10f;
+            float wFont = cache.statusBadgeWidth(0, kind, 12, Localization.Language.JAPANESE, fontB, measurer);
+            assertEquals(3, calls[0]);
+            assertEquals((kind.label() + 12).length() * 10f, wFont, 0.001f);
+
+            // 言語切替で再計測
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.statusBadgeWidth(0, kind, 12, Localization.Language.ENGLISH, fontB, measurer);
+            assertEquals(4, calls[0]);
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
 }
