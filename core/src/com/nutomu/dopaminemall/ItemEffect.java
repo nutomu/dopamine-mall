@@ -14,7 +14,12 @@ public final class ItemEffect {
         CRIT,
         /** 特効：対象カテゴリの敵にダメージ1.5倍。 */
         SLAYER,
-        /** 2回攻撃：1回の攻撃アクションで2回ヒット判定（効果抽選2回）を行う。当面 1打62.5%×2＝合計125% を維持（Issue #513）。 */
+        /**
+         * 2回攻撃（旧固有効果・セーブ互換のため列挙子を保持、Issue #513）。
+         * 新規武器の初期効果には付与しない（複数回攻撃は合成効果 {@code WEAPON_FOLLOW_UP} のみ）。
+         * @deprecated 既存セーブ互換用。新規付与は {@link #ATTACK_UP} または合成効果を使う。
+         */
+        @Deprecated
         DOUBLE_ATTACK,
         /** 攻撃力アップ：割合（%）で常時攻撃力を上げる（R依存、Issue #513）。 */
         ATTACK_UP
@@ -66,7 +71,11 @@ public final class ItemEffect {
         return new ItemEffect(Kind.SLAYER, targetCategory, 0);
     }
 
-    /** 2回攻撃効果を生成する。 */
+    /**
+     * 2回攻撃効果を生成する（既存セーブ・互換テスト用。Issue #513 以降は新規武器に初期付与しない）。
+     * @deprecated 既存セーブ互換用。
+     */
+    @Deprecated
     public static ItemEffect doubleAttack() {
         return new ItemEffect(Kind.DOUBLE_ATTACK, null, 0);
     }

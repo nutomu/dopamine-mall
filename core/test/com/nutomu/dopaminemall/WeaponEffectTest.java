@@ -89,9 +89,55 @@ public class WeaponEffectTest {
     }
 
     @Test
-    public void doubleAttackScalesFullPerHitAttackAndRunsPostActionHookOncePerTurn() {
+    public void umbrellaAndBatUseAttackUpInsteadOfInnateDoubleAttack() {
         Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
         Item bat = new Item(Item.Kind.BAT, 0, 0);
+        assertFalse(Item.Kind.UMBRELLA.hasInnateDoubleAttack());
+        assertFalse(Item.Kind.BAT.hasInnateDoubleAttack());
+        assertFalse(umbrella.hasDoubleAttack());
+        assertFalse(bat.hasDoubleAttack());
+        assertEquals(10, umbrella.attackUpPercent());
+        assertEquals(16, bat.attackUpPercent());
+        assertEquals(2, umbrella.effectiveAttackBonus());
+        assertEquals(6, bat.effectiveAttackBonus());
+
+        // Lv1（基礎6・Lvボーナス0・強化0・DP100%）：
+        // 傘: (6+2)*1.10 = 8.8（通常1打）
+        float umbrellaAtk = GameRules.playerAttackEffective(6, 1, umbrella, 100f, null);
+        assertEquals(8.8f, umbrellaAtk, 1e-4f);
+        assertEquals(8.8, WeaponCombat.perHitAttack(umbrellaAtk, umbrella), 1e-4);
+
+        // バット(R=32): (6+6)*1.16 = 13.92（通常1打）
+        float batAtk = GameRules.playerAttackEffective(6, 1, bat, 100f, null);
+        assertEquals(13.92f, batAtk, 1e-4f);
+        assertEquals(13.92, WeaponCombat.perHitAttack(batAtk, bat), 1e-4);
+
+        Enemy target = Enemy.spawnMob(Enemy.Kind.DOPAKID_MALE, 0, 0, 1, new FixedRandom(0.5));
+        target.hp = 500;
+        assertEquals(0, target.defense);
+
+        WeaponCombat.ActionOutcome umbrellaOut = WeaponCombat.resolveAttackAction(
+                umbrellaAtk, umbrella, target, 1.0, new FixedRandom(0.5));
+        assertEquals(1, umbrellaOut.hits.size());
+        assertEquals(1, umbrellaOut.landedHits);
+        assertEquals(9, umbrellaOut.totalDamage);
+
+        WeaponCombat.ActionOutcome batOut = WeaponCombat.resolveAttackAction(
+                batAtk, bat, target, 1.0, new FixedRandom(0.5));
+        assertEquals(1, batOut.hits.size());
+        assertEquals(1, batOut.landedHits);
+        assertEquals(14, batOut.totalDamage);
+    }
+
+    @Test
+    public void doubleAttackScalesFullPerHitAttackAndRunsPostActionHookOncePerTurn() {
+        // Issue #513 既存セーブ互換: 明示的に DOUBLE_ATTACK が付いている旧アイテムは引き続き2回攻撃として動作する
+        Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
+        umbrella.effects.clear();
+        umbrella.effects.add(ItemEffect.doubleAttack());
+        Item bat = new Item(Item.Kind.BAT, 0, 0);
+        bat.effects.clear();
+        bat.effects.add(ItemEffect.doubleAttack());
         assertTrue(umbrella.hasDoubleAttack());
         assertTrue(bat.hasDoubleAttack());
         // Issue #203: 武器ボーナス単体には係数を掛けず、R由来の素の値（傘+2 / バット+6）を保持する
@@ -147,7 +193,10 @@ public class WeaponEffectTest {
     @Test
     public void doubleAttackIncludesLevelEnhanceDopamineAndTransferredEffectAndScalesCritFloor() {
         // レベルボーナス(+2 at Lv8)・強化値(+2, 割合方式＋最低+1保証で傘2→3)・ドーパミン補正(+20% at DP150)はすべて0.625の内側に入る（Issue #222）
+        // Issue #513 互換確認: 旧 DOUBLE_ATTACK を明示付与した場合の計算検証
         Item enhancedUmbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
+        enhancedUmbrella.effects.clear();
+        enhancedUmbrella.effects.add(ItemEffect.doubleAttack());
         enhancedUmbrella.enhanceLevel = 2;
         // (基礎6 + Lv8ボーナス2 + 傘強化後3) * 1.20 = 11 * 1.20 = 13.2
         float boostedAtk = GameRules.playerAttackEffective(6, 8, enhancedUmbrella, 150f, null);
@@ -184,18 +233,27 @@ public class WeaponEffectTest {
         float batAtk = GameRules.playerAttackEffective(6, 1, bat, 100f, null);
         float knifeAtk = GameRules.playerAttackEffective(6, 1, knife, 100f, null);
 
-        // HUD 表示: 傘 "5×2", バット "7.5×2", 包丁 "14"
-        assertEquals("5×2", MallHudRenderer.formatAttackDisplay(umbrellaAtk, umbrella));
-        assertEquals("7.5×2", MallHudRenderer.formatAttackDisplay(batAtk, bat));
+        // HUD 表示: 傘 "9" (8.8→9), バット "14" (13.92→14), 包丁 "14"（Issue #513 で固有2回攻撃廃止）
+        assertEquals("9", MallHudRenderer.formatAttackDisplay(umbrellaAtk, umbrella));
+        assertEquals("14", MallHudRenderer.formatAttackDisplay(batAtk, bat));
         assertEquals("14", MallHudRenderer.formatAttackDisplay(knifeAtk, knife));
 
-        // 持ち物詳細: 素の武器ボーナスと 1打62.5%×2・効果抽選2回 の明記（Issue #513）
+        // 持ち物詳細: 素の武器ボーナスと ATTACK_UP(%) の明記
         String umbrellaDesc = MallOverlayRenderer.formatInventoryEffectLine(umbrella);
         assertTrue(umbrellaDesc.contains("攻撃 +2"));
-        assertTrue(umbrellaDesc.contains("2回攻撃(1打62.5%×2・効果抽選2回)"));
+        assertTrue(umbrellaDesc.contains("攻撃力+10%"));
         String batDesc = MallOverlayRenderer.formatInventoryEffectLine(bat);
         assertTrue(batDesc.contains("攻撃 +6"));
-        assertTrue(batDesc.contains("2回攻撃(1打62.5%×2・効果抽選2回)"));
+        assertTrue(batDesc.contains("攻撃力+16%"));
+
+        // 既存セーブ互換: 明示的に DOUBLE_ATTACK が付いている旧アイテムは従来どおり "5×2" / "7.5×2"
+        Item legacyUmbrella = new Item(Item.Kind.UMBRELLA, 0, 0);
+        legacyUmbrella.effects.clear();
+        legacyUmbrella.effects.add(ItemEffect.doubleAttack());
+        float legacyUmbrellaAtk = GameRules.playerAttackEffective(6, 1, legacyUmbrella, 100f, null);
+        assertEquals("5×2", MallHudRenderer.formatAttackDisplay(legacyUmbrellaAtk, legacyUmbrella));
+        assertTrue(MallOverlayRenderer.formatInventoryEffectLine(legacyUmbrella)
+                .contains("2回攻撃(1打62.5%×2・効果抽選2回)"));
     }
 
     @Test
@@ -269,13 +327,15 @@ public class WeaponEffectTest {
         assertEquals("攻撃力+20%", atkUp.label());
         assertEquals("ATTACK_UP:50", atkUp.serializeToken());
 
-        // 武器の攻撃力アップは基礎＋Lv＋武器ボーナスに割合(%)で常時乗る（DP補正・2回攻撃係数とも独立）
+        // 武器の攻撃力アップは基礎＋Lv＋武器ボーナスに割合(%)で常時乗る（DP補正・旧2回攻撃係数とも独立）
         Item bat = new Item(Item.Kind.BAT, 0, 0);
+        bat.effects.clear();
+        bat.effects.add(ItemEffect.doubleAttack());
         bat.effects.add(atkUp);
         // 素: (6 + 6) = 12 → +20% = 14.4 → DP100%でそのまま 14.4
         float atkEff = GameRules.playerAttackEffective(6, 1, bat, 100f, null);
         assertEquals(14.4f, atkEff, 1e-4f);
-        // 2回攻撃(0.625) と組み合わせ可能: 14.4 * 0.625 = 9.0 / 打
+        // 旧2回攻撃(0.625) と組み合わせ可能（互換確認）: 14.4 * 0.625 = 9.0 / 打
         assertEquals(9.0, WeaponCombat.perHitAttack(atkEff, bat), 1e-4);
 
         // 魔改造の効果統合では同種 ATTACK_UP のうち powerRarity が高い方を残す
