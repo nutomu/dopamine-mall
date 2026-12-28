@@ -173,4 +173,14 @@ public class RunRecordTest {
         assertEquals("ボタンでタイトルへ", Localization.t("over.to_title"));
         assertEquals("12,340円", Localization.formatCurrency(12340));
     }
+
+    @Test
+    public void gameOverFontScalesAreIntegerMultiples() {
+        assertEquals(2.0f, MallOverlayRenderer.GAME_OVER_TITLE_SCALE, 0.0001f);
+        assertEquals(1.0f, MallOverlayRenderer.GAME_OVER_STAT_LABEL_SCALE, 0.0001f);
+        assertEquals(1.0f, MallOverlayRenderer.GAME_OVER_STAT_VALUE_SCALE, 0.0001f);
+        assertEquals(1.0f, MallOverlayRenderer.GAME_OVER_GAINED_HEADER_SCALE, 0.0001f);
+        assertEquals(1.0f, MallOverlayRenderer.GAME_OVER_GAINED_ROW_SCALE, 0.0001f);
+        assertEquals(1.0f, MallOverlayRenderer.GAME_OVER_PROMPT_SCALE, 0.0001f);
+    }
 }

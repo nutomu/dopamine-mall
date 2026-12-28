@@ -111,7 +111,7 @@ final class MallOverlayRenderer {
     static final float GAME_OVER_PROMPT_DELAY = 0.55f;
     static final float GAME_OVER_PROMPT_FADE_DURATION = 0.35f;
     static final float GAME_OVER_PROMPT_BLINK_PERIOD = 1.80f;
-    static final float GAME_OVER_TITLE_SCALE = 1.65f;
+    static final float GAME_OVER_TITLE_SCALE = 2.0f;
     static final float GAME_OVER_TITLE_LETTER_SPACING = 10f;
     static final float GAME_OVER_TITLE_OFFSET_Y = 205f;
     static final float GAME_OVER_TITLE_R = 0.92f;
@@ -127,18 +127,18 @@ final class MallOverlayRenderer {
     static final float GAME_OVER_LINE_MAX_ALPHA = 0.90f;
     static final float GAME_OVER_STATS_WIDTH = 780f;
     static final float GAME_OVER_STATS_OFFSET_Y = 82f;
-    static final float GAME_OVER_STAT_LABEL_SCALE = 0.78f;
-    static final float GAME_OVER_STAT_VALUE_SCALE = 1.10f;
+    static final float GAME_OVER_STAT_LABEL_SCALE = 1.0f;
+    static final float GAME_OVER_STAT_VALUE_SCALE = 1.0f;
     static final float GAME_OVER_STAT_LABEL_VALUE_GAP = 32f;
     static final float GAME_OVER_GAINED_OFFSET_Y = -28f;
     static final float GAME_OVER_GAINED_MAX_WIDTH = 860f;
-    static final float GAME_OVER_GAINED_HEADER_SCALE = 0.92f;
-    static final float GAME_OVER_GAINED_ROW_SCALE = 0.85f;
+    static final float GAME_OVER_GAINED_HEADER_SCALE = 1.0f;
+    static final float GAME_OVER_GAINED_ROW_SCALE = 1.0f;
     static final float GAME_OVER_GAINED_HEADER_GAP = 36f;
     static final float GAME_OVER_GAINED_ROW_PITCH = 34f;
     static final int GAME_OVER_GAINED_MAX_NAMES_PER_ROW = 4;
     static final float GAME_OVER_PROMPT_OFFSET_Y = -295f;
-    static final float GAME_OVER_PROMPT_SCALE = 0.92f;
+    static final float GAME_OVER_PROMPT_SCALE = 1.0f;
 
     /** ゲームオーバー本文のフェードインアルファ（0..1）。 */
     static float gameOverContentAlpha(float elapsed) {
@@ -6928,10 +6928,11 @@ final class MallOverlayRenderer {
 
         BitmapFont titleFont = Fonts.font;
         BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont labelFont = Fonts.hudSmallFont;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         if (contentAlpha > 0.001f) {
-            // 1. 「ゲームオーバー」大・字間広め・赤系
+            // 1. 「ゲームオーバー」大・字間広め・赤系（font32 の整数2倍でガタつき防止 / Issue #668）
             float origTitleScaleX = titleFont.getData().scaleX;
             float origTitleScaleY = titleFont.getData().scaleY;
             try {
@@ -6972,12 +6973,9 @@ final class MallOverlayRenderer {
                 float valueY = labelY - GAME_OVER_STAT_LABEL_VALUE_GAP;
                 for (int i = 0; i < statLabels.length; i++) {
                     float colCx = statsLeftX + colW * (i + 0.5f);
-                    hudFont.getData().setScale(
-                            origHudScaleX * GAME_OVER_STAT_LABEL_SCALE,
-                            origHudScaleY * GAME_OVER_STAT_LABEL_SCALE);
-                    hudFont.setColor(UiTheme.TEXT_MUTED.r, UiTheme.TEXT_MUTED.g,
+                    labelFont.setColor(UiTheme.TEXT_MUTED.r, UiTheme.TEXT_MUTED.g,
                             UiTheme.TEXT_MUTED.b, contentAlpha);
-                    drawCentered(hudFont, statLabels[i], colCx, labelY);
+                    drawCentered(labelFont, statLabels[i], colCx, labelY);
 
                     hudFont.getData().setScale(
                             origHudScaleX * GAME_OVER_STAT_VALUE_SCALE,
@@ -7024,6 +7022,7 @@ final class MallOverlayRenderer {
                     }
                 }
             } finally {
+                labelFont.setColor(Color.WHITE);
                 hudFont.getData().setScale(origHudScaleX, origHudScaleY);
                 hudFont.setColor(Color.WHITE);
             }
