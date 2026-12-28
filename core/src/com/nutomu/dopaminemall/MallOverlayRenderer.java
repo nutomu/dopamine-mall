@@ -3534,6 +3534,20 @@ final class MallOverlayRenderer {
         private BitmapFont cachedHeadFont = null;
         private BitmapFont cachedSmallFont = null;
 
+        // グループ名チップ（4スロット）固定配列（Issue #685）
+        private boolean groupChipsValid = false;
+        final String[] groupLabels = new String[QuickActionSelector.SLOT_COUNT];
+        final float[] chipW = new float[QuickActionSelector.SLOT_COUNT];
+
+        // 固定ラベルキャッシュ（Issue #685: lang 変化時のみ再取得）
+        private boolean fixedLabelsValid = false;
+        final String[] skillLabels = new String[QuickActionSelector.DP_SKILL_COUNT];
+        final String[] skillDescs = new String[QuickActionSelector.DP_SKILL_COUNT];
+        String areaItemTitle = "";
+        String areaSkillTitle = "";
+        String cancelLabel = "";
+        String confirmLabel = "";
+
         // 4方向スロット帯（最大12件）固定配列
         private final boolean[] slotValid = new boolean[SLOT_ENTRY_COUNT];
         private final Item.Kind[] slotKinds = new Item.Kind[SLOT_ENTRY_COUNT];
@@ -3627,6 +3641,8 @@ final class MallOverlayRenderer {
                 cachedSmallFont = smallFont;
             }
             if (langChanged) {
+                groupChipsValid = false;
+                fixedLabelsValid = false;
                 invalidateAllSlots();
                 invalidateAllSkills();
                 emptyTitleValid = false;
@@ -3638,7 +3654,11 @@ final class MallOverlayRenderer {
                 skillCostValid = false;
                 unselectedTitleValid = false;
                 unselectedDescValid = false;
+                updateFixedLabels();
                 return;
+            }
+            if (smallFontChanged) {
+                groupChipsValid = false;
             }
             if (headFontChanged || smallFontChanged) {
                 for (int i = 0; i < SLOT_ENTRY_COUNT; i++) {
@@ -3666,6 +3686,33 @@ final class MallOverlayRenderer {
                 skillDescValid = false;
                 unselectedTitleValid = false;
                 unselectedDescValid = false;
+            }
+        }
+
+        void updateFixedLabels() {
+            if (fixedLabelsValid) {
+                return;
+            }
+            fixedLabelsValid = true;
+            skillLabels[0] = Localization.t("quick.dp.hit_and_away");
+            skillLabels[1] = Localization.t("quick.dp.tackle");
+            skillDescs[0] = Localization.t("quick.dp.hit_and_away_desc");
+            skillDescs[1] = Localization.t("quick.dp.tackle_desc");
+            areaItemTitle = Localization.t("quick.area.item");
+            areaSkillTitle = Localization.t("quick.area.skill");
+            cancelLabel = Localization.t("quick.unselected.cancel");
+            confirmLabel = Localization.t("quick.confirm");
+        }
+
+        void updateGroupChips(TextWidthMeasurer smallMeasurer) {
+            if (groupChipsValid) {
+                return;
+            }
+            groupChipsValid = true;
+            for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
+                String label = quickActionSlotGroupLabel(s);
+                groupLabels[s] = label;
+                chipW[s] = smallMeasurer.measure(label) + 26f;
             }
         }
 
@@ -9399,9 +9446,6 @@ final class MallOverlayRenderer {
         boolean selectedItemUsable = selectedItem != null
                 && QuickActionSelector.isItemUsable(selectedItem, equippedWeapon, hasAdjacentTarget);
 
-        String[] skillLabels = quickSkillLabels;
-        skillLabels[0] = Localization.t("quick.dp.hit_and_away");
-        skillLabels[1] = Localization.t("quick.dp.tackle");
         boolean[] skillUsable = quickSkillUsable;
         for (int i = 0; i < QuickActionSelector.DP_SKILL_COUNT; i++) {
             skillUsable[i] = QuickActionSelector.isDpSkillUsable(
@@ -9417,18 +9461,17 @@ final class MallOverlayRenderer {
         TextWidthMeasurer headMeasurer = fontWidthMeasurer(headFont);
         TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
         quickActionCache.updateAssets(Localization.getLanguage(), titleFont, headFont, smallFont);
+        quickActionCache.updateGroupChips(smallMeasurer);
+        String[] skillLabels = quickActionCache.skillLabels;
 
-        // グループ名チップの配置計算（枠線を一部消す位置とテキスト描画で共有・ワーク配列再利用）
-        String[] groupLabels = quickGroupLabels;
+        // グループ名チップの配置計算（枠線を一部消す位置とテキスト描画で共有・キャッシュ再利用）
+        String[] groupLabels = quickActionCache.groupLabels;
         float[] chipX = quickChipX;
         float[] chipY = quickChipY;
-        float[] chipW = quickChipW;
+        float[] chipW = quickActionCache.chipW;
         float chipH = 22f;
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
-            groupLabels[s] = quickActionSlotGroupLabel(s);
-            layout.setText(smallFont, groupLabels[s]);
-            float w = layout.width + 26f;
-            chipW[s] = w;
+            float w = chipW[s];
             float sx = lay.slotX[s];
             float sy = lay.slotY[s];
             float sw = lay.slotW[s];
@@ -9645,9 +9688,9 @@ final class MallOverlayRenderer {
 
         // エリアタイトル（「アイテム」「スキル」のみ。画面タイトルなし）
         headFont.setColor(isItemMode ? QUICK_AREA_ITEM_TITLE_ACTIVE : QUICK_AREA_ITEM_TITLE_DIM);
-        headFont.draw(batch, Localization.t("quick.area.item"), lay.leftX + 24f, lay.leftY + lay.leftH - 18f);
+        headFont.draw(batch, quickActionCache.areaItemTitle, lay.leftX + 24f, lay.leftY + lay.leftH - 18f);
         headFont.setColor(isSkillMode ? QUICK_AREA_SKILL_TITLE_ACTIVE : QUICK_AREA_SKILL_TITLE_DIM);
-        headFont.draw(batch, Localization.t("quick.area.skill"), lay.rightX + 24f, lay.rightY + lay.rightH - 18f);
+        headFont.draw(batch, quickActionCache.areaSkillTitle, lay.rightX + 24f, lay.rightY + lay.rightH - 18f);
 
         // アイテム4スロットの帯テキスト＋枠グループ名
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
@@ -9782,12 +9825,12 @@ final class MallOverlayRenderer {
         if (isItemMode) {
             if (selectedItem == null) {
                 smallFont.setColor(QUICK_AREA_ITEM_TITLE_ACTIVE);
-                smallFont.draw(batch, quickActionSlotGroupLabel(selSlot), lay.detailLeftX, bottomTopY - 24f);
+                smallFont.draw(batch, groupLabels[selSlot], lay.detailLeftX, bottomTopY - 24f);
                 titleFont.setColor(QUICK_TITLE_DISABLED_COLOR);
                 titleFont.draw(batch, quickActionCache.emptyTitle(lay.detailLeftW, titleMeasurer),
                         lay.detailLeftX, bottomTopY - 58f);
                 smallFont.setColor(QUICK_SUB_TEXT_COLOR);
-                smallFont.draw(batch, Localization.t("quick.unselected.cancel"), lay.detailMidX, lay.bottomY + 30f);
+                smallFont.draw(batch, quickActionCache.cancelLabel, lay.detailMidX, lay.bottomY + 30f);
             } else {
                 smallFont.setColor(QUICK_AREA_ITEM_TITLE_ACTIVE);
                 smallFont.draw(batch, selectedItem.kind.category().label(), lay.detailLeftX, bottomTopY - 24f);
@@ -9813,12 +9856,9 @@ final class MallOverlayRenderer {
             }
         } else if (isSkillMode) {
             // スキル選択時：上段のカテゴリ重複タグは出さず空欄（将来の系統表示用）
-            String skillTitle = (selSkill == QuickActionSelector.DP_SKILL_HIT_AND_AWAY)
-                    ? Localization.t("quick.dp.hit_and_away")
-                    : Localization.t("quick.dp.tackle");
-            String skillDesc = (selSkill == QuickActionSelector.DP_SKILL_HIT_AND_AWAY)
-                    ? Localization.t("quick.dp.hit_and_away_desc")
-                    : Localization.t("quick.dp.tackle_desc");
+            int skillSlot = (selSkill == QuickActionSelector.DP_SKILL_HIT_AND_AWAY) ? 0 : 1;
+            String skillTitle = skillLabels[skillSlot];
+            String skillDesc = quickActionCache.skillDescs[skillSlot];
             quickActionCache.updateSkillTitle(selSkill, skillTitle, titleFont, headFont,
                     lay.detailLeftW, titleMeasurer, headMeasurer);
             BitmapFont nameFont = quickActionCache.skillDetailFont;
@@ -9847,14 +9887,14 @@ final class MallOverlayRenderer {
             headFont.draw(batch, unselectedLayout, lay.detailMidX, bottomTopY - 24f);
 
             smallFont.setColor(QUICK_SUB_TEXT_COLOR);
-            smallFont.draw(batch, Localization.t("quick.unselected.cancel"), lay.detailMidX, lay.bottomY + 30f);
+            smallFont.draw(batch, quickActionCache.cancelLabel, lay.detailMidX, lay.bottomY + 30f);
         }
 
         // A 決定ボタンテキスト
         headFont.setColor(selUsable ? QUICK_SLOT_INK_DARK : QUICK_CONFIRM_DIM_TEXT);
         drawCentered(headFont, "A", lay.confirmCx, lay.confirmCy + headFont.getCapHeight() / 2f);
         headFont.setColor(selUsable ? Color.WHITE : QUICK_CONFIRM_DIM_TEXT);
-        headFont.draw(batch, Localization.t("quick.confirm"),
+        headFont.draw(batch, quickActionCache.confirmLabel,
                 lay.confirmCx + lay.confirmR + 12f, lay.confirmCy + headFont.getCapHeight() / 2f);
 
         titleFont.setColor(Color.WHITE);

@@ -607,6 +607,96 @@ public class OverlayAllocReuseTest {
     }
 
     @Test
+    public void quickActionRenderCacheCachesGroupChipsAndFixedLabels() {
+        MallOverlayRenderer.QuickActionRenderCache cache = new MallOverlayRenderer.QuickActionRenderCache();
+        BitmapFont titleFont = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont headFont = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+        final int[] smallCalls = new int[1];
+        final float[] charW = new float[] { 8f };
+        MallOverlayRenderer.TextWidthMeasurer smallM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                smallCalls[0]++;
+                return text.length() * charW[0];
+            }
+        };
+
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            cache.updateAssets(Localization.getLanguage(), titleFont, headFont, smallFontA);
+            cache.updateGroupChips(smallM);
+
+            assertEquals("初回で4スロット分の幅計測", 4, smallCalls[0]);
+            String[] jpGroupLabels = new String[QuickActionSelector.SLOT_COUNT];
+            float[] jpChipW = new float[QuickActionSelector.SLOT_COUNT];
+            for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
+                jpGroupLabels[s] = cache.groupLabels[s];
+                jpChipW[s] = cache.chipW[s];
+                assertEquals(MallOverlayRenderer.quickActionSlotGroupLabel(s), jpGroupLabels[s]);
+                assertEquals(jpGroupLabels[s].length() * 8f + 26f, jpChipW[s], 0.001f);
+            }
+            String jpAreaItem = cache.areaItemTitle;
+            String jpAreaSkill = cache.areaSkillTitle;
+            String jpSkill0 = cache.skillLabels[0];
+            String jpSkill1 = cache.skillLabels[1];
+            String jpSkillDesc0 = cache.skillDescs[0];
+            String jpSkillDesc1 = cache.skillDescs[1];
+            String jpCancel = cache.cancelLabel;
+            String jpConfirm = cache.confirmLabel;
+            assertEquals(Localization.t("quick.area.item"), jpAreaItem);
+            assertEquals(Localization.t("quick.area.skill"), jpAreaSkill);
+            assertEquals(Localization.t("quick.dp.hit_and_away"), jpSkill0);
+            assertEquals(Localization.t("quick.dp.tackle"), jpSkill1);
+            assertEquals(Localization.t("quick.dp.hit_and_away_desc"), jpSkillDesc0);
+            assertEquals(Localization.t("quick.dp.tackle_desc"), jpSkillDesc1);
+            assertEquals(Localization.t("quick.unselected.cancel"), jpCancel);
+            assertEquals(Localization.t("quick.confirm"), jpConfirm);
+
+            // 静止フレーム：再計測0回・参照再利用
+            cache.updateAssets(Localization.getLanguage(), titleFont, headFont, smallFontA);
+            cache.updateGroupChips(smallM);
+            assertEquals("静止フレームで再計測0回", 4, smallCalls[0]);
+            for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
+                assertSame(jpGroupLabels[s], cache.groupLabels[s]);
+            }
+            assertSame(jpAreaItem, cache.areaItemTitle);
+            assertSame(jpConfirm, cache.confirmLabel);
+
+            // smallFont差し替え：グループチップのみ再計測、固定ラベルは維持
+            charW[0] = 10f;
+            cache.updateAssets(Localization.getLanguage(), titleFont, headFont, smallFontB);
+            cache.updateGroupChips(smallM);
+            assertEquals("smallFont差し替えで4スロット再計測", 8, smallCalls[0]);
+            assertEquals(jpGroupLabels[0].length() * 10f + 26f, cache.chipW[0], 0.001f);
+            assertSame(jpAreaItem, cache.areaItemTitle);
+            assertSame(jpCancel, cache.cancelLabel);
+
+            // 言語切替：グループチップ・固定ラベルともに無効化＆更新
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), titleFont, headFont, smallFontB);
+            cache.updateGroupChips(smallM);
+            assertEquals("言語切替で4スロット再計測", 12, smallCalls[0]);
+            assertEquals(MallOverlayRenderer.quickActionSlotGroupLabel(0), cache.groupLabels[0]);
+            assertEquals(Localization.t("quick.area.item"), cache.areaItemTitle);
+            assertEquals(Localization.t("quick.area.skill"), cache.areaSkillTitle);
+            assertEquals(Localization.t("quick.dp.hit_and_away"), cache.skillLabels[0]);
+            assertEquals(Localization.t("quick.dp.tackle"), cache.skillLabels[1]);
+            assertEquals(Localization.t("quick.dp.hit_and_away_desc"), cache.skillDescs[0]);
+            assertEquals(Localization.t("quick.dp.tackle_desc"), cache.skillDescs[1]);
+            assertEquals(Localization.t("quick.unselected.cancel"), cache.cancelLabel);
+            assertEquals(Localization.t("quick.confirm"), cache.confirmLabel);
+            assertFalse("言語切替でareaItemTitleが変化", jpAreaItem.equals(cache.areaItemTitle));
+            assertFalse("言語切替でconfirmLabelが変化", jpConfirm.equals(cache.confirmLabel));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
+
+    @Test
     public void encyclopediaRenderCacheReusesOnStaticFrameAndInvalidatesOnMutations() {
         MallOverlayRenderer.EncyclopediaRenderCache cache = new MallOverlayRenderer.EncyclopediaRenderCache();
         BitmapFont hudFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
