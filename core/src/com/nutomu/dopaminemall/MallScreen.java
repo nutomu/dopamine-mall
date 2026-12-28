@@ -2162,8 +2162,8 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * Aボタン（決定／攻撃／話す／待機）の優先順位を解決する（Issue #314, #327, #332）。
-     * 優先順位：メッセージ送り → 階段確認 → 正面の敵への攻撃 → 正面NPCと話す → ショップ → 正面カートへの攻撃 → 1ターン待機。
+     * Aボタン（決定／攻撃／話す／待機）の優先順位を解決する（Issue #314, #327, #332, #666）。
+     * 優先順位：メッセージ送り → 階段確認 → 正面の敵への攻撃 → 正面NPCと話す → 正面カートへの攻撃 → ショップ → 1ターン待機。
      */
     static ConfirmAction resolveConfirmAction(
             boolean hasPendingMessages,
@@ -2184,11 +2184,11 @@ public class MallScreen implements Screen, InputProcessor {
         if (npcInFront) {
             return ConfirmAction.NPC;
         }
-        if (shopAvailable) {
-            return ConfirmAction.SHOP;
-        }
         if (cartInFront) {
             return ConfirmAction.ATTACK;
+        }
+        if (shopAvailable) {
+            return ConfirmAction.SHOP;
         }
         return ConfirmAction.WAIT;
     }
@@ -9425,8 +9425,8 @@ public class MallScreen implements Screen, InputProcessor {
             recordLastAction("wait", waitTurn());
             return true;
         }
-        // Aボタン（キーボードはM／Enter、Fire TVは中央ボタン）：決定／攻撃／話す／待機に一本化（Issue #314, #327, #332）。
-        // 優先順位：メッセージ送り → 階段確認 → 正面の敵への攻撃 → 正面NPCと話す → ショップ → 正面カートへの攻撃 → 1ターン待機。
+        // Aボタン（キーボードはM／Enter、Fire TVは中央ボタン）：決定／攻撃／話す／待機に一本化（Issue #314, #327, #332, #666）。
+        // 優先順位：メッセージ送り → 階段確認 → 正面の敵への攻撃 → 正面NPCと話す → 正面カートへの攻撃 → ショップ → 1ターン待機。
         if (keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.M
                 || keycode == Input.Keys.ENTER || keycode == Input.Keys.CENTER
                 || keycode == Input.Keys.DPAD_CENTER) {
