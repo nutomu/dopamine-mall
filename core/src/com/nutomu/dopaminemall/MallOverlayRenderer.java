@@ -3576,6 +3576,122 @@ final class MallOverlayRenderer {
 
     private final StatusBreakdownRenderCache statusBreakdownCache = new StatusBreakdownRenderCache();
 
+    /**
+     * ショップメニュー描画キャッシュ（Issue #647）。
+     * {@code shopMenuGeometry()} はカメラ位置依存の軽量算術でタップ判定と共通のため対象外とし、
+     * ヘッダー部（所持金・持ち物数）とタイトル＆行データ部でダーティ判定を分離して保持する。
+     * {@code selectedIndex} および購入可否は色決定のみに効くためキー外。
+     */
+    static final class ShopMenuRenderCache {
+        private Localization.Language lang = null;
+        private BitmapFont cachedHudFont = null;
+
+        // ヘッダー部: playerGold / inventorySize / lang
+        private boolean headerValid = false;
+        private int cachedPlayerGold = Integer.MIN_VALUE;
+        private int cachedInventorySize = Integer.MIN_VALUE;
+        String headerText = "";
+
+        // タイトル＆行データ部: kind / floorEvent / entries(件数＋要素参照) / lang / hudFont
+        private boolean contentValid = false;
+        private ShopMenu.Kind cachedKind = null;
+        private FloorEvent cachedFloorEvent = null;
+        private int cachedEntryCount = -1;
+        private ShopMenu.Entry[] cachedEntries = new ShopMenu.Entry[8];
+
+        String titleText = "";
+        int rowCount = 0;
+        String[] rowTexts = new String[8];
+        int[] rowPrices = new int[8];
+        String[] rowPriceTexts = new String[8];
+        float[] rowPriceWidths = new float[8];
+
+        void updateAssets(Localization.Language currentLang, BitmapFont hudFont) {
+            if (lang != currentLang) {
+                lang = currentLang;
+                cachedHudFont = null;
+                headerValid = false;
+                contentValid = false;
+            }
+            if (cachedHudFont != hudFont) {
+                cachedHudFont = hudFont;
+                contentValid = false;
+            }
+        }
+
+        void updateHeader(int playerGold, int inventorySize) {
+            if (headerValid && cachedPlayerGold == playerGold && cachedInventorySize == inventorySize) {
+                return;
+            }
+            headerValid = true;
+            cachedPlayerGold = playerGold;
+            cachedInventorySize = inventorySize;
+            headerText = Localization.t("shop.header",
+                    Localization.formatCurrency(playerGold), inventorySize, MallScreen.MAX_INVENTORY);
+        }
+
+        private void ensureCapacity(int size) {
+            if (size <= cachedEntries.length) {
+                return;
+            }
+            int newCap = Math.max(size, cachedEntries.length * 2);
+            cachedEntries = new ShopMenu.Entry[newCap];
+            rowTexts = new String[newCap];
+            rowPrices = new int[newCap];
+            rowPriceTexts = new String[newCap];
+            rowPriceWidths = new float[newCap];
+        }
+
+        private boolean entriesMatch(List<ShopMenu.Entry> entries) {
+            int sz = entries.size();
+            if (sz != cachedEntryCount) {
+                return false;
+            }
+            for (int i = 0; i < sz; i++) {
+                if (cachedEntries[i] != entries.get(i)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        void updateContent(ShopMenu.Kind kind, FloorEvent floorEvent,
+                           List<ShopMenu.Entry> entries, TextWidthMeasurer hudMeasurer) {
+            if (contentValid && cachedKind == kind && cachedFloorEvent == floorEvent
+                    && entriesMatch(entries)) {
+                return;
+            }
+            contentValid = true;
+            cachedKind = kind;
+            cachedFloorEvent = floorEvent;
+            titleText = kind.title()
+                    + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
+
+            int sz = entries.size();
+            ensureCapacity(sz);
+            cachedEntryCount = sz;
+            rowCount = sz;
+            for (int i = 0; i < sz; i++) {
+                ShopMenu.Entry entry = entries.get(i);
+                cachedEntries[i] = entry;
+                int price = entry.effectivePrice(floorEvent);
+                String desc = shopEntryDescription(entry);
+                rowTexts[i] = entry.label() + "  -  " + desc;
+                rowPrices[i] = price;
+                String priceText = Localization.formatCurrency(price);
+                rowPriceTexts[i] = priceText;
+                rowPriceWidths[i] = hudMeasurer.measure(priceText);
+            }
+            for (int i = sz; i < cachedEntries.length; i++) {
+                cachedEntries[i] = null;
+                rowTexts[i] = null;
+                rowPriceTexts[i] = null;
+            }
+        }
+    }
+
+    private final ShopMenuRenderCache shopMenuCache = new ShopMenuRenderCache();
+
     /** 持ち物一覧：トルネコ式のオーバーレイ表示（装備中＋持ち物の統合ビュー、行頭[E]統一、右上にHP表示。Issue #182 / #482 / #483）。 */
     void drawInventory(List<Item> inventory, int bagCount, int selectedItem,
                        Item equippedWeapon, Item equippedArmor,
@@ -3919,31 +4035,28 @@ final class MallOverlayRenderer {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        shopMenuCache.updateAssets(Localization.getLanguage(), hudFont);
+        shopMenuCache.updateHeader(playerGold, inventorySize);
+        shopMenuCache.updateContent(kind, floorEvent, entries, fontWidthMeasurer(hudFont));
+
         hudFont.setColor(UiTheme.SELECT_TEXT);
-        String title = kind.title()
-                + (floorEvent == FloorEvent.SALE ? Localization.t("shop.sale_tag") : "");
-        hudFont.draw(batch, title, x0 + MENU_PAD_X, y0 - 24f);
+        hudFont.draw(batch, shopMenuCache.titleText, x0 + MENU_PAD_X, y0 - 24f);
         smallFont.setColor(UiTheme.GOLD_TEXT);
-        smallFont.draw(batch, Localization.t("shop.header",
-                Localization.formatCurrency(playerGold), inventorySize, MallScreen.MAX_INVENTORY), x0 + MENU_PAD_X, y0 - 56f);
+        smallFont.draw(batch, shopMenuCache.headerText, x0 + MENU_PAD_X, y0 - 56f);
 
         float textX = x0 + MENU_TEXT_X_OFFSET;
-        for (int i = 0; i < entries.size(); i++) {
+        for (int i = 0; i < shopMenuCache.rowCount; i++) {
             float rowY = shopMenuRowBaseline(y0, lineH, i);
-            ShopMenu.Entry entry = entries.get(i);
-            int price = entry.effectivePrice(floorEvent);
+            int price = shopMenuCache.rowPrices[i];
             boolean canAfford = playerGold >= price;
-            String desc = shopEntryDescription(entry);
-            String rowText = entry.label() + "  -  " + desc;
             hudFont.setColor(canAfford
                     ? UiTheme.rowTextColor(i == selectedIndex, false, false, false)
                     : UiTheme.TEXT_DISABLED);
-            hudFont.draw(batch, rowText, textX, rowY);
+            hudFont.draw(batch, shopMenuCache.rowTexts[i], textX, rowY);
 
-            String priceText = Localization.formatCurrency(price);
-            layout.setText(hudFont, priceText);
             hudFont.setColor(canAfford ? UiTheme.GOLD_TEXT : UiTheme.DANGER_TEXT);
-            hudFont.draw(batch, priceText, x0 + panelW - MENU_PAD_X - layout.width, rowY);
+            hudFont.draw(batch, shopMenuCache.rowPriceTexts[i],
+                    x0 + panelW - MENU_PAD_X - shopMenuCache.rowPriceWidths[i], rowY);
         }
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);

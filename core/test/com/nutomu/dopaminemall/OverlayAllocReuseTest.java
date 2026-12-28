@@ -836,4 +836,108 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void shopMenuRenderCacheReusesAndInvalidates() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallOverlayRenderer.ShopMenuRenderCache cache =
+                    new MallOverlayRenderer.ShopMenuRenderCache();
+            BitmapFont hudFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont hudFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            final int[] calls = {0};
+            MallOverlayRenderer.TextWidthMeasurer hudM = s -> {
+                calls[0]++;
+                return s.length() * 9f;
+            };
+
+            List<ShopMenu.Entry> vending = ShopMenu.entriesFor(ShopMenu.Kind.VENDING);
+            List<ShopMenu.Entry> foodCourt = ShopMenu.entriesFor(ShopMenu.Kind.FOOD_COURT);
+
+            // 初回フレーム
+            cache.updateAssets(Localization.getLanguage(), hudFontA);
+            cache.updateHeader(500, 3);
+            cache.updateContent(ShopMenu.Kind.VENDING, FloorEvent.NONE, vending, hudM);
+
+            String title1 = cache.titleText;
+            String header1 = cache.headerText;
+            String row0_1 = cache.rowTexts[0];
+            String priceText0_1 = cache.rowPriceTexts[0];
+            int price0_1 = cache.rowPrices[0];
+            float priceW0_1 = cache.rowPriceWidths[0];
+            String[] rowArr1 = cache.rowTexts;
+            int after1 = calls[0];
+            assertEquals(vending.size(), cache.rowCount);
+            assertEquals(vending.size(), after1);
+            assertTrue(priceW0_1 > 0f);
+
+            // 静止フレーム：再計測0回・同一参照再利用
+            cache.updateAssets(Localization.getLanguage(), hudFontA);
+            cache.updateHeader(500, 3);
+            cache.updateContent(ShopMenu.Kind.VENDING, FloorEvent.NONE, vending, hudM);
+            assertSame(title1, cache.titleText);
+            assertSame(header1, cache.headerText);
+            assertSame(rowArr1, cache.rowTexts);
+            assertSame(row0_1, cache.rowTexts[0]);
+            assertSame(priceText0_1, cache.rowPriceTexts[0]);
+            assertEquals("静止フレームで価格幅再計測0回", after1, calls[0]);
+
+            // 所持金・持ち物数のみ変化（購入後想定）：ヘッダーだけ更新し、行データ部は再計測0回
+            cache.updateHeader(400, 4);
+            cache.updateContent(ShopMenu.Kind.VENDING, FloorEvent.NONE, vending, hudM);
+            assertFalse("所持金・持ち物数変化でヘッダーが更新されること", header1.equals(cache.headerText));
+            assertSame(row0_1, cache.rowTexts[0]);
+            assertEquals("ヘッダー更新のみで行データの再計測0回", after1, calls[0]);
+
+            // floorEvent 変化（SALE）：タイトル（セール表記）と価格・価格幅が更新されること
+            int beforeSale = calls[0];
+            cache.updateContent(ShopMenu.Kind.VENDING, FloorEvent.SALE, vending, hudM);
+            assertTrue("SALE切替で価格幅が再計測されること", calls[0] > beforeSale);
+            assertFalse("SALE切替でタイトルが更新されること", title1.equals(cache.titleText));
+            assertTrue("SALE価格が元価格以下であること", cache.rowPrices[0] <= price0_1);
+
+            // kind 変化（VENDING -> FOOD_COURT）
+            int beforeKind = calls[0];
+            cache.updateContent(ShopMenu.Kind.FOOD_COURT, FloorEvent.NONE, foodCourt, hudM);
+            assertEquals(foodCourt.size(), cache.rowCount);
+            assertTrue("kind切替で再計測されること", calls[0] > beforeKind);
+            assertFalse("kind切替でタイトルが変わること", title1.equals(cache.titleText));
+
+            // entries 要素差し替え（同じ件数でも要素参照が違えば無効化）
+            java.util.List<ShopMenu.Entry> swapped = new java.util.ArrayList<>(vending);
+            if (swapped.size() >= 2) {
+                ShopMenu.Entry first = swapped.get(0);
+                swapped.set(0, swapped.get(1));
+                swapped.set(1, first);
+                cache.updateContent(ShopMenu.Kind.VENDING, FloorEvent.NONE, vending, hudM);
+                String firstBeforeSwap = cache.rowTexts[0];
+                int beforeSwap = calls[0];
+                cache.updateContent(ShopMenu.Kind.VENDING, FloorEvent.NONE, swapped, hudM);
+                assertTrue("entries要素差し替えで再計測されること", calls[0] > beforeSwap);
+                assertFalse("entries要素差し替えで行テキストが更新されること",
+                        firstBeforeSwap.equals(cache.rowTexts[0]));
+            }
+
+            // hudFont 参照変化でコンテンツ無効化
+            cache.updateAssets(Localization.getLanguage(), hudFontB);
+            int beforeFont = calls[0];
+            cache.updateContent(ShopMenu.Kind.VENDING, FloorEvent.NONE, vending, hudM);
+            assertTrue("hudFont参照変化で再計測されること", calls[0] > beforeFont);
+
+            // 言語切替でヘッダー・タイトル・行テキスト・価格幅がすべて無効化
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            String titleJa = cache.titleText;
+            String headerJa = cache.headerText;
+            cache.updateAssets(Localization.getLanguage(), hudFontB);
+            cache.updateHeader(400, 4);
+            int beforeLang = calls[0];
+            cache.updateContent(ShopMenu.Kind.VENDING, FloorEvent.NONE, vending, hudM);
+            assertTrue("言語切替で再計測されること", calls[0] > beforeLang);
+            assertFalse("言語切替でタイトルが切り替わること", titleJa.equals(cache.titleText));
+            assertFalse("言語切替でヘッダーが切り替わること", headerJa.equals(cache.headerText));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
