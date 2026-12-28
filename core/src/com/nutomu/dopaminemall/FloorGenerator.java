@@ -1576,14 +1576,17 @@ public class FloorGenerator {
     static int decorateBoutiqueInterior(Floor floor, int ix0, int iy0, int ix1, int iy1,
             Random random) {
         // 候補順：服ラックとマネキンは核なので優先。バッグ棚／靴棚は順序を入れ替える。
-        String[] keys = BOUTIQUE_OBJECT_KEYS.clone();
-        int[] widths = BOUTIQUE_OBJECT_WIDTHS.clone();
-        boolean[] island = BOUTIQUE_OBJECT_ISLAND.clone();
+        // GWT は配列の clone() に対応していないため System.arraycopy で複製する（Issue #672）。
+        String[] keys = new String[BOUTIQUE_OBJECT_KEYS.length];
+        System.arraycopy(BOUTIQUE_OBJECT_KEYS, 0, keys, 0, keys.length);
+        int[] widths = new int[BOUTIQUE_OBJECT_WIDTHS.length];
+        System.arraycopy(BOUTIQUE_OBJECT_WIDTHS, 0, widths, 0, widths.length);
         if (!random.nextBoolean()) {
             String tk = keys[3]; keys[3] = keys[4]; keys[4] = tk;
             int tw = widths[3]; widths[3] = widths[4]; widths[4] = tw;
         }
-        return decorateShopInterior(floor, ix0, iy0, ix1, iy1, random, keys, widths, island);
+        return decorateShopInterior(floor, ix0, iy0, ix1, iy1, random,
+                keys, widths, BOUTIQUE_OBJECT_ISLAND);
     }
 
     /**
