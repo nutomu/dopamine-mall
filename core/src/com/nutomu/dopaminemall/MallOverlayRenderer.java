@@ -3692,7 +3692,7 @@ final class MallOverlayRenderer {
 
     private final ShopMenuRenderCache shopMenuCache = new ShopMenuRenderCache();
 
-    /** 魔改造ショップのフローチャート・魔改造済バッジ・詳細枠描画用キャッシュ（Issue #651 / #655）。 */
+    /** 魔改造ショップのフローチャート・魔改造済バッジ・詳細枠・修理画面描画用キャッシュ（Issue #651 / #655 / #657）。 */
     static final class CustomShopRenderCache {
         private static final String[] FLOW_TITLE_KEYS = {
             "custom.flow_1",
@@ -3703,6 +3703,7 @@ final class MallOverlayRenderer {
 
         private Localization.Language lang = null;
         private BitmapFont cachedSmallFont = null;
+        private BitmapFont cachedHudFont = null;
 
         // フローチャート部: lang / smallFont / panelW / 正規化後 val1〜val4
         private boolean flowchartValid = false;
@@ -3740,6 +3741,36 @@ final class MallOverlayRenderer {
         String detailComboLine = "";
         String detailMetaLine = "";
 
+        // 修理画面部（Issue #657）: 装備タグ/prefix幅・可視行テキスト・費用/セール/所持金
+        private boolean repairPrefixValid = false;
+        String repairEquippedTag = "";
+        float repairPrefixW = 0f;
+
+        private boolean repairRowsValid = false;
+        private float repairRowsPanelW = Float.NaN;
+        private int repairRowsCount = 0;
+        private final Item.Kind[] repairRowKinds = new Item.Kind[CUSTOM_REPAIR_VISIBLE_ROWS];
+        private final int[] repairRowEnhance = new int[CUSTOM_REPAIR_VISIBLE_ROWS];
+        private final int[] repairRowCounts = new int[CUSTOM_REPAIR_VISIBLE_ROWS];
+        private final boolean[] repairRowCustomized = new boolean[CUSTOM_REPAIR_VISIBLE_ROWS];
+        final String[] repairRowTexts = new String[CUSTOM_REPAIR_VISIBLE_ROWS];
+
+        private boolean repairCostValid = false;
+        private int repairCachedFee = 0;
+        private int repairCachedRawFee = 0;
+        private boolean repairCachedIsSale = false;
+        private int repairCachedPlayerGold = 0;
+        private int repairCachedEnhanceLevel = 0;
+        String repairFeeStr = "";
+        float repairFeeWidth = 0f;
+        String repairSaleInline = "";
+        String repairRegText = "";
+        float repairRegPrefixWidth = 0f;
+        float repairRegPriceWidth = 0f;
+        String repairRestoreNote = "";
+        String repairGoldStr = "";
+        float repairGoldWidth = 0f;
+
         private static String normalizeVal(String val) {
             return (val != null && !val.isEmpty()) ? val : "-";
         }
@@ -3752,16 +3783,135 @@ final class MallOverlayRenderer {
             if (lang != currentLang) {
                 lang = currentLang;
                 cachedSmallFont = null;
+                cachedHudFont = null;
                 flowchartValid = false;
                 badgeValid = false;
                 detailValid = false;
+                repairPrefixValid = false;
+                repairRowsValid = false;
+                repairCostValid = false;
             }
             if (cachedSmallFont != smallFont) {
                 cachedSmallFont = smallFont;
                 flowchartValid = false;
                 badgeValid = false;
                 detailValid = false;
+                repairCostValid = false;
             }
+        }
+
+        void updateHudFont(BitmapFont hudFont) {
+            if (cachedHudFont != hudFont) {
+                cachedHudFont = hudFont;
+                repairPrefixValid = false;
+                repairRowsValid = false;
+                repairCostValid = false;
+            }
+        }
+
+        /**
+         * 魔改造ショップ修理画面の装備タグと prefix 幅をキャッシュ更新する（Issue #657）。
+         */
+        void updateRepairPrefix(TextWidthMeasurer hudMeasurer) {
+            if (repairPrefixValid) {
+                return;
+            }
+            repairPrefixValid = true;
+            repairEquippedTag = Localization.t("npc.tag_equipped");
+            repairPrefixW = hudMeasurer.measure(repairEquippedTag + " ");
+            repairRowsValid = false;
+        }
+
+        /**
+         * 魔改造ショップ修理画面の可視行テキストをキャッシュ更新する（Issue #657）。
+         * 修理で enhanceLevel が変わり得るため、各行の kind / enhanceLevel / count / customized をキーに含める。
+         * equipped と選択状態は描画側で色/表示分岐のみに使うためキー外。
+         */
+        void updateRepairRows(float panelW, List<Item> repairable, int start, int end,
+                              TextWidthMeasurer hudMeasurer) {
+            int count = Math.max(0, Math.min(CUSTOM_REPAIR_VISIBLE_ROWS, end - start));
+            boolean match = repairRowsValid
+                    && repairRowsPanelW == panelW
+                    && repairRowsCount == count;
+            if (match) {
+                for (int r = 0; r < count; r++) {
+                    Item it = repairable.get(start + r);
+                    boolean customized = CustomShop.isCustomized(it);
+                    if (repairRowKinds[r] != it.kind
+                            || repairRowEnhance[r] != it.enhanceLevel
+                            || repairRowCounts[r] != it.count
+                            || repairRowCustomized[r] != customized) {
+                        match = false;
+                        break;
+                    }
+                }
+            }
+            if (match) {
+                return;
+            }
+            repairRowsValid = true;
+            repairRowsPanelW = panelW;
+            repairRowsCount = count;
+            for (int r = 0; r < count; r++) {
+                Item it = repairable.get(start + r);
+                boolean customized = CustomShop.isCustomized(it);
+                repairRowKinds[r] = it.kind;
+                repairRowEnhance[r] = it.enhanceLevel;
+                repairRowCounts[r] = it.count;
+                repairRowCustomized[r] = customized;
+                float maxBodyW = npcMenuBodyMaxWidth(panelW, repairPrefixW) - (customized ? 86f : 0f);
+                repairRowTexts[r] = formatNpcItemRowText(it, "", maxBodyW, hudMeasurer);
+            }
+            for (int r = count; r < CUSTOM_REPAIR_VISIBLE_ROWS; r++) {
+                repairRowKinds[r] = null;
+                repairRowEnhance[r] = 0;
+                repairRowCounts[r] = 0;
+                repairRowCustomized[r] = false;
+                repairRowTexts[r] = "";
+            }
+        }
+
+        /**
+         * 魔改造ショップ修理画面の費用・セール表示・補足・所持金文字列と幅をキャッシュ更新する（Issue #657）。
+         * canRepair は色・ボタン状態のみなのでキー外。
+         */
+        void updateRepairCost(int repairFee, int rawFee, boolean isSale, int playerGold, int enhanceLevel,
+                              TextWidthMeasurer hudMeasurer, TextWidthMeasurer smallMeasurer) {
+            if (repairCostValid
+                    && repairCachedFee == repairFee
+                    && repairCachedRawFee == rawFee
+                    && repairCachedIsSale == isSale
+                    && repairCachedPlayerGold == playerGold
+                    && repairCachedEnhanceLevel == enhanceLevel) {
+                return;
+            }
+            repairCostValid = true;
+            repairCachedFee = repairFee;
+            repairCachedRawFee = rawFee;
+            repairCachedIsSale = isSale;
+            repairCachedPlayerGold = playerGold;
+            repairCachedEnhanceLevel = enhanceLevel;
+
+            repairFeeStr = Localization.formatCurrency(repairFee);
+            if (isSale) {
+                repairFeeWidth = hudMeasurer.measure(repairFeeStr);
+                repairSaleInline = Localization.t("custom.sale_inline");
+                String regPrefix = Localization.t("custom.regular_price_label") + " ";
+                String regPrice = Localization.formatCurrency(rawFee);
+                repairRegText = regPrefix + regPrice;
+                repairRegPrefixWidth = smallMeasurer.measure(regPrefix);
+                repairRegPriceWidth = smallMeasurer.measure(regPrice);
+            } else {
+                repairFeeWidth = 0f;
+                repairSaleInline = "";
+                repairRegText = "";
+                repairRegPrefixWidth = 0f;
+                repairRegPriceWidth = 0f;
+            }
+            repairRestoreNote = Localization.t("custom.repair_restore_note",
+                    Item.formatEnhanceSigned(enhanceLevel));
+            repairGoldStr = Localization.t("custom.confirm_gold", Localization.formatCurrency(playerGold));
+            repairGoldWidth = smallMeasurer.measure(repairGoldStr);
         }
 
         void updateFlowchart(float panelW, String val1, String val2, String val3, String val4,
@@ -5277,17 +5427,23 @@ final class MallOverlayRenderer {
             hudFont.draw(batch, Localization.t("custom.repair_empty"), textX, y0 - 110f);
         } else {
             TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
-            String equippedTag = Localization.t("npc.tag_equipped");
-            float prefixW = listMeasurer.measure(equippedTag + " ");
+            TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+            customShopCache.updateAssets(Localization.getLanguage(), smallFont);
+            customShopCache.updateHudFont(hudFont);
+            customShopCache.updateRepairPrefix(listMeasurer);
+            customShopCache.updateRepairRows(panelW, repairable, start, end, listMeasurer);
+
+            String equippedTag = customShopCache.repairEquippedTag;
+            float prefixW = customShopCache.repairPrefixW;
             for (int i = start; i < end; i++) {
                 Item it = repairable.get(i);
-                float ry = customListRowY(y0, false, i - start);
+                int visRow = i - start;
+                float ry = customListRowY(y0, false, visRow);
                 float baseline = ry + CUSTOM_LIST_ROW_H * 0.5f + hudFont.getCapHeight() * 0.5f;
                 boolean isSel = (i == sel);
                 boolean equipped = (it == equippedWeapon || it == equippedArmor);
                 boolean customized = CustomShop.isCustomized(it);
-                float maxBodyW = npcMenuBodyMaxWidth(panelW, prefixW) - (customized ? 86f : 0f);
-                String rowText = formatNpcItemRowText(it, "", maxBodyW, listMeasurer);
+                String rowText = customShopCache.repairRowTexts[visRow];
                 // 修理一覧は劣化装備の閲覧・選択用リストで全行選択可能（費用不足は下部ボタン非活性、Issue #506）
                 if (equipped) {
                     hudFont.setColor(UiTheme.equippedMarkerColor(true));
@@ -5303,36 +5459,31 @@ final class MallOverlayRenderer {
 
             // 修理費用表示エリア
             float costY = detailBoxBottom - 16f;
-            TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+            customShopCache.updateRepairCost(repairFee, rawFee, isSale, playerGold, selected.enhanceLevel,
+                    listMeasurer, smallMeasurer);
             smallFont.setColor(UiTheme.TEXT_MUTED);
             smallFont.draw(batch, Localization.t("custom.repair_cost_label"), x0 + MENU_PAD_X, costY - 4f);
 
-            String feeStr = Localization.formatCurrency(repairFee);
             hudFont.setColor(canRepair ? (isSale ? UiTheme.DANGER_TEXT : UiTheme.GOLD_TEXT) : UiTheme.DANGER_TEXT);
             float feeX = x0 + MENU_PAD_X + 104f;
-            hudFont.draw(batch, feeStr, feeX, costY);
+            hudFont.draw(batch, customShopCache.repairFeeStr, feeX, costY);
             if (isSale) {
-                layout.setText(hudFont, feeStr);
                 smallFont.setColor(UiTheme.DANGER_TEXT);
-                smallFont.draw(batch, Localization.t("custom.sale_inline"), feeX + layout.width + 12f, costY - 4f);
-                String regPrefix = Localization.t("custom.regular_price_label") + " ";
-                String regPrice = Localization.formatCurrency(rawFee);
+                smallFont.draw(batch, customShopCache.repairSaleInline,
+                        feeX + customShopCache.repairFeeWidth + 12f, costY - 4f);
                 float regY = costY - 26f;
                 smallFont.setColor(UiTheme.TEXT_MUTED);
-                smallFont.draw(batch, regPrefix + regPrice, feeX, regY);
-                strikeX = feeX + smallMeasurer.measure(regPrefix);
-                strikeW = smallMeasurer.measure(regPrice);
+                smallFont.draw(batch, customShopCache.repairRegText, feeX, regY);
+                strikeX = feeX + customShopCache.repairRegPrefixWidth;
+                strikeW = customShopCache.repairRegPriceWidth;
                 strikeY = regY - smallFont.getCapHeight() * 0.42f;
             }
-            String restoreNote = Localization.t("custom.repair_restore_note",
-                    Item.formatEnhanceSigned(selected.enhanceLevel));
             smallFont.setColor(UiTheme.TEXT_SECONDARY);
-            smallFont.draw(batch, restoreNote, x0 + MENU_PAD_X, costY - (isSale ? 48f : 32f));
+            smallFont.draw(batch, customShopCache.repairRestoreNote, x0 + MENU_PAD_X, costY - (isSale ? 48f : 32f));
 
-            String goldStr = Localization.t("custom.confirm_gold", Localization.formatCurrency(playerGold));
-            layout.setText(smallFont, goldStr);
             smallFont.setColor(canRepair ? UiTheme.TEXT_META : UiTheme.DANGER_TEXT);
-            smallFont.draw(batch, goldStr, x0 + panelW - MENU_PAD_X - layout.width, costY - 4f);
+            smallFont.draw(batch, customShopCache.repairGoldStr,
+                    x0 + panelW - MENU_PAD_X - customShopCache.repairGoldWidth, costY - 4f);
         }
 
         customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
