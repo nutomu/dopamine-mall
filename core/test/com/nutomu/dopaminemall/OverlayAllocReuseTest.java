@@ -207,4 +207,75 @@ public class OverlayAllocReuseTest {
         assertSame(f0, renderer.fitStatusLine(0, line0, normalMaxW, measurer));
         assertEquals("他スロットの幅変更でスロット0が破棄されないこと", afterSlot1Change, calls[0]);
     }
+
+    @Test
+    public void inventoryRenderCacheReusesUnchangedRowsAndInvalidatesOnChangeOrLanguage() {
+        MallOverlayRenderer.InventoryRenderCache cache = new MallOverlayRenderer.InventoryRenderCache();
+        BitmapFont font = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        final int[] listCalls = new int[1];
+        final int[] smallCalls = new int[1];
+        MallOverlayRenderer.TextWidthMeasurer listM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                listCalls[0]++;
+                return text.length() * 10f;
+            }
+        };
+        MallOverlayRenderer.TextWidthMeasurer smallM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                smallCalls[0]++;
+                return text.length() * 8f;
+            }
+        };
+
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            List<Item> inv = new ArrayList<Item>();
+            Item bat = new Item(Item.Kind.BAT, 0, 0);
+            Item drink = new Item(Item.Kind.DRINK, 0, 0);
+            drink.count = 2;
+            inv.add(bat);
+            inv.add(drink);
+
+            // 初回フレーム
+            cache.updateLanguageAssets(Localization.getLanguage(), font, listM, smallM);
+            String title1 = cache.titleText(2);
+            cache.updateHp(50, 100, smallM);
+            String sort1 = cache.sortHintText(240f, smallM);
+            cache.updateRowBodies(inv, 200f, listM);
+            String row0_1 = cache.rowBodies[0];
+            String row1_1 = cache.rowBodies[1];
+            int listAfter1 = listCalls[0];
+            int smallAfter1 = smallCalls[0];
+
+            // 2フレーム目（無変化）：再計測0回・同一参照再利用
+            cache.updateLanguageAssets(Localization.getLanguage(), font, listM, smallM);
+            assertSame(title1, cache.titleText(2));
+            cache.updateHp(50, 100, smallM);
+            assertSame(sort1, cache.sortHintText(240f, smallM));
+            cache.updateRowBodies(inv, 200f, listM);
+            assertSame(row0_1, cache.rowBodies[0]);
+            assertSame(row1_1, cache.rowBodies[1]);
+            assertEquals("静止フレームでは一覧幅計測0回", listAfter1, listCalls[0]);
+            assertEquals("静止フレームでは小文字幅計測0回", smallAfter1, smallCalls[0]);
+
+            // 行1の個数のみ変更：行1だけ更新され、行0は再利用
+            drink.count = 3;
+            cache.updateRowBodies(inv, 200f, listM);
+            assertSame(row0_1, cache.rowBodies[0]);
+            assertFalse("個数変化した行1は再計算されること", row1_1.equals(cache.rowBodies[1]));
+
+            // 言語切替：バッジ・装備タグ・行・タイトル・ソートヒントが無効化される
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            int smallBeforeLang = smallCalls[0];
+            cache.updateLanguageAssets(Localization.getLanguage(), font, listM, smallM);
+            assertFalse("言語切替でstatusBadgeが再計測されること", smallBeforeLang == smallCalls[0]);
+            cache.updateRowBodies(inv, 200f, listM);
+            assertFalse("言語切替で行テキストが更新されること", row0_1.equals(cache.rowBodies[0]));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
