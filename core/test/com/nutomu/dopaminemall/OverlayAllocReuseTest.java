@@ -277,6 +277,9 @@ public class OverlayAllocReuseTest {
         } finally {
             Localization.setLanguage(prevLang);
         }
+    }
+
+    @Test
     public void resetQuickActionAnimStatePreventsStaleScrollAndBlinkOnReopen() {
         MallOverlayRenderer renderer = new MallOverlayRenderer(null, null, null, null);
         QuickActionSelector selector = new QuickActionSelector();
