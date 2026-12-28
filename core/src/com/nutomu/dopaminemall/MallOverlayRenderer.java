@@ -1655,6 +1655,246 @@ final class MallOverlayRenderer {
 
     private final StartMenuCommonRenderCache startMenuCommonCache = new StartMenuCommonRenderCache();
 
+    /**
+     * スタートメニュー3画面（ポーズ・スキル・設定）の描画用文字列・幅計測キャッシュ（Issue #678）。
+     * {@link StartMenuCommonRenderCache} は smallFont 専用前提のため、hudFont も計測に使う
+     * この3画面は独立クラスに分離する。
+     */
+    static final class StartMenuPanelsRenderCache {
+        private Localization.Language lang;
+        private BitmapFont hudFont;
+        private BitmapFont smallFont;
+
+        // 1. drawPauseMenu() キャッシュ
+        private boolean pauseStaticValid;
+        String pauseTitle = "";
+        float pauseTitleWidth;
+        String pauseConfirmTitle = "";
+        float pauseConfirmTitleWidth;
+        final String[] pauseRows = new String[PAUSE_ROW_COUNT];
+        final String[] pauseChoices = new String[PAUSE_CONFIRM_COUNT];
+        String[] pauseConfirmLinesWithSave = new String[0];
+        String[] pauseConfirmLinesNoSave = new String[0];
+        String pauseHint = "";
+        String pauseConfirmHint = "";
+
+        private boolean pauseStatusValid;
+        private int pauseFloorNumber = -1;
+        private int pausePlayTimeWholeSec = -1;
+        private int pausePlayerGold = Integer.MIN_VALUE;
+        String pauseStatusLine = "";
+        float pauseStatusWidth;
+
+        // 2. drawSkillsMenu() キャッシュ
+        private boolean skillsStaticValid;
+        String skillsTitle = "";
+        String skillsHint = "";
+        final String[] skillsNames = new String[QuickActionSelector.DP_SKILL_COUNT];
+        final String[] skillsDescs = new String[QuickActionSelector.DP_SKILL_COUNT];
+
+        private boolean skillsDpHeaderValid;
+        private int skillsRoundedDp = Integer.MIN_VALUE;
+        String skillsDpHeader = "";
+        float skillsDpHeaderWidth;
+
+        private final boolean[] skillsRowValid = new boolean[QuickActionSelector.DP_SKILL_COUNT];
+        private final int[] skillsRowStates = new int[QuickActionSelector.DP_SKILL_COUNT];
+        private final int[] skillsRowCosts = new int[QuickActionSelector.DP_SKILL_COUNT];
+        final String[] skillsRightTexts = new String[QuickActionSelector.DP_SKILL_COUNT];
+        final float[] skillsRightWidths = new float[QuickActionSelector.DP_SKILL_COUNT];
+
+        // 3. drawSettingsMenu() キャッシュ
+        private boolean settingsLabelsValid;
+        String settingsTitle = "";
+        String settingsHint = "";
+        final String[] settingsLabels = new String[SETTINGS_ROW_COUNT];
+        String settingsReducedEffectsDesc = "";
+        String settingsLayoutXboxDesc = "";
+        String settingsLayoutNintendoDesc = "";
+
+        private boolean settingsValuesValid;
+        private GamepadSettings.Layout settingsLayout;
+        private boolean settingsSkipReadStory;
+        private boolean settingsMuted;
+        private boolean settingsJapanese;
+        private boolean settingsReducedEffects;
+        final String[] settingsValTexts = new String[SETTINGS_ROW_COUNT];
+        final float[] settingsValWidths = new float[SETTINGS_ROW_COUNT];
+
+        void updateAssets(Localization.Language currentLang, BitmapFont currentHudFont,
+                          BitmapFont currentSmallFont) {
+            boolean langChanged = (currentLang != lang);
+            boolean hudChanged = (currentHudFont != hudFont);
+            boolean smallChanged = (currentSmallFont != smallFont);
+            if (langChanged || hudChanged || smallChanged) {
+                lang = currentLang;
+                hudFont = currentHudFont;
+                smallFont = currentSmallFont;
+                if (langChanged) {
+                    pauseStaticValid = false;
+                    pauseStatusValid = false;
+                    skillsStaticValid = false;
+                    skillsDpHeaderValid = false;
+                    for (int i = 0; i < skillsRowValid.length; i++) {
+                        skillsRowValid[i] = false;
+                    }
+                    settingsLabelsValid = false;
+                    settingsValuesValid = false;
+                } else {
+                    if (hudChanged) {
+                        pauseStaticValid = false;
+                        settingsValuesValid = false;
+                    }
+                    if (smallChanged) {
+                        pauseStatusValid = false;
+                        skillsDpHeaderValid = false;
+                        for (int i = 0; i < skillsRowValid.length; i++) {
+                            skillsRowValid[i] = false;
+                        }
+                    }
+                }
+            }
+        }
+
+        void updatePauseStatic(TextWidthMeasurer hudMeasurer) {
+            if (pauseStaticValid) {
+                return;
+            }
+            pauseTitle = Localization.t("pause.title");
+            pauseTitleWidth = hudMeasurer.measure(pauseTitle);
+            pauseConfirmTitle = Localization.t("pause.confirm_title");
+            pauseConfirmTitleWidth = hudMeasurer.measure(pauseConfirmTitle);
+            pauseRows[0] = Localization.t("pause.resume");
+            pauseRows[1] = Localization.t("pause.suspend_save");
+            pauseRows[2] = Localization.t("pause.return_title");
+            pauseChoices[0] = Localization.t("pause.confirm_yes");
+            pauseChoices[1] = Localization.t("pause.confirm_no");
+            pauseConfirmLinesWithSave = pauseQuitConfirmLines(true);
+            pauseConfirmLinesNoSave = pauseQuitConfirmLines(false);
+            pauseHint = Localization.t("pause.hint");
+            pauseConfirmHint = Localization.t("pause.confirm_hint");
+            pauseStaticValid = true;
+        }
+
+        void updatePauseStatus(int floorNumber, float playTimeSeconds, int playerGold,
+                               TextWidthMeasurer smallMeasurer) {
+            int wholeSec = (int) Math.max(0f, playTimeSeconds);
+            if (pauseStatusValid && floorNumber == pauseFloorNumber
+                    && wholeSec == pausePlayTimeWholeSec && playerGold == pausePlayerGold) {
+                return;
+            }
+            pauseStatusLine = Localization.t("pause.status_floor", floorNumber)
+                    + "   |   "
+                    + Localization.t("pause.status_time", formatPlayTime(wholeSec))
+                    + "   |   "
+                    + Localization.t("pause.status_gold", Localization.formatCurrency(playerGold));
+            pauseStatusWidth = smallMeasurer.measure(pauseStatusLine);
+            pauseFloorNumber = floorNumber;
+            pausePlayTimeWholeSec = wholeSec;
+            pausePlayerGold = playerGold;
+            pauseStatusValid = true;
+        }
+
+        void updateSkillsStatic() {
+            if (skillsStaticValid) {
+                return;
+            }
+            skillsTitle = Localization.t("skills.title");
+            skillsHint = Localization.t("skills.hint");
+            skillsNames[0] = Localization.t("quick.dp.hit_and_away");
+            skillsNames[1] = Localization.t("quick.dp.tackle");
+            skillsDescs[0] = Localization.t("quick.dp.hit_and_away_desc");
+            skillsDescs[1] = Localization.t("quick.dp.tackle_desc");
+            skillsStaticValid = true;
+        }
+
+        void updateSkillsDpHeader(float currentDopamine, TextWidthMeasurer smallMeasurer) {
+            int roundedDp = Math.round(currentDopamine);
+            if (skillsDpHeaderValid && roundedDp == skillsRoundedDp) {
+                return;
+            }
+            skillsDpHeader = Localization.t("skills.current_dp", roundedDp);
+            skillsDpHeaderWidth = smallMeasurer.measure(skillsDpHeader);
+            skillsRoundedDp = roundedDp;
+            skillsDpHeaderValid = true;
+        }
+
+        void updateSkillsStatusRow(int row, int statusState, int cost,
+                                   TextWidthMeasurer smallMeasurer) {
+            if (skillsRowValid[row] && skillsRowStates[row] == statusState
+                    && skillsRowCosts[row] == cost) {
+                return;
+            }
+            String statusTag;
+            if (statusState == 0) {
+                statusTag = Localization.t("quick.usable");
+            } else if (statusState == 1) {
+                statusTag = Localization.t("skills.need_dp");
+            } else {
+                statusTag = Localization.t("skills.no_target");
+            }
+            String rightText = Localization.t("quick.dp.cost", cost) + "  /  " + statusTag;
+            skillsRightTexts[row] = rightText;
+            skillsRightWidths[row] = smallMeasurer.measure(rightText);
+            skillsRowStates[row] = statusState;
+            skillsRowCosts[row] = cost;
+            skillsRowValid[row] = true;
+        }
+
+        void updateSettingsLabels() {
+            if (settingsLabelsValid) {
+                return;
+            }
+            settingsTitle = Localization.t("settings.title");
+            settingsHint = Localization.t("settings.hint");
+            settingsLabels[0] = Localization.t("settings.gamepad_layout");
+            settingsLabels[1] = Localization.t("settings.skip_read_story");
+            settingsLabels[2] = Localization.t("settings.sound");
+            settingsLabels[3] = Localization.t("settings.language");
+            settingsLabels[4] = Localization.t("settings.reduced_effects");
+            settingsReducedEffectsDesc = Localization.t("settings.reduced_effects_desc");
+            settingsLayoutXboxDesc = Localization.t("settings.layout_xbox_desc");
+            settingsLayoutNintendoDesc = Localization.t("settings.layout_nintendo_desc");
+            settingsLabelsValid = true;
+        }
+
+        void updateSettingsValues(GamepadSettings.Layout safeLayout, boolean skipReadStory,
+                                  boolean muted, boolean japanese, boolean reducedEffects,
+                                  TextWidthMeasurer hudMeasurer) {
+            if (settingsValuesValid && safeLayout == settingsLayout
+                    && skipReadStory == settingsSkipReadStory && muted == settingsMuted
+                    && japanese == settingsJapanese && reducedEffects == settingsReducedEffects) {
+                return;
+            }
+            settingsValTexts[0] = "< " + (safeLayout == GamepadSettings.Layout.XBOX
+                    ? Localization.t("settings.layout_xbox")
+                    : Localization.t("settings.layout_nintendo")) + " >";
+            settingsValTexts[1] = "< " + (skipReadStory
+                    ? Localization.t("settings.on")
+                    : Localization.t("settings.off")) + " >";
+            settingsValTexts[2] = "< " + (muted
+                    ? Localization.t("settings.off")
+                    : Localization.t("settings.on")) + " >";
+            settingsValTexts[3] = "< " + (japanese
+                    ? Localization.t("settings.lang_ja")
+                    : Localization.t("settings.lang_en")) + " >";
+            settingsValTexts[4] = "< " + (reducedEffects
+                    ? Localization.t("settings.on")
+                    : Localization.t("settings.off")) + " >";
+            for (int i = 0; i < SETTINGS_ROW_COUNT; i++) {
+                settingsValWidths[i] = hudMeasurer.measure(settingsValTexts[i]);
+            }
+            settingsLayout = safeLayout;
+            settingsSkipReadStory = skipReadStory;
+            settingsMuted = muted;
+            settingsJapanese = japanese;
+            settingsReducedEffects = reducedEffects;
+            settingsValuesValid = true;
+        }
+    }
+
+    private final StartMenuPanelsRenderCache startMenuPanelsCache = new StartMenuPanelsRenderCache();
+
     interface CenterTitleMeasurer {
         void measure(String title, float[] outHeightAndTrackedW);
     }
@@ -2040,54 +2280,49 @@ final class MallOverlayRenderer {
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
+        startMenuPanelsCache.updateAssets(Localization.getLanguage(), hudFont, smallFont);
+        startMenuPanelsCache.updatePauseStatic(fontWidthMeasurer(hudFont));
+        startMenuPanelsCache.updatePauseStatus(floorNumber, playTimeSeconds, playerGold,
+                fontWidthMeasurer(smallFont));
+
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         // タイトル見出し
         String header = confirmQuit
-                ? Localization.t("pause.confirm_title")
-                : Localization.t("pause.title");
+                ? startMenuPanelsCache.pauseConfirmTitle
+                : startMenuPanelsCache.pauseTitle;
+        float headerW = confirmQuit
+                ? startMenuPanelsCache.pauseConfirmTitleWidth
+                : startMenuPanelsCache.pauseTitleWidth;
         hudFont.setColor(UiTheme.SELECT_TEXT);
-        layout.setText(hudFont, header);
-        hudFont.draw(batch, header, x0 + (panelW - layout.width) * 0.5f, y0 - 20f);
+        hudFont.draw(batch, header, x0 + (panelW - headerW) * 0.5f, y0 - 20f);
 
         // 状態表示（現在フロア・プレイ時間・所持金）
-        String statusLine = Localization.t("pause.status_floor", floorNumber)
-                + "   |   "
-                + Localization.t("pause.status_time", formatPlayTime(playTimeSeconds))
-                + "   |   "
-                + Localization.t("pause.status_gold", Localization.formatCurrency(playerGold));
         smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
-        layout.setText(smallFont, statusLine);
-        smallFont.draw(batch, statusLine, x0 + (panelW - layout.width) * 0.5f, y0 - 76f);
+        smallFont.draw(batch, startMenuPanelsCache.pauseStatusLine,
+                x0 + (panelW - startMenuPanelsCache.pauseStatusWidth) * 0.5f, y0 - 76f);
 
         float textX = x0 + MENU_TEXT_X_OFFSET;
         if (confirmQuit) {
-            String[] infoLines = pauseQuitConfirmLines(hasSuspendSave);
+            String[] infoLines = hasSuspendSave
+                    ? startMenuPanelsCache.pauseConfirmLinesWithSave
+                    : startMenuPanelsCache.pauseConfirmLinesNoSave;
             smallFont.setColor(hasSuspendSave ? UiTheme.EQUIPPED_TEXT : UiTheme.WARNING_TEXT);
             smallFont.draw(batch, infoLines[0], x0 + MENU_PAD_X, y0 - 128f);
             smallFont.setColor(UiTheme.TEXT_SECONDARY);
             smallFont.draw(batch, infoLines[1], x0 + MENU_PAD_X, y0 - 156f);
 
             int sel = (confirmChoice == PAUSE_CONFIRM_YES) ? PAUSE_CONFIRM_YES : PAUSE_CONFIRM_NO;
-            String[] choices = {
-                Localization.t("pause.confirm_yes"),
-                Localization.t("pause.confirm_no")
-            };
             for (int i = 0; i < PAUSE_CONFIRM_COUNT; i++) {
                 float baseline = pauseConfirmRowBaseline(y0, lineH, i);
                 hudFont.setColor(i == sel ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
-                hudFont.draw(batch, choices[i], textX, baseline);
+                hudFont.draw(batch, startMenuPanelsCache.pauseChoices[i], textX, baseline);
             }
             smallFont.setColor(UiTheme.TEXT_META);
-            smallFont.draw(batch, Localization.t("pause.confirm_hint"),
+            smallFont.draw(batch, startMenuPanelsCache.pauseConfirmHint,
                     x0 + MENU_PAD_X, y0 - panelH + 30f);
         } else {
             int sel = Math.max(0, Math.min(selectedRow, PAUSE_ROW_COUNT - 1));
-            String[] rows = {
-                Localization.t("pause.resume"),
-                Localization.t("pause.suspend_save"),
-                Localization.t("pause.return_title")
-            };
             for (int i = 0; i < PAUSE_ROW_COUNT; i++) {
                 float baseline = pauseRowBaseline(y0, lineH, i);
                 if (i == PAUSE_ROW_SUSPEND) {
@@ -2095,14 +2330,14 @@ final class MallOverlayRenderer {
                 } else {
                     hudFont.setColor(i == sel ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
                 }
-                hudFont.draw(batch, rows[i], textX, baseline);
+                hudFont.draw(batch, startMenuPanelsCache.pauseRows[i], textX, baseline);
             }
             if (noticeText != null && !noticeText.isEmpty()) {
                 smallFont.setColor(UiTheme.WARNING_TEXT);
                 smallFont.draw(batch, noticeText, x0 + MENU_PAD_X, y0 - panelH + 74f);
             }
             smallFont.setColor(UiTheme.TEXT_META);
-            smallFont.draw(batch, Localization.t("pause.hint"),
+            smallFont.draw(batch, startMenuPanelsCache.pauseHint,
                     x0 + MENU_PAD_X, y0 - panelH + 30f);
         }
 
@@ -2167,24 +2402,19 @@ final class MallOverlayRenderer {
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        String[] names = {
-            Localization.t("quick.dp.hit_and_away"),
-            Localization.t("quick.dp.tackle"),
-        };
-        String[] descs = {
-            Localization.t("quick.dp.hit_and_away_desc"),
-            Localization.t("quick.dp.tackle_desc"),
-        };
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        startMenuPanelsCache.updateAssets(Localization.getLanguage(), hudFont, smallFont);
+        startMenuPanelsCache.updateSkillsStatic();
+        startMenuPanelsCache.updateSkillsDpHeader(currentDopamine, smallMeasurer);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         hudFont.setColor(QUICK_DP_ACCENT_COLOR);
-        hudFont.draw(batch, Localization.t("skills.title"), x0 + MENU_PAD_X, y0 - 24f);
+        hudFont.draw(batch, startMenuPanelsCache.skillsTitle, x0 + MENU_PAD_X, y0 - 24f);
 
-        String dpHeader = Localization.t("skills.current_dp", Math.round(currentDopamine));
-        layout.setText(smallFont, dpHeader);
         smallFont.setColor(SKILL_DP_BADGE_COLOR);
-        smallFont.draw(batch, dpHeader, x0 + panelW - MENU_PAD_X - layout.width, y0 - 28f);
+        smallFont.draw(batch, startMenuPanelsCache.skillsDpHeader,
+                x0 + panelW - MENU_PAD_X - startMenuPanelsCache.skillsDpHeaderWidth, y0 - 28f);
 
         float textX = x0 + MENU_TEXT_X_OFFSET;
         for (int i = 0; i < count; i++) {
@@ -2200,26 +2430,19 @@ final class MallOverlayRenderer {
             } else {
                 hudFont.setColor(UiTheme.TEXT_PRIMARY);
             }
-            hudFont.draw(batch, names[i], textX, rowY);
+            hudFont.draw(batch, startMenuPanelsCache.skillsNames[i], textX, rowY);
 
-            String statusTag;
-            if (usable) {
-                statusTag = Localization.t("quick.usable");
-            } else if (currentDopamine < cost) {
-                statusTag = Localization.t("skills.need_dp");
-            } else {
-                statusTag = Localization.t("skills.no_target");
-            }
-            String rightText = Localization.t("quick.dp.cost", cost) + "  /  " + statusTag;
-            layout.setText(smallFont, rightText);
+            int statusState = usable ? 0 : (currentDopamine < cost ? 1 : 2);
+            startMenuPanelsCache.updateSkillsStatusRow(i, statusState, cost, smallMeasurer);
             smallFont.setColor(usable ? UiTheme.TEXT_HEADER_INFO : UiTheme.TEXT_DISABLED);
-            smallFont.draw(batch, rightText, x0 + panelW - MENU_PAD_X - layout.width, rowY - 3f);
+            smallFont.draw(batch, startMenuPanelsCache.skillsRightTexts[i],
+                    x0 + panelW - MENU_PAD_X - startMenuPanelsCache.skillsRightWidths[i], rowY - 3f);
         }
 
         smallFont.setColor(UiTheme.TEXT_SECONDARY);
-        smallFont.draw(batch, descs[sel], x0 + MENU_PAD_X, descDividerY - 18f);
+        smallFont.draw(batch, startMenuPanelsCache.skillsDescs[sel], x0 + MENU_PAD_X, descDividerY - 18f);
         smallFont.setColor(UiTheme.TEXT_META);
-        smallFont.draw(batch, Localization.t("skills.hint"), x0 + MENU_PAD_X, descDividerY - 50f);
+        smallFont.draw(batch, startMenuPanelsCache.skillsHint, x0 + MENU_PAD_X, descDividerY - 50f);
 
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);
@@ -2295,50 +2518,37 @@ final class MallOverlayRenderer {
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        String[] labels = {
-            Localization.t("settings.gamepad_layout"),
-            Localization.t("settings.skip_read_story"),
-            Localization.t("settings.sound"),
-            Localization.t("settings.language"),
-            Localization.t("settings.reduced_effects"),
-        };
-        String[] values = {
-            safeLayout == GamepadSettings.Layout.XBOX
-                    ? Localization.t("settings.layout_xbox")
-                    : Localization.t("settings.layout_nintendo"),
-            skipReadStory ? Localization.t("settings.on") : Localization.t("settings.off"),
-            muted ? Localization.t("settings.off") : Localization.t("settings.on"),
-            japanese ? Localization.t("settings.lang_ja") : Localization.t("settings.lang_en"),
-            reducedEffects ? Localization.t("settings.on") : Localization.t("settings.off"),
-        };
+        startMenuPanelsCache.updateAssets(Localization.getLanguage(), hudFont, smallFont);
+        startMenuPanelsCache.updateSettingsLabels();
+        startMenuPanelsCache.updateSettingsValues(safeLayout, skipReadStory, muted, japanese,
+                reducedEffects, fontWidthMeasurer(hudFont));
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         hudFont.setColor(UiTheme.SELECT_TEXT);
-        hudFont.draw(batch, Localization.t("settings.title"), x0 + MENU_PAD_X, y0 - 24f);
+        hudFont.draw(batch, startMenuPanelsCache.settingsTitle, x0 + MENU_PAD_X, y0 - 24f);
 
         float textX = x0 + MENU_TEXT_X_OFFSET;
         for (int i = 0; i < SETTINGS_ROW_COUNT; i++) {
             float rowY = settingsRowBaseline(y0, lineH, i);
             boolean active = (i == sel);
             hudFont.setColor(active ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
-            hudFont.draw(batch, labels[i], textX, rowY);
+            hudFont.draw(batch, startMenuPanelsCache.settingsLabels[i], textX, rowY);
 
-            String valText = "< " + values[i] + " >";
-            layout.setText(hudFont, valText);
             hudFont.setColor(active ? UiTheme.WARNING_TEXT : UiTheme.TEXT_HEADER_INFO);
-            hudFont.draw(batch, valText, x0 + panelW - MENU_PAD_X - layout.width, rowY);
+            hudFont.draw(batch, startMenuPanelsCache.settingsValTexts[i],
+                    x0 + panelW - MENU_PAD_X - startMenuPanelsCache.settingsValWidths[i], rowY);
         }
 
         String descText = (sel == 4)
-                ? Localization.t("settings.reduced_effects_desc")
+                ? startMenuPanelsCache.settingsReducedEffectsDesc
                 : (safeLayout == GamepadSettings.Layout.XBOX
-                        ? Localization.t("settings.layout_xbox_desc")
-                        : Localization.t("settings.layout_nintendo_desc"));
+                        ? startMenuPanelsCache.settingsLayoutXboxDesc
+                        : startMenuPanelsCache.settingsLayoutNintendoDesc);
         smallFont.setColor(UiTheme.TEXT_SECONDARY);
         smallFont.draw(batch, descText, x0 + MENU_PAD_X, descDividerY - 18f);
         smallFont.setColor(UiTheme.TEXT_META);
-        smallFont.draw(batch, Localization.t("settings.hint"), x0 + MENU_PAD_X, descDividerY - 46f);
+        smallFont.draw(batch, startMenuPanelsCache.settingsHint, x0 + MENU_PAD_X, descDividerY - 46f);
 
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);

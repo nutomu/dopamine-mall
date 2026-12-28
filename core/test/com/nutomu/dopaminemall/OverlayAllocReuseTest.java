@@ -1907,4 +1907,166 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void startMenuPanelsRenderCacheReusesAndInvalidates() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallOverlayRenderer.StartMenuPanelsRenderCache cache =
+                    new MallOverlayRenderer.StartMenuPanelsRenderCache();
+            BitmapFont hudFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont hudFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            final int[] hudCalls = {0};
+            final int[] smallCalls = {0};
+            MallOverlayRenderer.TextWidthMeasurer hudM = s -> {
+                hudCalls[0]++;
+                return s.length() * 10f;
+            };
+            MallOverlayRenderer.TextWidthMeasurer smallM = s -> {
+                smallCalls[0]++;
+                return s.length() * 8f;
+            };
+
+            // 初回フレーム: 全3画面をキャッシュ構築
+            cache.updateAssets(Localization.getLanguage(), hudFontA, smallFontA);
+            cache.updatePauseStatic(hudM);
+            cache.updatePauseStatus(3, 65.2f, 500, smallM);
+            cache.updateSkillsStatic();
+            cache.updateSkillsDpHeader(25.4f, smallM);
+            cache.updateSkillsStatusRow(0, 0, 20, smallM);
+            cache.updateSkillsStatusRow(1, 2, 30, smallM);
+            cache.updateSettingsLabels();
+            cache.updateSettingsValues(GamepadSettings.Layout.NINTENDO, false, false, true, false, hudM);
+
+            int hudAfterInit = hudCalls[0];
+            int smallAfterInit = smallCalls[0];
+            assertEquals(2, hudAfterInit - 5); // pauseTitle + pauseConfirmTitle + settings 5行
+            assertEquals(4, smallAfterInit);   // pauseStatus + skillsDpHeader + skillsRow x2
+            assertTrue(cache.pauseTitleWidth > 0f);
+            assertTrue(cache.pauseConfirmTitleWidth > 0f);
+            assertTrue(cache.pauseStatusWidth > 0f);
+            assertTrue(cache.skillsDpHeaderWidth > 0f);
+            assertTrue(cache.skillsRightWidths[0] > 0f);
+            assertTrue(cache.skillsRightWidths[1] > 0f);
+            assertEquals(2, cache.pauseConfirmLinesWithSave.length);
+            assertEquals(2, cache.pauseConfirmLinesNoSave.length);
+            assertFalse(cache.pauseHint.isEmpty());
+            assertFalse(cache.pauseConfirmHint.isEmpty());
+            assertFalse(cache.skillsTitle.isEmpty());
+            assertFalse(cache.skillsHint.isEmpty());
+            assertFalse(cache.settingsTitle.isEmpty());
+            assertFalse(cache.settingsHint.isEmpty());
+            assertFalse(cache.settingsReducedEffectsDesc.isEmpty());
+            assertFalse(cache.settingsLayoutXboxDesc.isEmpty());
+            assertFalse(cache.settingsLayoutNintendoDesc.isEmpty());
+
+            String pauseRow0 = cache.pauseRows[0];
+            String pauseStatus1 = cache.pauseStatusLine;
+            String skillsName0 = cache.skillsNames[0];
+            String skillsDp1 = cache.skillsDpHeader;
+            String skillsRight0 = cache.skillsRightTexts[0];
+            String skillsRight1 = cache.skillsRightTexts[1];
+            String settingsLabel0 = cache.settingsLabels[0];
+            String settingsVal0 = cache.settingsValTexts[0];
+
+            // 静止フレーム（playTimeSeconds の小数変化のみ含む）: 再計測0回・同一参照再利用
+            cache.updateAssets(Localization.getLanguage(), hudFontA, smallFontA);
+            cache.updatePauseStatic(hudM);
+            cache.updatePauseStatus(3, 65.9f, 500, smallM);
+            cache.updateSkillsStatic();
+            cache.updateSkillsDpHeader(25.1f, smallM);
+            cache.updateSkillsStatusRow(0, 0, 20, smallM);
+            cache.updateSkillsStatusRow(1, 2, 30, smallM);
+            cache.updateSettingsLabels();
+            cache.updateSettingsValues(GamepadSettings.Layout.NINTENDO, false, false, true, false, hudM);
+
+            assertEquals("静止フレームでhud再計測0回", hudAfterInit, hudCalls[0]);
+            assertEquals("静止フレームでsmall再計測0回", smallAfterInit, smallCalls[0]);
+            assertSame(pauseRow0, cache.pauseRows[0]);
+            assertSame(pauseStatus1, cache.pauseStatusLine);
+            assertSame(skillsName0, cache.skillsNames[0]);
+            assertSame(skillsDp1, cache.skillsDpHeader);
+            assertSame(skillsRight0, cache.skillsRightTexts[0]);
+            assertSame(skillsRight1, cache.skillsRightTexts[1]);
+            assertSame(settingsLabel0, cache.settingsLabels[0]);
+            assertSame(settingsVal0, cache.settingsValTexts[0]);
+
+            // Pause: 秒の整数繰り上がりでステータス行のみ再計測
+            cache.updatePauseStatus(3, 66.0f, 500, smallM);
+            assertEquals("秒繰り上がりでステータス行のみ再計測", smallAfterInit + 1, smallCalls[0]);
+            assertFalse(pauseStatus1.equals(cache.pauseStatusLine));
+
+            // Skills: row0 の状態のみ変更（usable -> need_dp）で row0 のみ再計測、row1 は維持
+            int smallBeforeSkillRow = smallCalls[0];
+            cache.updateSkillsStatusRow(0, 1, 20, smallM);
+            cache.updateSkillsStatusRow(1, 2, 30, smallM);
+            assertEquals("row0状態変化で1回のみ再計測", smallBeforeSkillRow + 1, smallCalls[0]);
+            assertFalse(skillsRight0.equals(cache.skillsRightTexts[0]));
+            assertSame(skillsRight1, cache.skillsRightTexts[1]);
+
+            // Skills: row1 のコスト変更で row1 のみ再計測
+            int smallBeforeCost = smallCalls[0];
+            cache.updateSkillsStatusRow(0, 1, 20, smallM);
+            cache.updateSkillsStatusRow(1, 2, 45, smallM);
+            assertEquals("row1コスト変化で1回のみ再計測", smallBeforeCost + 1, smallCalls[0]);
+            assertTrue(cache.skillsRightTexts[1].contains("45"));
+
+            // Settings: 設定値変更で settingsValTexts のみ再計測
+            int hudBeforeSet = hudCalls[0];
+            cache.updateSettingsValues(GamepadSettings.Layout.XBOX, false, false, true, false, hudM);
+            assertEquals("設定値変更で5行のみ再計測", hudBeforeSet + 5, hudCalls[0]);
+            assertFalse(settingsVal0.equals(cache.settingsValTexts[0]));
+
+            // hudFont 差し替え: pauseStatic と settingsValues が再計測、smallFont 側は0回
+            int hudBeforeHudSwap = hudCalls[0];
+            int smallBeforeHudSwap = smallCalls[0];
+            cache.updateAssets(Localization.getLanguage(), hudFontB, smallFontA);
+            cache.updatePauseStatic(hudM);
+            cache.updatePauseStatus(3, 66.0f, 500, smallM);
+            cache.updateSkillsDpHeader(25.1f, smallM);
+            cache.updateSkillsStatusRow(0, 1, 20, smallM);
+            cache.updateSkillsStatusRow(1, 2, 45, smallM);
+            cache.updateSettingsValues(GamepadSettings.Layout.XBOX, false, false, true, false, hudM);
+            assertEquals("hudFont差し替えでpauseStatic+settingsValues再計測", hudBeforeHudSwap + 7, hudCalls[0]);
+            assertEquals("hudFont差し替えでsmallFont側再計測0回", smallBeforeHudSwap, smallCalls[0]);
+
+            // smallFont 差し替え: pauseStatus・skillsDpHeader・skillsRows が再計測、hudFont 側は0回
+            int hudBeforeSmallSwap = hudCalls[0];
+            int smallBeforeSmallSwap = smallCalls[0];
+            cache.updateAssets(Localization.getLanguage(), hudFontB, smallFontB);
+            cache.updatePauseStatic(hudM);
+            cache.updatePauseStatus(3, 66.0f, 500, smallM);
+            cache.updateSkillsDpHeader(25.1f, smallM);
+            cache.updateSkillsStatusRow(0, 1, 20, smallM);
+            cache.updateSkillsStatusRow(1, 2, 45, smallM);
+            cache.updateSettingsValues(GamepadSettings.Layout.XBOX, false, false, true, false, hudM);
+            assertEquals("smallFont差し替えでhudFont側再計測0回", hudBeforeSmallSwap, hudCalls[0]);
+            assertEquals("smallFont差し替えでsmallFont側再計測4回", smallBeforeSmallSwap + 4, smallCalls[0]);
+
+            // 言語切替: 全セクション無効化・英語切替
+            String pauseTitleJa = cache.pauseTitle;
+            String settingsLabelJa = cache.settingsLabels[0];
+            int hudBeforeLang = hudCalls[0];
+            int smallBeforeLang = smallCalls[0];
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), hudFontB, smallFontB);
+            cache.updatePauseStatic(hudM);
+            cache.updatePauseStatus(3, 66.0f, 500, smallM);
+            cache.updateSkillsStatic();
+            cache.updateSkillsDpHeader(25.1f, smallM);
+            cache.updateSkillsStatusRow(0, 1, 20, smallM);
+            cache.updateSkillsStatusRow(1, 2, 45, smallM);
+            cache.updateSettingsLabels();
+            cache.updateSettingsValues(GamepadSettings.Layout.XBOX, false, false, false, false, hudM);
+            assertEquals("言語切替でhud再計測7回", hudBeforeLang + 7, hudCalls[0]);
+            assertEquals("言語切替でsmall再計測4回", smallBeforeLang + 4, smallCalls[0]);
+            assertFalse("言語切替でpauseTitleが変わること", pauseTitleJa.equals(cache.pauseTitle));
+            assertFalse("言語切替でsettingsLabelsが変わること", settingsLabelJa.equals(cache.settingsLabels[0]));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
