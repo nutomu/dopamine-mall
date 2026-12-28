@@ -11829,9 +11829,20 @@ public class MallScreen implements Screen, InputProcessor {
     /** 現在開いているメニューの選択肢（タイトルメニューまたは持ち物一覧）。
      * デバッグメニューが開いているときはその行を返す。
      * メニューが開いていなければ空。__gameState 公開用とオーバーレイ表示で共用。 */
-    private java.util.List<String> currentMenuOptions() {
+    java.util.List<String> currentMenuOptions() {
         java.util.List<String> opts = new java.util.ArrayList<String>();
-        // subScreenName() と優先順位を揃える（help / debug / debugmenu / gameover / encyclopedia / title ...）。
+        // subScreenName() と優先順位を揃える（pause / settings / help / debug / debugmenu / gameover / encyclopedia / title ...）。
+        if (showPauseMenu) {
+            if (pauseConfirmQuit) {
+                opts.add(Localization.t("pause.confirm_yes"));
+                opts.add(Localization.t("pause.confirm_no"));
+            } else {
+                opts.add(Localization.t("pause.resume"));
+                opts.add(Localization.t("pause.suspend_save"));
+                opts.add(Localization.t("pause.return_title"));
+            }
+            return opts;
+        }
         if (showSettings) {
             opts.add(Localization.t("settings.gamepad_layout"));
             opts.add(Localization.t("settings.skip_read_story"));
@@ -11840,7 +11851,7 @@ public class MallScreen implements Screen, InputProcessor {
             opts.add(Localization.t("settings.reduced_effects"));
             return opts;
         }
-        if (showHelp || showLog || spriteDebug) {
+        if (showHelp || spriteDebug) {
             return opts;
         }
         if (debugMenu) {
@@ -11866,11 +11877,6 @@ public class MallScreen implements Screen, InputProcessor {
             for (ShopMenu.Entry entry : ShopMenu.entriesFor(activeShopKind)) {
                 opts.add(entry.label());
             }
-        } else if (showInfoDeskMenu) {
-            opts.add(Localization.t("info_desk.menu_info"));
-            opts.add(Localization.t(infoDeskNpc.isBroadcastUsed()
-                    ? "info_desk.menu_broadcast_used" : "info_desk.menu_broadcast"));
-            opts.add(Localization.t("info_desk.menu_cancel"));
         } else if (showNpcMenu) {
             if (activeNpc != null && activeNpc.returning) {
                 DepositNpc.DepositOrder order = depositNpcs.getOrder(activeNpc.kind);
@@ -11882,6 +11888,13 @@ public class MallScreen implements Screen, InputProcessor {
                     opts.add(DepositNpc.formatItemName(it));
                 }
             }
+        } else if (showInfoDeskMenu) {
+            opts.add(Localization.t("info_desk.menu_info"));
+            opts.add(Localization.t(infoDeskNpc.isBroadcastUsed()
+                    ? "info_desk.menu_broadcast_used" : "info_desk.menu_broadcast"));
+            opts.add(Localization.t("info_desk.menu_cancel"));
+        } else if (showLog) {
+            return opts;
         } else if (showSkills) {
             opts.add(Localization.t("quick.dp.hit_and_away"));
             opts.add(Localization.t("quick.dp.tackle"));
@@ -11895,13 +11908,17 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 現在開いているメニューで選んでいる位置（一覧サイズでクランプ）。メニューがなければ -1。 */
     int currentMenuFocus() {
+        // subScreenName() と優先順位を揃える。
+        if (showPauseMenu) {
+            if (pauseConfirmQuit) {
+                return Math.max(0, Math.min(pauseConfirmIndex, MallOverlayRenderer.PAUSE_CONFIRM_COUNT - 1));
+            }
+            return Math.max(0, Math.min(pauseMenuIndex, MallOverlayRenderer.PAUSE_ROW_COUNT - 1));
+        }
         if (showSettings) {
             return Math.max(0, Math.min(selectedSetting, MallOverlayRenderer.SETTINGS_ROW_COUNT - 1));
         }
-        if (showSkills) {
-            return Math.max(0, Math.min(selectedSkill, QuickActionSelector.DP_SKILL_COUNT - 1));
-        }
-        if (showHelp || showLog || spriteDebug) {
+        if (showHelp || spriteDebug) {
             return -1;
         }
         if (debugMenu) {
@@ -11927,15 +11944,21 @@ public class MallScreen implements Screen, InputProcessor {
             int size = ShopMenu.entriesFor(activeShopKind).size();
             return size <= 0 ? -1 : Math.max(0, Math.min(selectedShopItem, size - 1));
         }
-        if (showInfoDeskMenu) {
-            return Math.max(0, Math.min(infoDeskMenuIndex, INFO_DESK_MENU_COUNT - 1));
-        }
         if (showNpcMenu) {
             if (activeNpc != null && activeNpc.returning) {
                 return depositNpcs.getOrder(activeNpc.kind) != null ? 0 : -1;
             }
             int npcCount = npcMenuItems().size();
             return npcCount <= 0 ? -1 : Math.max(0, Math.min(selectedNpcItem, npcCount - 1));
+        }
+        if (showInfoDeskMenu) {
+            return Math.max(0, Math.min(infoDeskMenuIndex, INFO_DESK_MENU_COUNT - 1));
+        }
+        if (showLog) {
+            return -1;
+        }
+        if (showSkills) {
+            return Math.max(0, Math.min(selectedSkill, QuickActionSelector.DP_SKILL_COUNT - 1));
         }
         if (showInventory) {
             int invCount = inventoryMenuItems().size();
