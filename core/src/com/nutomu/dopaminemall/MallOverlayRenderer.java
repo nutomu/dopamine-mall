@@ -742,10 +742,10 @@ final class MallOverlayRenderer {
     private final Color centerLineLeft = new Color();
     private final Color centerLineRight = new Color();
 
-    /** 下部メッセージの省略結果キャッシュ（退場行スロット含む。毎フレームの計測・文字列生成を避ける。Issue #188 / #279）。 */
+    /** 下部メッセージの省略結果キャッシュ（退場行スロット含む。毎フレームの計測・文字列生成を避ける。Issue #188 / #279 / #620）。 */
     private final String[] cachedStatusRaw = new String[NotificationBanner.MAX_BOTTOM_LINES + 1];
     private final String[] cachedStatusFitted = new String[NotificationBanner.MAX_BOTTOM_LINES + 1];
-    private float cachedStatusMaxW = -1f;
+    private final float[] cachedStatusMaxW = new float[NotificationBanner.MAX_BOTTOM_LINES + 1];
 
     /**
      * ストーリー会話のフェード状態（描画側で入場・行切替・退場を検出する）。
@@ -833,6 +833,9 @@ final class MallOverlayRenderer {
         this.batch = batch;
         this.shapes = shapes;
         this.layout = layout;
+        for (int i = 0; i < cachedStatusMaxW.length; i++) {
+            cachedStatusMaxW[i] = -1f;
+        }
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
             this.quickSlotLists[s] = new ArrayList<Item>();
         }
@@ -5299,25 +5302,24 @@ final class MallOverlayRenderer {
     }
 
     private String fitStatusLine(int slot, final BitmapFont font, String raw, float maxWidth) {
+        return fitStatusLine(slot, raw, maxWidth, fontWidthMeasurer(font));
+    }
+
+    String fitStatusLine(int slot, String raw, float maxWidth, TextWidthMeasurer measurer) {
         if (raw == null) {
             return "";
         }
-        if (cachedStatusMaxW != maxWidth) {
-            cachedStatusMaxW = maxWidth;
-            for (int i = 0; i < cachedStatusRaw.length; i++) {
-                cachedStatusRaw[i] = null;
-                cachedStatusFitted[i] = null;
-            }
-        }
-        if (slot >= 0 && slot < cachedStatusRaw.length && raw.equals(cachedStatusRaw[slot])) {
-            return cachedStatusFitted[slot];
-        }
-        String fitted = truncateToWidth(raw, maxWidth, fontWidthMeasurer(font));
         if (slot >= 0 && slot < cachedStatusRaw.length) {
+            if (cachedStatusMaxW[slot] == maxWidth && raw.equals(cachedStatusRaw[slot])) {
+                return cachedStatusFitted[slot];
+            }
+            String fitted = truncateToWidth(raw, maxWidth, measurer);
+            cachedStatusMaxW[slot] = maxWidth;
             cachedStatusRaw[slot] = raw;
             cachedStatusFitted[slot] = fitted;
+            return fitted;
         }
-        return fitted;
+        return truncateToWidth(raw, maxWidth, measurer);
     }
 
     private void drawShadowedMessageLine(BitmapFont font, String text, float x, float y,

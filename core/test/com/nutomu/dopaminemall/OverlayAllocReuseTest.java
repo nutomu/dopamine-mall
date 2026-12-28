@@ -169,4 +169,42 @@ public class OverlayAllocReuseTest {
         assertFalse("MallOverlayRenderer に無名 TextWidthMeasurer 生成が残っていないこと",
                 source.contains("new TextWidthMeasurer()"));
     }
+
+    @Test
+    public void fitStatusLineCachesWidthPerSlotWithoutThrashing() {
+        MallOverlayRenderer renderer = new MallOverlayRenderer(null, null, null, null);
+        final int[] calls = new int[1];
+        MallOverlayRenderer.TextWidthMeasurer measurer = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                calls[0]++;
+                return text.length() * 10f;
+            }
+        };
+
+        String line0 = "ABCDEFGH";
+        String line1 = "12345678";
+        float normalMaxW = 100f;
+        float bottomMaxW = 82f;
+
+        // 1フレーム目：異なる幅が交互に渡っても各スロットで計測される
+        String f0 = renderer.fitStatusLine(0, line0, normalMaxW, measurer);
+        String f1 = renderer.fitStatusLine(1, line1, bottomMaxW, measurer);
+        assertEquals(line0, f0);
+        assertEquals(line1, f1);
+        int afterFirstFrame = calls[0];
+        assertEquals(2, afterFirstFrame);
+
+        // 2フレーム目：同じスロット・同じ幅なら交互呼び出しでも計測0回（キャッシュヒット）
+        assertSame(f0, renderer.fitStatusLine(0, line0, normalMaxW, measurer));
+        assertSame(f1, renderer.fitStatusLine(1, line1, bottomMaxW, measurer));
+        assertEquals("2フレーム目は幅違いの交互呼び出しでも計測0回であること", afterFirstFrame, calls[0]);
+
+        // スロット1の幅だけ変化した場合：スロット1のみ再計測され、スロット0はキャッシュヒット維持
+        String f1Narrow = renderer.fitStatusLine(1, line1, 50f, measurer);
+        assertFalse("狭い幅では省略されること", line1.equals(f1Narrow));
+        int afterSlot1Change = calls[0];
+        assertSame(f0, renderer.fitStatusLine(0, line0, normalMaxW, measurer));
+        assertEquals("他スロットの幅変更でスロット0が破棄されないこと", afterSlot1Change, calls[0]);
+    }
 }
