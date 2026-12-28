@@ -842,6 +842,7 @@ final class MallOverlayRenderer {
     private final int[] quickSkillBeltBuf = new int[3];
     private final QuickActionRenderCache quickActionCache = new QuickActionRenderCache();
     private final EncyclopediaRenderCache encyclopediaCache = new EncyclopediaRenderCache();
+    private final StatusBreakdownRenderCache statusBreakdownCache = new StatusBreakdownRenderCache();
 
     /** ミニマップ静的レイヤーのテクスチャキャッシュ（Issue #305）。 */
     private Pixmap minimapPixmap;
@@ -3362,6 +3363,306 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
+    /**
+     * drawInventoryStatusBreakdown() の毎フレーム文字列生成・truncateToWidth()・meta幅計測・
+     * formatStatusBreakdownConditionalLines() をキャッシュする（Issue #644 / 案2）。
+     * 言語・hudFont/smallFont 参照・textMaxW・HP/DP・StatusBreakdown 各値・装備スナップショット
+     * （effects の要素比較を含む）の変化時のみ再構築し、静止フレームでの再計測と List 確保を 0 にする。
+     */
+    static final class StatusBreakdownRenderCache {
+        private static final class EquipSnapshot {
+            private boolean present = false;
+            private Item.Kind kind = null;
+            private int enhanceLevel = 0;
+            private ComboEffect comboEffect = null;
+            private int comboBonusPercent = 0;
+            private int effectCount = 0;
+            private ItemEffect.Kind[] effectKinds = new ItemEffect.Kind[4];
+            private Enemy.Category[] effectTargets = new Enemy.Category[4];
+            private int[] effectPowers = new int[4];
+
+            boolean matches(Item item) {
+                if (item == null) {
+                    return !present;
+                }
+                if (!present
+                        || kind != item.kind
+                        || enhanceLevel != item.enhanceLevel
+                        || comboEffect != item.comboEffect
+                        || comboBonusPercent != item.comboBonusPercent) {
+                    return false;
+                }
+                List<ItemEffect> effects = item.effects;
+                int sz = effects == null ? 0 : effects.size();
+                if (sz != effectCount) {
+                    return false;
+                }
+                for (int i = 0; i < sz; i++) {
+                    ItemEffect fx = effects.get(i);
+                    ItemEffect.Kind k = fx != null ? fx.kind : null;
+                    Enemy.Category t = fx != null ? fx.targetCategory : null;
+                    int p = fx != null ? fx.powerRarity : 0;
+                    if (k != effectKinds[i] || t != effectTargets[i] || p != effectPowers[i]) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            void copyFrom(Item item) {
+                if (item == null) {
+                    present = false;
+                    kind = null;
+                    enhanceLevel = 0;
+                    comboEffect = null;
+                    comboBonusPercent = 0;
+                    effectCount = 0;
+                    return;
+                }
+                present = true;
+                kind = item.kind;
+                enhanceLevel = item.enhanceLevel;
+                comboEffect = item.comboEffect;
+                comboBonusPercent = item.comboBonusPercent;
+                List<ItemEffect> effects = item.effects;
+                int sz = effects == null ? 0 : effects.size();
+                if (sz > effectKinds.length) {
+                    effectKinds = new ItemEffect.Kind[sz];
+                    effectTargets = new Enemy.Category[sz];
+                    effectPowers = new int[sz];
+                }
+                effectCount = sz;
+                for (int i = 0; i < sz; i++) {
+                    ItemEffect fx = effects.get(i);
+                    effectKinds[i] = fx != null ? fx.kind : null;
+                    effectTargets[i] = fx != null ? fx.targetCategory : null;
+                    effectPowers[i] = fx != null ? fx.powerRarity : 0;
+                }
+            }
+        }
+
+        private static boolean sameString(String a, String b) {
+            return a == null ? b == null : a.equals(b);
+        }
+
+        private Localization.Language lang = null;
+        private BitmapFont cachedHudFont = null;
+        private BitmapFont cachedSmallFont = null;
+
+        String titleText = "";
+        String debugOverrideText = "";
+        String conditionalTitleText = "";
+        String closeHintText = "";
+
+        private float cachedCondHintMaxW = Float.NaN;
+        String conditionalHintText = "";
+
+        private boolean metaValid = false;
+        private int cachedHp = Integer.MIN_VALUE;
+        private int cachedMaxHp = Integer.MIN_VALUE;
+        private int cachedDpRounded = Integer.MIN_VALUE;
+        String metaText = "";
+        float metaWidth = 0f;
+
+        private boolean breakdownValid = false;
+        private float breakdownMaxW = Float.NaN;
+        private int cachedBaseAttack;
+        private int cachedLevelAttackBonus;
+        private int cachedWeaponAttackBonus;
+        private int cachedAttackSubtotal;
+        private int cachedAttackUpPercent;
+        private float cachedAttackAfterEffect;
+        private int cachedBaseDefense;
+        private int cachedLevelDefenseBonus;
+        private int cachedArmorDefenseBonus;
+        private int cachedDefenseSubtotal;
+        private int cachedDopamineBoostPercent;
+        private float cachedAttackAfterDopamine;
+        private float cachedDefenseAfterDopamine;
+        private boolean cachedDoubleAttack;
+        private double cachedPerHitAttack;
+        private boolean cachedDebugAttackOverridden;
+        private boolean cachedDebugDefenseOverridden;
+        private String cachedFinalAttackDisplay;
+        private String cachedFinalDefenseDisplay;
+        private int cachedWeaponEnhanceKey = Integer.MIN_VALUE;
+        private int cachedArmorEnhanceKey = Integer.MIN_VALUE;
+
+        String atkHeaderText = "";
+        String atkBaseLine = "";
+        String atkUpLine = "";
+        String atkDpLine = "";
+        String doubleAttackLine = "";
+        String defHeaderText = "";
+        String defBaseLine = "";
+        String defDpLine = "";
+
+        private boolean condValid = false;
+        private float condMaxW = Float.NaN;
+        private final EquipSnapshot weaponSnap = new EquipSnapshot();
+        private final EquipSnapshot armorSnap = new EquipSnapshot();
+        String[] condLines = new String[8];
+        int condLineCount = 0;
+        int condRebuildCount = 0;
+
+        void update(Localization.Language currentLang,
+                    BitmapFont hudFont,
+                    BitmapFont smallFont,
+                    GameRules.StatusBreakdown bd,
+                    Item equippedWeapon,
+                    Item equippedArmor,
+                    int playerHp,
+                    int playerMaxHp,
+                    float dopamine,
+                    float textMaxW,
+                    TextWidthMeasurer smallMeasurer) {
+            if (lang != currentLang) {
+                lang = currentLang;
+                titleText = Localization.t("status.title");
+                debugOverrideText = Localization.t("status.debug_override");
+                conditionalTitleText = Localization.t("status.conditional_title");
+                closeHintText = Localization.t("status.close_hint");
+                cachedCondHintMaxW = Float.NaN;
+                breakdownValid = false;
+                condValid = false;
+                cachedHudFont = null;
+                cachedSmallFont = null;
+            }
+            if (cachedHudFont != hudFont) {
+                cachedHudFont = hudFont;
+                titleText = Localization.t("status.title");
+                conditionalTitleText = Localization.t("status.conditional_title");
+                breakdownValid = false;
+            }
+            if (cachedSmallFont != smallFont) {
+                cachedSmallFont = smallFont;
+                metaValid = false;
+                cachedCondHintMaxW = Float.NaN;
+                breakdownValid = false;
+                condValid = false;
+            }
+
+            if (Float.compare(cachedCondHintMaxW, textMaxW) != 0) {
+                cachedCondHintMaxW = textMaxW;
+                conditionalHintText = truncateToWidth(Localization.t("status.conditional_hint"),
+                        textMaxW, smallMeasurer);
+            }
+
+            int dpRounded = Math.round(dopamine);
+            if (!metaValid || cachedHp != playerHp || cachedMaxHp != playerMaxHp || cachedDpRounded != dpRounded) {
+                metaValid = true;
+                cachedHp = playerHp;
+                cachedMaxHp = playerMaxHp;
+                cachedDpRounded = dpRounded;
+                metaText = (playerMaxHp > 0 ? "HP " + playerHp + "/" + playerMaxHp + "  " : "")
+                        + "DP " + dpRounded + "%";
+                metaWidth = smallMeasurer.measure(metaText);
+            }
+
+            int weaponEnhanceKey = equippedWeapon != null ? equippedWeapon.enhanceLevel : Integer.MIN_VALUE;
+            int armorEnhanceKey = equippedArmor != null ? equippedArmor.enhanceLevel : Integer.MIN_VALUE;
+            if (!breakdownValid
+                    || Float.compare(breakdownMaxW, textMaxW) != 0
+                    || cachedBaseAttack != bd.baseAttack
+                    || cachedLevelAttackBonus != bd.levelAttackBonus
+                    || cachedWeaponAttackBonus != bd.weaponAttackBonus
+                    || cachedAttackSubtotal != bd.attackSubtotal
+                    || cachedAttackUpPercent != bd.attackUpPercent
+                    || Float.compare(cachedAttackAfterEffect, bd.attackAfterEffect) != 0
+                    || cachedBaseDefense != bd.baseDefense
+                    || cachedLevelDefenseBonus != bd.levelDefenseBonus
+                    || cachedArmorDefenseBonus != bd.armorDefenseBonus
+                    || cachedDefenseSubtotal != bd.defenseSubtotal
+                    || cachedDopamineBoostPercent != bd.dopamineBoostPercent
+                    || Float.compare(cachedAttackAfterDopamine, bd.attackAfterDopamine) != 0
+                    || Float.compare(cachedDefenseAfterDopamine, bd.defenseAfterDopamine) != 0
+                    || cachedDoubleAttack != bd.doubleAttack
+                    || Double.compare(cachedPerHitAttack, bd.perHitAttack) != 0
+                    || cachedDebugAttackOverridden != bd.debugAttackOverridden
+                    || cachedDebugDefenseOverridden != bd.debugDefenseOverridden
+                    || !sameString(cachedFinalAttackDisplay, bd.finalAttackDisplay)
+                    || !sameString(cachedFinalDefenseDisplay, bd.finalDefenseDisplay)
+                    || cachedWeaponEnhanceKey != weaponEnhanceKey
+                    || cachedArmorEnhanceKey != armorEnhanceKey) {
+                breakdownValid = true;
+                breakdownMaxW = textMaxW;
+                cachedBaseAttack = bd.baseAttack;
+                cachedLevelAttackBonus = bd.levelAttackBonus;
+                cachedWeaponAttackBonus = bd.weaponAttackBonus;
+                cachedAttackSubtotal = bd.attackSubtotal;
+                cachedAttackUpPercent = bd.attackUpPercent;
+                cachedAttackAfterEffect = bd.attackAfterEffect;
+                cachedBaseDefense = bd.baseDefense;
+                cachedLevelDefenseBonus = bd.levelDefenseBonus;
+                cachedArmorDefenseBonus = bd.armorDefenseBonus;
+                cachedDefenseSubtotal = bd.defenseSubtotal;
+                cachedDopamineBoostPercent = bd.dopamineBoostPercent;
+                cachedAttackAfterDopamine = bd.attackAfterDopamine;
+                cachedDefenseAfterDopamine = bd.defenseAfterDopamine;
+                cachedDoubleAttack = bd.doubleAttack;
+                cachedPerHitAttack = bd.perHitAttack;
+                cachedDebugAttackOverridden = bd.debugAttackOverridden;
+                cachedDebugDefenseOverridden = bd.debugDefenseOverridden;
+                cachedFinalAttackDisplay = bd.finalAttackDisplay;
+                cachedFinalDefenseDisplay = bd.finalDefenseDisplay;
+                cachedWeaponEnhanceKey = weaponEnhanceKey;
+                cachedArmorEnhanceKey = armorEnhanceKey;
+
+                atkHeaderText = Localization.t("status.atk_header", bd.finalAttackDisplay);
+                String wpnPctTag = equippedWeapon != null ? Item.formatEnhancePercentTag(equippedWeapon.enhanceLevel) : "";
+                atkBaseLine = truncateToWidth(Localization.t("status.atk_base_line",
+                        bd.baseAttack, bd.levelAttackBonus, bd.weaponAttackBonus, wpnPctTag),
+                        textMaxW, smallMeasurer);
+                atkUpLine = bd.attackUpPercent > 0
+                        ? truncateToWidth(Localization.t("status.attack_up_line",
+                                bd.attackUpPercent, GameRules.formatDecimalOne(bd.attackAfterEffect)),
+                                textMaxW, smallMeasurer)
+                        : "";
+                atkDpLine = truncateToWidth(formatAttackDpLine(bd), textMaxW, smallMeasurer);
+                doubleAttackLine = bd.doubleAttack
+                        ? truncateToWidth(Localization.t("status.double_attack",
+                                GameRules.formatDecimalOne(bd.perHitAttack)),
+                                textMaxW, smallMeasurer)
+                        : "";
+
+                defHeaderText = Localization.t("status.def_header", bd.finalDefenseDisplay);
+                String armPctTag = equippedArmor != null ? Item.formatEnhancePercentTag(equippedArmor.enhanceLevel) : "";
+                defBaseLine = truncateToWidth(Localization.t("status.def_base_line",
+                        bd.baseDefense, bd.levelDefenseBonus, bd.armorDefenseBonus, armPctTag),
+                        textMaxW, smallMeasurer);
+                String rawDefDpLine = bd.dopamineBoostPercent > 0
+                        ? Localization.t("status.subtotal_dp_def", bd.defenseSubtotal, bd.dopamineBoostPercent,
+                                GameRules.formatDecimalOne(bd.defenseAfterDopamine))
+                        : Localization.t("status.subtotal_only", String.valueOf(bd.defenseSubtotal),
+                                GameRules.formatDecimalOne(bd.defenseAfterDopamine));
+                defDpLine = truncateToWidth(rawDefDpLine, textMaxW, smallMeasurer);
+            }
+
+            if (!condValid
+                    || Float.compare(condMaxW, textMaxW) != 0
+                    || !weaponSnap.matches(equippedWeapon)
+                    || !armorSnap.matches(equippedArmor)) {
+                condValid = true;
+                condMaxW = textMaxW;
+                weaponSnap.copyFrom(equippedWeapon);
+                armorSnap.copyFrom(equippedArmor);
+                List<String> rawCondLines = formatStatusBreakdownConditionalLines(equippedWeapon, equippedArmor);
+                int n = rawCondLines.size();
+                if (n > condLines.length) {
+                    condLines = new String[n];
+                }
+                for (int i = 0; i < n; i++) {
+                    condLines[i] = truncateToWidth("・" + rawCondLines.get(i), textMaxW, smallMeasurer);
+                }
+                for (int i = n; i < condLineCount; i++) {
+                    condLines[i] = null;
+                }
+                condLineCount = n;
+                condRebuildCount++;
+            }
+        }
+    }
+
     /** 強さ内訳サブ枠（Issue #511）の条件付き効果（計算外）リストを返す。GWT互換。 */
     static String formatAttackDpLine(GameRules.StatusBreakdown bd) {
         String startVal = bd.attackUpPercent > 0
@@ -3420,20 +3721,27 @@ final class MallOverlayRenderer {
         return new float[]{badgeX, badgeY, badgeW, 28f};
     }
 
-    /** Xメニュー内「強さの内訳」サブ枠を縦内訳で描画する（Issue #511・B案）。 */
+    /** Xメニュー内「強さの内訳」サブ枠を縦内訳で描画する（Issue #511・B案 / キャッシュ化 Issue #644）。 */
     void drawInventoryStatusBreakdown(GameRules.StatusBreakdown bd,
                                       Item equippedWeapon, Item equippedArmor,
                                       int playerHp, int playerMaxHp, float dopamine) {
-        List<String> condLines = formatStatusBreakdownConditionalLines(equippedWeapon, equippedArmor);
-        int atkLines = 2 + (bd.attackUpPercent > 0 ? 1 : 0) + (bd.doubleAttack ? 1 : 0) + (bd.debugAttackOverridden ? 1 : 0);
-        int defLines = 2 + (bd.debugDefenseOverridden ? 1 : 0);
         float rowH = 28f;
         float sectionHeaderH = 30f;
         float panelW = 640f;
+        float textMaxW = panelW - MENU_PAD_X * 2f - 16f;
+        BitmapFont hudFont = Fonts.hudFont;
+        BitmapFont smallFont = Fonts.hudSmallFont;
+        TextWidthMeasurer measurer = fontWidthMeasurer(smallFont);
+        statusBreakdownCache.update(Localization.getLanguage(), hudFont, smallFont, bd,
+                equippedWeapon, equippedArmor, playerHp, playerMaxHp, dopamine, textMaxW, measurer);
+
+        int condCount = statusBreakdownCache.condLineCount;
+        int atkLines = 2 + (bd.attackUpPercent > 0 ? 1 : 0) + (bd.doubleAttack ? 1 : 0) + (bd.debugAttackOverridden ? 1 : 0);
+        int defLines = 2 + (bd.debugDefenseOverridden ? 1 : 0);
         float panelH = 66f
                 + sectionHeaderH + atkLines * rowH + 20f
                 + sectionHeaderH + defLines * rowH + 20f
-                + sectionHeaderH + condLines.size() * rowH + 26f
+                + sectionHeaderH + condCount * rowH + 26f
                 + 42f;
         float cx = camera.position.x;
         float cy = camera.position.y;
@@ -3455,97 +3763,75 @@ final class MallOverlayRenderer {
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        BitmapFont hudFont = Fonts.hudFont;
-        BitmapFont smallFont = Fonts.hudSmallFont;
         float leftX = x0 + MENU_PAD_X;
         float subX = leftX + 16f;
-        float textMaxW = panelW - MENU_PAD_X * 2f - 16f;
-        TextWidthMeasurer measurer = fontWidthMeasurer(smallFont);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         // ヘッダ
         hudFont.setColor(UiTheme.SELECT_TEXT);
-        hudFont.draw(batch, Localization.t("status.title"), leftX, y0 - 22f);
-        String meta = (playerMaxHp > 0 ? "HP " + playerHp + "/" + playerMaxHp + "  " : "")
-                + "DP " + Math.round(dopamine) + "%";
-        layout.setText(smallFont, meta);
+        hudFont.draw(batch, statusBreakdownCache.titleText, leftX, y0 - 22f);
         smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
-        smallFont.draw(batch, meta, x0 + panelW - MENU_PAD_X - layout.width, y0 - 24f);
+        smallFont.draw(batch, statusBreakdownCache.metaText,
+                x0 + panelW - MENU_PAD_X - statusBreakdownCache.metaWidth, y0 - 24f);
 
         // 攻撃セクション
         float curY = div1 - 16f;
         hudFont.setColor(UiTheme.SELECT_TEXT);
-        hudFont.draw(batch, Localization.t("status.atk_header", bd.finalAttackDisplay), leftX, curY);
+        hudFont.draw(batch, statusBreakdownCache.atkHeaderText, leftX, curY);
         curY -= sectionHeaderH;
-        String wpnPctTag = equippedWeapon != null ? Item.formatEnhancePercentTag(equippedWeapon.enhanceLevel) : "";
         smallFont.setColor(UiTheme.TEXT_SECONDARY);
-        smallFont.draw(batch, truncateToWidth(Localization.t("status.atk_base_line",
-                bd.baseAttack, bd.levelAttackBonus, bd.weaponAttackBonus, wpnPctTag),
-                textMaxW, measurer), subX, curY);
+        smallFont.draw(batch, statusBreakdownCache.atkBaseLine, subX, curY);
         curY -= rowH;
         if (bd.attackUpPercent > 0) {
             smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
-            smallFont.draw(batch, truncateToWidth(Localization.t("status.attack_up_line",
-                    bd.attackUpPercent, GameRules.formatDecimalOne(bd.attackAfterEffect)),
-                    textMaxW, measurer), subX, curY);
+            smallFont.draw(batch, statusBreakdownCache.atkUpLine, subX, curY);
             curY -= rowH;
             smallFont.setColor(UiTheme.TEXT_SECONDARY);
         }
-        String atkDpLine = formatAttackDpLine(bd);
-        smallFont.draw(batch, truncateToWidth(atkDpLine, textMaxW, measurer), subX, curY);
+        smallFont.draw(batch, statusBreakdownCache.atkDpLine, subX, curY);
         curY -= rowH;
         if (bd.doubleAttack) {
             smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
-            smallFont.draw(batch, truncateToWidth(Localization.t("status.double_attack",
-                    GameRules.formatDecimalOne(bd.perHitAttack)), textMaxW, measurer), subX, curY);
+            smallFont.draw(batch, statusBreakdownCache.doubleAttackLine, subX, curY);
             curY -= rowH;
         }
         if (bd.debugAttackOverridden) {
             smallFont.setColor(UiTheme.DANGER_TEXT);
-            smallFont.draw(batch, Localization.t("status.debug_override"), subX, curY);
+            smallFont.draw(batch, statusBreakdownCache.debugOverrideText, subX, curY);
         }
 
         // 防御セクション
         curY = div2 - 16f;
         hudFont.setColor(UiTheme.SELECT_TEXT);
-        hudFont.draw(batch, Localization.t("status.def_header", bd.finalDefenseDisplay), leftX, curY);
+        hudFont.draw(batch, statusBreakdownCache.defHeaderText, leftX, curY);
         curY -= sectionHeaderH;
-        String armPctTag = equippedArmor != null ? Item.formatEnhancePercentTag(equippedArmor.enhanceLevel) : "";
         smallFont.setColor(UiTheme.TEXT_SECONDARY);
-        smallFont.draw(batch, truncateToWidth(Localization.t("status.def_base_line",
-                bd.baseDefense, bd.levelDefenseBonus, bd.armorDefenseBonus, armPctTag),
-                textMaxW, measurer), subX, curY);
+        smallFont.draw(batch, statusBreakdownCache.defBaseLine, subX, curY);
         curY -= rowH;
-        String defDpLine = bd.dopamineBoostPercent > 0
-                ? Localization.t("status.subtotal_dp_def", bd.defenseSubtotal, bd.dopamineBoostPercent,
-                        GameRules.formatDecimalOne(bd.defenseAfterDopamine))
-                : Localization.t("status.subtotal_only", String.valueOf(bd.defenseSubtotal),
-                        GameRules.formatDecimalOne(bd.defenseAfterDopamine));
-        smallFont.draw(batch, truncateToWidth(defDpLine, textMaxW, measurer), subX, curY);
+        smallFont.draw(batch, statusBreakdownCache.defDpLine, subX, curY);
         curY -= rowH;
         if (bd.debugDefenseOverridden) {
             smallFont.setColor(UiTheme.DANGER_TEXT);
-            smallFont.draw(batch, Localization.t("status.debug_override"), subX, curY);
+            smallFont.draw(batch, statusBreakdownCache.debugOverrideText, subX, curY);
         }
 
         // 条件付き効果セクション（計算外）
         curY = div3 - 16f;
         hudFont.setColor(UiTheme.TEXT_HEADER_INFO);
-        hudFont.draw(batch, Localization.t("status.conditional_title"), leftX, curY);
+        hudFont.draw(batch, statusBreakdownCache.conditionalTitleText, leftX, curY);
         curY -= sectionHeaderH;
         smallFont.setColor(UiTheme.TEXT_SECONDARY);
-        for (int i = 0; i < condLines.size(); i++) {
-            smallFont.draw(batch, truncateToWidth("・" + condLines.get(i), textMaxW, measurer), subX, curY);
+        for (int i = 0; i < condCount; i++) {
+            smallFont.draw(batch, statusBreakdownCache.condLines[i], subX, curY);
             curY -= rowH;
         }
         smallFont.setColor(UiTheme.TEXT_META);
-        smallFont.draw(batch, truncateToWidth(Localization.t("status.conditional_hint"),
-                textMaxW, measurer), subX, curY + 2f);
+        smallFont.draw(batch, statusBreakdownCache.conditionalHintText, subX, curY + 2f);
 
         // フッター
         smallFont.setColor(UiTheme.TEXT_META);
-        smallFont.draw(batch, Localization.t("status.close_hint"),
+        smallFont.draw(batch, statusBreakdownCache.closeHintText,
                 leftX, y0 - panelH + 22f);
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);

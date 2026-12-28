@@ -724,4 +724,178 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void statusBreakdownRenderCacheReusesOnStaticFrameAndInvalidatesOnMutations() {
+        MallOverlayRenderer.StatusBreakdownRenderCache cache = new MallOverlayRenderer.StatusBreakdownRenderCache();
+        BitmapFont hudFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont hudFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+        final int[] smallCalls = new int[1];
+        MallOverlayRenderer.TextWidthMeasurer smallM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                smallCalls[0]++;
+                return text.length() * 8f;
+            }
+        };
+
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            Item weapon = new Item(Item.Kind.FRYING_PAN, 0, 0);
+            weapon.effects.clear();
+            weapon.enhanceLevel = 1;
+            weapon.effects.add(ItemEffect.attackUp(50));
+            weapon.effects.add(ItemEffect.doubleAttack());
+            weapon.effects.add(ItemEffect.crit(20));
+            Item armor = new Item(Item.Kind.APRON, 0, 0);
+            armor.effects.clear();
+            armor.enhanceLevel = 1;
+
+            GameRules.StatusBreakdown bd1 = GameRules.computeStatusBreakdown(
+                    6, 2, 4, weapon, armor, 120f, null, null);
+
+            // 初回フレーム
+            cache.update(Localization.getLanguage(), hudFontA, smallFontA,
+                    bd1, weapon, armor, 40, 50, 120f, 580f, smallM);
+            int callsAfter1 = smallCalls[0];
+            assertTrue("初回は幅計測が実行されること", callsAfter1 > 0);
+            assertEquals("初回は条件付き効果リストが1回構築されること", 1, cache.condRebuildCount);
+            assertEquals("HP 40/50  DP 120%", cache.metaText);
+            assertEquals(cache.metaText.length() * 8f, cache.metaWidth, 1e-4f);
+            assertEquals(1, cache.condLineCount);
+
+            String title1 = cache.titleText;
+            String meta1 = cache.metaText;
+            String atkHeader1 = cache.atkHeaderText;
+            String atkBase1 = cache.atkBaseLine;
+            String atkUp1 = cache.atkUpLine;
+            String atkDp1 = cache.atkDpLine;
+            String dbl1 = cache.doubleAttackLine;
+            String defHeader1 = cache.defHeaderText;
+            String defBase1 = cache.defBaseLine;
+            String defDp1 = cache.defDpLine;
+            String condTitle1 = cache.conditionalTitleText;
+            String[] condArr1 = cache.condLines;
+            String condLine0_1 = cache.condLines[0];
+            String condHint1 = cache.conditionalHintText;
+            String closeHint1 = cache.closeHintText;
+
+            // 静止フレーム（同値の新規 StatusBreakdown インスタンスでも再計算・再計測・List確保 0回）
+            GameRules.StatusBreakdown bdSame = GameRules.computeStatusBreakdown(
+                    6, 2, 4, weapon, armor, 120f, null, null);
+            cache.update(Localization.getLanguage(), hudFontA, smallFontA,
+                    bdSame, weapon, armor, 40, 50, 120f, 580f, smallM);
+            assertEquals("静止フレームで再計測0回", callsAfter1, smallCalls[0]);
+            assertEquals("静止フレームでformatStatusBreakdownConditionalLines再実行0回", 1, cache.condRebuildCount);
+            assertSame(title1, cache.titleText);
+            assertSame(meta1, cache.metaText);
+            assertSame(atkHeader1, cache.atkHeaderText);
+            assertSame(atkBase1, cache.atkBaseLine);
+            assertSame(atkUp1, cache.atkUpLine);
+            assertSame(atkDp1, cache.atkDpLine);
+            assertSame(dbl1, cache.doubleAttackLine);
+            assertSame(defHeader1, cache.defHeaderText);
+            assertSame(defBase1, cache.defBaseLine);
+            assertSame(defDp1, cache.defDpLine);
+            assertSame(condTitle1, cache.conditionalTitleText);
+            assertSame("condLines配列参照が再利用されること", condArr1, cache.condLines);
+            assertSame(condLine0_1, cache.condLines[0]);
+            assertSame(condHint1, cache.conditionalHintText);
+            assertSame(closeHint1, cache.closeHintText);
+
+            // HP / DP 変化で meta と metaWidth のみ更新され、breakdown / condLines は維持
+            int callsBeforeMeta = smallCalls[0];
+            cache.update(Localization.getLanguage(), hudFontA, smallFontA,
+                    bdSame, weapon, armor, 35, 50, 125f, 580f, smallM);
+            assertEquals("HP 35/50  DP 125%", cache.metaText);
+            assertEquals(cache.metaText.length() * 8f, cache.metaWidth, 1e-4f);
+            assertTrue("meta変化でmetaWidthが再計測されること", smallCalls[0] > callsBeforeMeta);
+            assertEquals("metaのみの変化でcondLinesは再構築されないこと", 1, cache.condRebuildCount);
+            assertSame("metaのみの変化でatkBaseLineは再利用されること", atkBase1, cache.atkBaseLine);
+
+            // StatusBreakdown 数値変化で breakdown のみ更新
+            GameRules.StatusBreakdown bdChanged = GameRules.computeStatusBreakdown(
+                    8, 10, 5, weapon, armor, 150f, null, null);
+            int callsBeforeBd = smallCalls[0];
+            cache.update(Localization.getLanguage(), hudFontA, smallFontA,
+                    bdChanged, weapon, armor, 35, 50, 125f, 580f, smallM);
+            assertTrue("StatusBreakdown変化で再計測されること", smallCalls[0] > callsBeforeBd);
+            assertFalse("攻撃ヘッダが更新されること", atkHeader1.equals(cache.atkHeaderText));
+            assertFalse("防御ヘッダが更新されること", defHeader1.equals(cache.defHeaderText));
+            assertEquals("StatusBreakdown変化のみでcondLinesは再構築されないこと", 1, cache.condRebuildCount);
+
+            // 武器 effects を同一 List 参照のまま要素変更 → condLines 無効化
+            List<ItemEffect> weaponEffectsRef = weapon.effects;
+            weapon.effects.set(2, ItemEffect.crit(80));
+            assertSame(weaponEffectsRef, weapon.effects);
+            int callsBeforeFxEdit = smallCalls[0];
+            cache.update(Localization.getLanguage(), hudFontA, smallFontA,
+                    bdChanged, weapon, armor, 35, 50, 125f, 580f, smallM);
+            assertEquals("同一List参照の要素置換でcondLinesが再構築されること", 2, cache.condRebuildCount);
+            assertTrue("要素置換で再計測が走ること", smallCalls[0] > callsBeforeFxEdit);
+            assertFalse("critレアリティ変化でcondLines[0]が更新されること", condLine0_1.equals(cache.condLines[0]));
+
+            // 武器 effects を同一 List 参照のまま追加 → condLines 件数増加
+            weapon.effects.add(ItemEffect.slayer(Enemy.Category.CUSTOMER));
+            assertSame(weaponEffectsRef, weapon.effects);
+            cache.update(Localization.getLanguage(), hudFontA, smallFontA,
+                    bdChanged, weapon, armor, 35, 50, 125f, 580f, smallM);
+            assertEquals("同一List参照の要素追加でcondLinesが再構築されること", 3, cache.condRebuildCount);
+            assertEquals(2, cache.condLineCount);
+
+            // 防具 effects を同一 List 参照のまま追加 & comboEffect 設定 → 無効化
+            List<ItemEffect> armorEffectsRef = armor.effects;
+            armor.effects.add(ItemEffect.crit(10));
+            assertSame(armorEffectsRef, armor.effects);
+            cache.update(Localization.getLanguage(), hudFontA, smallFontA,
+                    bdChanged, weapon, armor, 35, 50, 125f, 580f, smallM);
+            assertEquals("防具effectsの同一List変更でも無効化されること", 4, cache.condRebuildCount);
+
+            armor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_IRON_WALL, 80);
+            cache.update(Localization.getLanguage(), hudFontA, smallFontA,
+                    bdChanged, weapon, armor, 35, 50, 125f, 580f, smallM);
+            assertEquals("防具comboEffect追加でcondLinesが再構築されること", 5, cache.condRebuildCount);
+            assertEquals(3, cache.condLineCount);
+
+            // textMaxW 変化で無効化
+            int callsBeforeW = smallCalls[0];
+            cache.update(Localization.getLanguage(), hudFontA, smallFontA,
+                    bdChanged, weapon, armor, 35, 50, 125f, 200f, smallM);
+            assertTrue("textMaxW変化で再計測されること", smallCalls[0] > callsBeforeW);
+            assertEquals("textMaxW変化でcondLinesも再構築されること", 6, cache.condRebuildCount);
+
+            // smallFont 参照変化で無効化
+            int callsBeforeSmallFont = smallCalls[0];
+            cache.update(Localization.getLanguage(), hudFontA, smallFontB,
+                    bdChanged, weapon, armor, 35, 50, 125f, 200f, smallM);
+            assertTrue("smallFont参照変化で再計測されること", smallCalls[0] > callsBeforeSmallFont);
+            assertEquals("smallFont参照変化でcondLinesが再構築されること", 7, cache.condRebuildCount);
+
+            // hudFont 参照変化で無効化
+            int callsBeforeHudFont = smallCalls[0];
+            cache.update(Localization.getLanguage(), hudFontB, smallFontB,
+                    bdChanged, weapon, armor, 35, 50, 125f, 200f, smallM);
+            assertTrue("hudFont参照変化でbreakdownが再構築されること", smallCalls[0] > callsBeforeHudFont);
+
+            // 言語切替で全項目無効化
+            String titleBeforeLang = cache.titleText;
+            String atkHeaderBeforeLang = cache.atkHeaderText;
+            String condHintBeforeLang = cache.conditionalHintText;
+            String closeHintBeforeLang = cache.closeHintText;
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.update(Localization.getLanguage(), hudFontB, smallFontB,
+                    bdChanged, weapon, armor, 35, 50, 125f, 580f, smallM);
+            assertFalse("言語切替でtitleTextが切り替わること", titleBeforeLang.equals(cache.titleText));
+            assertFalse("言語切替でatkHeaderTextが切り替わること", atkHeaderBeforeLang.equals(cache.atkHeaderText));
+            assertFalse("言語切替でconditionalHintTextが切り替わること", condHintBeforeLang.equals(cache.conditionalHintText));
+            assertFalse("言語切替でcloseHintTextが切り替わること", closeHintBeforeLang.equals(cache.closeHintText));
+            assertEquals("言語切替でcondLinesも再構築されること", 8, cache.condRebuildCount);
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
