@@ -10208,58 +10208,65 @@ escaped_dog_d7_f7
   orig: 133, 208
   offset: 0, 0
   index: -1
-part_timer_d0_f0
+npc_custom_shop
   rotate: false
   xy: 139, 1062
+  size: 124, 208
+  orig: 124, 208
+  offset: 0, 0
+  index: -1
+part_timer_d0_f0
+  rotate: false
+  xy: 139, 1274
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
   index: -1
 part_timer_d0_f1
   rotate: false
-  xy: 139, 1274
+  xy: 139, 1486
   size: 86, 207
   orig: 86, 207
   offset: 0, 0
   index: -1
 part_timer_d0_f2
   rotate: false
-  xy: 139, 1485
+  xy: 139, 1697
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
   index: -1
 part_timer_d0_f3
   rotate: false
-  xy: 139, 1697
+  xy: 276, 2
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
   index: -1
 part_timer_d0_f4
   rotate: false
-  xy: 276, 2
+  xy: 276, 214
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
   index: -1
 part_timer_d0_f5
   rotate: false
-  xy: 276, 214
+  xy: 276, 426
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
   index: -1
 part_timer_d0_f6
   rotate: false
-  xy: 276, 426
+  xy: 276, 638
   size: 84, 207
   orig: 84, 207
   offset: 0, 0
   index: -1
 part_timer_d0_f7
   rotate: false
-  xy: 276, 637
+  xy: 276, 849
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
@@ -10287,14 +10294,14 @@ part_timer_d1_f2
   index: -1
 part_timer_d1_f3
   rotate: false
-  xy: 276, 849
+  xy: 276, 1061
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
   index: -1
 part_timer_d1_f4
   rotate: false
-  xy: 276, 1061
+  xy: 276, 1273
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
@@ -10315,7 +10322,7 @@ part_timer_d1_f6
   index: -1
 part_timer_d1_f7
   rotate: false
-  xy: 276, 1273
+  xy: 276, 1485
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
@@ -10434,56 +10441,56 @@ part_timer_d3_f7
   index: -1
 part_timer_d4_f0
   rotate: false
-  xy: 276, 1485
+  xy: 276, 1697
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
   index: -1
 part_timer_d4_f1
   rotate: false
-  xy: 276, 1697
+  xy: 366, 1485
   size: 83, 208
   orig: 83, 208
   offset: 0, 0
   index: -1
 part_timer_d4_f2
   rotate: false
-  xy: 366, 1485
+  xy: 366, 1697
   size: 84, 207
   orig: 84, 207
   offset: 0, 0
   index: -1
 part_timer_d4_f3
   rotate: false
-  xy: 366, 1696
+  xy: 669, 638
   size: 84, 208
   orig: 84, 208
   offset: 0, 0
   index: -1
 part_timer_d4_f4
   rotate: false
-  xy: 669, 638
+  xy: 669, 850
   size: 85, 208
   orig: 85, 208
   offset: 0, 0
   index: -1
 part_timer_d4_f5
   rotate: false
-  xy: 669, 850
+  xy: 669, 1062
   size: 83, 207
   orig: 83, 207
   offset: 0, 0
   index: -1
 part_timer_d4_f6
   rotate: false
-  xy: 669, 1061
+  xy: 669, 1273
   size: 83, 207
   orig: 83, 207
   offset: 0, 0
   index: -1
 part_timer_d4_f7
   rotate: false
-  xy: 669, 1272
+  xy: 669, 1484
   size: 84, 208
   orig: 84, 208
   offset: 0, 0
@@ -10497,14 +10504,14 @@ part_timer_d5_f0
   index: -1
 part_timer_d5_f1
   rotate: false
-  xy: 669, 1484
+  xy: 669, 1696
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
   index: -1
 part_timer_d5_f2
   rotate: false
-  xy: 669, 1696
+  xy: 573, 214
   size: 90, 208
   orig: 90, 208
   offset: 0, 0
@@ -10574,35 +10581,35 @@ part_timer_d6_f3
   index: -1
 part_timer_d6_f4
   rotate: false
-  xy: 573, 214
+  xy: 573, 426
   size: 85, 207
   orig: 85, 207
   offset: 0, 0
   index: -1
 part_timer_d6_f5
   rotate: false
-  xy: 573, 425
+  xy: 573, 637
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
   index: -1
 part_timer_d6_f6
   rotate: false
-  xy: 573, 637
+  xy: 573, 849
   size: 90, 208
   orig: 90, 208
   offset: 0, 0
   index: -1
 part_timer_d6_f7
   rotate: false
-  xy: 573, 849
+  xy: 573, 1061
   size: 86, 208
   orig: 86, 208
   offset: 0, 0
   index: -1
 part_timer_d7_f0
   rotate: false
-  xy: 573, 1061
+  xy: 573, 1273
   size: 87, 208
   orig: 87, 208
   offset: 0, 0
@@ -10616,77 +10623,70 @@ part_timer_d7_f1
   index: -1
 part_timer_d7_f2
   rotate: false
-  xy: 573, 1273
+  xy: 573, 1485
   size: 91, 208
   orig: 91, 208
   offset: 0, 0
   index: -1
 part_timer_d7_f3
   rotate: false
-  xy: 573, 1485
+  xy: 573, 1697
   size: 87, 208
   orig: 87, 208
   offset: 0, 0
   index: -1
 part_timer_d7_f4
   rotate: false
-  xy: 573, 1697
+  xy: 1216, 2
   size: 87, 208
   orig: 87, 208
   offset: 0, 0
   index: -1
 part_timer_d7_f5
   rotate: false
-  xy: 1216, 2
+  xy: 1307, 2
   size: 90, 208
   orig: 90, 208
   offset: 0, 0
   index: -1
 part_timer_d7_f6
   rotate: false
-  xy: 1310, 2
+  xy: 1401, 2
   size: 89, 208
   orig: 89, 208
   offset: 0, 0
   index: -1
 part_timer_d7_f7
   rotate: false
-  xy: 1403, 2
+  xy: 1494, 2
   size: 87, 208
   orig: 87, 208
   offset: 0, 0
   index: -1
-npc_custom_shop
-  rotate: false
-  xy: 1494, 2
-  size: 115, 208
-  orig: 115, 208
-  offset: 0, 0
-  index: -1
 pickpocket_d0_f0
   rotate: false
-  xy: 1613, 2
+  xy: 1585, 2
   size: 91, 208
   orig: 91, 208
   offset: 0, 0
   index: -1
 pickpocket_d0_f1
   rotate: false
-  xy: 1708, 2
+  xy: 1680, 2
   size: 92, 208
   orig: 92, 208
   offset: 0, 0
   index: -1
 pickpocket_d0_f2
   rotate: false
-  xy: 1804, 2
+  xy: 1776, 2
   size: 93, 208
   orig: 93, 208
   offset: 0, 0
   index: -1
 pickpocket_d0_f3
   rotate: false
-  xy: 1901, 2
+  xy: 1873, 2
   size: 93, 208
   orig: 93, 208
   offset: 0, 0
