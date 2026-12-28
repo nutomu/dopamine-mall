@@ -18,6 +18,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 /**
  * オーバーレイ描画ループ内の毎フレームオブジェクト生成削減（Issue #491）の回帰テスト。
@@ -206,6 +207,54 @@ public class OverlayAllocReuseTest {
         int afterSlot1Change = calls[0];
         assertSame(f0, renderer.fitStatusLine(0, line0, normalMaxW, measurer));
         assertEquals("他スロットの幅変更でスロット0が破棄されないこと", afterSlot1Change, calls[0]);
+    }
+
+    @Test
+    public void fitStatusLineInvalidatesCacheWhenFontReferenceChanges() {
+        MallOverlayRenderer renderer = new MallOverlayRenderer(null, null, null, null);
+        final int[] calls = new int[1];
+        final float[] charWidth = new float[] { 10f };
+        MallOverlayRenderer.TextWidthMeasurer measurer = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                calls[0]++;
+                return text.length() * charWidth[0];
+            }
+        };
+
+        Object fontA = new Object();
+        Object fontB = new Object();
+        String line = "ABCDEFGH";
+        float maxW = 100f;
+
+        // 1回目: fontA では 8 * 10 = 80 <= 100 でそのまま収まる
+        String first = renderer.fitStatusLine(0, fontA, line, maxW, measurer);
+        assertEquals(line, first);
+        assertEquals(1, calls[0]);
+
+        // 2回目: 同一 slot / fontA / raw / maxW はキャッシュヒット（再計測なし）
+        assertSame(first, renderer.fitStatusLine(0, fontA, line, maxW, measurer));
+        assertEquals("同一フォント参照では再計測されないこと", 1, calls[0]);
+
+        // 別スロットも fontA で保持しておく
+        String slot1 = renderer.fitStatusLine(1, fontA, line, maxW, measurer);
+        assertEquals(line, slot1);
+        int beforeReload = calls[0];
+
+        // フォント参照が fontB に差し替わった場合（幅が広くなった想定）: 同一 raw / maxW でも再計測される
+        charWidth[0] = 20f;
+        String reloaded = renderer.fitStatusLine(0, fontB, line, maxW, measurer);
+        assertTrue("フォント参照変化時は再計測されること", calls[0] > beforeReload);
+        assertFalse("広いフォントでは省略結果へ更新されること", line.equals(reloaded));
+        int afterReload = calls[0];
+
+        // 差し替え後の静止フレーム（fontB 維持）ではキャッシュヒット
+        assertSame(reloaded, renderer.fitStatusLine(0, fontB, line, maxW, measurer));
+        assertEquals("差し替え後の同一フォント参照では再計測されないこと", afterReload, calls[0]);
+
+        // 他スロット（slot 1）のキャッシュは fontA のまま影響を受けない
+        assertSame(slot1, renderer.fitStatusLine(1, fontA, line, maxW, measurer));
+        assertEquals("他スロットのフォント変化でスロット1が破棄されないこと", afterReload, calls[0]);
     }
 
     @Test
