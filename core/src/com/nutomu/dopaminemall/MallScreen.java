@@ -887,9 +887,37 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 毎フレームの描画対象リスト（フィールドで使い回し、clear() する）。 */
     final ArrayList<Renderable> renderables = new ArrayList<Renderable>();
+    /** sortRenderables() 用の再利用ソートバッファ（Collections.sort の毎フレーム配列確保を避ける。Issue #621）。 */
+    Renderable[] renderableSortBuf = new Renderable[512];
     /** Renderable の再利用プール（毎フレームの new を抑える）。 */
     private final ArrayList<Renderable> renderablePool = new ArrayList<Renderable>();
     private int renderablePoolUsed = 0;
+
+    /**
+     * renderables を {@link #RENDERABLE_ORDER} で安定ソートする（Issue #621）。
+     * libGDX の {@link com.badlogic.gdx.utils.Sort} と再利用配列を使い、定常フレームのアロケーションを抑える。
+     */
+    void sortRenderables() {
+        int n = renderables.size();
+        if (n <= 1) {
+            return;
+        }
+        if (renderableSortBuf.length < n) {
+            int nextCap = renderableSortBuf.length;
+            while (nextCap < n) {
+                nextCap *= 2;
+            }
+            renderableSortBuf = new Renderable[nextCap];
+        }
+        for (int i = 0; i < n; i++) {
+            renderableSortBuf[i] = renderables.get(i);
+        }
+        com.badlogic.gdx.utils.Sort.instance().sort(renderableSortBuf, RENDERABLE_ORDER, 0, n);
+        for (int i = 0; i < n; i++) {
+            renderables.set(i, renderableSortBuf[i]);
+            renderableSortBuf[i] = null;
+        }
+    }
 
     /** プールから Renderable を1つ借りる（なければ作ってプールに足す）。 */
     private Renderable obtainRenderable() {
@@ -11155,7 +11183,7 @@ public class MallScreen implements Screen, InputProcessor {
         drawFloorVisualGuides(x0, x1, y0, y1);
         // (b) オブジェクトパス：カメラ表示範囲内のみ集めてソートして描く（Issue #85）。
         collectRenderables(x0, x1, y0, y1);
-        java.util.Collections.sort(renderables, RENDERABLE_ORDER);
+        sortRenderables();
         // (a4) キャラ足元影パス：敵・NPC・主人公の足元影を sprites.shadow 1回のバッチでまとめて描く（Issue #354）。
         drawRenderableShadows();
         for (int i = 0; i < renderables.size(); i++) {
