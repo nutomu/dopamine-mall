@@ -96,6 +96,8 @@ public class NpcDialogTest {
                 NpcDialog.splashPathFor(DepositNpc.NpcKind.BLACKSMITH));
         assertEquals("splash/npc_reseller.png",
                 NpcDialog.splashPathFor(DepositNpc.NpcKind.TRADER));
+        assertEquals("splash/npc_receptionist.png",
+                NpcDialog.RECEPTIONIST_SPLASH_PATH);
         assertNull(NpcDialog.splashPathFor(null));
     }
 

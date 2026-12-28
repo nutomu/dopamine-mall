@@ -16,6 +16,8 @@ public final class NpcDialog {
     public static final String CUSTOM_SHOP_SPLASH_PATH = "splash/npc_custom_shop.png";
     /** 転売ヤーのスプラッシュアート画像パス（透過済み）。 */
     public static final String RESELLER_SPLASH_PATH = "splash/npc_reseller.png";
+    /** 受付嬢のスプラッシュアート画像パス（透過済み）。 */
+    public static final String RECEPTIONIST_SPLASH_PATH = "splash/npc_receptionist.png";
 
     /** NPC会話バーの台詞段階。 */
     public enum Stage {
