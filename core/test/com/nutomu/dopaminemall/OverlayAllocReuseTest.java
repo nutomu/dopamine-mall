@@ -1250,4 +1250,176 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void npcDepositRenderCacheReusesAndInvalidates() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallOverlayRenderer.NpcDepositRenderCache cache =
+                    new MallOverlayRenderer.NpcDepositRenderCache();
+            BitmapFont hudFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont hudFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            final int[] hudCalls = {0};
+            final int[] smallCalls = {0};
+            MallOverlayRenderer.TextWidthMeasurer hudM = s -> {
+                hudCalls[0]++;
+                return s.length() * 10f;
+            };
+            MallOverlayRenderer.TextWidthMeasurer smallM = s -> {
+                smallCalls[0]++;
+                return s.length() * 8f;
+            };
+
+            Item weapon = new Item(Item.Kind.BAT, 1, 0);
+            weapon.enhanceLevel = 1;
+            List<Item> items = Arrays.asList(weapon);
+
+            // 預けメニュー初回フレーム
+            cache.updateAssets(Localization.getLanguage(), hudFontA, smallFontA);
+            cache.updateDepositHeader(DepositNpc.NpcKind.BLACKSMITH, 640f, smallM);
+            cache.updateDepositNoGold(smallM);
+            cache.updateDepositPrefix(hudM);
+            cache.updateDepositFee(120, 200, true, hudM, smallM);
+            cache.updateDepositRows(DepositNpc.NpcKind.BLACKSMITH, 640f, items, 0, items.size(), hudM);
+
+            String row1 = cache.depositRowTexts[0];
+            String fee1 = cache.depositFeeStr;
+            String noGold1 = cache.depositNoGoldText;
+            int hudAfterDep = hudCalls[0];
+            int smallAfterDep = smallCalls[0];
+            assertTrue(hudAfterDep > 0);
+            assertTrue(smallAfterDep > 0);
+            assertTrue(cache.depositFeeWidth > 0f);
+            assertTrue(cache.depositRegPriceWidth > 0f);
+            assertTrue(cache.depositNoGoldWidth > 0f);
+
+            // 静止フレーム：再計測0回・同一参照再利用
+            cache.updateAssets(Localization.getLanguage(), hudFontA, smallFontA);
+            cache.updateDepositHeader(DepositNpc.NpcKind.BLACKSMITH, 640f, smallM);
+            cache.updateDepositNoGold(smallM);
+            cache.updateDepositPrefix(hudM);
+            cache.updateDepositFee(120, 200, true, hudM, smallM);
+            cache.updateDepositRows(DepositNpc.NpcKind.BLACKSMITH, 640f, items, 0, items.size(), hudM);
+            assertSame(row1, cache.depositRowTexts[0]);
+            assertSame(fee1, cache.depositFeeStr);
+            assertSame(noGold1, cache.depositNoGoldText);
+            assertEquals("預けメニュー静止フレームでhud再計測0回", hudAfterDep, hudCalls[0]);
+            assertEquals("預けメニュー静止フレームでsmall再計測0回", smallAfterDep, smallCalls[0]);
+
+            // enhanceLevel 変更：行テキスト無効化（MAX_ENHANCED 等への elig 変化含む）
+            int hudBeforeEnh = hudCalls[0];
+            weapon.enhanceLevel = 3;
+            cache.updateDepositRows(DepositNpc.NpcKind.BLACKSMITH, 640f, items, 0, items.size(), hudM);
+            assertTrue("enhanceLevel変更で行テキストが再計測されること", hudCalls[0] > hudBeforeEnh);
+            assertTrue(cache.depositRowTexts[0].contains("+3"));
+
+            // count 変更：行テキスト無効化
+            int hudBeforeCnt = hudCalls[0];
+            weapon.count = 2;
+            cache.updateDepositRows(DepositNpc.NpcKind.BLACKSMITH, 640f, items, 0, items.size(), hudM);
+            assertTrue("count変更で行テキストが再計測されること", hudCalls[0] > hudBeforeCnt);
+            assertTrue(cache.depositRowTexts[0].contains("x2"));
+
+            // customized 変更：maxBodyW 変化で行テキスト無効化
+            int hudBeforeCust = hudCalls[0];
+            weapon.comboEffect = ComboEffect.fromCustomization(weapon, new Item(Item.Kind.BAT, 0, 0));
+            cache.updateDepositRows(DepositNpc.NpcKind.BLACKSMITH, 640f, items, 0, items.size(), hudM);
+            assertTrue("customized変化で行テキストが再計測されること", hudCalls[0] > hudBeforeCust);
+
+            // kind / panelW 変更：ヘッダと行が無効化
+            int smallBeforeKind = smallCalls[0];
+            int hudBeforeKind = hudCalls[0];
+            cache.updateDepositHeader(DepositNpc.NpcKind.TRADER, 500f, smallM);
+            cache.updateDepositRows(DepositNpc.NpcKind.TRADER, 500f, items, 0, items.size(), hudM);
+            assertTrue("kind/panelW変更でヘッダ再計測", smallCalls[0] > smallBeforeKind);
+            assertTrue("kind/panelW変更で行再計測", hudCalls[0] > hudBeforeKind);
+
+            // 費用変化：費用部のみ再計測
+            int hudBeforeFee = hudCalls[0];
+            int smallBeforeFee = smallCalls[0];
+            cache.updateDepositFee(180, 180, false, hudM, smallM);
+            assertEquals("通常費用時はhud計測0回", hudBeforeFee, hudCalls[0]);
+            assertEquals("通常費用時はsmall計測0回", smallBeforeFee, smallCalls[0]);
+            assertEquals(0f, cache.depositFeeWidth, 0.001f);
+
+            // 受取メニュー初回フレーム
+            Item dep = new Item(Item.Kind.BAT, 1, 0);
+            Item res = new Item(Item.Kind.FRYING_PAN, 1, 0);
+            List<Item.Kind> hist = Arrays.asList(Item.Kind.BAT, Item.Kind.FRYING_PAN);
+            DepositNpc.DepositOrder order = new DepositNpc.DepositOrder(
+                    DepositNpc.NpcKind.TRADER, dep, 3, 5, 100, res, hist);
+
+            int hudBeforeClaim = hudCalls[0];
+            int smallBeforeClaim = smallCalls[0];
+            cache.updateClaimHeader(DepositNpc.NpcKind.TRADER, 640f, smallM);
+            cache.updateClaimOrder(order, 640f, 320f, hudM);
+            cache.updateClaimHold(ShopMenu.PurchaseStatus.INVENTORY_FULL, 640f, smallM);
+            assertTrue(hudCalls[0] > hudBeforeClaim);
+            assertTrue(smallCalls[0] > smallBeforeClaim);
+            assertEquals(2, cache.claimHistoryCount);
+
+            int hudAfterClaim = hudCalls[0];
+            int smallAfterClaim = smallCalls[0];
+            String depLine1 = cache.claimDepositedLine;
+            String resLine1 = cache.claimResultLine;
+            String holdMsg1 = cache.claimHoldMsg;
+
+            // 受取メニュー静止フレーム：再計測0回
+            cache.updateClaimHeader(DepositNpc.NpcKind.TRADER, 640f, smallM);
+            cache.updateClaimOrder(order, 640f, 320f, hudM);
+            cache.updateClaimHold(ShopMenu.PurchaseStatus.INVENTORY_FULL, 640f, smallM);
+            assertSame(depLine1, cache.claimDepositedLine);
+            assertSame(resLine1, cache.claimResultLine);
+            assertSame(holdMsg1, cache.claimHoldMsg);
+            assertEquals("受取メニュー静止フレームでhud再計測0回", hudAfterClaim, hudCalls[0]);
+            assertEquals("受取メニュー静止フレームでsmall再計測0回", smallAfterClaim, smallCalls[0]);
+
+            // depositedItem の可変属性変更：スナップショット比較で無効化
+            int hudBeforeDepMut = hudCalls[0];
+            dep.enhanceLevel = 2;
+            cache.updateClaimOrder(order, 640f, 320f, hudM);
+            assertTrue("depositedItem変更で受取メニュー再計測", hudCalls[0] > hudBeforeDepMut);
+            assertTrue(cache.claimDepositedLine.contains("+2"));
+
+            // effectiveFit 変化（INVENTORY_FULL -> MAX_CARRY）：警告枠のみ再計測
+            int smallBeforeFit = smallCalls[0];
+            cache.updateClaimHold(ShopMenu.PurchaseStatus.MAX_CARRY, 640f, smallM);
+            assertTrue("effectiveFit変化で警告枠再計測", smallCalls[0] > smallBeforeFit);
+            assertFalse("MAX_CARRYで警告文言が切り替わること", holdMsg1.equals(cache.claimHoldMsg));
+
+            // フォント参照変化（hudFontB / smallFontB）
+            cache.updateAssets(Localization.getLanguage(), hudFontB, smallFontB);
+            int hudBeforeFont = hudCalls[0];
+            int smallBeforeFont = smallCalls[0];
+            cache.updateDepositPrefix(hudM);
+            cache.updateDepositRows(DepositNpc.NpcKind.TRADER, 500f, items, 0, items.size(), hudM);
+            cache.updateClaimOrder(order, 640f, 320f, hudM);
+            cache.updateDepositNoGold(smallM);
+            cache.updateClaimHold(ShopMenu.PurchaseStatus.MAX_CARRY, 640f, smallM);
+            assertTrue("hudFont参照変化で再計測されること", hudCalls[0] > hudBeforeFont);
+            assertTrue("smallFont参照変化で再計測されること", smallCalls[0] > smallBeforeFont);
+
+            // 言語切替で全キャッシュ無効化
+            String titleJa = cache.claimTitle;
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), hudFontB, smallFontB);
+            int hudBeforeLang = hudCalls[0];
+            int smallBeforeLang = smallCalls[0];
+            cache.updateDepositHeader(DepositNpc.NpcKind.TRADER, 500f, smallM);
+            cache.updateDepositNoGold(smallM);
+            cache.updateDepositPrefix(hudM);
+            cache.updateDepositRows(DepositNpc.NpcKind.TRADER, 500f, items, 0, items.size(), hudM);
+            cache.updateClaimHeader(DepositNpc.NpcKind.TRADER, 640f, smallM);
+            cache.updateClaimOrder(order, 640f, 320f, hudM);
+            cache.updateClaimHold(ShopMenu.PurchaseStatus.MAX_CARRY, 640f, smallM);
+            assertTrue("言語切替でhud再計測", hudCalls[0] > hudBeforeLang);
+            assertTrue("言語切替でsmall再計測", smallCalls[0] > smallBeforeLang);
+            assertFalse("言語切替で受取タイトルが切り替わること", titleJa.equals(cache.claimTitle));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
