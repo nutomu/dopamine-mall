@@ -87,10 +87,20 @@ public class ManagedTextureDataTest {
         solidData.prepare();
         Pixmap solidPm = solidData.consumePixmap();
         try {
-            assertEquals(Color.rgba8888(0.02f, 0.03f, 0.08f, FloorEvent.BLACKOUT_MAX_DARKNESS),
+            assertEquals(Color.rgba8888(0f, 0f, 0f, FloorEvent.BLACKOUT_MAX_DARKNESS),
                     solidPm.getPixel(0, 0));
         } finally {
             solidPm.dispose();
+        }
+
+        TextureData maskData = Sprites.createBlackoutMaskTextureData();
+        maskData.prepare();
+        Pixmap maskPm = maskData.consumePixmap();
+        try {
+            assertEquals(Color.rgba8888(0f, 0f, 0f, FloorEvent.BLACKOUT_MAX_DARKNESS),
+                    maskPm.getPixel(0, 0));
+        } finally {
+            maskPm.dispose();
         }
 
         TextureData shadowData = Sprites.createShadowTextureData();

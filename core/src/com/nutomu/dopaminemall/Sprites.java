@@ -400,7 +400,7 @@ public class Sprites {
                         float dx = (px - half) / half;
                         float distTiles = (float) Math.sqrt(dx * dx + dy * dy) * outer;
                         float a = FloorEvent.computeBlackoutAlpha(distTiles, inner, outer, maxDark);
-                        pm.drawPixel(px, py, com.badlogic.gdx.graphics.Color.rgba8888(0.02f, 0.03f, 0.08f, a));
+                        pm.drawPixel(px, py, com.badlogic.gdx.graphics.Color.rgba8888(0f, 0f, 0f, a));
                     }
                 }
                 return pm;
@@ -424,7 +424,7 @@ public class Sprites {
                 Pixmap pm = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
                 pm.setBlending(Pixmap.Blending.None);
                 pm.drawPixel(0, 0, com.badlogic.gdx.graphics.Color.rgba8888(
-                        0.02f, 0.03f, 0.08f, FloorEvent.BLACKOUT_MAX_DARKNESS));
+                        0f, 0f, 0f, FloorEvent.BLACKOUT_MAX_DARKNESS));
                 return pm;
             }
         });

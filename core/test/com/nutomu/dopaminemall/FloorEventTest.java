@@ -177,10 +177,8 @@ public class FloorEventTest {
         assertTrue("Diagonal adjacent tile should start dimming: " + diag, diag > 0f && diag < maxDark);
         assertEquals(maxDark, FloorEvent.computeBlackoutAlpha(outer, inner, outer, maxDark), 0.0001f);
         assertEquals(maxDark, FloorEvent.computeBlackoutAlpha(outer + 5f, inner, outer, maxDark), 0.0001f);
-        // 外側でも完全暗転（1.0）にはせず、ほぼ真っ黒（0.95前後）にする（Issue #545）
-        assertTrue("Max darkness should be very dark without full blackout: " + maxDark,
-                maxDark >= 0.9f && maxDark <= 0.98f);
-        assertEquals(0.95f, maxDark, 0.0001f);
+        // 外縁以降は完全暗転（1.0f）で敵位置が透けないようにする（Issue #670）
+        assertEquals(1.0f, maxDark, 0.0001f);
 
         // 停電時ミニマップの周辺可視半径（チェビシェフ距離 3 タイル、Issue #545）
         assertEquals(3, FloorEvent.BLACKOUT_MINIMAP_RADIUS_TILES);

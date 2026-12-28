@@ -28,9 +28,9 @@ public enum FloorEvent {
      */
     public static final float BLACKOUT_GRADIENT_OUTER_TILES = 2.4f;
     /**
-     * 停電フロアの暗転最大アルファ（0..1。ほぼ真っ黒にしつつ強い色や近接輪郭をわずかに残す。Issue #266 / #509 / #545）。
+     * 停電フロアの暗転最大アルファ（0..1。外縁以降は完全遮光の真っ黒にする。Issue #266 / #509 / #545 / #670）。
      */
-    public static final float BLACKOUT_MAX_DARKNESS = 0.95f;
+    public static final float BLACKOUT_MAX_DARKNESS = 1.0f;
     /**
      * 停電フロアのミニマップ可視半径（主人公中心のチェビシェフ距離・タイル単位。Issue #545）。
      */
