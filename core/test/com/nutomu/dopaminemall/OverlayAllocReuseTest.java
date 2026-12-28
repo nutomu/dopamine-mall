@@ -1029,4 +1029,101 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void customShopDetailBoxCacheReusesAndInvalidates() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallOverlayRenderer.CustomShopRenderCache cache =
+                    new MallOverlayRenderer.CustomShopRenderCache();
+            BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            final int[] calls = {0};
+            MallOverlayRenderer.TextWidthMeasurer smallM = s -> {
+                calls[0]++;
+                return s.length() * 8f;
+            };
+
+            Item weapon = new Item(Item.Kind.BAT, 1, 0);
+            cache.updateAssets(Localization.getLanguage(), smallFontA);
+            cache.updateDetailBox(640f, false, weapon, smallM);
+            String prefix1 = cache.detailHeaderPrefix;
+            String name1 = cache.detailName;
+            String stats1 = cache.detailStatsLine;
+            String fx1 = cache.detailEffectsLine;
+            String combo1 = cache.detailComboLine;
+            assertEquals("", cache.detailMetaLine);
+            assertTrue(cache.detailHeaderPrefixWidth > 0f);
+            int after1 = calls[0];
+            assertTrue(after1 > 0);
+
+            // 静止フレーム: 再計測0回・同一参照再利用
+            cache.updateAssets(Localization.getLanguage(), smallFontA);
+            cache.updateDetailBox(640f, false, weapon, smallM);
+            assertSame(prefix1, cache.detailHeaderPrefix);
+            assertSame(name1, cache.detailName);
+            assertSame(stats1, cache.detailStatsLine);
+            assertSame(fx1, cache.detailEffectsLine);
+            assertSame(combo1, cache.detailComboLine);
+            assertEquals("静止フレームで再計測0回", after1, calls[0]);
+
+            // showLine5 切替: 無効化され5行目が生成される
+            int beforeLine5 = calls[0];
+            cache.updateDetailBox(640f, true, weapon, smallM);
+            assertTrue("showLine5切替で再計測されること", calls[0] > beforeLine5);
+            assertFalse("showLine5=true で5行目が生成されること", cache.detailMetaLine.isEmpty());
+
+            // panelW 変更: 無効化されて再計測
+            int beforeW = calls[0];
+            cache.updateDetailBox(420f, true, weapon, smallM);
+            assertTrue("panelW変更で再計測されること", calls[0] > beforeW);
+
+            // enhanceLevel 変更: 無効化されて再計測
+            int beforeEnh = calls[0];
+            weapon.enhanceLevel = 3;
+            cache.updateDetailBox(420f, true, weapon, smallM);
+            assertTrue("enhanceLevel変更で再計測されること", calls[0] > beforeEnh);
+            assertTrue(cache.detailStatsLine.contains("+3"));
+
+            // effects 追加（同一 List 参照の in-place 変更）: スナップショット比較で無効化される
+            int beforeFxAdd = calls[0];
+            weapon.effects.add(ItemEffect.attackUp(10));
+            cache.updateDetailBox(420f, true, weapon, smallM);
+            assertTrue("effects追加で再計測されること", calls[0] > beforeFxAdd);
+            int afterFxAdd = calls[0];
+            // 再び静止フレームなら再計測0回
+            cache.updateDetailBox(420f, true, weapon, smallM);
+            assertEquals("effectsスナップショット一致で再計測0回", afterFxAdd, calls[0]);
+
+            // effects の要素差し替え: スナップショット比較で無効化される
+            weapon.effects.set(0, ItemEffect.crit(50));
+            cache.updateDetailBox(420f, true, weapon, smallM);
+            assertTrue("effects要素差し替えで再計測されること", calls[0] > afterFxAdd);
+
+            // comboEffect 変更: 無効化されて再計測
+            int beforeCombo = calls[0];
+            weapon.comboEffect = ComboEffect.fromCustomization(weapon, new Item(Item.Kind.BAT, 0, 0));
+            weapon.comboBonusPercent = 15;
+            cache.updateDetailBox(420f, true, weapon, smallM);
+            assertTrue("comboEffect変更で再計測されること", calls[0] > beforeCombo);
+
+            // smallFont 参照変更: 無効化されて再計測
+            cache.updateAssets(Localization.getLanguage(), smallFontB);
+            int beforeFont = calls[0];
+            cache.updateDetailBox(420f, true, weapon, smallM);
+            assertTrue("smallFont参照変化で再計測されること", calls[0] > beforeFont);
+
+            // 言語切替: 無効化されて表示文言が切り替わる
+            String prefixJa = cache.detailHeaderPrefix;
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), smallFontB);
+            int beforeLang = calls[0];
+            cache.updateDetailBox(420f, true, weapon, smallM);
+            assertTrue("言語切替で再計測されること", calls[0] > beforeLang);
+            assertFalse("言語切替で1行目見出しが切り替わること", prefixJa.equals(cache.detailHeaderPrefix));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
