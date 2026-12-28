@@ -2069,4 +2069,173 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void gameOverRenderCacheReusesAndInvalidates() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallOverlayRenderer.GameOverRenderCache cache =
+                    new MallOverlayRenderer.GameOverRenderCache();
+            BitmapFont titleFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont titleFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont hudFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont hudFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont labelFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont labelFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+            final int[] titleCalls = {0};
+            final int[] labelCalls = {0};
+            final int[] hudCalls = {0};
+            MallOverlayRenderer.CenterTitleMeasurer titleM = (t, out) -> {
+                titleCalls[0]++;
+                out[0] = 48f;
+                out[1] = t.length() * 20f;
+            };
+            MallOverlayRenderer.TextWidthMeasurer labelM = s -> {
+                labelCalls[0]++;
+                return s.length() * 8f;
+            };
+            MallOverlayRenderer.TextWidthMeasurer hudM = s -> {
+                hudCalls[0]++;
+                return s.length() * 10f;
+            };
+
+            RunRecord rec = new RunRecord();
+            rec.recordItemAcquired(Item.Kind.ONIGIRI);
+
+            // 初回フレーム
+            cache.updateAssets(Localization.getLanguage(),
+                    titleFontA, 1f, 1f, hudFontA, 1f, 1f, labelFontA, 1f, 1f);
+            cache.updateTitle(titleM);
+            cache.updateStatsLabels(labelM);
+            cache.updateStatsValues(5, 120, 14, 3500, hudM);
+            cache.updateGained(rec, hudM, hudM);
+            cache.updatePrompt(hudM);
+
+            assertEquals(1, titleCalls[0]);
+            assertEquals(4, labelCalls[0]);
+            assertTrue(hudCalls[0] >= 8);
+            assertEquals(1, cache.gainedRowCount);
+
+            String title1 = cache.titleText;
+            String val0_1 = cache.statValues[0];
+            String gainedPrefix0_1 = cache.gainedPrefixes[0];
+            String prompt1 = cache.promptText;
+            int tAfter1 = titleCalls[0];
+            int lAfter1 = labelCalls[0];
+            int hAfter1 = hudCalls[0];
+
+            // 静止フレーム（再計測0回・同一参照再利用）
+            cache.updateAssets(Localization.getLanguage(),
+                    titleFontA, 1f, 1f, hudFontA, 1f, 1f, labelFontA, 1f, 1f);
+            cache.updateTitle(titleM);
+            cache.updateStatsLabels(labelM);
+            cache.updateStatsValues(5, 120, 14, 3500, hudM);
+            cache.updateGained(rec, hudM, hudM);
+            cache.updatePrompt(hudM);
+            assertEquals("静止フレームでtitle再計測0回", tAfter1, titleCalls[0]);
+            assertEquals("静止フレームでlabel再計測0回", lAfter1, labelCalls[0]);
+            assertEquals("静止フレームでhud再計測0回", hAfter1, hudCalls[0]);
+            assertSame(title1, cache.titleText);
+            assertSame(val0_1, cache.statValues[0]);
+            assertSame(gainedPrefix0_1, cache.gainedPrefixes[0]);
+            assertSame(prompt1, cache.promptText);
+
+            // 同一 RunRecord インスタンスのままリスト更新 → 内容スナップショット比較で無効化
+            int hBeforeRec = hudCalls[0];
+            rec.recordEnemyDefeat(Enemy.Kind.MANAGER, true, true);
+            cache.updateGained(rec, hudM, hudM);
+            assertTrue("RunRecord更新でgained再計測されること", hudCalls[0] > hBeforeRec);
+            assertEquals(2, cache.gainedRowCount);
+
+            // 戦績値変化 → statsValues のみ再計測
+            int tBeforeStats = titleCalls[0];
+            int lBeforeStats = labelCalls[0];
+            int hBeforeStats = hudCalls[0];
+            cache.updateStatsValues(6, 120, 14, 3500, hudM);
+            assertEquals("値変化でtitle再計測0回", tBeforeStats, titleCalls[0]);
+            assertEquals("値変化でlabel再計測0回", lBeforeStats, labelCalls[0]);
+            assertEquals("値変化でstatsValues 4項目再計測", hBeforeStats + 4, hudCalls[0]);
+            assertEquals("6F", cache.statValues[0]);
+
+            // titleFont 差し替え → title のみ再計測
+            int tBeforeTitleSwap = titleCalls[0];
+            int lBeforeTitleSwap = labelCalls[0];
+            int hBeforeTitleSwap = hudCalls[0];
+            cache.updateAssets(Localization.getLanguage(),
+                    titleFontB, 1f, 1f, hudFontA, 1f, 1f, labelFontA, 1f, 1f);
+            cache.updateTitle(titleM);
+            cache.updateStatsLabels(labelM);
+            cache.updateStatsValues(6, 120, 14, 3500, hudM);
+            cache.updateGained(rec, hudM, hudM);
+            cache.updatePrompt(hudM);
+            assertEquals("titleFont差し替えでtitle再計測", tBeforeTitleSwap + 1, titleCalls[0]);
+            assertEquals("titleFont差し替えでlabel再計測0回", lBeforeTitleSwap, labelCalls[0]);
+            assertEquals("titleFont差し替えでhud再計測0回", hBeforeTitleSwap, hudCalls[0]);
+
+            // titleScale 変化 → title のみ再計測
+            int tBeforeTitleScale = titleCalls[0];
+            cache.updateAssets(Localization.getLanguage(),
+                    titleFontB, 1.5f, 1.5f, hudFontA, 1f, 1f, labelFontA, 1f, 1f);
+            cache.updateTitle(titleM);
+            assertEquals("titleScale変化でtitle再計測", tBeforeTitleScale + 1, titleCalls[0]);
+
+            // labelFont 差し替え → statsLabels のみ再計測
+            int tBeforeLabelSwap = titleCalls[0];
+            int lBeforeLabelSwap = labelCalls[0];
+            int hBeforeLabelSwap = hudCalls[0];
+            cache.updateAssets(Localization.getLanguage(),
+                    titleFontB, 1.5f, 1.5f, hudFontA, 1f, 1f, labelFontB, 1f, 1f);
+            cache.updateTitle(titleM);
+            cache.updateStatsLabels(labelM);
+            cache.updateStatsValues(6, 120, 14, 3500, hudM);
+            cache.updateGained(rec, hudM, hudM);
+            cache.updatePrompt(hudM);
+            assertEquals("labelFont差し替えでtitle再計測0回", tBeforeLabelSwap, titleCalls[0]);
+            assertEquals("labelFont差し替えでlabel再計測4回", lBeforeLabelSwap + 4, labelCalls[0]);
+            assertEquals("labelFont差し替えでhud再計測0回", hBeforeLabelSwap, hudCalls[0]);
+
+            // hudFont 差し替え → statsValues / gained / prompt のみ再計測
+            int tBeforeHudSwap = titleCalls[0];
+            int lBeforeHudSwap = labelCalls[0];
+            int hBeforeHudSwap = hudCalls[0];
+            cache.updateAssets(Localization.getLanguage(),
+                    titleFontB, 1.5f, 1.5f, hudFontB, 1f, 1f, labelFontB, 1f, 1f);
+            cache.updateTitle(titleM);
+            cache.updateStatsLabels(labelM);
+            cache.updateStatsValues(6, 120, 14, 3500, hudM);
+            cache.updateGained(rec, hudM, hudM);
+            cache.updatePrompt(hudM);
+            assertEquals("hudFont差し替えでtitle再計測0回", tBeforeHudSwap, titleCalls[0]);
+            assertEquals("hudFont差し替えでlabel再計測0回", lBeforeHudSwap, labelCalls[0]);
+            assertTrue("hudFont差し替えでhud側再計測", hudCalls[0] > hBeforeHudSwap);
+
+            // 言語切替 → 全セクション無効化
+            String titleJa = cache.titleText;
+            String promptJa = cache.promptText;
+            int tBeforeLang = titleCalls[0];
+            int lBeforeLang = labelCalls[0];
+            int hBeforeLang = hudCalls[0];
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(),
+                    titleFontB, 1.5f, 1.5f, hudFontB, 1f, 1f, labelFontB, 1f, 1f);
+            cache.updateTitle(titleM);
+            cache.updateStatsLabels(labelM);
+            cache.updateStatsValues(6, 120, 14, 3500, hudM);
+            cache.updateGained(rec, hudM, hudM);
+            cache.updatePrompt(hudM);
+            assertEquals("言語切替でtitle再計測", tBeforeLang + 1, titleCalls[0]);
+            assertEquals("言語切替でlabel再計測4回", lBeforeLang + 4, labelCalls[0]);
+            assertTrue("言語切替でhud再計測", hudCalls[0] > hBeforeLang);
+            assertFalse("言語切替でtitleが変わること", titleJa.equals(cache.titleText));
+            assertFalse("言語切替でpromptが変わること", promptJa.equals(cache.promptText));
+
+            // null RunRecord への切替 → gainedRowCount = 0
+            cache.updateGained(null, hudM, hudM);
+            assertEquals(0, cache.gainedRowCount);
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }

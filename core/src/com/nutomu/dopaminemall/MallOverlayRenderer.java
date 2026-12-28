@@ -1895,6 +1895,244 @@ final class MallOverlayRenderer {
 
     private final StartMenuPanelsRenderCache startMenuPanelsCache = new StartMenuPanelsRenderCache();
 
+    /**
+     * drawGameOver() の毎フレーム配列確保・文字列生成・幅計測・truncateToWidth() を
+     * キャッシュ化する（Issue #679）。
+     * contentAlpha / promptAlpha はフェード中に毎フレーム変化するためキー外とし、
+     * 描画側の setColor(..., alpha) で反映する（UiThemeTest 互換も維持）。
+     */
+    static final class GameOverRenderCache {
+        private static final int STAT_COUNT = 4;
+
+        private Localization.Language lang;
+        private BitmapFont titleFont;
+        private float titleScaleX;
+        private float titleScaleY;
+        private BitmapFont hudFont;
+        private float hudScaleX;
+        private float hudScaleY;
+        private BitmapFont labelFont;
+        private float labelScaleX;
+        private float labelScaleY;
+
+        private boolean titleValid;
+        private final float[] titleMeasureOut = new float[2];
+        String titleText = "";
+        float titleHeight;
+        float titleTrackedWidth;
+
+        private boolean statsLabelsValid;
+        final String[] statLabels = new String[STAT_COUNT];
+        final float[] statLabelWidths = new float[STAT_COUNT];
+
+        private boolean statsValuesValid;
+        private int lastFloorNumber;
+        private int lastTurn;
+        private int lastDefeats;
+        private int lastPlayerGold;
+        final String[] statValues = new String[STAT_COUNT];
+        final float[] statValueWidths = new float[STAT_COUNT];
+
+        private boolean gainedValid;
+        private boolean lastHasRunRecord;
+        private final List<Encyclopedia.Title> lastTitles = new ArrayList<Encyclopedia.Title>();
+        private final List<Item.Kind> lastItems = new ArrayList<Item.Kind>();
+        private final List<Enemy.Kind> lastBosses = new ArrayList<Enemy.Kind>();
+        String gainedHeader = "";
+        float gainedHeaderWidth;
+        int gainedRowCount;
+        String[] gainedPrefixes = new String[0];
+        String[] gainedValues = new String[0];
+        float[] gainedPrefixWidths = new float[0];
+        float[] gainedTotalWidths = new float[0];
+
+        private boolean promptValid;
+        String promptText = "";
+        float promptWidth;
+
+        private static <T> boolean sameList(List<T> cached, List<T> current) {
+            int size = current.size();
+            if (cached.size() != size) {
+                return false;
+            }
+            for (int i = 0; i < size; i++) {
+                T a = cached.get(i);
+                T b = current.get(i);
+                if (a == null ? b != null : !a.equals(b)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        void updateAssets(Localization.Language currentLang,
+                          BitmapFont currentTitleFont, float currentTitleScaleX, float currentTitleScaleY,
+                          BitmapFont currentHudFont, float currentHudScaleX, float currentHudScaleY,
+                          BitmapFont currentLabelFont, float currentLabelScaleX, float currentLabelScaleY) {
+            boolean langChanged = (currentLang != lang);
+            boolean titleChanged = (currentTitleFont != titleFont)
+                    || Float.compare(currentTitleScaleX, titleScaleX) != 0
+                    || Float.compare(currentTitleScaleY, titleScaleY) != 0;
+            boolean hudChanged = (currentHudFont != hudFont)
+                    || Float.compare(currentHudScaleX, hudScaleX) != 0
+                    || Float.compare(currentHudScaleY, hudScaleY) != 0;
+            boolean labelChanged = (currentLabelFont != labelFont)
+                    || Float.compare(currentLabelScaleX, labelScaleX) != 0
+                    || Float.compare(currentLabelScaleY, labelScaleY) != 0;
+
+            if (langChanged || titleChanged || hudChanged || labelChanged) {
+                lang = currentLang;
+                titleFont = currentTitleFont;
+                titleScaleX = currentTitleScaleX;
+                titleScaleY = currentTitleScaleY;
+                hudFont = currentHudFont;
+                hudScaleX = currentHudScaleX;
+                hudScaleY = currentHudScaleY;
+                labelFont = currentLabelFont;
+                labelScaleX = currentLabelScaleX;
+                labelScaleY = currentLabelScaleY;
+
+                if (langChanged) {
+                    titleValid = false;
+                    statsLabelsValid = false;
+                    statsValuesValid = false;
+                    gainedValid = false;
+                    promptValid = false;
+                } else {
+                    if (titleChanged) {
+                        titleValid = false;
+                    }
+                    if (labelChanged) {
+                        statsLabelsValid = false;
+                    }
+                    if (hudChanged) {
+                        statsValuesValid = false;
+                        gainedValid = false;
+                        promptValid = false;
+                    }
+                }
+            }
+        }
+
+        void updateTitle(CenterTitleMeasurer measurer) {
+            if (titleValid) {
+                return;
+            }
+            titleText = Localization.t("over.title");
+            titleMeasureOut[0] = 0f;
+            titleMeasureOut[1] = 0f;
+            measurer.measure(titleText, titleMeasureOut);
+            titleHeight = titleMeasureOut[0];
+            titleTrackedWidth = titleMeasureOut[1];
+            titleValid = true;
+        }
+
+        void updateStatsLabels(TextWidthMeasurer labelMeasurer) {
+            if (statsLabelsValid) {
+                return;
+            }
+            statLabels[0] = Localization.t("over.stat_floor");
+            statLabels[1] = Localization.t("over.stat_turn");
+            statLabels[2] = Localization.t("over.stat_defeats");
+            statLabels[3] = Localization.t("over.stat_gold");
+            for (int i = 0; i < STAT_COUNT; i++) {
+                statLabelWidths[i] = labelMeasurer.measure(statLabels[i]);
+            }
+            statsLabelsValid = true;
+        }
+
+        void updateStatsValues(int floorNumber, int turn, int defeats, int playerGold,
+                               TextWidthMeasurer valueMeasurer) {
+            if (statsValuesValid
+                    && lastFloorNumber == floorNumber
+                    && lastTurn == turn
+                    && lastDefeats == defeats
+                    && lastPlayerGold == playerGold) {
+                return;
+            }
+            statValues[0] = floorNumber + "F";
+            statValues[1] = Localization.formatNumber(turn);
+            statValues[2] = Localization.formatNumber(defeats);
+            statValues[3] = Localization.formatCurrency(playerGold);
+            for (int i = 0; i < STAT_COUNT; i++) {
+                statValueWidths[i] = valueMeasurer.measure(statValues[i]);
+            }
+            lastFloorNumber = floorNumber;
+            lastTurn = turn;
+            lastDefeats = defeats;
+            lastPlayerGold = playerGold;
+            statsValuesValid = true;
+        }
+
+        void updateGained(RunRecord runRecord,
+                          TextWidthMeasurer headerMeasurer,
+                          TextWidthMeasurer rowMeasurer) {
+            boolean hasRecord = (runRecord != null);
+            if (gainedValid && hasRecord == lastHasRunRecord) {
+                if (!hasRecord) {
+                    return;
+                }
+                if (sameList(lastTitles, runRecord.newlyUnlockedTitlesForDisplay())
+                        && sameList(lastItems, runRecord.firstAcquiredItems())
+                        && sameList(lastBosses, runRecord.firstDefeatedBosses())) {
+                    return;
+                }
+            }
+
+            lastHasRunRecord = hasRecord;
+            lastTitles.clear();
+            lastItems.clear();
+            lastBosses.clear();
+            if (hasRecord) {
+                lastTitles.addAll(runRecord.newlyUnlockedTitlesForDisplay());
+                lastItems.addAll(runRecord.firstAcquiredItems());
+                lastBosses.addAll(runRecord.firstDefeatedBosses());
+            }
+
+            List<String[]> gainedRows = buildGameOverGainedRows(runRecord);
+            gainedRowCount = gainedRows.size();
+            if (gainedRowCount == 0) {
+                gainedValid = true;
+                return;
+            }
+
+            gainedHeader = Localization.t("over.gained_header");
+            gainedHeaderWidth = headerMeasurer.measure(gainedHeader);
+
+            if (gainedPrefixes.length < gainedRowCount) {
+                gainedPrefixes = new String[gainedRowCount];
+                gainedValues = new String[gainedRowCount];
+                gainedPrefixWidths = new float[gainedRowCount];
+                gainedTotalWidths = new float[gainedRowCount];
+            }
+            String colon = Localization.isJapanese() ? "：" : ": ";
+            for (int i = 0; i < gainedRowCount; i++) {
+                String[] row = gainedRows.get(i);
+                String prefix = row[0] + colon;
+                float prefixW = rowMeasurer.measure(prefix);
+                float valueMaxW = Math.max(120f, GAME_OVER_GAINED_MAX_WIDTH - prefixW);
+                String val = truncateToWidth(row[1], valueMaxW, rowMeasurer);
+                float valW = rowMeasurer.measure(val);
+                gainedPrefixes[i] = prefix;
+                gainedValues[i] = val;
+                gainedPrefixWidths[i] = prefixW;
+                gainedTotalWidths[i] = prefixW + valW;
+            }
+            gainedValid = true;
+        }
+
+        void updatePrompt(TextWidthMeasurer promptMeasurer) {
+            if (promptValid) {
+                return;
+            }
+            promptText = Localization.t("over.to_title");
+            promptWidth = promptMeasurer.measure(promptText);
+            promptValid = true;
+        }
+    }
+
+    private final GameOverRenderCache gameOverCache = new GameOverRenderCache();
+
     interface CenterTitleMeasurer {
         void measure(String title, float[] outHeightAndTrackedW);
     }
@@ -7516,118 +7754,143 @@ final class MallOverlayRenderer {
         BitmapFont titleFont = Fonts.font;
         BitmapFont hudFont = Fonts.hudFont;
         BitmapFont labelFont = Fonts.hudSmallFont;
+        float baseTitleScaleX = titleFont.getData().scaleX;
+        float baseTitleScaleY = titleFont.getData().scaleY;
+        float baseHudScaleX = hudFont.getData().scaleX;
+        float baseHudScaleY = hudFont.getData().scaleY;
+        float baseLabelScaleX = labelFont.getData().scaleX;
+        float baseLabelScaleY = labelFont.getData().scaleY;
+        gameOverCache.updateAssets(
+                Localization.getLanguage(),
+                titleFont, baseTitleScaleX, baseTitleScaleY,
+                hudFont, baseHudScaleX, baseHudScaleY,
+                labelFont, baseLabelScaleX, baseLabelScaleY);
+
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         if (contentAlpha > 0.001f) {
             // 1. 「ゲームオーバー」大・字間広め・赤系（font32 の整数2倍でガタつき防止 / Issue #668）
-            float origTitleScaleX = titleFont.getData().scaleX;
-            float origTitleScaleY = titleFont.getData().scaleY;
             try {
                 titleFont.getData().setScale(
-                        origTitleScaleX * GAME_OVER_TITLE_SCALE,
-                        origTitleScaleY * GAME_OVER_TITLE_SCALE);
-                String title = Localization.t("over.title");
-                layout.setText(titleFont, title);
-                float trackedW = measureTrackedTextWidth(titleFont, title, GAME_OVER_TITLE_LETTER_SPACING);
-                float titleX = cx - trackedW * 0.5f;
-                float titleY = titleCenterY + layout.height;
+                        baseTitleScaleX * GAME_OVER_TITLE_SCALE,
+                        baseTitleScaleY * GAME_OVER_TITLE_SCALE);
+                gameOverCache.updateTitle((t, out) -> {
+                    layout.setText(titleFont, t);
+                    out[0] = layout.height;
+                    out[1] = measureTrackedTextWidth(titleFont, t, GAME_OVER_TITLE_LETTER_SPACING);
+                });
+                float titleX = cx - gameOverCache.titleTrackedWidth * 0.5f;
+                float titleY = titleCenterY + gameOverCache.titleHeight;
                 titleFont.setColor(GAME_OVER_TITLE_R, GAME_OVER_TITLE_G, GAME_OVER_TITLE_B, contentAlpha);
-                drawTrackedText(titleFont, title, titleX, titleY, GAME_OVER_TITLE_LETTER_SPACING);
+                drawTrackedText(titleFont, gameOverCache.titleText, titleX, titleY, GAME_OVER_TITLE_LETTER_SPACING);
             } finally {
-                titleFont.getData().setScale(origTitleScaleX, origTitleScaleY);
+                titleFont.getData().setScale(baseTitleScaleX, baseTitleScaleY);
                 titleFont.setColor(Color.WHITE);
             }
 
             // 2. 戦績4項目を横並び表示（到達フロア / ターン / 討伐数 / 所持金）
-            float origHudScaleX = hudFont.getData().scaleX;
-            float origHudScaleY = hudFont.getData().scaleY;
             try {
-                String[] statLabels = {
-                        Localization.t("over.stat_floor"),
-                        Localization.t("over.stat_turn"),
-                        Localization.t("over.stat_defeats"),
-                        Localization.t("over.stat_gold")
-                };
-                String[] statValues = {
-                        floorNumber + "F",
-                        Localization.formatNumber(turn),
-                        Localization.formatNumber(defeats),
-                        Localization.formatCurrency(playerGold)
-                };
+                TextWidthMeasurer labelMeasurer = fontWidthMeasurer(labelFont);
+                gameOverCache.updateStatsLabels(labelMeasurer);
+
+                hudFont.getData().setScale(
+                        baseHudScaleX * GAME_OVER_STAT_VALUE_SCALE,
+                        baseHudScaleY * GAME_OVER_STAT_VALUE_SCALE);
+                TextWidthMeasurer statValueMeasurer = fontWidthMeasurer(hudFont);
+                gameOverCache.updateStatsValues(floorNumber, turn, defeats, playerGold, statValueMeasurer);
+
                 float statsLeftX = cx - GAME_OVER_STATS_WIDTH * 0.5f;
-                float colW = GAME_OVER_STATS_WIDTH / statLabels.length;
+                float colW = GAME_OVER_STATS_WIDTH / gameOverCache.statLabels.length;
                 float labelY = cy + GAME_OVER_STATS_OFFSET_Y;
                 float valueY = labelY - GAME_OVER_STAT_LABEL_VALUE_GAP;
-                for (int i = 0; i < statLabels.length; i++) {
+                for (int i = 0; i < gameOverCache.statLabels.length; i++) {
                     float colCx = statsLeftX + colW * (i + 0.5f);
                     labelFont.setColor(UiTheme.TEXT_MUTED.r, UiTheme.TEXT_MUTED.g,
                             UiTheme.TEXT_MUTED.b, contentAlpha);
-                    drawCentered(labelFont, statLabels[i], colCx, labelY);
+                    labelFont.draw(batch, gameOverCache.statLabels[i],
+                            colCx - gameOverCache.statLabelWidths[i] * 0.5f, labelY);
 
-                    hudFont.getData().setScale(
-                            origHudScaleX * GAME_OVER_STAT_VALUE_SCALE,
-                            origHudScaleY * GAME_OVER_STAT_VALUE_SCALE);
                     Color valColor = (i == 3) ? UiTheme.GOLD_TEXT : UiTheme.TEXT_PRIMARY;
                     hudFont.setColor(valColor.r, valColor.g, valColor.b, contentAlpha);
-                    drawCentered(hudFont, statValues[i], colCx, valueY);
+                    hudFont.draw(batch, gameOverCache.statValues[i],
+                            colCx - gameOverCache.statValueWidths[i] * 0.5f, valueY);
                 }
 
                 // 3. 「今回の挑戦で得たもの」（該当行が1つ以上あるときのみ表示）
-                List<String[]> gainedRows = buildGameOverGainedRows(runRecord);
-                if (!gainedRows.isEmpty()) {
+                TextWidthMeasurer headerMeasurer = s -> {
+                    float prevSX = hudFont.getData().scaleX;
+                    float prevSY = hudFont.getData().scaleY;
+                    hudFont.getData().setScale(
+                            baseHudScaleX * GAME_OVER_GAINED_HEADER_SCALE,
+                            baseHudScaleY * GAME_OVER_GAINED_HEADER_SCALE);
+                    try {
+                        layout.setText(hudFont, s);
+                        return layout.width;
+                    } finally {
+                        hudFont.getData().setScale(prevSX, prevSY);
+                    }
+                };
+                TextWidthMeasurer rowMeasurer = s -> {
+                    float prevSX = hudFont.getData().scaleX;
+                    float prevSY = hudFont.getData().scaleY;
+                    hudFont.getData().setScale(
+                            baseHudScaleX * GAME_OVER_GAINED_ROW_SCALE,
+                            baseHudScaleY * GAME_OVER_GAINED_ROW_SCALE);
+                    try {
+                        layout.setText(hudFont, s);
+                        return layout.width;
+                    } finally {
+                        hudFont.getData().setScale(prevSX, prevSY);
+                    }
+                };
+                gameOverCache.updateGained(runRecord, headerMeasurer, rowMeasurer);
+
+                if (gameOverCache.gainedRowCount > 0) {
                     float headerY = cy + GAME_OVER_GAINED_OFFSET_Y;
                     hudFont.getData().setScale(
-                            origHudScaleX * GAME_OVER_GAINED_HEADER_SCALE,
-                            origHudScaleY * GAME_OVER_GAINED_HEADER_SCALE);
+                            baseHudScaleX * GAME_OVER_GAINED_HEADER_SCALE,
+                            baseHudScaleY * GAME_OVER_GAINED_HEADER_SCALE);
                     hudFont.setColor(UiTheme.GOLD_TEXT.r, UiTheme.GOLD_TEXT.g,
                             UiTheme.GOLD_TEXT.b, contentAlpha);
-                    drawCentered(hudFont, Localization.t("over.gained_header"), cx, headerY);
+                    hudFont.draw(batch, gameOverCache.gainedHeader,
+                            cx - gameOverCache.gainedHeaderWidth * 0.5f, headerY);
 
                     hudFont.getData().setScale(
-                            origHudScaleX * GAME_OVER_GAINED_ROW_SCALE,
-                            origHudScaleY * GAME_OVER_GAINED_ROW_SCALE);
-                    final BitmapFont rowFont = hudFont;
-                    TextWidthMeasurer rowMeasurer = fontWidthMeasurer(rowFont);
+                            baseHudScaleX * GAME_OVER_GAINED_ROW_SCALE,
+                            baseHudScaleY * GAME_OVER_GAINED_ROW_SCALE);
                     float rowY = headerY - GAME_OVER_GAINED_HEADER_GAP;
-                    String colon = Localization.isJapanese() ? "：" : ": ";
-                    for (int i = 0; i < gainedRows.size(); i++) {
-                        String[] row = gainedRows.get(i);
-                        String prefix = row[0] + colon;
-                        float prefixW = rowMeasurer.measure(prefix);
-                        float valueMaxW = Math.max(120f, GAME_OVER_GAINED_MAX_WIDTH - prefixW);
-                        String val = truncateToWidth(row[1], valueMaxW, rowMeasurer);
-                        float valW = rowMeasurer.measure(val);
-                        float totalW = prefixW + valW;
-                        float startX = cx - totalW * 0.5f;
+                    for (int i = 0; i < gameOverCache.gainedRowCount; i++) {
+                        float startX = cx - gameOverCache.gainedTotalWidths[i] * 0.5f;
                         hudFont.setColor(UiTheme.TEXT_META.r, UiTheme.TEXT_META.g,
                                 UiTheme.TEXT_META.b, contentAlpha);
-                        hudFont.draw(batch, prefix, startX, rowY);
+                        hudFont.draw(batch, gameOverCache.gainedPrefixes[i], startX, rowY);
                         hudFont.setColor(UiTheme.TEXT_SECONDARY.r, UiTheme.TEXT_SECONDARY.g,
                                 UiTheme.TEXT_SECONDARY.b, contentAlpha);
-                        hudFont.draw(batch, val, startX + prefixW, rowY);
+                        hudFont.draw(batch, gameOverCache.gainedValues[i],
+                                startX + gameOverCache.gainedPrefixWidths[i], rowY);
                         rowY -= GAME_OVER_GAINED_ROW_PITCH;
                     }
                 }
             } finally {
                 labelFont.setColor(Color.WHITE);
-                hudFont.getData().setScale(origHudScaleX, origHudScaleY);
+                hudFont.getData().setScale(baseHudScaleX, baseHudScaleY);
                 hudFont.setColor(Color.WHITE);
             }
         }
 
         // 4. 下部「ボタンでタイトルへ」
         if (promptAlpha > 0.001f) {
-            float origHudScaleX = hudFont.getData().scaleX;
-            float origHudScaleY = hudFont.getData().scaleY;
             try {
                 hudFont.getData().setScale(
-                        origHudScaleX * GAME_OVER_PROMPT_SCALE,
-                        origHudScaleY * GAME_OVER_PROMPT_SCALE);
+                        baseHudScaleX * GAME_OVER_PROMPT_SCALE,
+                        baseHudScaleY * GAME_OVER_PROMPT_SCALE);
+                gameOverCache.updatePrompt(fontWidthMeasurer(hudFont));
                 hudFont.setColor(UiTheme.TEXT_HEADER_INFO.r, UiTheme.TEXT_HEADER_INFO.g,
                         UiTheme.TEXT_HEADER_INFO.b, promptAlpha);
-                drawCentered(hudFont, Localization.t("over.to_title"), cx, cy + GAME_OVER_PROMPT_OFFSET_Y);
+                hudFont.draw(batch, gameOverCache.promptText,
+                        cx - gameOverCache.promptWidth * 0.5f, cy + GAME_OVER_PROMPT_OFFSET_Y);
             } finally {
-                hudFont.getData().setScale(origHudScaleX, origHudScaleY);
+                hudFont.getData().setScale(baseHudScaleX, baseHudScaleY);
                 hudFont.setColor(Color.WHITE);
             }
         }
