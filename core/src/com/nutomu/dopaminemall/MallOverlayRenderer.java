@@ -2363,6 +2363,105 @@ final class MallOverlayRenderer {
         batch.end();
     }
 
+    /**
+     * 持ち物画面（{@link #drawInventory}）のヘッダ・フッター・一覧行テキストキャッシュ（Issue #632）。
+     * 選択中アイテム詳細（案2）は効果スナップショット等の依存が複雑なため対象外（別切り分け）。
+     */
+    static final class InventoryRenderCache {
+        private Localization.Language lang = null;
+        private int cachedBagCount = -1;
+        String titleText = "";
+
+        private int cachedHp = Integer.MIN_VALUE;
+        private int cachedMaxHp = Integer.MIN_VALUE;
+        String hpText = "";
+        float hpW = 0f;
+
+        String statusBadgeText = "";
+        float statusBadgeW = 0f;
+
+        String equippedTag = "";
+        float equippedPrefixW = 0f;
+        private BitmapFont cachedListFont = null;
+
+        private float cachedDescMaxW = Float.NaN;
+        String sortHintText = "";
+
+        private float cachedMaxBodyW = Float.NaN;
+        private int cachedCount = -1;
+        final String[] rowBodies = new String[MallScreen.MAX_INVENTORY];
+        private final Item.Kind[] rowKinds = new Item.Kind[MallScreen.MAX_INVENTORY];
+        private final int[] rowEnhances = new int[MallScreen.MAX_INVENTORY];
+        private final int[] rowCounts = new int[MallScreen.MAX_INVENTORY];
+
+        void updateLanguageAssets(Localization.Language currentLang,
+                                  BitmapFont listFont,
+                                  TextWidthMeasurer listMeasurer,
+                                  TextWidthMeasurer smallMeasurer) {
+            boolean langChanged = (lang != currentLang);
+            if (langChanged) {
+                lang = currentLang;
+                cachedBagCount = -1;
+                cachedDescMaxW = Float.NaN;
+                cachedMaxBodyW = Float.NaN;
+                cachedCount = -1;
+                statusBadgeText = Localization.t("inv.status_badge");
+                statusBadgeW = smallMeasurer.measure(statusBadgeText);
+                equippedTag = Localization.t("npc.tag_equipped");
+                cachedListFont = null;
+            }
+            if (cachedListFont != listFont) {
+                cachedListFont = listFont;
+                equippedPrefixW = listMeasurer.measure(equippedTag + " ");
+                cachedMaxBodyW = Float.NaN;
+            }
+        }
+
+        String titleText(int bagCount) {
+            if (cachedBagCount != bagCount) {
+                cachedBagCount = bagCount;
+                titleText = Localization.t("inv.title", bagCount, MallScreen.MAX_INVENTORY);
+            }
+            return titleText;
+        }
+
+        void updateHp(int hp, int maxHp, TextWidthMeasurer smallMeasurer) {
+            if (cachedHp != hp || cachedMaxHp != maxHp) {
+                cachedHp = hp;
+                cachedMaxHp = maxHp;
+                hpText = "HP " + hp + "/" + maxHp;
+                hpW = smallMeasurer.measure(hpText);
+            }
+        }
+
+        String sortHintText(float descMaxW, TextWidthMeasurer smallMeasurer) {
+            if (cachedDescMaxW != descMaxW) {
+                cachedDescMaxW = descMaxW;
+                sortHintText = truncateToWidth(Localization.t("inv.sort_hint"), descMaxW, smallMeasurer);
+            }
+            return sortHintText;
+        }
+
+        void updateRowBodies(List<Item> inventory, float maxBodyW, TextWidthMeasurer listMeasurer) {
+            int n = Math.min(inventory.size(), rowBodies.length);
+            boolean allReset = (cachedMaxBodyW != maxBodyW || cachedCount != n);
+            cachedMaxBodyW = maxBodyW;
+            cachedCount = n;
+            for (int i = 0; i < n; i++) {
+                Item it = inventory.get(i);
+                if (allReset || rowKinds[i] != it.kind || rowEnhances[i] != it.enhanceLevel
+                        || rowCounts[i] != it.count) {
+                    rowKinds[i] = it.kind;
+                    rowEnhances[i] = it.enhanceLevel;
+                    rowCounts[i] = it.count;
+                    rowBodies[i] = truncateToWidth(formatInventoryItemBody(it), maxBodyW, listMeasurer);
+                }
+            }
+        }
+    }
+
+    private final InventoryRenderCache inventoryCache = new InventoryRenderCache();
+
     /** 持ち物一覧：トルネコ式のオーバーレイ表示（装備中＋持ち物の統合ビュー、行頭[E]統一、右上にHP表示。Issue #182 / #482 / #483）。 */
     void drawInventory(List<Item> inventory, int bagCount, int selectedItem,
                        Item equippedWeapon, Item equippedArmor,
@@ -2405,34 +2504,35 @@ final class MallOverlayRenderer {
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
+        final BitmapFont listFont = hudFont;
+        TextWidthMeasurer listMeasurer = fontWidthMeasurer(listFont);
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        inventoryCache.updateLanguageAssets(Localization.getLanguage(), listFont, listMeasurer, smallMeasurer);
+
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         // 情報階層（ヘッダ）：タイトル＋現在HP（リスト表示中でも被ダメ・HP変動に気づけるよう右上に併記、Issue #482）＋現在装備
         hudFont.setColor(UiTheme.SELECT_TEXT);
-        hudFont.draw(batch, Localization.t("inv.title", bagCount, MallScreen.MAX_INVENTORY),
+        hudFont.draw(batch, inventoryCache.titleText(bagCount),
                 x0 + MENU_PAD_X, y0 - 24f);
         if (playerMaxHp > 0) {
-            String hpText = "HP " + playerHp + "/" + playerMaxHp;
-            layout.setText(smallFont, hpText);
-            float hpW = layout.width;
+            inventoryCache.updateHp(playerHp, playerMaxHp, smallMeasurer);
+            float hpW = inventoryCache.hpW;
             boolean lowHp = damageFlashing || playerHp * 4 <= playerMaxHp;
             smallFont.setColor(lowHp ? UiTheme.DANGER_TEXT : UiTheme.TEXT_HEADER_INFO);
-            smallFont.draw(batch, hpText, x0 + panelW - MENU_PAD_X - hpW, y0 - 26f);
+            smallFont.draw(batch, inventoryCache.hpText, x0 + panelW - MENU_PAD_X - hpW, y0 - 26f);
             // 持ち物ヘッダは短い誘導のみに留める（強さの内訳本体はサブ枠側、Issue #511）
-            String badge = Localization.t("inv.status_badge");
-            layout.setText(smallFont, badge);
-            float badgeX = x0 + panelW - MENU_PAD_X - hpW - 22f - layout.width;
+            float badgeX = x0 + panelW - MENU_PAD_X - hpW - 22f - inventoryCache.statusBadgeW;
             smallFont.setColor(UiTheme.TEXT_META);
-            smallFont.draw(batch, badge, badgeX, y0 - 26f);
+            smallFont.draw(batch, inventoryCache.statusBadgeText, badgeX, y0 - 26f);
         }
 
         // 選択肢階層（アイテム一覧）：固定X座標で名前・強化・個数・装備マークのみ表示
-        final BitmapFont listFont = hudFont;
-        TextWidthMeasurer listMeasurer = fontWidthMeasurer(listFont);
         float maxColTextW = colW - MENU_CURSOR_GUTTER - 24f;
-        String equippedTag = Localization.t("npc.tag_equipped");
-        float prefixW = listMeasurer.measure(equippedTag + " ");
+        String equippedTag = inventoryCache.equippedTag;
+        float prefixW = inventoryCache.equippedPrefixW;
         float maxBodyW = Math.max(40f, maxColTextW - prefixW);
+        inventoryCache.updateRowBodies(inventory, maxBodyW, listMeasurer);
         for (int i = 0; i < inventory.size(); i++) {
             int col = columns == 2 && i >= itemRows ? 1 : 0;
             int row = col == 1 ? i - itemRows : i;
@@ -2440,7 +2540,9 @@ final class MallOverlayRenderer {
             float textX = x0 + MENU_TEXT_X_OFFSET + col * colW;
             Item it = inventory.get(i);
             boolean equipped = (it == equippedWeapon || it == equippedArmor);
-            String bodyText = truncateToWidth(formatInventoryItemBody(it), maxBodyW, listMeasurer);
+            String bodyText = i < inventoryCache.rowBodies.length
+                    ? inventoryCache.rowBodies[i]
+                    : truncateToWidth(formatInventoryItemBody(it), maxBodyW, listMeasurer);
             boolean sel = (i == clampedSel);
             // 持ち物一覧には選択不可行が存在しないため selectable=true 固定（Issue #501 / #506）
             if (equipped) {
@@ -2458,7 +2560,6 @@ final class MallOverlayRenderer {
 
         // 情報階層（下部説明エリア）：選択中アイテムの基本情報＋効果サブセクション＋フッター操作ヒント（Issue #501 / #507 / #523）
         float descMaxW = panelW - MENU_PAD_X * 2f;
-        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
         if (clampedSel >= 0) {
             Item selIt = inventory.get(clampedSel);
             String baseLine = truncateToWidth(formatInventoryBaseStatsLine(selIt), descMaxW, smallMeasurer);
@@ -2500,7 +2601,7 @@ final class MallOverlayRenderer {
         }
         smallFont.setColor(UiTheme.TEXT_META);
         smallFont.draw(batch,
-                truncateToWidth(Localization.t("inv.sort_hint"), descMaxW, smallMeasurer),
+                inventoryCache.sortHintText(descMaxW, smallMeasurer),
                 x0 + MENU_PAD_X, y0 - panelH + 22f);
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);
