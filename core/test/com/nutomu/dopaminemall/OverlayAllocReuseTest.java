@@ -379,4 +379,105 @@ public class OverlayAllocReuseTest {
         assertEquals(0f, renderer.quickSkillScrollTimer, 0.0001f);
         assertEquals(0, renderer.quickSkillScrollDir);
     }
+
+    @Test
+    public void inventoryDetailCacheReusesOnStaticFrameAndInvalidatesOnMutations() {
+        MallOverlayRenderer.InventoryRenderCache cache = new MallOverlayRenderer.InventoryRenderCache();
+        BitmapFont listFont = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        final int[] listCalls = new int[1];
+        final int[] smallCalls = new int[1];
+        final float[] charW = new float[] { 8f };
+        MallOverlayRenderer.TextWidthMeasurer listM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                listCalls[0]++;
+                return text.length() * 10f;
+            }
+        };
+        MallOverlayRenderer.TextWidthMeasurer smallM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                smallCalls[0]++;
+                return text.length() * charW[0];
+            }
+        };
+
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            Item weapon = new Item(Item.Kind.BAT, 1, 0);
+            weapon.effects.clear();
+            weapon.effects.add(ItemEffect.crit(20));
+            weapon.effects.add(ItemEffect.slayer(Enemy.Category.CUSTOMER));
+
+            float descMaxW = 600f;
+            cache.updateLanguageAssets(Localization.getLanguage(), listFont, smallFontA, listM, smallM);
+            cache.updateSelectedDetail(weapon, descMaxW, smallM);
+            String base1 = cache.detailBaseLine;
+            String eff0_1 = cache.detailEffectLines[0];
+            String eff1_1 = cache.detailEffectLines[1];
+            assertEquals(2, cache.detailEffectLineCount);
+            int callsAfterFirst = smallCalls[0];
+            assertTrue(callsAfterFirst > 0);
+
+            // 静止フレーム：再計測0回・同一参照再利用
+            cache.updateLanguageAssets(Localization.getLanguage(), listFont, smallFontA, listM, smallM);
+            cache.updateSelectedDetail(weapon, descMaxW, smallM);
+            assertEquals("静止フレームでは再計測0回であること", callsAfterFirst, smallCalls[0]);
+            assertSame(base1, cache.detailBaseLine);
+            assertSame(eff0_1, cache.detailEffectLines[0]);
+            assertSame(eff1_1, cache.detailEffectLines[1]);
+
+            // count のみ変更：詳細行未使用のためキャッシュヒット
+            weapon.count = 5;
+            cache.updateSelectedDetail(weapon, descMaxW, smallM);
+            assertEquals("count変更のみでは詳細キャッシュが再計測されないこと", callsAfterFirst, smallCalls[0]);
+            assertSame(base1, cache.detailBaseLine);
+
+            // effects の要素差し替え（powerRarity変化・同一リスト参照）：無効化されて再計測
+            weapon.effects.set(0, ItemEffect.crit(80));
+            cache.updateSelectedDetail(weapon, descMaxW, smallM);
+            assertTrue("effects要素変更で再計測されること", smallCalls[0] > callsAfterFirst);
+            assertFalse("crit率変化が詳細行へ反映されること", eff0_1.equals(cache.detailEffectLines[0]));
+            int callsAfterFxReplace = smallCalls[0];
+
+            // effects の追加（4行以上）：3行目へ " / " 連結され、配列も拡張されて再計測
+            weapon.effects.add(ItemEffect.attackUp(10));
+            weapon.effects.add(ItemEffect.slayer(Enemy.Category.STAFF));
+            weapon.effects.add(ItemEffect.crit(50));
+            cache.updateSelectedDetail(weapon, descMaxW, smallM);
+            assertTrue("effects追加で再計測されること", smallCalls[0] > callsAfterFxReplace);
+            assertEquals(3, cache.detailEffectLineCount);
+            assertTrue("4行以上は3行目に連結されること", cache.detailEffectLines[2].contains(" / "));
+            int callsAfterFxAdd = smallCalls[0];
+
+            // comboEffect 変更：無効化されて再計測
+            weapon.comboEffect = ComboEffect.fromCustomization(weapon, new Item(Item.Kind.BAT, 0, 0));
+            weapon.comboBonusPercent = 15;
+            cache.updateSelectedDetail(weapon, descMaxW, smallM);
+            assertTrue("comboEffect変更で再計測されること", smallCalls[0] > callsAfterFxAdd);
+            int callsAfterCombo = smallCalls[0];
+
+            // 同一言語でも smallFont 参照変化：無効化されて再計測
+            charW[0] = 20f;
+            cache.updateLanguageAssets(Localization.getLanguage(), listFont, smallFontB, listM, smallM);
+            int beforeDetailAfterReload = smallCalls[0];
+            cache.updateSelectedDetail(weapon, descMaxW, smallM);
+            assertTrue("smallFont参照変化で詳細が再計測されること", smallCalls[0] > beforeDetailAfterReload);
+            assertTrue(smallCalls[0] > callsAfterCombo);
+
+            // 言語切替：無効化されて英語表記へ更新
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            String baseJa = cache.detailBaseLine;
+            cache.updateLanguageAssets(Localization.getLanguage(), listFont, smallFontB, listM, smallM);
+            int beforeDetailAfterLang = smallCalls[0];
+            cache.updateSelectedDetail(weapon, descMaxW, smallM);
+            assertTrue("言語切替で詳細が再計測されること", smallCalls[0] > beforeDetailAfterLang);
+            assertFalse("言語切替で基本行テキストが更新されること", baseJa.equals(cache.detailBaseLine));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
