@@ -1740,4 +1740,171 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void customShopStepsAndConfirmCacheReuseAndInvalidateIndependently() {
+        MallOverlayRenderer.CustomShopRenderCache cache = new MallOverlayRenderer.CustomShopRenderCache();
+        BitmapFont headingFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont headingFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont hudFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont hudFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+        final int[] headingCalls = new int[1];
+        final int[] hudCalls = new int[1];
+        final int[] smallCalls = new int[1];
+        MallOverlayRenderer.TextWidthMeasurer headingM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                headingCalls[0]++;
+                return text.length() * 14f;
+            }
+        };
+        MallOverlayRenderer.TextWidthMeasurer hudM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                hudCalls[0]++;
+                return text.length() * 10f;
+            }
+        };
+        MallOverlayRenderer.TextWidthMeasurer smallM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                smallCalls[0]++;
+                return text.length() * 8f;
+            }
+        };
+
+        Item baseItem = new Item(Item.Kind.BAT, 0, 0);
+        Item matItemA = new Item(Item.Kind.APRON, 0, 0);
+        Item matItemB = new Item(Item.Kind.FRYING_PAN, 0, 0);
+        ComboEffect existingCombo = ComboEffect.fromCustomization(baseItem, matItemA);
+        ComboEffect existingComboClone = ComboEffect.fromCustomization(baseItem, matItemA);
+        ComboEffect candidateCombo = ComboEffect.fromCustomization(baseItem, matItemB);
+        ItemEffect fx1 = ItemEffect.slayer(Enemy.Category.CUSTOMER);
+        ItemEffect fx2 = ItemEffect.attackUp(20);
+        List<CustomShop.EffectCandidate> cands = new ArrayList<CustomShop.EffectCandidate>();
+        cands.add(new CustomShop.EffectCandidate(fx1, "バット", true));
+        cands.add(new CustomShop.EffectCandidate(fx2, "フライパン", false));
+        List<ItemEffect> selectedFx = Arrays.asList(fx1, fx2);
+
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            cache.updateAssets(Localization.getLanguage(), smallFontA);
+            cache.updateHudFont(hudFontA);
+            cache.updateHeadingFont(headingFontA);
+
+            // --- ステップ3: 合成効果選択 ---
+            cache.updateComboStep(520f, Item.Kind.BAT, Item.Kind.FRYING_PAN,
+                    true, false, existingCombo, 16, candidateCombo, 18, hudM, smallM);
+            assertEquals(2, cache.comboStepRadioCount);
+            assertTrue(cache.comboStepHasEffect[0]);
+            assertTrue(cache.comboStepHasEffect[1]);
+            String comboBase0 = cache.comboStepBaseVal;
+            String comboTitle0 = cache.comboStepTitles[0];
+            int hudAfterCombo1 = hudCalls[0];
+            int smallAfterCombo1 = smallCalls[0];
+
+            // 静止フレーム（別インスタンスでも equals ならヒット）: 計測0回・同一参照
+            cache.updateComboStep(520f, Item.Kind.BAT, Item.Kind.FRYING_PAN,
+                    true, false, existingComboClone, 16, candidateCombo, 18, hudM, smallM);
+            assertSame(comboBase0, cache.comboStepBaseVal);
+            assertSame(comboTitle0, cache.comboStepTitles[0]);
+            assertEquals("ステップ3静止フレームでhud計測0回", hudAfterCombo1, hudCalls[0]);
+            assertEquals("ステップ3静止フレームでsmall計測0回", smallAfterCombo1, smallCalls[0]);
+
+            // replace 切替で再計算
+            cache.updateComboStep(520f, Item.Kind.BAT, Item.Kind.FRYING_PAN,
+                    true, true, existingCombo, 16, candidateCombo, 18, hudM, smallM);
+            assertTrue("replace切替で再計算されること", hudCalls[0] > hudAfterCombo1);
+
+            // --- ステップ4: 付与効果選択（候補リストと選択状態の分離） ---
+            int hudBeforeEff = hudCalls[0];
+            int smallBeforeEff = smallCalls[0];
+            cache.updateEffectsState(Item.Kind.BAT, Item.Kind.FRYING_PAN,
+                    true, true, existingCombo, candidateCombo, 2, 1, 2);
+            cache.updateEffectsCandidates(520f, cands, hudM, smallM);
+            String rowText0 = cache.effectsCandRowTexts[0];
+            String rowDesc0 = cache.effectsCandRowDescs[0];
+            String countText1 = cache.effectsCountText;
+            String flowVal1 = cache.effectsFlowVal;
+            int hudAfterEff1 = hudCalls[0];
+            int smallAfterEff1 = smallCalls[0];
+            assertTrue(hudAfterEff1 > hudBeforeEff);
+            assertTrue(smallAfterEff1 > smallBeforeEff);
+
+            // 選択件数のみ変更（チェック切替想定）: 候補リストは再計測0回
+            cache.updateEffectsState(Item.Kind.BAT, Item.Kind.FRYING_PAN,
+                    true, true, existingCombo, candidateCombo, 2, 2, 2);
+            cache.updateEffectsCandidates(520f, cands, hudM, smallM);
+            assertFalse(countText1.equals(cache.effectsCountText));
+            assertFalse(flowVal1.equals(cache.effectsFlowVal));
+            assertSame(rowText0, cache.effectsCandRowTexts[0]);
+            assertSame(rowDesc0, cache.effectsCandRowDescs[0]);
+            assertEquals("選択件数変更で候補ラベル再計測0回", hudAfterEff1, hudCalls[0]);
+            assertEquals("選択件数変更で候補説明再計測0回", smallAfterEff1, smallCalls[0]);
+
+            // --- 確認画面: 6行テーブルと費用・所持金の分離 ---
+            int hudBeforeConfirm = hudCalls[0];
+            cache.updateConfirmRows(520f, Item.Kind.BAT, Item.Kind.FRYING_PAN,
+                    false, 2, 2, true, true, existingCombo, candidateCombo, selectedFx, hudM);
+            cache.updateConfirmCost(400, 500, true, 1000, headingM, smallM);
+            String confirmVal0 = cache.confirmValues[0];
+            String confirmGold1 = cache.confirmGoldStr;
+            int hudAfterConfirm1 = hudCalls[0];
+            int headingAfterConfirm1 = headingCalls[0];
+            int smallAfterConfirm1 = smallCalls[0];
+            assertTrue(hudAfterConfirm1 > hudBeforeConfirm);
+            assertEquals(1, headingAfterConfirm1);
+
+            // playerGold のみ変更: 6行テーブル再計測0回、所持金のみ更新
+            cache.updateConfirmRows(520f, Item.Kind.BAT, Item.Kind.FRYING_PAN,
+                    false, 2, 2, true, true, existingComboClone, candidateCombo, selectedFx, hudM);
+            cache.updateConfirmCost(400, 500, true, 250, headingM, smallM);
+            assertSame(confirmVal0, cache.confirmValues[0]);
+            assertFalse(confirmGold1.equals(cache.confirmGoldStr));
+            assertEquals("playerGold変更で6行再計測0回", hudAfterConfirm1, hudCalls[0]);
+            assertTrue(smallCalls[0] > smallAfterConfirm1);
+
+            // headingFont 差し替え: 費用のみ無効化され、6行は維持
+            int headingBeforeSwap = headingCalls[0];
+            cache.updateHeadingFont(headingFontB);
+            cache.updateConfirmRows(520f, Item.Kind.BAT, Item.Kind.FRYING_PAN,
+                    false, 2, 2, true, true, existingComboClone, candidateCombo, selectedFx, hudM);
+            cache.updateConfirmCost(400, 500, true, 250, headingM, smallM);
+            assertEquals("headingFont差し替えで6行再計測0回", hudAfterConfirm1, hudCalls[0]);
+            assertTrue("headingFont差し替えで費用再計測", headingCalls[0] > headingBeforeSwap);
+
+            // hudFont 差し替え: 6行・コンボ・候補リストが無効化され、費用は維持
+            int headingBeforeHudSwap = headingCalls[0];
+            int hudBeforeHudSwap = hudCalls[0];
+            cache.updateHudFont(hudFontB);
+            cache.updateConfirmRows(520f, Item.Kind.BAT, Item.Kind.FRYING_PAN,
+                    false, 2, 2, true, true, existingComboClone, candidateCombo, selectedFx, hudM);
+            cache.updateConfirmCost(400, 500, true, 250, headingM, smallM);
+            assertTrue("hudFont差し替えで6行再計測", hudCalls[0] > hudBeforeHudSwap);
+            assertEquals("hudFont差し替えで費用再計測0回", headingBeforeHudSwap, headingCalls[0]);
+
+            // smallFont 差し替え: 費用・コンボ・候補説明が無効化
+            int smallBeforeSmallSwap = smallCalls[0];
+            cache.updateAssets(Localization.getLanguage(), smallFontB);
+            cache.updateConfirmCost(400, 500, true, 250, headingM, smallM);
+            assertTrue("smallFont差し替えで費用再計測", smallCalls[0] > smallBeforeSmallSwap);
+
+            // 言語切替: 全項目無効化
+            int hudBeforeLang = hudCalls[0];
+            int smallBeforeLang = smallCalls[0];
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), smallFontB);
+            cache.updateConfirmRows(520f, Item.Kind.BAT, Item.Kind.FRYING_PAN,
+                    false, 2, 2, true, true, existingComboClone, candidateCombo, selectedFx, hudM);
+            cache.updateConfirmCost(400, 500, true, 250, headingM, smallM);
+            assertTrue("言語切替で6行再計測", hudCalls[0] > hudBeforeLang);
+            assertTrue("言語切替で費用再計測", smallCalls[0] > smallBeforeLang);
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }

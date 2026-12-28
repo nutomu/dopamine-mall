@@ -177,15 +177,20 @@ public class NpcMenuRowTruncateTest {
         assertFalse("drawNpcDepositMenu で未省略の line.toString() を直接描画しないこと",
                 depositBody.contains("hudFont.draw(batch, line.toString()"));
 
+        int customCacheIdx = src.indexOf("static final class CustomShopRenderCache {");
         int customIdx = src.indexOf("void drawCustomShopMenu(");
         int shopDescIdx = src.indexOf("private static String shopEntryDescription(");
+        String customCacheBody = (customCacheIdx >= 0 && cacheIdx > customCacheIdx)
+                ? src.substring(customCacheIdx, cacheIdx) : "";
         String customBody = src.substring(customIdx, shopDescIdx);
         assertTrue("drawCustomShopMenu が formatNpcItemRowText を使うこと",
                 customBody.contains("formatNpcItemRowText("));
-        assertTrue("drawCustomShopMenu 効果選択で comboLine に truncateToWidth を使うこと",
-                customBody.contains("truncateToWidth(comboLine,"));
-        assertTrue("drawCustomShopMenu 効果選択で rowText に truncateToWidth を使うこと",
-                customBody.contains("truncateToWidth(rowText,"));
+        assertTrue("drawCustomShopMenu / CustomShopRenderCache のコンボ選択で truncateToWidth を使うこと",
+                customBody.contains("truncateToWidth(comboLine,")
+                        || customCacheBody.contains("truncateToWidth(radioTitle,"));
+        assertTrue("drawCustomShopMenu / CustomShopRenderCache の効果選択で rowText に truncateToWidth を使うこと",
+                customBody.contains("truncateToWidth(rowText,")
+                        || customCacheBody.contains("truncateToWidth(rowText,"));
         assertFalse("drawCustomShopMenu で未省略の line.toString() を直接描画しないこと",
                 customBody.contains("hudFont.draw(batch, line.toString()"));
     }
