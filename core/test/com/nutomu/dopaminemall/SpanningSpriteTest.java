@@ -433,8 +433,16 @@ public class SpanningSpriteTest {
         // 壁衝突の3回抑制対象外であること
         assertFalse(NotificationBanner.isWallBumpKey(key0));
 
-        // Localization に登録済みであること
-        assertEquals("什器があって通れない。", Localization.tOrNull(key0));
+        // Localization に登録済みであること（実行順依存を避けて両言語を検証）
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            assertEquals("物があって通れない。", Localization.tOrNull(key0));
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            assertEquals("Something blocks the way.", Localization.tOrNull(key0));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
 
         // 非solid の SpanningSprite・壁・範囲外は従来どおり
         assertEquals("msg.wall_bump", floor.bumpMessageKeyAt(5, 3));
