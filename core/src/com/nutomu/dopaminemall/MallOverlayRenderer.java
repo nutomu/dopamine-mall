@@ -1655,6 +1655,231 @@ final class MallOverlayRenderer {
 
     private final StartMenuCommonRenderCache startMenuCommonCache = new StartMenuCommonRenderCache();
 
+    interface CenterTitleMeasurer {
+        void measure(String title, float[] outHeightAndTrackedW);
+    }
+
+    /**
+     * drawCenterBanner() の文字列計測結果キャッシュ（Issue #660）。
+     * バナー表示中はタイトル・サブタイトルが不変のため、フォント参照・元スケール・
+     * 文字列値（subtitle は null と "" を同一視）をキーに計測結果を再利用する。
+     */
+    static final class CenterBannerRenderCache {
+        private final float[] titleOut = new float[2];
+
+        BitmapFont titleFontRef;
+        float titleOrigScaleX;
+        float titleOrigScaleY;
+        String cachedTitle;
+        boolean titleValid;
+        float titleHeight;
+        float trackedTitleWidth;
+
+        BitmapFont subFontRef;
+        float subOrigScaleX;
+        float subOrigScaleY;
+        String cachedSubtitle;
+        boolean subtitleValid;
+        float subtitleWidth;
+
+        void updateTitle(BitmapFont titleFont, float origScaleX, float origScaleY,
+                String title, CenterTitleMeasurer measurer) {
+            String safeTitle = title != null ? title : "";
+            if (titleValid
+                    && titleFont == titleFontRef
+                    && Float.compare(origScaleX, titleOrigScaleX) == 0
+                    && Float.compare(origScaleY, titleOrigScaleY) == 0
+                    && safeTitle.equals(cachedTitle)) {
+                return;
+            }
+            titleOut[0] = 0f;
+            titleOut[1] = 0f;
+            measurer.measure(safeTitle, titleOut);
+            titleFontRef = titleFont;
+            titleOrigScaleX = origScaleX;
+            titleOrigScaleY = origScaleY;
+            cachedTitle = safeTitle;
+            titleHeight = titleOut[0];
+            trackedTitleWidth = titleOut[1];
+            titleValid = true;
+        }
+
+        void updateSubtitle(BitmapFont subFont, float origScaleX, float origScaleY,
+                String subtitle, TextWidthMeasurer measurer) {
+            String safeSub = subtitle != null ? subtitle : "";
+            if (subtitleValid
+                    && subFont == subFontRef
+                    && Float.compare(origScaleX, subOrigScaleX) == 0
+                    && Float.compare(origScaleY, subOrigScaleY) == 0
+                    && safeSub.equals(cachedSubtitle)) {
+                return;
+            }
+            subtitleWidth = safeSub.isEmpty() ? 0f : measurer.measure(safeSub);
+            subFontRef = subFont;
+            subOrigScaleX = origScaleX;
+            subOrigScaleY = origScaleY;
+            cachedSubtitle = safeSub;
+            subtitleValid = true;
+        }
+    }
+
+    private final CenterBannerRenderCache centerBannerCache = new CenterBannerRenderCache();
+
+    interface StoryBodyLayoutBuilder {
+        void build(GlyphLayout target, String text, float textW);
+    }
+
+    /**
+     * drawStory() / drawStoryContent() の文字列生成・折り返し・幅計測キャッシュ（Issue #660）。
+     * - ページ表示: bodyFont 参照・lineIndex・lineCount をキーに文字列と幅をキャッシュ。
+     * - 閲覧インジケータ: 言語・bannerFont 参照・browseTitle をキーに幅をキャッシュし、
+     *   背景矩形計算パスと文字描画パスの1フレーム内2重計測を解消。
+     * - 本文折り返し: 現在行／クロスフェード前行の2スロットで専用 GlyphLayout と話者名を保持し、
+     *   行送り時はスロット回転で再折り返しなしに引き継ぐ。描画時は各 GlyphRun.color.a のみ更新する。
+     */
+    static final class StoryRenderCache {
+        static final class BodySlot {
+            boolean valid;
+            String speakerName = "";
+            String text = "";
+            float textW;
+            final GlyphLayout layout = new GlyphLayout();
+
+            boolean matches(String speaker, String body, float maxW) {
+                return valid
+                        && Float.compare(maxW, textW) == 0
+                        && speaker.equals(speakerName)
+                        && body.equals(text);
+            }
+
+            void clear() {
+                valid = false;
+                speakerName = "";
+                text = "";
+                textW = 0f;
+                layout.reset();
+            }
+        }
+
+        Localization.Language lang;
+        BitmapFont bodyFontRef;
+        BitmapFont bannerFontRef;
+
+        boolean pageValid;
+        int cachedLineIndex = -1;
+        int cachedLineCount = -1;
+        String pageStr = "";
+        float pageWidth;
+
+        boolean browseValid;
+        String cachedBrowseTitle;
+        float browseTitleWidth;
+        String browseHint = "";
+        float browseHintWidth;
+
+        BodySlot currentSlot = new BodySlot();
+        BodySlot prevSlot = new BodySlot();
+
+        void updateAssets(Localization.Language currentLang,
+                BitmapFont bodyFont, BitmapFont bannerFont) {
+            if (currentLang != lang) {
+                lang = currentLang;
+                bodyFontRef = bodyFont;
+                bannerFontRef = bannerFont;
+                invalidateBodyAndPage();
+                invalidateBrowse();
+                return;
+            }
+            if (bodyFont != bodyFontRef) {
+                bodyFontRef = bodyFont;
+                invalidateBodyAndPage();
+            }
+            if (bannerFont != bannerFontRef) {
+                bannerFontRef = bannerFont;
+                invalidateBrowse();
+            }
+        }
+
+        void invalidateBodyAndPage() {
+            pageValid = false;
+            currentSlot.clear();
+            prevSlot.clear();
+        }
+
+        void invalidateBrowse() {
+            browseValid = false;
+            cachedBrowseTitle = null;
+        }
+
+        void clearSlots() {
+            currentSlot.clear();
+            prevSlot.clear();
+            pageValid = false;
+            cachedLineIndex = -1;
+            cachedLineCount = -1;
+            pageStr = "";
+            pageWidth = 0f;
+        }
+
+        void updatePage(int lineIndex, int lineCount, TextWidthMeasurer bodyMeasurer) {
+            if (pageValid && lineIndex == cachedLineIndex && lineCount == cachedLineCount) {
+                return;
+            }
+            pageStr = (lineIndex + 1) + " / " + lineCount;
+            pageWidth = bodyMeasurer.measure(pageStr);
+            cachedLineIndex = lineIndex;
+            cachedLineCount = lineCount;
+            pageValid = true;
+        }
+
+        void updateBrowse(String browseTitle, TextWidthMeasurer bannerMeasurer) {
+            String safeTitle = browseTitle != null ? browseTitle : "";
+            if (browseValid && safeTitle.equals(cachedBrowseTitle)) {
+                return;
+            }
+            browseHint = Localization.t("story.browse.hint");
+            browseTitleWidth = bannerMeasurer.measure(safeTitle);
+            browseHintWidth = bannerMeasurer.measure(browseHint);
+            cachedBrowseTitle = safeTitle;
+            browseValid = true;
+        }
+
+        BodySlot getOrBuildBodySlot(String speakerName, String text, float textW,
+                StoryBodyLayoutBuilder builder) {
+            String safeSpeaker = speakerName != null ? speakerName : "";
+            String safeText = text != null ? text : "";
+            if (currentSlot.matches(safeSpeaker, safeText, textW)) {
+                return currentSlot;
+            }
+            if (prevSlot.matches(safeSpeaker, safeText, textW)) {
+                return prevSlot;
+            }
+            // 行送り時は旧 current を prev へ退避し、再利用するスロットのみ再折り返しする
+            BodySlot oldCurrent = currentSlot;
+            currentSlot = prevSlot;
+            prevSlot = oldCurrent;
+            builder.build(currentSlot.layout, safeText, textW);
+            currentSlot.speakerName = safeSpeaker;
+            currentSlot.text = safeText;
+            currentSlot.textW = textW;
+            currentSlot.valid = true;
+            return currentSlot;
+        }
+
+        static void applyAlpha(GlyphLayout target, float alpha) {
+            int a = Math.max(0, Math.min(255, (int) (alpha * 255f)));
+            com.badlogic.gdx.utils.IntArray colors = target.colors;
+            // libGDX 1.12+: colors は (glyphIndex, packedABGR) のペア配列（A は上位8bit）
+            for (int i = 1; i < colors.size; i += 2) {
+                int abgr = colors.get(i);
+                colors.set(i, (abgr & 0x00FFFFFF) | (a << 24));
+            }
+        }
+    }
+
+    private final StoryRenderCache storyCache = new StoryRenderCache();
+    private final Color storyBodyBaseColor = new Color(0x1C / 255f, 0x1C / 255f, 0x22 / 255f, 1f);
+
     /**
      * Xメニュー上部の7タブバー（持ち物・スキル・ログ ｜ 図鑑・称号・ヘルプ・設定）を描画する（Issue #177 / #326 / #330）。
      */
@@ -7220,12 +7445,18 @@ final class MallOverlayRenderer {
             titleFont.getData().setScale(
                     origTitleScaleX * CENTER_TITLE_SCALE,
                     origTitleScaleY * CENTER_TITLE_SCALE);
-            layout.setText(titleFont, title);
-            float trackedW = measureTrackedTextWidth(titleFont, title, CENTER_TITLE_LETTER_SPACING);
+            centerBannerCache.updateTitle(titleFont, origTitleScaleX, origTitleScaleY, title,
+                    (t, out) -> {
+                        layout.setText(titleFont, t);
+                        out[0] = layout.height;
+                        out[1] = measureTrackedTextWidth(titleFont, t, CENTER_TITLE_LETTER_SPACING);
+                    });
+            float titleH = centerBannerCache.titleHeight;
+            float trackedW = centerBannerCache.trackedTitleWidth;
             float titleX = cx - trackedW * 0.5f;
             float titleY = hasSubtitle
-                    ? cy + CENTER_TITLE_GAP_ABOVE_LINE + layout.height
-                    : cy + layout.height * 0.5f;
+                    ? cy + CENTER_TITLE_GAP_ABOVE_LINE + titleH
+                    : cy + titleH * 0.5f;
             titleFont.setColor(0f, 0f, 0f, CENTER_SHADOW_ALPHA * alpha);
             drawTrackedText(titleFont, title,
                     titleX + CENTER_SHADOW_OFFSET_X, titleY - CENTER_SHADOW_OFFSET_Y,
@@ -7243,8 +7474,12 @@ final class MallOverlayRenderer {
                 subFont.getData().setScale(
                         origSubScaleX * CENTER_SUBTITLE_SCALE,
                         origSubScaleY * CENTER_SUBTITLE_SCALE);
-                layout.setText(subFont, subtitle);
-                float subX = cx - layout.width * 0.5f;
+                centerBannerCache.updateSubtitle(subFont, origSubScaleX, origSubScaleY, subtitle,
+                        s -> {
+                            layout.setText(subFont, s);
+                            return layout.width;
+                        });
+                float subX = cx - centerBannerCache.subtitleWidth * 0.5f;
                 float subY = cy - CENTER_SUBTITLE_GAP_BELOW_LINE;
                 subFont.setColor(0f, 0f, 0f, CENTER_SUBTITLE_SHADOW_ALPHA * alpha);
                 subFont.draw(batch, subtitle,
@@ -7582,9 +7817,11 @@ final class MallOverlayRenderer {
                 prevStoryEvent = null;
                 prevStoryLineIndex = -1;
                 storyExiting = false;
+                storyCache.clearSlots();
                 return;
             }
         }
+        storyCache.updateAssets(Localization.getLanguage(), Fonts.hudFont, Fonts.hudFont);
         StoryManager.Event event = storyEvent;
         // 全体アルファ：入場フェードイン／退場フェードアウト（白バー・暗転にもかかる）
         float wholeAlpha = storyExiting
@@ -7653,12 +7890,14 @@ final class MallOverlayRenderer {
         float browseBannerW = 0f;
         if (browsing) {
             browseTitle = storyManager.formatBrowseIndicator();
-            browseHint = Localization.t("story.browse.hint");
             BitmapFont bannerFont = Fonts.hudFont;
-            layout.setText(bannerFont, browseTitle);
-            float titleW = layout.width;
-            layout.setText(bannerFont, browseHint);
-            float hintW = layout.width;
+            storyCache.updateBrowse(browseTitle, s -> {
+                layout.setText(bannerFont, s);
+                return layout.width;
+            });
+            browseHint = storyCache.browseHint;
+            float titleW = storyCache.browseTitleWidth;
+            float hintW = storyCache.browseHintWidth;
             browseBannerW = Math.min(MallScreen.VIEW_W - 32f,
                     Math.max(STORY_BROWSE_BANNER_MIN_W, Math.max(titleW, hintW) + 40f));
             browseBannerX = viewLeft + (MallScreen.VIEW_W - browseBannerW) / 2f;
@@ -7688,24 +7927,25 @@ final class MallOverlayRenderer {
         // 複数行のページインジケータ（例: 1 / 2）
         if (event.lineCount() > 1) {
             BitmapFont bodyFont = Fonts.hudFont;
-            String pageStr = (storyLineIndex + 1) + " / " + event.lineCount();
+            storyCache.updatePage(storyLineIndex, event.lineCount(), s -> {
+                layout.setText(bodyFont, s);
+                return layout.width;
+            });
             bodyFont.setColor(0.45f, 0.46f, 0.50f, wholeAlpha);
-            layout.setText(bodyFont, pageStr);
-            bodyFont.draw(batch, pageStr,
-                    viewLeft + MallScreen.VIEW_W - layout.width - STORY_TEXT_RIGHT_PAD, speakerY);
+            bodyFont.draw(batch, storyCache.pageStr,
+                    viewLeft + MallScreen.VIEW_W - storyCache.pageWidth - STORY_TEXT_RIGHT_PAD,
+                    speakerY);
             bodyFont.setColor(Color.WHITE);
         }
         if (browsing && browseTitle != null) {
             BitmapFont bannerFont = Fonts.hudFont;
-            layout.setText(bannerFont, browseTitle);
             bannerFont.setColor(1f, 0.94f, 0.72f, wholeAlpha);
             bannerFont.draw(batch, browseTitle,
-                    browseBannerX + (browseBannerW - layout.width) / 2f,
+                    browseBannerX + (browseBannerW - storyCache.browseTitleWidth) / 2f,
                     browseBannerY + STORY_BROWSE_BANNER_H - 9f);
-            layout.setText(bannerFont, browseHint);
             bannerFont.setColor(0.84f, 0.86f, 0.90f, wholeAlpha);
             bannerFont.draw(batch, browseHint,
-                    browseBannerX + (browseBannerW - layout.width) / 2f,
+                    browseBannerX + (browseBannerW - storyCache.browseHintWidth) / 2f,
                     browseBannerY + 23f);
             bannerFont.setColor(Color.WHITE);
         }
@@ -7740,14 +7980,16 @@ final class MallOverlayRenderer {
         // 名前・本文は立ち絵と重ならない右側。名前は本文と同じ24pxフォントで描く
         // （32pxは大きすぎたため。ビットマップフォントのスケール変更はがくがくするので使わない）
         BitmapFont bodyFont = Fonts.hudFont;
+        StoryRenderCache.BodySlot slot = storyCache.getOrBuildBodySlot(
+                line.speakerName(), line.text(), textW,
+                (target, body, maxW) -> target.setText(bodyFont, body, storyBodyBaseColor, maxW,
+                        com.badlogic.gdx.utils.Align.left, true));
         // 名前：濃グレー #55565e（N3、話者で色を変えない）
         bodyFont.setColor(0x55 / 255f, 0x56 / 255f, 0x5E / 255f, alpha);
-        bodyFont.draw(batch, line.speakerName(), textX, speakerY);
-        // 本文：#1c1c22
-        bodyFont.setColor(0x1C / 255f, 0x1C / 255f, 0x22 / 255f, alpha);
-        layout.setText(bodyFont, line.text(), bodyFont.getColor(), textW,
-                com.badlogic.gdx.utils.Align.left, true);
-        bodyFont.draw(batch, layout, textX, speakerY - STORY_BODY_BASELINE_FROM_NAME);
+        bodyFont.draw(batch, slot.speakerName, textX, speakerY);
+        // 本文：#1c1c22（再構築時にRGB焼き込み済み、描画時は各runのアルファのみ更新）
+        StoryRenderCache.applyAlpha(slot.layout, alpha);
+        bodyFont.draw(batch, slot.layout, textX, speakerY - STORY_BODY_BASELINE_FROM_NAME);
         bodyFont.setColor(Color.WHITE);
     }
 

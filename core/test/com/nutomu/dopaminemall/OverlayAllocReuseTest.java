@@ -1539,4 +1539,205 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void centerBannerRenderCacheReusesAndInvalidates() {
+        MallOverlayRenderer.CenterBannerRenderCache cache =
+                new MallOverlayRenderer.CenterBannerRenderCache();
+        BitmapFont titleFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont titleFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont subFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont subFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        final int[] titleCalls = {0};
+        final int[] subCalls = {0};
+        MallOverlayRenderer.CenterTitleMeasurer titleM = (t, out) -> {
+            titleCalls[0]++;
+            out[0] = 24f;
+            out[1] = t.length() * 14f;
+        };
+        MallOverlayRenderer.TextWidthMeasurer subM = s -> {
+            subCalls[0]++;
+            return s.length() * 9f;
+        };
+
+        // 初回計測
+        cache.updateTitle(titleFontA, 1f, 1f, "1F", titleM);
+        cache.updateSubtitle(subFontA, 1f, 1f, "エントランス", subM);
+        assertEquals(1, titleCalls[0]);
+        assertEquals(1, subCalls[0]);
+        assertEquals(24f, cache.titleHeight, 0.001f);
+        assertEquals(28f, cache.trackedTitleWidth, 0.001f);
+        assertTrue(cache.subtitleWidth > 0f);
+
+        // 静止フレーム: 再計測0回
+        cache.updateTitle(titleFontA, 1f, 1f, "1F", titleM);
+        cache.updateSubtitle(subFontA, 1f, 1f, "エントランス", subM);
+        assertEquals(1, titleCalls[0]);
+        assertEquals(1, subCalls[0]);
+
+        // title のみ変化: title だけ再計測
+        cache.updateTitle(titleFontA, 1f, 1f, "2F", titleM);
+        cache.updateSubtitle(subFontA, 1f, 1f, "エントランス", subM);
+        assertEquals(2, titleCalls[0]);
+        assertEquals(1, subCalls[0]);
+
+        // title スケール変化: title だけ再計測
+        cache.updateTitle(titleFontA, 1.5f, 1f, "2F", titleM);
+        assertEquals(3, titleCalls[0]);
+        assertEquals(1, subCalls[0]);
+
+        // subtitle の null / "" 正規化: 往復しても再計測0回
+        cache.updateSubtitle(subFontA, 1f, 1f, null, subM);
+        assertEquals(1, subCalls[0]);
+        assertEquals(0f, cache.subtitleWidth, 0.001f);
+        cache.updateSubtitle(subFontA, 1f, 1f, "", subM);
+        assertEquals(1, subCalls[0]);
+
+        // subtitle 文言・スケール・フォント参照変化
+        cache.updateSubtitle(subFontA, 1f, 1f, "フードコート", subM);
+        assertEquals(2, subCalls[0]);
+        cache.updateSubtitle(subFontA, 1f, 1.25f, "フードコート", subM);
+        assertEquals(3, subCalls[0]);
+        cache.updateSubtitle(subFontB, 1f, 1.25f, "フードコート", subM);
+        assertEquals(4, subCalls[0]);
+        assertEquals("subtitle側の変更でtitleは再計測されない", 3, titleCalls[0]);
+
+        // title フォント参照変化
+        cache.updateTitle(titleFontB, 1.5f, 1f, "2F", titleM);
+        assertEquals(4, titleCalls[0]);
+        assertEquals(4, subCalls[0]);
+    }
+
+    @Test
+    public void storyRenderCacheReusesAndInvalidates() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallOverlayRenderer.StoryRenderCache cache =
+                    new MallOverlayRenderer.StoryRenderCache();
+            BitmapFont bodyFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont bodyFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont bannerFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont bannerFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+            final int[] pageCalls = {0};
+            final int[] browseCalls = {0};
+            final int[] wrapCalls = {0};
+            MallOverlayRenderer.TextWidthMeasurer pageM = s -> {
+                pageCalls[0]++;
+                return s.length() * 8f;
+            };
+            MallOverlayRenderer.TextWidthMeasurer browseM = s -> {
+                browseCalls[0]++;
+                return s.length() * 9f;
+            };
+            MallOverlayRenderer.StoryBodyLayoutBuilder builder = (target, text, maxW) -> {
+                wrapCalls[0]++;
+                target.reset();
+                target.colors.add(0);
+                target.colors.add(com.badlogic.gdx.graphics.Color.toIntBits(0x1C, 0x1C, 0x22, 0xFF));
+            };
+
+            cache.updateAssets(Localization.getLanguage(), bodyFontA, bannerFontA);
+
+            // ページ表示: 初回・静止・行変更
+            cache.updatePage(0, 3, pageM);
+            String page0 = cache.pageStr;
+            assertEquals("1 / 3", page0);
+            assertEquals(1, pageCalls[0]);
+            cache.updatePage(0, 3, pageM);
+            assertSame(page0, cache.pageStr);
+            assertEquals(1, pageCalls[0]);
+            cache.updatePage(1, 3, pageM);
+            assertEquals("2 / 3", cache.pageStr);
+            assertEquals(2, pageCalls[0]);
+
+            // 閲覧インジケータ: 1フレーム内2重計測解消・null/""正規化・タイトル変化
+            cache.updateBrowse("1 / 5  10F", browseM);
+            assertEquals(2, browseCalls[0]);
+            cache.updateBrowse("1 / 5  10F", browseM);
+            assertEquals("静止フレームで閲覧インジケータ再計測0回", 2, browseCalls[0]);
+            cache.updateBrowse("2 / 5  20F", browseM);
+            assertEquals(4, browseCalls[0]);
+            cache.updateBrowse(null, browseM);
+            assertEquals(6, browseCalls[0]);
+            cache.updateBrowse("", browseM);
+            assertEquals("nullと空文字の往復で再計測0回", 6, browseCalls[0]);
+
+            // 本文2スロット: 行送りクロスフェード時の再折り返し0回とアルファ更新
+            MallOverlayRenderer.StoryRenderCache.BodySlot s0 =
+                    cache.getOrBuildBodySlot("主人公", "一行目のテキスト", 400f, builder);
+            assertEquals(1, wrapCalls[0]);
+            // 静止フレーム
+            assertSame(s0, cache.getOrBuildBodySlot("主人公", "一行目のテキスト", 400f, builder));
+            assertEquals(1, wrapCalls[0]);
+
+            // クロスフェード開始（前行: line0、現在行: line1）
+            assertSame(s0, cache.getOrBuildBodySlot("主人公", "一行目のテキスト", 400f, builder));
+            MallOverlayRenderer.StoryRenderCache.BodySlot s1 =
+                    cache.getOrBuildBodySlot("ボス", "二行目のテキスト", 400f, builder);
+            assertNotSame(s0, s1);
+            assertEquals(2, wrapCalls[0]);
+
+            // クロスフェード継続フレーム: 両方とも再折り返し0回
+            assertSame(s0, cache.getOrBuildBodySlot("主人公", "一行目のテキスト", 400f, builder));
+            assertSame(s1, cache.getOrBuildBodySlot("ボス", "二行目のテキスト", 400f, builder));
+            assertEquals("クロスフェード継続フレームで再折り返し0回", 2, wrapCalls[0]);
+
+            // アルファ更新: RGBを保ったまま a のみ更新される
+            int origRgb = s1.layout.colors.get(1) & 0x00FFFFFF;
+            MallOverlayRenderer.StoryRenderCache.applyAlpha(s1.layout, 0.35f);
+            int updatedAbgr = s1.layout.colors.get(1);
+            assertEquals("RGBビットが保持されること", origRgb, updatedAbgr & 0x00FFFFFF);
+            assertEquals("Aビットが更新されること", (int) (0.35f * 255f), (updatedAbgr >>> 24) & 0xFF);
+
+            // line1 → line2 クロスフェード: line1はそのまま再利用、line2のみ1回折り返し
+            assertSame(s1, cache.getOrBuildBodySlot("ボス", "二行目のテキスト", 400f, builder));
+            MallOverlayRenderer.StoryRenderCache.BodySlot s2 =
+                    cache.getOrBuildBodySlot("主人公", "三行目のテキスト", 400f, builder);
+            assertEquals(3, wrapCalls[0]);
+            assertNotSame(s1, s2);
+
+            // textW 変更で再折り返し
+            cache.getOrBuildBodySlot("主人公", "三行目のテキスト", 320f, builder);
+            assertEquals(4, wrapCalls[0]);
+
+            // bannerFont のみ差し替え: browse だけ無効化され、page/body は維持される
+            cache.updateAssets(Localization.getLanguage(), bodyFontA, bannerFontB);
+            cache.updateBrowse("", browseM);
+            assertEquals(8, browseCalls[0]);
+            cache.updatePage(1, 3, pageM);
+            assertEquals(2, pageCalls[0]);
+            cache.getOrBuildBodySlot("主人公", "三行目のテキスト", 320f, builder);
+            assertEquals(4, wrapCalls[0]);
+
+            // bodyFont のみ差し替え: page/body だけ無効化され、browse は維持される
+            cache.updateAssets(Localization.getLanguage(), bodyFontB, bannerFontB);
+            cache.updateBrowse("", browseM);
+            assertEquals(8, browseCalls[0]);
+            cache.updatePage(1, 3, pageM);
+            assertEquals(3, pageCalls[0]);
+            cache.getOrBuildBodySlot("主人公", "三行目のテキスト", 320f, builder);
+            assertEquals(5, wrapCalls[0]);
+
+            // 言語切替で全項目無効化
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), bodyFontB, bannerFontB);
+            cache.updatePage(1, 3, pageM);
+            cache.updateBrowse("", browseM);
+            cache.getOrBuildBodySlot("主人公", "三行目のテキスト", 320f, builder);
+            assertEquals(4, pageCalls[0]);
+            assertEquals(10, browseCalls[0]);
+            assertEquals(6, wrapCalls[0]);
+
+            // clearSlots() で参照解放・無効化
+            cache.clearSlots();
+            assertFalse(cache.currentSlot.valid);
+            assertFalse(cache.prevSlot.valid);
+            assertEquals("", cache.currentSlot.text);
+            assertEquals("", cache.pageStr);
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
