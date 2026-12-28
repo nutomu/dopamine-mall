@@ -1569,7 +1569,7 @@ public class Sprites {
         return cachedRegion("cart_side");
     }
 
-    /** 複数マス画像のスプライトリージョンをキー名から解決する（未登録時は null、Issue #534）。 */
+    /** 複数マス画像のスプライトリージョンをキー名から解決する（未登録時は負キャッシュして null、Issue #534 / #626）。 */
     public TextureRegion spanningSpriteTexture(String spriteKey) {
         if (spriteKey == null || spriteKey.isEmpty()) {
             return null;
@@ -1578,11 +1578,15 @@ public class Sprites {
         if (r != null) {
             return r;
         }
-        r = worldAtlas.findRegion(spriteKey);
-        if (r == null) {
+        if (missingRegions.contains(spriteKey)) {
+            return null;
+        }
+        // 既存のアトラス探索順（world -> tiles -> characters）を維持しつつ null ガードする。
+        r = worldAtlas != null ? worldAtlas.findRegion(spriteKey) : null;
+        if (r == null && tilesAtlas != null) {
             r = tilesAtlas.findRegion(spriteKey);
         }
-        if (r == null) {
+        if (r == null && charactersAtlas != null) {
             r = charactersAtlas.findRegion(spriteKey);
         }
         if (r == null && Gdx.files != null
@@ -1591,8 +1595,10 @@ public class Sprites {
         }
         if (r != null) {
             regionCache.put(spriteKey, r);
+            return r;
         }
-        return r;
+        missingRegions.add(spriteKey);
+        return null;
     }
 
     /** 指定した敵種別の全方向・全歩行フレームを事前にキャッシュへ読み込む（Issue #87）。 */
