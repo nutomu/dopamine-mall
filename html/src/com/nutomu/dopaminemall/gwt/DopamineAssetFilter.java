@@ -134,7 +134,7 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "plant",
         "vending",
         "trash",
-        "cart",
+        "cart_side",
         "sign",
         "lamp",
         "coins",
@@ -201,6 +201,11 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         }
         // スプライト生成ツール用メタデータ（実行時は参照されない）
         if (norm.equals("sprites2d/manifest.json") || norm.endsWith("/sprites2d/manifest.json")) {
+            return false;
+        }
+        // 未使用の元壁画像・旧正面カート画像（ファイルはツール/参照用に保持し配信・ロードから除外。Issue #698）
+        if (norm.equals("sprites2d/wall.png") || norm.endsWith("/sprites2d/wall.png")
+                || norm.equals("sprites2d/cart.png") || norm.endsWith("/sprites2d/cart.png")) {
             return false;
         }
 

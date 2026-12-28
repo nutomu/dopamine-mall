@@ -116,7 +116,6 @@ public class Sprites {
     public final TextureRegion floorFunctionalB;
     public final TextureRegion floorSupermarketA;
     public final TextureRegion floorSupermarketB;
-    public final Texture wall;
     /** 壁のオートタイル（上面の露出辺を暗くした8バリアント）。
      * ビット：0=北が露出、1=東が露出、2=西が露出。南は上面と前面の
      * 色の境目で既に分かるため使わない。 */
@@ -201,7 +200,6 @@ public class Sprites {
         floorFunctionalB = atlasRegion("floor_functional_b");
         floorSupermarketA = atlasRegion("floor_supermarket_a");
         floorSupermarketB = atlasRegion("floor_supermarket_b");
-        wall = load("wall");
         for (int i = 0; i < wallAuto.length; i++) {
             wallAuto[i] = atlasRegion("wall_auto/wall_" + i);
         }
@@ -832,7 +830,7 @@ public class Sprites {
     public TextureRegion terrainTexture(Floor.Tile t) {
         switch (t) {
             case WALL:
-                return new TextureRegion(wall);
+                return wallAuto[0];
             case SHELF:
                 return shelf;
             case MACHINE:
