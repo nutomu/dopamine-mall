@@ -1,6 +1,7 @@
 package com.nutomu.dopaminemall;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.glutils.FileTextureData;
 import com.badlogic.gdx.graphics.Texture;
@@ -40,7 +41,139 @@ public class Sprites {
     private final Map<String, TextureRegion> regionCache = new HashMap<String, TextureRegion>();
     /** 未配置スプライトの負キャッシュ（毎フレームのアトラス全走査・ファイル探索・例外送出を防ぐ）。 */
     private final Set<String> missingRegions = new HashSet<String>();
-    private final Map<String, Texture> optionalSplashCache = new HashMap<String, Texture>();
+    /** スプラッシュ画像の LRU キャッシュ上限（512×1024 RGBA+ミップマップ 約2.67MB/枚 × 8枚 ≒ 約21.3MB）。 */
+    static final int OPTIONAL_SPLASH_CACHE_MAX = 8;
+
+    /**
+     * 固定上限の配列ベース LRU キャッシュ（GWT 互換・MRU ヒット時は無アロケーション）。
+     * {@code keys[0]} が最新（MRU）、{@code keys[count - 1]} が最古（LRU）。
+     */
+    static final class SplashLruCache<T> {
+        interface Disposer<T> {
+            void dispose(T value);
+        }
+
+        private final int maxSize;
+        private final String[] keys;
+        private final Object[] values;
+        private int count;
+
+        SplashLruCache(int maxSize) {
+            if (maxSize <= 0) {
+                throw new IllegalArgumentException("maxSize must be positive: " + maxSize);
+            }
+            this.maxSize = maxSize;
+            this.keys = new String[maxSize];
+            this.values = new Object[maxSize];
+        }
+
+        int size() {
+            return count;
+        }
+
+        @SuppressWarnings("unchecked")
+        T get(String key) {
+            if (key == null || count == 0) {
+                return null;
+            }
+            if (keys[0].equals(key)) {
+                return (T) values[0];
+            }
+            for (int i = 1; i < count; i++) {
+                if (keys[i].equals(key)) {
+                    String hitKey = keys[i];
+                    Object hitVal = values[i];
+                    for (int j = i; j > 0; j--) {
+                        keys[j] = keys[j - 1];
+                        values[j] = values[j - 1];
+                    }
+                    keys[0] = hitKey;
+                    values[0] = hitVal;
+                    return (T) hitVal;
+                }
+            }
+            return null;
+        }
+
+        @SuppressWarnings("unchecked")
+        void put(String key, T value, Disposer<T> disposer) {
+            if (key == null || value == null) {
+                return;
+            }
+            for (int i = 0; i < count; i++) {
+                if (keys[i].equals(key)) {
+                    T previous = (T) values[i];
+                    for (int j = i; j > 0; j--) {
+                        keys[j] = keys[j - 1];
+                        values[j] = values[j - 1];
+                    }
+                    keys[0] = key;
+                    values[0] = value;
+                    if (previous != null && previous != value && disposer != null) {
+                        disposer.dispose(previous);
+                    }
+                    return;
+                }
+            }
+            T evicted = null;
+            if (count == maxSize) {
+                evicted = (T) values[maxSize - 1];
+                for (int j = maxSize - 1; j > 0; j--) {
+                    keys[j] = keys[j - 1];
+                    values[j] = values[j - 1];
+                }
+            } else {
+                for (int j = count; j > 0; j--) {
+                    keys[j] = keys[j - 1];
+                    values[j] = values[j - 1];
+                }
+                count++;
+            }
+            keys[0] = key;
+            values[0] = value;
+            if (evicted != null && disposer != null) {
+                disposer.dispose(evicted);
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        void clear(Disposer<T> disposer) {
+            int n = count;
+            if (n == 0) {
+                return;
+            }
+            Object[] toDispose = new Object[n];
+            for (int i = 0; i < n; i++) {
+                toDispose[i] = values[i];
+                keys[i] = null;
+                values[i] = null;
+            }
+            count = 0;
+            if (disposer != null) {
+                for (int i = 0; i < n; i++) {
+                    if (toDispose[i] != null) {
+                        disposer.dispose((T) toDispose[i]);
+                    }
+                }
+            }
+        }
+    }
+
+    private static final SplashLruCache.Disposer<Texture> TEXTURE_DISPOSER =
+            new SplashLruCache.Disposer<Texture>() {
+                @Override
+                public void dispose(Texture value) {
+                    if (value != null) {
+                        value.dispose();
+                    }
+                }
+            };
+
+    /** スプラッシュ画像の LRU キャッシュ（all とは所有権を分離し、追い出し・dispose 時に解放）。 */
+    private final SplashLruCache<Texture> optionalSplashCache =
+            new SplashLruCache<Texture>(OPTIONAL_SPLASH_CACHE_MAX);
+    /** 未配置・非透過・読込失敗スプラッシュの負キャッシュ（LRU 上限から分離）。 */
+    private final Set<String> missingOptionalSplashes = new HashSet<String>();
 
     private static final int CHAR_DIR_COUNT = 8;
     private static final int CHAR_FRAME_COUNT = 8;
@@ -1635,38 +1768,53 @@ public class Sprites {
         if (path == null || path.isEmpty()) {
             return null;
         }
-        if (optionalSplashCache.containsKey(path)) {
-            return optionalSplashCache.get(path);
+        Texture cached = optionalSplashCache.get(path);
+        if (cached != null) {
+            return cached;
+        }
+        if (missingOptionalSplashes.contains(path)) {
+            return null;
         }
         Texture loaded = null;
+        Pixmap pixmap = null;
+        boolean pixmapOwnedByTexture = false;
         try {
-            if (Gdx.files != null && Gdx.files.internal(path).exists()) {
-                // アルファ有無とサイズだけ先に確認し、本体は FileHandle 経由で読む
-                // （GLコンテキスト復帰時の再アップロードを可能にするため）。
-                boolean usable = false;
-                boolean mipMaps = false;
-                Pixmap pixmap = new Pixmap(Gdx.files.internal(path));
-                try {
-                    usable = hasAlphaFormat(pixmap.getFormat());
-                    mipMaps = isPowerOfTwo(pixmap.getWidth())
+            if (Gdx.files != null) {
+                FileHandle fh = Gdx.files.internal(path);
+                if (fh.exists()) {
+                    // 検証済みの Pixmap を FileTextureData へ引き渡し、初回2重デコードを回避しつつ
+                    // GL コンテキスト復帰耐性（isManaged() == true）を維持する（Issue #700）。
+                    pixmap = new Pixmap(fh);
+                    boolean usable = hasAlphaFormat(pixmap.getFormat());
+                    boolean mipMaps = isPowerOfTwo(pixmap.getWidth())
                             && isPowerOfTwo(pixmap.getHeight());
-                } finally {
-                    pixmap.dispose();
-                }
-                if (usable) {
-                    loaded = new Texture(new FileTextureData(
-                                Gdx.files.internal(path), null, null, mipMaps));
-                    loaded.setFilter(mipMaps
-                                    ? Texture.TextureFilter.MipMapLinearLinear
-                                    : Texture.TextureFilter.Linear,
-                            Texture.TextureFilter.Linear);
-                    all.add(loaded);
+                    if (usable) {
+                        FileTextureData data = new FileTextureData(fh, pixmap, null, mipMaps);
+                        // FileTextureData 側へ所有権を移して二重 dispose を防ぐ。
+                        pixmapOwnedByTexture = true;
+                        loaded = new Texture(data);
+                        loaded.setFilter(mipMaps
+                                        ? Texture.TextureFilter.MipMapLinearLinear
+                                        : Texture.TextureFilter.Linear,
+                                Texture.TextureFilter.Linear);
+                    }
                 }
             }
         } catch (Exception ignored) {
-            loaded = null;
+            if (loaded != null) {
+                loaded.dispose();
+                loaded = null;
+            }
+        } finally {
+            if (pixmap != null && !pixmapOwnedByTexture) {
+                pixmap.dispose();
+            }
         }
-        optionalSplashCache.put(path, loaded);
+        if (loaded != null) {
+            optionalSplashCache.put(path, loaded, TEXTURE_DISPOSER);
+        } else {
+            missingOptionalSplashes.add(path);
+        }
         return loaded;
     }
 
@@ -1732,7 +1880,8 @@ public class Sprites {
         cache.clear();
         regionCache.clear();
         missingRegions.clear();
-        optionalSplashCache.clear();
+        optionalSplashCache.clear(TEXTURE_DISPOSER);
+        missingOptionalSplashes.clear();
         clearCharacterDrawCaches();
     }
 }
