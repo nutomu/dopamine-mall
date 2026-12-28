@@ -1550,8 +1550,15 @@ public final class Encyclopedia {
 
     /** 称号タブ向けの解放状況サマリー文字列を返す（未解放は個数のみ）。 */
     public String formatTitleSummary() {
-        return Localization.t("enc.title_summary",
-                unlockedTitleCount(), totalUnlockableTitles(), lockedTitleCount());
+        return formatTitleSummary(unlockedTitleCount());
+    }
+
+    /** 既知の解放済み称号数からサマリー文字列を組み立てる（描画経路の二重 sync 回避用、Issue #629）。 */
+    String formatTitleSummary(int unlocked) {
+        int total = totalUnlockableTitles();
+        int clampedUnlocked = Math.max(0, Math.min(unlocked, total));
+        int locked = Math.max(0, total - clampedUnlocked);
+        return Localization.t("enc.title_summary", clampedUnlocked, total, locked);
     }
 
     public Title selectedTitle() {
