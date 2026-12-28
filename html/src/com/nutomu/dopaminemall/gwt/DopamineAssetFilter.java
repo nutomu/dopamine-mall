@@ -100,6 +100,7 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "archangel",
         "npc_custom_shop",
         "npc_reseller",
+        "npc_receptionist",
         // world.atlas: 家具・施設（9）
         "bookshelf",
         "shelf",

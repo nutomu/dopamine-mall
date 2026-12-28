@@ -169,8 +169,8 @@ def build_character_regions() -> list[str]:
     # Static 1-frame enemies: 8
     regions.extend(STATIC_ENEMY_KEYS)
 
-    # NPC sprites (deform-derived, front only, no walk): 2
-    regions.extend(["npc_custom_shop", "npc_reseller"])
+    # NPC sprites (deform-derived, front only, no walk): 3
+    regions.extend(["npc_custom_shop", "npc_reseller", "npc_receptionist"])
     return regions
 
 

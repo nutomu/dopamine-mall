@@ -1561,7 +1561,7 @@ def build_html(asset_base: str, commit: str, generated_at: str) -> tuple[str, di
  <dl><dt>歩行</dt><dd>8方向×8フレーム＋idle</dd>
  <dt>アクション</dt><dd>飲む・食べる・罠（正面）</dd></dl></article>"""
     npc_cards = ""
-    for name, key in (("カスタム屋", "npc_custom_shop"), ("転売ヤー", "npc_reseller")):
+    for name, key in (("カスタム屋", "npc_custom_shop"), ("転売ヤー", "npc_reseller"), ("受付嬢", "npc_receptionist")):
         npc_splash = _splash_trigger_html(asset_base, f"splash/{key}.png", name)
         npc_cards += f"""<article class="card" data-tier="NPC"
  data-search="{esc(name)} {key}">
