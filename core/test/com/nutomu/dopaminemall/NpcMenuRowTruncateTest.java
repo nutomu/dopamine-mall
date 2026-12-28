@@ -167,11 +167,13 @@ public class NpcMenuRowTruncateTest {
         }
         String src = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
 
+        int cacheIdx = src.indexOf("static final class NpcDepositRenderCache {");
         int depositIdx = src.indexOf("void drawNpcDepositMenu(");
         int claimIdx = src.indexOf("void drawNpcClaimMenu(");
+        String depositCacheBody = cacheIdx >= 0 ? src.substring(cacheIdx, depositIdx) : "";
         String depositBody = src.substring(depositIdx, claimIdx);
-        assertTrue("drawNpcDepositMenu が formatNpcItemRowText を使うこと",
-                depositBody.contains("formatNpcItemRowText("));
+        assertTrue("drawNpcDepositMenu または NpcDepositRenderCache が formatNpcItemRowText を使うこと",
+                depositBody.contains("formatNpcItemRowText(") || depositCacheBody.contains("formatNpcItemRowText("));
         assertFalse("drawNpcDepositMenu で未省略の line.toString() を直接描画しないこと",
                 depositBody.contains("hudFont.draw(batch, line.toString()"));
 

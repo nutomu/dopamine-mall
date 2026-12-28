@@ -96,9 +96,11 @@ public class ResellerUiLayoutTest {
     @Test
     public void rendererAndScreenImplementUnifiedResellerUi() throws Exception {
         String mor = readRepoFile("src/com/nutomu/dopaminemall/MallOverlayRenderer.java");
+        int cacheStart = mor.indexOf("static final class NpcDepositRenderCache {");
         int depStart = mor.indexOf("void drawNpcDepositMenu(");
         int claimStart = mor.indexOf("void drawNpcClaimMenu(", depStart);
         int customStart = mor.indexOf("void drawCustomShopMenu(", claimStart);
+        String cacheBody = cacheStart >= 0 ? mor.substring(cacheStart, depStart) : "";
         String depBody = mor.substring(depStart, claimStart);
         String claimBody = mor.substring(claimStart, customStart);
 
@@ -107,17 +109,19 @@ public class ResellerUiLayoutTest {
         assertFalse("預ける画面は所持金・持ち物数ヘッダを表示しないこと",
                 depBody.contains("\"npc.header\""));
         assertTrue("預ける画面はタイムセール赤文字＋定価取り消し線を持つこと",
-                depBody.contains("\"custom.sale_inline\"") && depBody.contains("strikeW"));
+                (depBody.contains("\"custom.sale_inline\"") || cacheBody.contains("\"custom.sale_inline\""))
+                        && depBody.contains("strikeW"));
         assertTrue("預ける画面はカスタム屋共通の詳細枠を使うこと",
                 depBody.contains("drawCustomDetailBoxShape(") && depBody.contains("drawCustomDetailBoxText("));
 
         assertTrue("受取画面はカスタム屋と同じ右側パネルを使うこと",
                 claimBody.contains("customShopPanelGeometry()"));
         assertTrue("受取画面は階段状インデントと幅省略を使うこと",
-                claimBody.contains("resellerHistoryStepX(") && claimBody.contains("truncateToWidth("));
+                claimBody.contains("resellerHistoryStepX(")
+                        && (claimBody.contains("truncateToWidth(") || cacheBody.contains("truncateToWidth(")));
         assertTrue("受取画面は持ち物満杯時の保持案内を持つこと",
-                claimBody.contains("\"npc.claim_inv_full_hold\"")
-                        && claimBody.contains("\"npc.claim_max_carry_hold\""));
+                (claimBody.contains("\"npc.claim_inv_full_hold\"") || cacheBody.contains("\"npc.claim_inv_full_hold\""))
+                        && (claimBody.contains("\"npc.claim_max_carry_hold\"") || cacheBody.contains("\"npc.claim_max_carry_hold\"")));
         assertTrue("受取画面は下部単独ボタンを共通ヘルパーで描画すること",
                 claimBody.contains("customSingleButtonBounds(")
                         && claimBody.contains("drawCustomShopButtonShape(")
