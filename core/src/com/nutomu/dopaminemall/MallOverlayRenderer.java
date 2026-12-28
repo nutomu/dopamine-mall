@@ -2133,6 +2133,97 @@ final class MallOverlayRenderer {
 
     private final GameOverRenderCache gameOverCache = new GameOverRenderCache();
 
+    /**
+     * drawTitle() のメニュー項目・右下メタ情報（build/seed）キャッシュ（Issue #680）。
+     * メニュー項目は言語キー、build/seed の文字列・幅計測は (smallFont, buildVersion, masterSeed) で分離保持する。
+     */
+    static final class TitleRenderCache {
+        private Localization.Language lang;
+        final String[] menuItems = new String[4];
+
+        private boolean metaValid;
+        private BitmapFont smallFont;
+        private String buildVersion;
+        private long masterSeed;
+        String buildText = "";
+        float buildWidth;
+        String seedText = "";
+        float seedWidth;
+
+        void updateMenu(Localization.Language currentLang) {
+            if (currentLang == lang) {
+                return;
+            }
+            lang = currentLang;
+            menuItems[0] = Localization.t("title.menu_start");
+            menuItems[1] = Localization.t("title.menu_encyclopedia");
+            menuItems[2] = Localization.t("title.menu_help");
+            menuItems[3] = Localization.t("title.menu_language");
+        }
+
+        void updateMeta(BitmapFont font, String currentBuildVersion, long currentMasterSeed,
+                        TextWidthMeasurer measurer) {
+            boolean buildEquals = currentBuildVersion == buildVersion
+                    || (currentBuildVersion != null && currentBuildVersion.equals(buildVersion));
+            if (metaValid && font == smallFont && buildEquals && currentMasterSeed == masterSeed) {
+                return;
+            }
+            smallFont = font;
+            buildVersion = currentBuildVersion;
+            masterSeed = currentMasterSeed;
+            buildText = "build " + currentBuildVersion;
+            buildWidth = measurer.measure(buildText);
+            seedText = "seed " + currentMasterSeed;
+            seedWidth = measurer.measure(seedText);
+            metaValid = true;
+        }
+    }
+
+    private final TitleRenderCache titleCache = new TitleRenderCache();
+
+    interface NpcDialogBodyMeasurer {
+        void measure(GlyphLayout target, String text, float textW);
+    }
+
+    /**
+     * drawNpcDialogBar() の話者名・本文折り返し GlyphLayout キャッシュ（Issue #680）。
+     * フェード中の alpha 変化はキー外とし、alpha=1f ベース色で計測した GlyphLayout に
+     * {@link StoryRenderCache#applyAlpha(GlyphLayout, float)} で透明度のみ反映する。
+     */
+    static final class NpcDialogBarRenderCache {
+        private boolean valid;
+        private Localization.Language lang;
+        private BitmapFont bodyFont;
+        private DepositNpc.NpcKind kind;
+        private NpcDialog.Stage stage;
+        private float textW;
+        String speakerLabel = "";
+        final GlyphLayout bodyLayout = new GlyphLayout();
+
+        void update(Localization.Language currentLang, BitmapFont currentBodyFont,
+                    DepositNpc.NpcKind currentKind, NpcDialog.Stage currentStage,
+                    float currentTextW, NpcDialogBodyMeasurer measurer) {
+            if (valid
+                    && currentLang == lang
+                    && currentBodyFont == bodyFont
+                    && currentKind == kind
+                    && currentStage == stage
+                    && Float.compare(currentTextW, textW) == 0) {
+                return;
+            }
+            lang = currentLang;
+            bodyFont = currentBodyFont;
+            kind = currentKind;
+            stage = currentStage;
+            textW = currentTextW;
+            speakerLabel = currentKind.label();
+            measurer.measure(bodyLayout, NpcDialog.textFor(currentStage), currentTextW);
+            valid = true;
+        }
+    }
+
+    private final NpcDialogBarRenderCache npcDialogBarCache = new NpcDialogBarRenderCache();
+
     interface CenterTitleMeasurer {
         void measure(String title, float[] outHeightAndTrackedW);
     }
@@ -3191,12 +3282,8 @@ final class MallOverlayRenderer {
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batch.begin();
-        String[] items = {
-            Localization.t("title.menu_start"),
-            Localization.t("title.menu_encyclopedia"),
-            Localization.t("title.menu_help"),
-            Localization.t("title.menu_language"),
-        };
+        titleCache.updateMenu(Localization.getLanguage());
+        String[] items = titleCache.menuItems;
         for (int i = 0; i < items.length; i++) {
             font.setColor(i == titleMenuIndex
                     ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
@@ -3207,14 +3294,13 @@ final class MallOverlayRenderer {
         // build情報（ハッシュ＋日時）とマスターシード：右下端、黒、小さく。
         // シードはこのプレイの世界線の識別子（?seed= で再現できる）。
         BitmapFont small = Fonts.hudSmallFont;
-        String build = "build " + buildVersion;
-        layout.setText(small, build);
+        titleCache.updateMeta(small, buildVersion, masterSeed, fontWidthMeasurer(small));
         small.setColor(Color.BLACK);
-        small.draw(batch, build, left + MallScreen.VIEW_W - 12f - layout.width,
+        small.draw(batch, titleCache.buildText,
+                left + MallScreen.VIEW_W - 12f - titleCache.buildWidth,
                 bottom + 24f);
-        String seedText = "seed " + masterSeed;
-        layout.setText(small, seedText);
-        small.draw(batch, seedText, left + MallScreen.VIEW_W - 12f - layout.width,
+        small.draw(batch, titleCache.seedText,
+                left + MallScreen.VIEW_W - 12f - titleCache.seedWidth,
                 bottom + 44f);
         batch.end();
     }
@@ -6278,6 +6364,11 @@ final class MallOverlayRenderer {
     static final int NPC_DIALOG_BAR_RGB = STORY_BAR_RGB;
     static final int NPC_DIALOG_NAME_RGB = STORY_NAME_RGB;
     static final int NPC_DIALOG_BODY_RGB = STORY_BODY_RGB;
+    private static final Color NPC_DIALOG_BODY_BASE_COLOR = new Color(
+            ((NPC_DIALOG_BODY_RGB >> 16) & 0xFF) / 255f,
+            ((NPC_DIALOG_BODY_RGB >> 8) & 0xFF) / 255f,
+            (NPC_DIALOG_BODY_RGB & 0xFF) / 255f,
+            1f);
     static final float NPC_DIALOG_NAME_BASELINE_FROM_BAR_TOP = STORY_NAME_BASELINE_FROM_BAR_TOP;
     static final float NPC_DIALOG_BODY_BASELINE_FROM_NAME = STORY_BODY_BASELINE_FROM_NAME;
     static final float NPC_MENU_PANEL_W = 780f;
@@ -6345,22 +6436,6 @@ final class MallOverlayRenderer {
         return computeNpcMenuGeometry(camera.position.x, camera.position.y, bodyRows, withDescFooter, npcMenuGeom);
     }
 
-    /** 預かりNPC・カスタム屋のアイテムリスト下部説明エリア（通常持ち物と同じ2行形式）を描画する（Issue #486）。 */
-    private void drawNpcItemDescriptionFooter(final BitmapFont smallFont, Item selIt,
-                                              float x0, float panelW, float descDividerY) {
-        if (selIt == null) {
-            return;
-        }
-        float descMaxW = panelW - MENU_PAD_X * 2f;
-        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
-        String effectLine = truncateToWidth(formatInventoryEffectLine(selIt), descMaxW, smallMeasurer);
-        String metaLine = truncateToWidth(formatInventoryMetaLine(selIt), descMaxW, smallMeasurer);
-        smallFont.setColor(selIt.enhanceLevel < 0 ? UiTheme.DANGER_TEXT : UiTheme.TEXT_SECONDARY);
-        smallFont.draw(batch, effectLine, x0 + MENU_PAD_X, descDividerY - 16f);
-        smallFont.setColor(UiTheme.TEXT_META);
-        smallFont.draw(batch, metaLine, x0 + MENU_PAD_X, descDividerY - 42f);
-    }
-
     /**
      * NPC会話バー（D1純白バー＋左はみ出し透過スプラッシュ上半身＋N3濃グレー話者名＋本文）を描画する（Issue #291）。
      *
@@ -6417,22 +6492,21 @@ final class MallOverlayRenderer {
         float textW = MallScreen.VIEW_W - NPC_DIALOG_TEXT_X - NPC_DIALOG_TEXT_RIGHT_PAD;
         float speakerY = barY + NPC_DIALOG_BAR_H - NPC_DIALOG_NAME_BASELINE_FROM_BAR_TOP;
         BitmapFont bodyFont = Fonts.hudFont;
+        npcDialogBarCache.update(Localization.getLanguage(), bodyFont, kind, stage, textW,
+                (target, text, wrapW) -> target.setText(bodyFont, text,
+                        NPC_DIALOG_BODY_BASE_COLOR, wrapW,
+                        com.badlogic.gdx.utils.Align.left, true));
         // 名前：濃グレー #55565e（N3）
         bodyFont.setColor(
                 ((NPC_DIALOG_NAME_RGB >> 16) & 0xFF) / 255f,
                 ((NPC_DIALOG_NAME_RGB >> 8) & 0xFF) / 255f,
                 (NPC_DIALOG_NAME_RGB & 0xFF) / 255f,
                 clampedAlpha);
-        bodyFont.draw(batch, kind.label(), textX, speakerY);
-        // 本文：#1c1c22
-        bodyFont.setColor(
-                ((NPC_DIALOG_BODY_RGB >> 16) & 0xFF) / 255f,
-                ((NPC_DIALOG_BODY_RGB >> 8) & 0xFF) / 255f,
-                (NPC_DIALOG_BODY_RGB & 0xFF) / 255f,
-                clampedAlpha);
-        layout.setText(bodyFont, NpcDialog.textFor(stage), bodyFont.getColor(), textW,
-                com.badlogic.gdx.utils.Align.left, true);
-        bodyFont.draw(batch, layout, textX, speakerY - NPC_DIALOG_BODY_BASELINE_FROM_NAME);
+        bodyFont.draw(batch, npcDialogBarCache.speakerLabel, textX, speakerY);
+        // 本文：#1c1c22（キャッシュ生成時は alpha=1f ベース色、描画前に alpha のみ更新）
+        StoryRenderCache.applyAlpha(npcDialogBarCache.bodyLayout, clampedAlpha);
+        bodyFont.draw(batch, npcDialogBarCache.bodyLayout, textX,
+                speakerY - NPC_DIALOG_BODY_BASELINE_FROM_NAME);
         bodyFont.setColor(Color.WHITE);
         batch.setColor(Color.WHITE);
         batch.end();
