@@ -20,6 +20,7 @@ import com.badlogic.gdx.utils.viewport.Viewport;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
@@ -14063,6 +14064,121 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    private final WorldLabelRenderCache worldLabelCache = new WorldLabelRenderCache();
+    private final MallOverlayRenderer.TextWidthMeasurer worldLabelMeasurer =
+            new MallOverlayRenderer.TextWidthMeasurer() {
+                @Override
+                public float measure(String text) {
+                    layout.setText(Fonts.hudSmallFont, text);
+                    return layout.width;
+                }
+            };
+
+    /**
+     * ワールド頭上ラベル（預かりNPC・受付嬢・敵状態異常）の文言・描画幅キャッシュ（Issue #653）。
+     * 言語と {@code Fonts.hudSmallFont} 参照が一致している間は再利用し、変更時に一括無効化する。
+     * 敵状態異常ラベル幅マップは GWT 互換のため固定上限到達時に {@code clear()} する。
+     */
+    static final class WorldLabelRenderCache {
+        static final int MAX_ENEMY_STATUS_WIDTH_ENTRIES = 128;
+
+        private Localization.Language lang = null;
+        private BitmapFont cachedFont = null;
+
+        private final String[] npcTexts = new String[DepositNpc.NpcKind.values().length * 2];
+        private final float[] npcWidths = new float[DepositNpc.NpcKind.values().length * 2];
+        private final boolean[] npcCached = new boolean[DepositNpc.NpcKind.values().length * 2];
+
+        private boolean receptionistCached = false;
+        private String receptionistText = "";
+        private float receptionistWidth = 0f;
+
+        private final HashMap<String, Float> enemyStatusWidths = new HashMap<String, Float>();
+
+        void updateContext(Localization.Language currentLang, BitmapFont font) {
+            if (lang != currentLang || cachedFont != font) {
+                lang = currentLang;
+                cachedFont = font;
+                for (int i = 0; i < npcCached.length; i++) {
+                    npcCached[i] = false;
+                    npcTexts[i] = null;
+                    npcWidths[i] = 0f;
+                }
+                receptionistCached = false;
+                receptionistText = "";
+                receptionistWidth = 0f;
+                enemyStatusWidths.clear();
+            }
+        }
+
+        private static int npcIndex(DepositNpc.NpcKind kind, boolean returning) {
+            return kind.ordinal() * 2 + (returning ? 1 : 0);
+        }
+
+        private int ensureNpcEntry(DepositNpc.NpcKind kind, boolean returning,
+                                   MallOverlayRenderer.TextWidthMeasurer measurer) {
+            int idx = npcIndex(kind, returning);
+            if (!npcCached[idx]) {
+                String text = returning
+                        ? kind.label() + " " + Localization.t("npc.tag_ready")
+                        : kind.label();
+                npcTexts[idx] = text;
+                npcWidths[idx] = measurer.measure(text);
+                npcCached[idx] = true;
+            }
+            return idx;
+        }
+
+        String getNpcText(DepositNpc.NpcKind kind, boolean returning,
+                          MallOverlayRenderer.TextWidthMeasurer measurer) {
+            return npcTexts[ensureNpcEntry(kind, returning, measurer)];
+        }
+
+        float getNpcWidth(DepositNpc.NpcKind kind, boolean returning,
+                          MallOverlayRenderer.TextWidthMeasurer measurer) {
+            return npcWidths[ensureNpcEntry(kind, returning, measurer)];
+        }
+
+        private void ensureReceptionistEntry(MallOverlayRenderer.TextWidthMeasurer measurer) {
+            if (!receptionistCached) {
+                receptionistText = Localization.t("npc.receptionist_name");
+                receptionistWidth = measurer.measure(receptionistText);
+                receptionistCached = true;
+            }
+        }
+
+        String getReceptionistText(MallOverlayRenderer.TextWidthMeasurer measurer) {
+            ensureReceptionistEntry(measurer);
+            return receptionistText;
+        }
+
+        float getReceptionistWidth(MallOverlayRenderer.TextWidthMeasurer measurer) {
+            ensureReceptionistEntry(measurer);
+            return receptionistWidth;
+        }
+
+        float getEnemyStatusWidth(String summary,
+                                  MallOverlayRenderer.TextWidthMeasurer measurer) {
+            if (summary == null || summary.isEmpty()) {
+                return 0f;
+            }
+            Float cached = enemyStatusWidths.get(summary);
+            if (cached != null) {
+                return cached.floatValue();
+            }
+            float width = measurer.measure(summary);
+            if (enemyStatusWidths.size() >= MAX_ENEMY_STATUS_WIDTH_ENTRIES) {
+                enemyStatusWidths.clear();
+            }
+            enemyStatusWidths.put(summary, Float.valueOf(width));
+            return width;
+        }
+
+        int enemyStatusCacheSize() {
+            return enemyStatusWidths.size();
+        }
+    }
+
     /** 預かりNPCの頭上ラベルを描画する（返却待ちのときは受取マーク付き、Issue #151 / #216）。 */
     private boolean drawNpcLabels(boolean batchStarted) {
         List<DepositNpc.FloorNpc> npcs = depositNpcs.floorNpcs();
@@ -14070,6 +14186,7 @@ public class MallScreen implements Screen, InputProcessor {
             return batchStarted;
         }
         BitmapFont labelFont = Fonts.hudSmallFont;
+        worldLabelCache.updateContext(Localization.getLanguage(), labelFont);
         boolean drewAny = false;
         for (int i = 0; i < npcs.size(); i++) {
             DepositNpc.FloorNpc npc = npcs.get(i);
@@ -14087,16 +14204,14 @@ public class MallScreen implements Screen, InputProcessor {
                 batch.begin();
                 batchStarted = true;
             }
-            String text = npc.returning
-                    ? npc.kind.label() + " " + Localization.t("npc.tag_ready")
-                    : npc.kind.label();
-            layout.setText(labelFont, text);
+            String text = worldLabelCache.getNpcText(npc.kind, npc.returning, worldLabelMeasurer);
+            float width = worldLabelCache.getNpcWidth(npc.kind, npc.returning, worldLabelMeasurer);
             if (npc.returning) {
                 labelFont.setColor(1f, 0.92f, 0.25f, 1f);
             } else {
                 labelFont.setColor(npc.kind.r, npc.kind.g, npc.kind.b, 1f);
             }
-            labelFont.draw(batch, text, px - layout.width / 2f, py + TILE + 22f);
+            labelFont.draw(batch, text, px - width / 2f, py + TILE + 22f);
             drewAny = true;
         }
         if (infoDeskNpc.isPresent()) {
@@ -14112,10 +14227,10 @@ public class MallScreen implements Screen, InputProcessor {
                         batch.begin();
                         batchStarted = true;
                     }
-                    String text = Localization.t("npc.receptionist_name");
-                    layout.setText(labelFont, text);
+                    String text = worldLabelCache.getReceptionistText(worldLabelMeasurer);
+                    float width = worldLabelCache.getReceptionistWidth(worldLabelMeasurer);
                     labelFont.setColor(0.55f, 0.92f, 1.0f, 1f);
-                    labelFont.draw(batch, text, px - layout.width / 2f, py + TILE + 26f);
+                    labelFont.draw(batch, text, px - width / 2f, py + TILE + 26f);
                     drewAny = true;
                 }
             }
@@ -14130,6 +14245,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 「睡眠3」等の残りターン付き表示を描く。未踏タイルの敵は描かない（Issue #216）。 */
     private boolean drawEnemyStatusLabels(boolean batchStarted) {
         BitmapFont hudFont = Fonts.hudSmallFont;
+        worldLabelCache.updateContext(Localization.getLanguage(), hudFont);
         boolean drewAny = false;
         for (int i = 0; i < enemies.size(); i++) {
             Enemy e = enemies.get(i);
@@ -14150,9 +14266,9 @@ public class MallScreen implements Screen, InputProcessor {
             float height = e.isGiant() ? TILE * 2.2f
                     : e.isBoss ? TILE * 1.4f : TILE;
             String text = e.status.summary();
-            layout.setText(hudFont, text);
+            float width = worldLabelCache.getEnemyStatusWidth(text, worldLabelMeasurer);
             hudFont.setColor(1f, 0.85f, 0.4f, 1f);
-            hudFont.draw(batch, text, px - layout.width / 2f,
+            hudFont.draw(batch, text, px - width / 2f,
                     py + height + 22f);
             drewAny = true;
         }
