@@ -185,14 +185,17 @@ final class MallHudRenderer {
         String invTitleText = "";
 
         private Localization.Language cachedStatusLang;
+        private Object cachedStatusFont;
         private final int[] cachedStatusRem = new int[MAX_STATUS_BADGES];
         private final String[] cachedStatusLabels = new String[MAX_STATUS_BADGES];
+        private final float[] cachedStatusWidths = new float[MAX_STATUS_BADGES];
 
         int formatCount = 0;
 
         HighFreqHudCache() {
             for (int i = 0; i < MAX_STATUS_BADGES; i++) {
                 cachedStatusRem[i] = -1;
+                cachedStatusWidths[i] = -1f;
             }
         }
 
@@ -237,14 +240,32 @@ final class MallHudRenderer {
                 cachedStatusLang = lang;
                 for (int i = 0; i < MAX_STATUS_BADGES; i++) {
                     cachedStatusRem[i] = -1;
+                    cachedStatusWidths[i] = -1f;
                 }
             }
             if (cachedStatusRem[kindIndex] != rem || cachedStatusLabels[kindIndex] == null) {
                 cachedStatusRem[kindIndex] = rem;
                 cachedStatusLabels[kindIndex] = kind.label() + rem;
+                cachedStatusWidths[kindIndex] = -1f;
                 formatCount++;
             }
             return cachedStatusLabels[kindIndex];
+        }
+
+        float statusBadgeWidth(int kindIndex, StatusEffect.Kind kind, int rem,
+                               Localization.Language lang, Object fontKey,
+                               TextWidthMeasurer measurer) {
+            String label = statusBadgeLabel(kindIndex, kind, rem, lang);
+            if (cachedStatusFont != fontKey) {
+                cachedStatusFont = fontKey;
+                for (int i = 0; i < MAX_STATUS_BADGES; i++) {
+                    cachedStatusWidths[i] = -1f;
+                }
+            }
+            if (cachedStatusWidths[kindIndex] < 0f) {
+                cachedStatusWidths[kindIndex] = measurer.measure(label);
+            }
+            return cachedStatusWidths[kindIndex];
         }
     }
 
@@ -673,6 +694,15 @@ final class MallHudRenderer {
         GameRules.StatusBreakdown breakdown;
         String atkTitle = "";
         String defTitle = "";
+
+        // 見出し幅キャッシュ（LowFreqHudCache.valid とは独立にフォント参照＋文字列をキーにする。Issue #648）
+        private Object cachedHeadingFont;
+        private String cachedLvLabel;
+        private float cachedLvLabelWidth;
+        private String cachedAtkTitleKey;
+        private float cachedAtkTitleWidth;
+        private String cachedDefTitleKey;
+        private float cachedDefTitleWidth;
         String atkTotalText = "";
         String defTotalText = "";
         final List<String> atkLines = new ArrayList<String>(6);
@@ -829,6 +859,42 @@ final class MallHudRenderer {
             return rebuildCount;
         }
 
+        private void syncHeadingFont(Object fontKey) {
+            if (cachedHeadingFont != fontKey) {
+                cachedHeadingFont = fontKey;
+                cachedLvLabel = null;
+                cachedAtkTitleKey = null;
+                cachedDefTitleKey = null;
+            }
+        }
+
+        float lvLabelWidth(String label, Object fontKey, TextWidthMeasurer measurer) {
+            syncHeadingFont(fontKey);
+            if (cachedLvLabel == null || !cachedLvLabel.equals(label)) {
+                cachedLvLabel = label;
+                cachedLvLabelWidth = measurer.measure(label);
+            }
+            return cachedLvLabelWidth;
+        }
+
+        float atkTitleWidth(Object fontKey, TextWidthMeasurer measurer) {
+            syncHeadingFont(fontKey);
+            if (cachedAtkTitleKey == null || !cachedAtkTitleKey.equals(atkTitle)) {
+                cachedAtkTitleKey = atkTitle;
+                cachedAtkTitleWidth = measurer.measure(atkTitle);
+            }
+            return cachedAtkTitleWidth;
+        }
+
+        float defTitleWidth(Object fontKey, TextWidthMeasurer measurer) {
+            syncHeadingFont(fontKey);
+            if (cachedDefTitleKey == null || !cachedDefTitleKey.equals(defTitle)) {
+                cachedDefTitleKey = defTitle;
+                cachedDefTitleWidth = measurer.measure(defTitle);
+            }
+            return cachedDefTitleWidth;
+        }
+
         private boolean recentMatches(int shown, List<Item.Kind> kinds, List<String> actions) {
             if (shown != recentShown) {
                 return false;
@@ -958,8 +1024,10 @@ final class MallHudRenderer {
                     continue;
                 }
                 String label = highFreqCache.statusBadgeLabel(i, kind, rem, hudLang);
-                layout.setText(badgeFont, label);
-                float bw = layout.width + STATUS_BADGE_PAD_X * 2f;
+                activeWrapFont = badgeFont;
+                float labelW = highFreqCache.statusBadgeWidth(
+                        i, kind, rem, hudLang, badgeFont, hudWidthMeasurer);
+                float bw = labelW + STATUS_BADGE_PAD_X * 2f;
                 if (curX > lx && curX + bw > lx + lw) {
                     curX = lx;
                     curY -= (STATUS_BADGE_H + STATUS_BADGE_GAP_Y);
@@ -1080,21 +1148,22 @@ final class MallHudRenderer {
         }
         // Lv と 攻撃力・防御力の縦内訳（Issue #524）。計算は #511 と同じ StatusBreakdown を共有し、キャッシュを再利用（Issue #596）。
         // 1行目: Lv <数値>
+        activeWrapFont = hudFont;
         String lvLabel = "Lv";
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        layout.setText(hudFont, lvLabel);
+        float lvW = lowFreqCache.lvLabelWidth(lvLabel, hudFont, hudWidthMeasurer);
         hudFont.draw(batch, lvLabel, lx, y);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, lowFreqCache.lvText, lx + layout.width + HUD_STAT_LABEL_GAP, y);
+        hudFont.draw(batch, lowFreqCache.lvText, lx + lvW + HUD_STAT_LABEL_GAP, y);
         y -= HUD_SECTION_ROW_H + 1f;
 
         // 攻撃力 <合計> ＋ 内訳行（身体能力 / 武器 / 攻撃力強化 / DP効果 / バフ・デバフ）
         // 2回攻撃装備時は #521 の連続攻撃移行まで 5×2 表記（finalAttackDisplay）を維持し、1打減衰の誤認を防ぐ。
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        layout.setText(hudFont, lowFreqCache.atkTitle);
+        float atkTitleW = lowFreqCache.atkTitleWidth(hudFont, hudWidthMeasurer);
         hudFont.draw(batch, lowFreqCache.atkTitle, lx, y);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, lowFreqCache.atkTotalText, lx + layout.width + HUD_STAT_LABEL_GAP, y);
+        hudFont.draw(batch, lowFreqCache.atkTotalText, lx + atkTitleW + HUD_STAT_LABEL_GAP, y);
         y -= HUD_SUB_LINE_H;
         float atkTopY = y;
         hudFont.setColor(UiTheme.TEXT_MUTED);
@@ -1110,10 +1179,10 @@ final class MallHudRenderer {
 
         // 防御力 <合計> ＋ 内訳行（身体能力 / 防具 / DP効果 / バフ・デバフ）
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        layout.setText(hudFont, lowFreqCache.defTitle);
+        float defTitleW = lowFreqCache.defTitleWidth(hudFont, hudWidthMeasurer);
         hudFont.draw(batch, lowFreqCache.defTitle, lx, y);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, lowFreqCache.defTotalText, lx + layout.width + HUD_STAT_LABEL_GAP, y);
+        hudFont.draw(batch, lowFreqCache.defTotalText, lx + defTitleW + HUD_STAT_LABEL_GAP, y);
         y -= HUD_SUB_LINE_H;
         float defTopY = y;
         hudFont.setColor(UiTheme.TEXT_MUTED);
