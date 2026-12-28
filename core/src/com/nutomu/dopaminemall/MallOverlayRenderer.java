@@ -4108,7 +4108,7 @@ final class MallOverlayRenderer {
 
     private final ShopMenuRenderCache shopMenuCache = new ShopMenuRenderCache();
 
-    /** 魔改造ショップのフローチャート・魔改造済バッジ・詳細枠・修理画面描画用キャッシュ（Issue #651 / #655 / #657）。 */
+    /** 魔改造ショップのフローチャート・魔改造済バッジ・詳細枠・修理・コンボ/効果選択・確認画面描画用キャッシュ（Issue #651 / #655 / #657 / #667）。 */
     static final class CustomShopRenderCache {
         private static final String[] FLOW_TITLE_KEYS = {
             "custom.flow_1",
@@ -4116,10 +4116,13 @@ final class MallOverlayRenderer {
             "custom.flow_3",
             "custom.flow_4"
         };
+        private static final int CUSTOM_EFFECT_VISIBLE_ROWS = 4;
+        private static final int CUSTOM_CONFIRM_ROW_COUNT = 6;
 
         private Localization.Language lang = null;
         private BitmapFont cachedSmallFont = null;
         private BitmapFont cachedHudFont = null;
+        private BitmapFont cachedHeadingFont = null;
 
         // フローチャート部: lang / smallFont / panelW / 正規化後 val1〜val4
         private boolean flowchartValid = false;
@@ -4187,6 +4190,89 @@ final class MallOverlayRenderer {
         String repairGoldStr = "";
         float repairGoldWidth = 0f;
 
+        // ステップ3（合成効果選択、Issue #667）
+        private boolean comboStepValid = false;
+        private float comboStepPanelW = Float.NaN;
+        private Item.Kind comboStepBaseKind = null;
+        private Item.Kind comboStepMatKind = null;
+        private boolean comboStepHasTwo = false;
+        private boolean comboStepReplace = false;
+        private ComboEffect comboStepExisting = null;
+        private int comboStepExistingRate = 0;
+        private ComboEffect comboStepCandidate = null;
+        private int comboStepCandidateRate = 0;
+        String comboStepBaseVal = "";
+        String comboStepMatVal = "";
+        String comboStepComboVal = "";
+        int comboStepRadioCount = 0;
+        final String[] comboStepTitles = new String[2];
+        final boolean[] comboStepHasEffect = new boolean[2];
+        final String[] comboStepEffectLabels = new String[2];
+        final String[] comboStepRateTexts = new String[2];
+        final float[] comboStepRateWidths = new float[2];
+        final String[] comboStepDescs = new String[2];
+
+        // ステップ4（付与効果選択、Issue #667）: 候補リスト側と選択状態側を分離
+        private boolean effectsCandValid = false;
+        private float effectsCandPanelW = Float.NaN;
+        private int effectsCandDrawCount = 0;
+        private final ItemEffect.Kind[] effectsCandKinds = new ItemEffect.Kind[CUSTOM_EFFECT_VISIBLE_ROWS];
+        private final Enemy.Category[] effectsCandTargets = new Enemy.Category[CUSTOM_EFFECT_VISIBLE_ROWS];
+        private final int[] effectsCandPowers = new int[CUSTOM_EFFECT_VISIBLE_ROWS];
+        private final String[] effectsCandSources = new String[CUSTOM_EFFECT_VISIBLE_ROWS];
+        final String[] effectsCandRowTexts = new String[CUSTOM_EFFECT_VISIBLE_ROWS];
+        final String[] effectsCandRowDescs = new String[CUSTOM_EFFECT_VISIBLE_ROWS];
+
+        private boolean effectsStateValid = false;
+        private Item.Kind effectsStateBaseKind = null;
+        private Item.Kind effectsStateMatKind = null;
+        private boolean effectsStateHasTwo = false;
+        private boolean effectsStateReplace = false;
+        private ComboEffect effectsStateExisting = null;
+        private ComboEffect effectsStateCandidate = null;
+        private int effectsStateCandCount = 0;
+        private int effectsStateSelCount = 0;
+        private int effectsStateRequired = 0;
+        String effectsBaseVal = "";
+        String effectsMatVal = "";
+        String effectsComboVal = "";
+        String effectsFlowVal = "";
+        String effectsCountText = "";
+
+        // 確認画面（Issue #667）: 6行テーブル側と費用・所持金側を分離
+        private boolean confirmRowsValid = false;
+        private float confirmRowsPanelW = Float.NaN;
+        private Item.Kind confirmRowsBaseKind = null;
+        private Item.Kind confirmRowsMatKind = null;
+        private boolean confirmRowsSameEquip = false;
+        private int confirmRowsBaseEnhance = 0;
+        private int confirmRowsResultEnhance = 0;
+        private boolean confirmRowsHasTwo = false;
+        private boolean confirmRowsReplace = false;
+        private ComboEffect confirmRowsExisting = null;
+        private ComboEffect confirmRowsCandidate = null;
+        private int confirmRowsFxCount = 0;
+        private final ItemEffect.Kind[] confirmRowsFxKinds = new ItemEffect.Kind[2];
+        private final Enemy.Category[] confirmRowsFxTargets = new Enemy.Category[2];
+        private final int[] confirmRowsFxPowers = new int[2];
+        final String[] confirmLabels = new String[CUSTOM_CONFIRM_ROW_COUNT];
+        final String[] confirmValues = new String[CUSTOM_CONFIRM_ROW_COUNT];
+
+        private boolean confirmCostValid = false;
+        private int confirmCachedFee = 0;
+        private int confirmCachedRawFee = 0;
+        private boolean confirmCachedIsSale = false;
+        private int confirmCachedPlayerGold = 0;
+        String confirmFeeLabel = "";
+        String confirmFeeStr = "";
+        float confirmFeeWidth = 0f;
+        String confirmSaleInline = "";
+        String confirmRegText = "";
+        float confirmRegPrefixWidth = 0f;
+        float confirmRegPriceWidth = 0f;
+        String confirmGoldStr = "";
+        float confirmGoldWidth = 0f;
+
         private static String normalizeVal(String val) {
             return (val != null && !val.isEmpty()) ? val : "-";
         }
@@ -4195,17 +4281,27 @@ final class MallOverlayRenderer {
             return a == null ? b == null : a.equals(b);
         }
 
+        private static boolean comboEq(ComboEffect a, ComboEffect b) {
+            return a == null ? b == null : a.equals(b);
+        }
+
         void updateAssets(Localization.Language currentLang, BitmapFont smallFont) {
             if (lang != currentLang) {
                 lang = currentLang;
                 cachedSmallFont = null;
                 cachedHudFont = null;
+                cachedHeadingFont = null;
                 flowchartValid = false;
                 badgeValid = false;
                 detailValid = false;
                 repairPrefixValid = false;
                 repairRowsValid = false;
                 repairCostValid = false;
+                comboStepValid = false;
+                effectsCandValid = false;
+                effectsStateValid = false;
+                confirmRowsValid = false;
+                confirmCostValid = false;
             }
             if (cachedSmallFont != smallFont) {
                 cachedSmallFont = smallFont;
@@ -4213,6 +4309,9 @@ final class MallOverlayRenderer {
                 badgeValid = false;
                 detailValid = false;
                 repairCostValid = false;
+                comboStepValid = false;
+                effectsCandValid = false;
+                confirmCostValid = false;
             }
         }
 
@@ -4222,7 +4321,356 @@ final class MallOverlayRenderer {
                 repairPrefixValid = false;
                 repairRowsValid = false;
                 repairCostValid = false;
+                comboStepValid = false;
+                effectsCandValid = false;
+                confirmRowsValid = false;
             }
+        }
+
+        void updateHeadingFont(BitmapFont headingFont) {
+            if (cachedHeadingFont != headingFont) {
+                cachedHeadingFont = headingFont;
+                confirmCostValid = false;
+            }
+        }
+
+        /**
+         * 魔改造ステップ3（合成効果選択）の表示文字列・省略・レート幅をキャッシュ更新する（Issue #667）。
+         * radioCursor・色・ボタン状態は描画側で決定するためキー外。
+         */
+        void updateComboStep(float panelW, Item.Kind baseKind, Item.Kind matKind,
+                             boolean hasTwo, boolean replace,
+                             ComboEffect existingCombo, int existingRate,
+                             ComboEffect candidateCombo, int candidateRate,
+                             TextWidthMeasurer hudMeasurer, TextWidthMeasurer smallMeasurer) {
+            if (comboStepValid
+                    && comboStepPanelW == panelW
+                    && comboStepBaseKind == baseKind
+                    && comboStepMatKind == matKind
+                    && comboStepHasTwo == hasTwo
+                    && comboStepReplace == replace
+                    && comboEq(comboStepExisting, existingCombo)
+                    && comboStepExistingRate == existingRate
+                    && comboEq(comboStepCandidate, candidateCombo)
+                    && comboStepCandidateRate == candidateRate) {
+                return;
+            }
+            comboStepValid = true;
+            comboStepPanelW = panelW;
+            comboStepBaseKind = baseKind;
+            comboStepMatKind = matKind;
+            comboStepHasTwo = hasTwo;
+            comboStepReplace = replace;
+            comboStepExisting = existingCombo;
+            comboStepExistingRate = existingRate;
+            comboStepCandidate = candidateCombo;
+            comboStepCandidateRate = candidateRate;
+
+            comboStepBaseVal = baseKind.label();
+            comboStepMatVal = matKind.label();
+            if (hasTwo && !replace) {
+                comboStepComboVal = Localization.t("custom.combo_keep_tag", existingCombo.label());
+            } else if (hasTwo) {
+                comboStepComboVal = Localization.t("custom.combo_replace_tag", candidateCombo.label());
+            } else if (candidateCombo != null) {
+                comboStepComboVal = Localization.t("custom.combo_new_tag", candidateCombo.label());
+            } else if (existingCombo != null) {
+                comboStepComboVal = Localization.t("custom.combo_keep_tag", existingCombo.label());
+            } else {
+                comboStepComboVal = Localization.t("custom.detail_none");
+            }
+
+            comboStepRadioCount = hasTwo ? 2 : 1;
+            float cardW = panelW - MENU_PAD_X * 2f;
+            float textMaxW = cardW - 56f;
+            for (int i = 0; i < comboStepRadioCount; i++) {
+                String radioTitle;
+                ComboEffect effect;
+                int rate;
+                if (hasTwo && i == 0) {
+                    radioTitle = Localization.t("custom.combo_keep_radio");
+                    effect = existingCombo;
+                    rate = existingRate;
+                } else if (hasTwo) {
+                    radioTitle = Localization.t("custom.combo_replace_radio");
+                    effect = candidateCombo;
+                    rate = candidateRate;
+                } else if (candidateCombo != null) {
+                    radioTitle = Localization.t("custom.combo_new_radio");
+                    effect = candidateCombo;
+                    rate = candidateRate;
+                } else if (existingCombo != null) {
+                    radioTitle = Localization.t("custom.combo_keep_radio");
+                    effect = existingCombo;
+                    rate = existingRate;
+                } else {
+                    radioTitle = Localization.t("custom.combo_none_radio");
+                    effect = null;
+                    rate = 0;
+                }
+                comboStepTitles[i] = truncateToWidth(radioTitle, textMaxW, hudMeasurer);
+                if (effect != null) {
+                    String rateText = Localization.t("custom.combo_rate", rate);
+                    float rateW = smallMeasurer.measure(rateText);
+                    comboStepHasEffect[i] = true;
+                    comboStepRateTexts[i] = rateText;
+                    comboStepRateWidths[i] = rateW;
+                    comboStepEffectLabels[i] = truncateToWidth(effect.label(), textMaxW - rateW - 16f, smallMeasurer);
+                    comboStepDescs[i] = truncateToWidth(effect.description(), textMaxW, smallMeasurer);
+                } else {
+                    comboStepHasEffect[i] = false;
+                    comboStepRateTexts[i] = "";
+                    comboStepRateWidths[i] = 0f;
+                    comboStepEffectLabels[i] = "";
+                    comboStepDescs[i] = truncateToWidth(Localization.t("custom.combo_high_r_hint"), textMaxW, smallMeasurer);
+                }
+            }
+            for (int i = comboStepRadioCount; i < 2; i++) {
+                comboStepTitles[i] = "";
+                comboStepHasEffect[i] = false;
+                comboStepRateTexts[i] = "";
+                comboStepRateWidths[i] = 0f;
+                comboStepEffectLabels[i] = "";
+                comboStepDescs[i] = "";
+            }
+        }
+
+        /**
+         * 魔改造ステップ4（付与効果選択）の候補リスト表示文字列・省略をキャッシュ更新する（Issue #667）。
+         * チェック状態の切替やカーソル移動では無効化されない。
+         */
+        void updateEffectsCandidates(float panelW, List<CustomShop.EffectCandidate> cands,
+                                     TextWidthMeasurer hudMeasurer, TextWidthMeasurer smallMeasurer) {
+            int drawCount = cands == null ? 0 : Math.min(CUSTOM_EFFECT_VISIBLE_ROWS, cands.size());
+            boolean match = effectsCandValid
+                    && effectsCandPanelW == panelW
+                    && effectsCandDrawCount == drawCount;
+            if (match) {
+                for (int i = 0; i < drawCount; i++) {
+                    CustomShop.EffectCandidate cand = cands.get(i);
+                    ItemEffect fx = cand.effect;
+                    if (fx.kind != effectsCandKinds[i]
+                            || fx.targetCategory != effectsCandTargets[i]
+                            || fx.powerRarity != effectsCandPowers[i]
+                            || !strEq(cand.sourceItemName, effectsCandSources[i])) {
+                        match = false;
+                        break;
+                    }
+                }
+            }
+            if (match) {
+                return;
+            }
+            effectsCandValid = true;
+            effectsCandPanelW = panelW;
+            effectsCandDrawCount = drawCount;
+            float rowW = panelW - MENU_PAD_X * 2f;
+            float textMaxW = rowW - 44f;
+            for (int i = 0; i < drawCount; i++) {
+                CustomShop.EffectCandidate cand = cands.get(i);
+                ItemEffect fx = cand.effect;
+                effectsCandKinds[i] = fx.kind;
+                effectsCandTargets[i] = fx.targetCategory;
+                effectsCandPowers[i] = fx.powerRarity;
+                effectsCandSources[i] = cand.sourceItemName;
+                String rowText = fx.label() + "（" + cand.sourceItemName + "）";
+                effectsCandRowTexts[i] = truncateToWidth(rowText, textMaxW, hudMeasurer);
+                effectsCandRowDescs[i] = truncateToWidth(fx.description(), textMaxW, smallMeasurer);
+            }
+            for (int i = drawCount; i < CUSTOM_EFFECT_VISIBLE_ROWS; i++) {
+                effectsCandKinds[i] = null;
+                effectsCandTargets[i] = null;
+                effectsCandPowers[i] = 0;
+                effectsCandSources[i] = null;
+                effectsCandRowTexts[i] = "";
+                effectsCandRowDescs[i] = "";
+            }
+        }
+
+        /**
+         * 魔改造ステップ4（付与効果選択）の選択状態・フローチャート値をキャッシュ更新する（Issue #667）。
+         * 候補リスト側の省略結果とは独立に更新される。
+         */
+        void updateEffectsState(Item.Kind baseKind, Item.Kind matKind,
+                                boolean hasTwo, boolean replace,
+                                ComboEffect existingCombo, ComboEffect candidateCombo,
+                                int candCount, int selCount, int required) {
+            if (effectsStateValid
+                    && effectsStateBaseKind == baseKind
+                    && effectsStateMatKind == matKind
+                    && effectsStateHasTwo == hasTwo
+                    && effectsStateReplace == replace
+                    && comboEq(effectsStateExisting, existingCombo)
+                    && comboEq(effectsStateCandidate, candidateCombo)
+                    && effectsStateCandCount == candCount
+                    && effectsStateSelCount == selCount
+                    && effectsStateRequired == required) {
+                return;
+            }
+            effectsStateValid = true;
+            effectsStateBaseKind = baseKind;
+            effectsStateMatKind = matKind;
+            effectsStateHasTwo = hasTwo;
+            effectsStateReplace = replace;
+            effectsStateExisting = existingCombo;
+            effectsStateCandidate = candidateCombo;
+            effectsStateCandCount = candCount;
+            effectsStateSelCount = selCount;
+            effectsStateRequired = required;
+
+            effectsBaseVal = baseKind.label();
+            effectsMatVal = matKind.label();
+            if (hasTwo && !replace) {
+                effectsComboVal = Localization.t("custom.combo_keep_tag", existingCombo.label());
+            } else if (candidateCombo != null) {
+                effectsComboVal = candidateCombo.label();
+            } else if (existingCombo != null) {
+                effectsComboVal = Localization.t("custom.combo_keep_tag", existingCombo.label());
+            } else {
+                effectsComboVal = Localization.t("custom.detail_none");
+            }
+            effectsFlowVal = candCount == 0
+                    ? Localization.t("custom.no_effects")
+                    : Localization.t("custom.effects_flow_count", selCount);
+            effectsCountText = Localization.t("custom.effects_selected_count", selCount, required);
+        }
+
+        /**
+         * 魔改造確認画面の6行テーブル文字列・省略をキャッシュ更新する（Issue #667）。
+         * playerGold やセール有無の変動では無効化されない。
+         */
+        void updateConfirmRows(float panelW, Item.Kind baseKind, Item.Kind matKind,
+                               boolean sameEquipment, int baseEnhance, int resultEnhance,
+                               boolean hasTwo, boolean replace,
+                               ComboEffect existingCombo, ComboEffect candidateCombo,
+                               List<ItemEffect> selectedEffects, TextWidthMeasurer hudMeasurer) {
+            int fxCount = selectedEffects == null ? 0 : Math.min(2, selectedEffects.size());
+            boolean match = confirmRowsValid
+                    && confirmRowsPanelW == panelW
+                    && confirmRowsBaseKind == baseKind
+                    && confirmRowsMatKind == matKind
+                    && confirmRowsSameEquip == sameEquipment
+                    && confirmRowsBaseEnhance == baseEnhance
+                    && confirmRowsResultEnhance == resultEnhance
+                    && confirmRowsHasTwo == hasTwo
+                    && confirmRowsReplace == replace
+                    && comboEq(confirmRowsExisting, existingCombo)
+                    && comboEq(confirmRowsCandidate, candidateCombo)
+                    && confirmRowsFxCount == fxCount;
+            if (match) {
+                for (int i = 0; i < fxCount; i++) {
+                    ItemEffect fx = selectedEffects.get(i);
+                    if (fx.kind != confirmRowsFxKinds[i]
+                            || fx.targetCategory != confirmRowsFxTargets[i]
+                            || fx.powerRarity != confirmRowsFxPowers[i]) {
+                        match = false;
+                        break;
+                    }
+                }
+            }
+            if (match) {
+                return;
+            }
+            confirmRowsValid = true;
+            confirmRowsPanelW = panelW;
+            confirmRowsBaseKind = baseKind;
+            confirmRowsMatKind = matKind;
+            confirmRowsSameEquip = sameEquipment;
+            confirmRowsBaseEnhance = baseEnhance;
+            confirmRowsResultEnhance = resultEnhance;
+            confirmRowsHasTwo = hasTwo;
+            confirmRowsReplace = replace;
+            confirmRowsExisting = existingCombo;
+            confirmRowsCandidate = candidateCombo;
+            confirmRowsFxCount = fxCount;
+            for (int i = 0; i < fxCount; i++) {
+                ItemEffect fx = selectedEffects.get(i);
+                confirmRowsFxKinds[i] = fx.kind;
+                confirmRowsFxTargets[i] = fx.targetCategory;
+                confirmRowsFxPowers[i] = fx.powerRarity;
+            }
+            for (int i = fxCount; i < 2; i++) {
+                confirmRowsFxKinds[i] = null;
+                confirmRowsFxTargets[i] = null;
+                confirmRowsFxPowers[i] = 0;
+            }
+
+            String fx1 = fxCount >= 1
+                    ? selectedEffects.get(0).label() : Localization.t("custom.detail_none");
+            String fx2 = fxCount >= 2
+                    ? selectedEffects.get(1).label() : Localization.t("custom.detail_none");
+            String comboSummary;
+            if (hasTwo && !replace) {
+                comboSummary = Localization.t("custom.combo_keep_tag", existingCombo.label());
+            } else if (hasTwo) {
+                comboSummary = Localization.t("custom.combo_replace_tag", candidateCombo.label());
+            } else if (candidateCombo != null) {
+                comboSummary = candidateCombo.label();
+            } else if (existingCombo != null) {
+                comboSummary = Localization.t("custom.combo_keep_tag", existingCombo.label());
+            } else {
+                comboSummary = Localization.t("custom.detail_none");
+            }
+            String enhanceSummary = sameEquipment
+                    ? Item.formatEnhanceSigned(baseEnhance) + " → "
+                            + Item.formatEnhanceSigned(resultEnhance)
+                    : Localization.t("custom.confirm_enhance_keep", Item.formatEnhanceSigned(baseEnhance));
+
+            confirmLabels[0] = Localization.t("custom.confirm_base");
+            confirmLabels[1] = Localization.t("custom.confirm_material");
+            confirmLabels[2] = Localization.t("custom.confirm_enhance");
+            confirmLabels[3] = Localization.t("custom.confirm_combo");
+            confirmLabels[4] = Localization.t("custom.confirm_effect1");
+            confirmLabels[5] = Localization.t("custom.confirm_effect2");
+
+            float valueMaxW = panelW - 180f - MENU_PAD_X;
+            confirmValues[0] = truncateToWidth(baseKind.label(), valueMaxW, hudMeasurer);
+            confirmValues[1] = truncateToWidth(
+                    Localization.t("custom.confirm_consumed", matKind.label()), valueMaxW, hudMeasurer);
+            confirmValues[2] = truncateToWidth(enhanceSummary, valueMaxW, hudMeasurer);
+            confirmValues[3] = truncateToWidth(comboSummary, valueMaxW, hudMeasurer);
+            confirmValues[4] = truncateToWidth(fx1, valueMaxW, hudMeasurer);
+            confirmValues[5] = truncateToWidth(fx2, valueMaxW, hudMeasurer);
+        }
+
+        /**
+         * 魔改造確認画面の費用・セール表示・所持金文字列と幅をキャッシュ更新する（Issue #667）。
+         * 6行テーブル側とは独立に更新され、canAfford は色・ボタン状態のみのためキー外。
+         */
+        void updateConfirmCost(int fee, int rawFee, boolean isSale, int playerGold,
+                               TextWidthMeasurer headingMeasurer, TextWidthMeasurer smallMeasurer) {
+            if (confirmCostValid
+                    && confirmCachedFee == fee
+                    && confirmCachedRawFee == rawFee
+                    && confirmCachedIsSale == isSale
+                    && confirmCachedPlayerGold == playerGold) {
+                return;
+            }
+            confirmCostValid = true;
+            confirmCachedFee = fee;
+            confirmCachedRawFee = rawFee;
+            confirmCachedIsSale = isSale;
+            confirmCachedPlayerGold = playerGold;
+
+            confirmFeeLabel = Localization.t("custom.confirm_fee");
+            confirmFeeStr = Localization.formatCurrency(fee);
+            if (isSale) {
+                confirmFeeWidth = headingMeasurer.measure(confirmFeeStr);
+                confirmSaleInline = Localization.t("custom.sale_inline");
+                String regPrefix = Localization.t("custom.regular_price_label") + " ";
+                String regPrice = Localization.formatCurrency(rawFee);
+                confirmRegText = regPrefix + regPrice;
+                confirmRegPrefixWidth = smallMeasurer.measure(regPrefix);
+                confirmRegPriceWidth = smallMeasurer.measure(regPrice);
+            } else {
+                confirmFeeWidth = 0f;
+                confirmSaleInline = "";
+                confirmRegText = "";
+                confirmRegPrefixWidth = 0f;
+                confirmRegPriceWidth = 0f;
+            }
+            confirmGoldStr = Localization.t("custom.confirm_gold", Localization.formatCurrency(playerGold));
+            confirmGoldWidth = smallMeasurer.measure(confirmGoldStr);
         }
 
         /**
@@ -5250,8 +5698,6 @@ final class MallOverlayRenderer {
     private final float[] customBtnGeom = new float[4];
     private final java.util.List<ItemEffect> customConfirmEffectsScratch =
             new java.util.ArrayList<ItemEffect>(CustomShop.MAX_EFFECTS);
-    private final String[] customConfirmLabelsScratch = new String[6];
-    private final String[] customConfirmValuesScratch = new String[6];
 
     /**
      * カスタム屋新UIパネルの矩形を計算する（OpenGL非依存の純粋計算、Issue #492）。
@@ -6349,20 +6795,15 @@ final class MallOverlayRenderer {
         int cursor = session.comboCursor();
         boolean replace = session.replaceCombo();
 
-        String baseVal = prev.base.kind.label();
-        String matVal = prev.material.kind.label();
-        String comboVal;
-        if (hasTwo && !replace) {
-            comboVal = Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label());
-        } else if (hasTwo) {
-            comboVal = Localization.t("custom.combo_replace_tag", prev.candidateComboEffect.label());
-        } else if (prev.candidateComboEffect != null) {
-            comboVal = Localization.t("custom.combo_new_tag", prev.candidateComboEffect.label());
-        } else if (prev.existingComboEffect != null) {
-            comboVal = Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label());
-        } else {
-            comboVal = Localization.t("custom.detail_none");
-        }
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
+        customShopCache.updateAssets(Localization.getLanguage(), smallFont);
+        customShopCache.updateHudFont(hudFont);
+        customShopCache.updateComboStep(panelW, prev.base.kind, prev.material.kind,
+                hasTwo, replace,
+                prev.existingComboEffect, prev.existingComboRatePercent,
+                prev.candidateComboEffect, prev.candidateComboRatePercent,
+                listMeasurer, smallMeasurer);
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -6415,61 +6856,35 @@ final class MallOverlayRenderer {
         batch.begin();
         drawCustomShopHeaderAndFooter(x0, y0, panelW, panelH,
                 Localization.t("custom.title_customize"), Localization.t("custom.footer_step3"));
-        drawCustomShopFlowchartText(x0, y0, panelW, 3, baseVal, matVal, comboVal, "");
+        drawCustomShopFlowchartText(x0, y0, panelW, 3,
+                customShopCache.comboStepBaseVal,
+                customShopCache.comboStepMatVal,
+                customShopCache.comboStepComboVal, "");
 
         smallFont.setColor(UiTheme.TEXT_SECONDARY);
         smallFont.draw(batch, Localization.t("custom.step3_prompt"), x0 + MENU_PAD_X, y0 - 136f);
 
-        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
-        TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
-        float textMaxW = cardW - 56f;
         for (int i = 0; i < radioCount; i++) {
             float cy = customComboCardY(y0, i);
             boolean checked = hasTwo ? (i == 0 ? !replace : replace) : true;
-            String radioTitle;
-            ComboEffect effect;
-            int rate;
-            if (hasTwo && i == 0) {
-                radioTitle = Localization.t("custom.combo_keep_radio");
-                effect = prev.existingComboEffect;
-                rate = prev.existingComboRatePercent;
-            } else if (hasTwo) {
-                radioTitle = Localization.t("custom.combo_replace_radio");
-                effect = prev.candidateComboEffect;
-                rate = prev.candidateComboRatePercent;
-            } else if (prev.candidateComboEffect != null) {
-                radioTitle = Localization.t("custom.combo_new_radio");
-                effect = prev.candidateComboEffect;
-                rate = prev.candidateComboRatePercent;
-            } else if (prev.existingComboEffect != null) {
-                radioTitle = Localization.t("custom.combo_keep_radio");
-                effect = prev.existingComboEffect;
-                rate = prev.existingComboRatePercent;
-            } else {
-                radioTitle = Localization.t("custom.combo_none_radio");
-                effect = null;
-                rate = 0;
-            }
             hudFont.setColor(checked ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
-            String comboLine = radioTitle;
-            hudFont.draw(batch, truncateToWidth(comboLine, textMaxW, listMeasurer),
+            hudFont.draw(batch, customShopCache.comboStepTitles[i],
                     cardX + 40f, cy + CUSTOM_COMBO_CARD_H - 12f);
 
-            if (effect != null) {
-                String rateText = Localization.t("custom.combo_rate", rate);
-                layout.setText(smallFont, rateText);
-                float rateW = layout.width;
+            if (customShopCache.comboStepHasEffect[i]) {
+                float rateW = customShopCache.comboStepRateWidths[i];
                 smallFont.setColor(UiTheme.GOLD_TEXT);
-                smallFont.draw(batch, truncateToWidth(effect.label(), textMaxW - rateW - 16f, smallMeasurer),
+                smallFont.draw(batch, customShopCache.comboStepEffectLabels[i],
                         cardX + 40f, cy + CUSTOM_COMBO_CARD_H - 42f);
                 smallFont.setColor(UiTheme.TEXT_SECONDARY);
-                smallFont.draw(batch, rateText, cardX + cardW - 16f - rateW, cy + CUSTOM_COMBO_CARD_H - 42f);
+                smallFont.draw(batch, customShopCache.comboStepRateTexts[i],
+                        cardX + cardW - 16f - rateW, cy + CUSTOM_COMBO_CARD_H - 42f);
                 smallFont.setColor(UiTheme.TEXT_META);
-                smallFont.draw(batch, truncateToWidth(effect.description(), textMaxW, smallMeasurer),
+                smallFont.draw(batch, customShopCache.comboStepDescs[i],
                         cardX + 40f, cy + CUSTOM_COMBO_CARD_H - 64f);
             } else {
                 smallFont.setColor(UiTheme.TEXT_META);
-                smallFont.draw(batch, truncateToWidth(Localization.t("custom.combo_high_r_hint"), textMaxW, smallMeasurer),
+                smallFont.draw(batch, customShopCache.comboStepDescs[i],
                         cardX + 40f, cy + CUSTOM_COMBO_CARD_H - 48f);
             }
         }
@@ -6501,21 +6916,15 @@ final class MallOverlayRenderer {
         boolean decideFocused = (cursor == candCount);
 
         boolean hasTwo = prev.canChooseComboKeepOrReplace;
-        String baseVal = prev.base.kind.label();
-        String matVal = prev.material.kind.label();
-        String comboVal;
-        if (hasTwo && !session.replaceCombo()) {
-            comboVal = Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label());
-        } else if (prev.candidateComboEffect != null) {
-            comboVal = prev.candidateComboEffect.label();
-        } else if (prev.existingComboEffect != null) {
-            comboVal = Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label());
-        } else {
-            comboVal = Localization.t("custom.detail_none");
-        }
-        String fxFlowVal = candCount == 0
-                ? Localization.t("custom.no_effects")
-                : Localization.t("custom.effects_flow_count", selCount);
+        TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        customShopCache.updateAssets(Localization.getLanguage(), smallFont);
+        customShopCache.updateHudFont(hudFont);
+        customShopCache.updateEffectsState(prev.base.kind, prev.material.kind,
+                hasTwo, session.replaceCombo(),
+                prev.existingComboEffect, prev.candidateComboEffect,
+                candCount, selCount, required);
+        customShopCache.updateEffectsCandidates(panelW, cands, listMeasurer, smallMeasurer);
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -6565,36 +6974,35 @@ final class MallOverlayRenderer {
         batch.begin();
         drawCustomShopHeaderAndFooter(x0, y0, panelW, panelH,
                 Localization.t("custom.title_customize"), Localization.t("custom.footer_step4"));
-        drawCustomShopFlowchartText(x0, y0, panelW, 4, baseVal, matVal, comboVal, fxFlowVal);
+        drawCustomShopFlowchartText(x0, y0, panelW, 4,
+                customShopCache.effectsBaseVal,
+                customShopCache.effectsMatVal,
+                customShopCache.effectsComboVal,
+                customShopCache.effectsFlowVal);
 
         smallFont.setColor(UiTheme.TEXT_SECONDARY);
         smallFont.draw(batch, Localization.t("custom.step4_prompt"), x0 + MENU_PAD_X, y0 - 136f);
 
-        TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
-        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
-        float textMaxW = rowW - 44f;
         if (candCount == 0) {
             hudFont.setColor(UiTheme.TEXT_MUTED);
             hudFont.draw(batch, Localization.t("custom.effects_empty"), rowX + 10f, y0 - 190f);
         } else {
             for (int i = 0; i < drawCount; i++) {
-                CustomShop.EffectCandidate cand = cands.get(i);
                 float ry = customEffectRowY(y0, i);
                 boolean checked = i < mask.length && mask[i];
-                String rowText = cand.effect.label() + "（" + cand.sourceItemName + "）";
                 hudFont.setColor(checked ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
-                hudFont.draw(batch, truncateToWidth(rowText, textMaxW, listMeasurer),
+                hudFont.draw(batch, customShopCache.effectsCandRowTexts[i],
                         rowX + 36f, ry + CUSTOM_EFFECT_ROW_H - 9f);
                 smallFont.setColor(UiTheme.TEXT_META);
-                smallFont.draw(batch, truncateToWidth(cand.effect.description(), textMaxW, smallMeasurer),
+                smallFont.draw(batch, customShopCache.effectsCandRowDescs[i],
                         rowX + 36f, ry + 15f);
             }
         }
 
         // 選択中件数
-        String countText = Localization.t("custom.effects_selected_count", selCount, required);
         smallFont.setColor(ready ? UiTheme.HEAL_TEXT : UiTheme.DANGER_TEXT);
-        smallFont.draw(batch, countText, rowX, y0 - panelH + CUSTOM_BUTTON_BOTTOM_GAP + CUSTOM_BUTTON_H + 22f);
+        smallFont.draw(batch, customShopCache.effectsCountText,
+                rowX, y0 - panelH + CUSTOM_BUTTON_BOTTOM_GAP + CUSTOM_BUTTON_H + 22f);
 
         customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
         drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
@@ -6622,29 +7030,19 @@ final class MallOverlayRenderer {
         boolean canAfford = playerGold >= fee;
 
         session.fillSelectedEffects(prev, customConfirmEffectsScratch);
-        String fx1 = customConfirmEffectsScratch.size() >= 1
-                ? customConfirmEffectsScratch.get(0).label() : Localization.t("custom.detail_none");
-        String fx2 = customConfirmEffectsScratch.size() >= 2
-                ? customConfirmEffectsScratch.get(1).label() : Localization.t("custom.detail_none");
-
-        boolean hasTwo = prev.canChooseComboKeepOrReplace;
-        String comboSummary;
-        if (hasTwo && !session.replaceCombo()) {
-            comboSummary = Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label());
-        } else if (hasTwo) {
-            comboSummary = Localization.t("custom.combo_replace_tag", prev.candidateComboEffect.label());
-        } else if (prev.candidateComboEffect != null) {
-            comboSummary = prev.candidateComboEffect.label();
-        } else if (prev.existingComboEffect != null) {
-            comboSummary = Localization.t("custom.combo_keep_tag", prev.existingComboEffect.label());
-        } else {
-            comboSummary = Localization.t("custom.detail_none");
-        }
-
-        String enhanceSummary = prev.sameEquipment
-                ? Item.formatEnhanceSigned(prev.baseEnhance) + " → "
-                        + Item.formatEnhanceSigned(prev.guaranteedResultEnhance)
-                : Localization.t("custom.confirm_enhance_keep", Item.formatEnhanceSigned(prev.baseEnhance));
+        TextWidthMeasurer headingMeasurer = fontWidthMeasurer(headingFont);
+        TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
+        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
+        customShopCache.updateAssets(Localization.getLanguage(), smallFont);
+        customShopCache.updateHudFont(hudFont);
+        customShopCache.updateHeadingFont(headingFont);
+        customShopCache.updateConfirmRows(panelW, prev.base.kind, prev.material.kind,
+                prev.sameEquipment, prev.baseEnhance, prev.guaranteedResultEnhance,
+                prev.canChooseComboKeepOrReplace, session.replaceCombo(),
+                prev.existingComboEffect, prev.candidateComboEffect,
+                customConfirmEffectsScratch, listMeasurer);
+        customShopCache.updateConfirmCost(fee, rawFee, isSale, playerGold,
+                headingMeasurer, smallMeasurer);
 
         float costDividerY = y0 - 294f;
 
@@ -6672,61 +7070,40 @@ final class MallOverlayRenderer {
 
         float labelX = x0 + MENU_PAD_X + 4f;
         float valueX = x0 + 180f;
-        float valueMaxW = panelW - 180f - MENU_PAD_X;
         float rowStartY = y0 - 74f;
         float rowStep = 36f;
-        TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
-        TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
 
-        String[] labels = customConfirmLabelsScratch;
-        labels[0] = Localization.t("custom.confirm_base");
-        labels[1] = Localization.t("custom.confirm_material");
-        labels[2] = Localization.t("custom.confirm_enhance");
-        labels[3] = Localization.t("custom.confirm_combo");
-        labels[4] = Localization.t("custom.confirm_effect1");
-        labels[5] = Localization.t("custom.confirm_effect2");
-        String[] values = customConfirmValuesScratch;
-        values[0] = prev.base.kind.label();
-        values[1] = Localization.t("custom.confirm_consumed", prev.material.kind.label());
-        values[2] = enhanceSummary;
-        values[3] = comboSummary;
-        values[4] = fx1;
-        values[5] = fx2;
         for (int i = 0; i < 6; i++) {
             float ry = rowStartY - i * rowStep;
             smallFont.setColor(UiTheme.TEXT_MUTED);
-            smallFont.draw(batch, labels[i], labelX, ry - 4f);
+            smallFont.draw(batch, customShopCache.confirmLabels[i], labelX, ry - 4f);
             hudFont.setColor(UiTheme.TEXT_PRIMARY);
-            hudFont.draw(batch, truncateToWidth(values[i], valueMaxW, listMeasurer), valueX, ry);
+            hudFont.draw(batch, customShopCache.confirmValues[i], valueX, ry);
         }
 
         // 費用セクション（大きく表示、タイムセール時は赤文字＋定価取り消し線）
         float costY = costDividerY - 22f;
         smallFont.setColor(UiTheme.TEXT_MUTED);
-        smallFont.draw(batch, Localization.t("custom.confirm_fee"), labelX, costY - 8f);
+        smallFont.draw(batch, customShopCache.confirmFeeLabel, labelX, costY - 8f);
 
-        String feeStr = Localization.formatCurrency(fee);
         Color feeColor = !canAfford ? UiTheme.DANGER_TEXT
                 : (isSale ? UiTheme.DANGER_TEXT : UiTheme.GOLD_TEXT);
         headingFont.setColor(feeColor);
-        headingFont.draw(batch, feeStr, valueX, costY);
+        headingFont.draw(batch, customShopCache.confirmFeeStr, valueX, costY);
         if (isSale) {
-            layout.setText(headingFont, feeStr);
             smallFont.setColor(UiTheme.DANGER_TEXT);
-            smallFont.draw(batch, Localization.t("custom.sale_inline"), valueX + layout.width + 14f, costY - 8f);
-            String regPrefix = Localization.t("custom.regular_price_label") + " ";
-            String regPrice = Localization.formatCurrency(rawFee);
+            smallFont.draw(batch, customShopCache.confirmSaleInline,
+                    valueX + customShopCache.confirmFeeWidth + 14f, costY - 8f);
             float regY = costY - 38f;
             smallFont.setColor(UiTheme.TEXT_MUTED);
-            smallFont.draw(batch, regPrefix + regPrice, valueX, regY);
-            strikeX = valueX + smallMeasurer.measure(regPrefix);
-            strikeW = smallMeasurer.measure(regPrice);
+            smallFont.draw(batch, customShopCache.confirmRegText, valueX, regY);
+            strikeX = valueX + customShopCache.confirmRegPrefixWidth;
+            strikeW = customShopCache.confirmRegPriceWidth;
             strikeY = regY - smallFont.getCapHeight() * 0.42f;
         }
-        String goldStr = Localization.t("custom.confirm_gold", Localization.formatCurrency(playerGold));
-        layout.setText(smallFont, goldStr);
         smallFont.setColor(canAfford ? UiTheme.TEXT_META : UiTheme.DANGER_TEXT);
-        smallFont.draw(batch, goldStr, x0 + panelW - MENU_PAD_X - layout.width, costY - 8f);
+        smallFont.draw(batch, customShopCache.confirmGoldStr,
+                x0 + panelW - MENU_PAD_X - customShopCache.confirmGoldWidth, costY - 8f);
 
         customSingleButtonBounds(x0, y0, panelW, panelH, customBtnGeom);
         drawCustomShopButtonLabel(customBtnGeom[0], customBtnGeom[1], customBtnGeom[2], customBtnGeom[3],
