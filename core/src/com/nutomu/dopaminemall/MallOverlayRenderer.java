@@ -2396,6 +2396,23 @@ final class MallOverlayRenderer {
         private final int[] rowEnhances = new int[MallScreen.MAX_INVENTORY];
         private final int[] rowCounts = new int[MallScreen.MAX_INVENTORY];
 
+        // 選択中アイテム詳細テキストキャッシュ（Issue #635 / #632 案2）
+        static final int MAX_VISIBLE_DETAIL_EFFECT_LINES = 3;
+        private boolean detailValid = false;
+        private float detailDescMaxW = Float.NaN;
+        private Item.Kind detailKind = null;
+        private int detailEnhanceLevel = Integer.MIN_VALUE;
+        private ComboEffect detailComboEffect = null;
+        private int detailComboBonusPercent = 0;
+        private int detailEffectCount = -1;
+        private ItemEffect.Kind[] detailEffectKinds = new ItemEffect.Kind[4];
+        private Enemy.Category[] detailEffectTargets = new Enemy.Category[4];
+        private int[] detailEffectPowers = new int[4];
+        private final StringBuilder detailOverflowBuf = new StringBuilder();
+        String detailBaseLine = "";
+        int detailEffectLineCount = 0;
+        final String[] detailEffectLines = new String[MAX_VISIBLE_DETAIL_EFFECT_LINES];
+
         void updateLanguageAssets(Localization.Language currentLang,
                                   BitmapFont listFont,
                                   BitmapFont smallFont,
@@ -2408,6 +2425,7 @@ final class MallOverlayRenderer {
                 cachedDescMaxW = Float.NaN;
                 cachedMaxBodyW = Float.NaN;
                 cachedCount = -1;
+                detailValid = false;
                 statusBadgeText = Localization.t("inv.status_badge");
                 equippedTag = Localization.t("npc.tag_equipped");
                 cachedListFont = null;
@@ -2424,6 +2442,7 @@ final class MallOverlayRenderer {
                 cachedHp = Integer.MIN_VALUE;
                 cachedMaxHp = Integer.MIN_VALUE;
                 cachedDescMaxW = Float.NaN;
+                detailValid = false;
             }
         }
 
@@ -2465,6 +2484,94 @@ final class MallOverlayRenderer {
                     rowEnhances[i] = it.enhanceLevel;
                     rowCounts[i] = it.count;
                     rowBodies[i] = truncateToWidth(formatInventoryItemBody(it), maxBodyW, listMeasurer);
+                }
+            }
+        }
+
+        private boolean detailEffectsMatch(List<ItemEffect> effects) {
+            int sz = effects == null ? 0 : effects.size();
+            if (sz != detailEffectCount) {
+                return false;
+            }
+            for (int i = 0; i < sz; i++) {
+                ItemEffect fx = effects.get(i);
+                if (fx.kind != detailEffectKinds[i]
+                        || fx.targetCategory != detailEffectTargets[i]
+                        || fx.powerRarity != detailEffectPowers[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private void snapshotDetailEffects(List<ItemEffect> effects) {
+            int sz = effects == null ? 0 : effects.size();
+            if (sz > detailEffectKinds.length) {
+                detailEffectKinds = new ItemEffect.Kind[sz];
+                detailEffectTargets = new Enemy.Category[sz];
+                detailEffectPowers = new int[sz];
+            }
+            detailEffectCount = sz;
+            for (int i = 0; i < sz; i++) {
+                ItemEffect fx = effects.get(i);
+                detailEffectKinds[i] = fx.kind;
+                detailEffectTargets[i] = fx.targetCategory;
+                detailEffectPowers[i] = fx.powerRarity;
+            }
+        }
+
+        /**
+         * 選択中アイテムの下部詳細テキスト（基本ステータス行・最大3行の効果サブセクション）をキャッシュ更新する（Issue #635）。
+         * count は詳細行で未使用のためキーに含めず、effects は不変3フィールド（kind/targetCategory/powerRarity）で要素比較する。
+         */
+        void updateSelectedDetail(Item selIt, float descMaxW, TextWidthMeasurer smallMeasurer) {
+            if (detailValid
+                    && detailDescMaxW == descMaxW
+                    && detailKind == selIt.kind
+                    && detailEnhanceLevel == selIt.enhanceLevel
+                    && detailComboEffect == selIt.comboEffect
+                    && detailComboBonusPercent == selIt.comboBonusPercent
+                    && detailEffectsMatch(selIt.effects)) {
+                return;
+            }
+            detailValid = true;
+            detailDescMaxW = descMaxW;
+            detailKind = selIt.kind;
+            detailEnhanceLevel = selIt.enhanceLevel;
+            detailComboEffect = selIt.comboEffect;
+            detailComboBonusPercent = selIt.comboBonusPercent;
+            snapshotDetailEffects(selIt.effects);
+
+            detailBaseLine = truncateToWidth(formatInventoryBaseStatsLine(selIt), descMaxW, smallMeasurer);
+            if (selIt.kind.type == Item.Type.WEAPON || selIt.kind.type == Item.Type.ARMOR) {
+                List<String> effectLines = formatInventoryDetailEffectLines(selIt);
+                float effMaxW = Math.max(40f, descMaxW - 16f);
+                int visible = Math.min(MAX_VISIBLE_DETAIL_EFFECT_LINES, effectLines.size());
+                detailEffectLineCount = visible;
+                for (int i = 0; i < visible; i++) {
+                    String line;
+                    if (i == MAX_VISIBLE_DETAIL_EFFECT_LINES - 1
+                            && effectLines.size() > MAX_VISIBLE_DETAIL_EFFECT_LINES) {
+                        detailOverflowBuf.setLength(0);
+                        for (int j = i; j < effectLines.size(); j++) {
+                            if (j > i) {
+                                detailOverflowBuf.append(" / ");
+                            }
+                            detailOverflowBuf.append(effectLines.get(j));
+                        }
+                        line = detailOverflowBuf.toString();
+                    } else {
+                        line = effectLines.get(i);
+                    }
+                    detailEffectLines[i] = truncateToWidth(line, effMaxW, smallMeasurer);
+                }
+                for (int i = visible; i < MAX_VISIBLE_DETAIL_EFFECT_LINES; i++) {
+                    detailEffectLines[i] = null;
+                }
+            } else {
+                detailEffectLineCount = 0;
+                for (int i = 0; i < MAX_VISIBLE_DETAIL_EFFECT_LINES; i++) {
+                    detailEffectLines[i] = null;
                 }
             }
         }
@@ -2568,42 +2675,26 @@ final class MallOverlayRenderer {
                     x0 + MENU_TEXT_X_OFFSET, inventoryRowBaseline(y0, lineH, 0));
         }
 
-        // 情報階層（下部説明エリア）：選択中アイテムの基本情報＋効果サブセクション＋フッター操作ヒント（Issue #501 / #507 / #523）
+        // 情報階層（下部説明エリア）：選択中アイテムの基本情報＋効果サブセクション＋フッター操作ヒント（Issue #501 / #507 / #523 / #635）
         float descMaxW = panelW - MENU_PAD_X * 2f;
         if (clampedSel >= 0) {
             Item selIt = inventory.get(clampedSel);
-            String baseLine = truncateToWidth(formatInventoryBaseStatsLine(selIt), descMaxW, smallMeasurer);
+            inventoryCache.updateSelectedDetail(selIt, descMaxW, smallMeasurer);
             smallFont.setColor(selIt.enhanceLevel < 0 ? UiTheme.DANGER_TEXT : UiTheme.TEXT_SECONDARY);
-            smallFont.draw(batch, baseLine, x0 + MENU_PAD_X, descDividerY - 10f);
+            smallFont.draw(batch, inventoryCache.detailBaseLine, x0 + MENU_PAD_X, descDividerY - 10f);
             if (selIt.kind.type == Item.Type.WEAPON || selIt.kind.type == Item.Type.ARMOR) {
                 smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
                 smallFont.draw(batch, Localization.t("inv.effects_header"),
                         x0 + MENU_PAD_X, descDividerY - 32f);
-                List<String> effectLines = formatInventoryDetailEffectLines(selIt);
                 float effX = x0 + MENU_PAD_X + 16f;
-                float effMaxW = Math.max(40f, descMaxW - 16f);
-                if (effectLines.isEmpty()) {
+                if (inventoryCache.detailEffectLineCount == 0) {
                     smallFont.setColor(UiTheme.TEXT_MUTED);
                     smallFont.draw(batch, Localization.t("inv.effects_none"),
                             effX, descDividerY - 53f);
                 } else {
                     smallFont.setColor(UiTheme.TEXT_SECONDARY);
-                    int maxVisible = 3;
-                    for (int i = 0; i < Math.min(maxVisible, effectLines.size()); i++) {
-                        String line;
-                        if (i == maxVisible - 1 && effectLines.size() > maxVisible) {
-                            StringBuilder sb = new StringBuilder();
-                            for (int j = i; j < effectLines.size(); j++) {
-                                if (j > i) {
-                                    sb.append(" / ");
-                                }
-                                sb.append(effectLines.get(j));
-                            }
-                            line = sb.toString();
-                        } else {
-                            line = effectLines.get(i);
-                        }
-                        smallFont.draw(batch, truncateToWidth(line, effMaxW, smallMeasurer),
+                    for (int i = 0; i < inventoryCache.detailEffectLineCount; i++) {
+                        smallFont.draw(batch, inventoryCache.detailEffectLines[i],
                                 effX, descDividerY - 53f - i * 21f);
                     }
                 }
