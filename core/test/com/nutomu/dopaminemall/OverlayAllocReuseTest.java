@@ -697,6 +697,106 @@ public class OverlayAllocReuseTest {
     }
 
     @Test
+    public void quickActionRenderCacheCachesLabelAndBadgeWidths() {
+        MallOverlayRenderer.QuickActionRenderCache cache = new MallOverlayRenderer.QuickActionRenderCache();
+        BitmapFont titleFont = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont headFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont headFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+        final int[] headCalls = new int[1];
+        final int[] smallCalls = new int[1];
+        final float[] headCharW = new float[] { 10f };
+        final float[] smallCharW = new float[] { 8f };
+        MallOverlayRenderer.TextWidthMeasurer headM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                headCalls[0]++;
+                return text.length() * headCharW[0];
+            }
+        };
+        MallOverlayRenderer.TextWidthMeasurer smallM = new MallOverlayRenderer.TextWidthMeasurer() {
+            @Override
+            public float measure(String text) {
+                smallCalls[0]++;
+                return text.length() * smallCharW[0];
+            }
+        };
+
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            Item drink = new Item(Item.Kind.DRINK, 0, 0);
+            String hitAway = Localization.t("quick.dp.hit_and_away");
+
+            // 初回フレーム：バッジ幅 X/Y/A とスロット/スキル幅を計測
+            cache.updateAssets(Localization.getLanguage(), titleFont, headFontA, smallFontA);
+            cache.updateBadgeWidths(headM);
+            assertEquals("初回でバッジ3件(X/Y/A)の幅計測", 3, headCalls[0]);
+            assertEquals(10f, cache.badgeWidthX, 0.001f);
+            assertEquals(10f, cache.badgeWidthY, 0.001f);
+            assertEquals(10f, cache.badgeWidthA, 0.001f);
+
+            String slotTxt = cache.slotLabel(QuickActionSelector.DIR_UP, 0, drink, headFontA, 200f, headM);
+            assertEquals(slotTxt.length() * 10f, cache.slotLabelWidth(QuickActionSelector.DIR_UP, 0), 0.001f);
+            String skillTxt = cache.skillLabel(1, QuickActionSelector.DP_SKILL_HIT_AND_AWAY, hitAway, smallFontA, 200f, smallM);
+            assertEquals(skillTxt.length() * 8f, cache.skillLabelWidth(1), 0.001f);
+
+            int hAfter1 = headCalls[0];
+            int sAfter1 = smallCalls[0];
+
+            // 静止フレーム：バッジ幅・スロット幅・スキル幅とも再計測0回
+            cache.updateAssets(Localization.getLanguage(), titleFont, headFontA, smallFontA);
+            cache.updateBadgeWidths(headM);
+            assertSame(slotTxt, cache.slotLabel(QuickActionSelector.DIR_UP, 0, drink, headFontA, 200f, headM));
+            assertSame(skillTxt, cache.skillLabel(1, QuickActionSelector.DP_SKILL_HIT_AND_AWAY, hitAway, smallFontA, 200f, smallM));
+            assertEquals("静止フレームでhead再計測0回", hAfter1, headCalls[0]);
+            assertEquals("静止フレームでsmall再計測0回", sAfter1, smallCalls[0]);
+
+            // clearSlotLabel / clearSkillLabel で幅も 0f にリセットされること
+            cache.clearSlotLabel(QuickActionSelector.DIR_UP, 0);
+            cache.clearSkillLabel(1);
+            assertEquals(0f, cache.slotLabelWidth(QuickActionSelector.DIR_UP, 0), 0.001f);
+            assertEquals(0f, cache.skillLabelWidth(1), 0.001f);
+
+            // 再登録
+            cache.slotLabel(QuickActionSelector.DIR_UP, 0, drink, headFontA, 200f, headM);
+            cache.skillLabel(1, QuickActionSelector.DP_SKILL_HIT_AND_AWAY, hitAway, smallFontA, 200f, smallM);
+
+            // headFont差し替え：バッジ幅とheadFontスロットが再計測され、smallFontスキルは維持されること
+            headCharW[0] = 14f;
+            int sBeforeHeadSwap = smallCalls[0];
+            cache.updateAssets(Localization.getLanguage(), titleFont, headFontB, smallFontA);
+            cache.updateBadgeWidths(headM);
+            assertEquals(14f, cache.badgeWidthX, 0.001f);
+            assertEquals(14f, cache.badgeWidthY, 0.001f);
+            assertEquals(14f, cache.badgeWidthA, 0.001f);
+            String slotTxt2 = cache.slotLabel(QuickActionSelector.DIR_UP, 0, drink, headFontB, 200f, headM);
+            assertEquals(slotTxt2.length() * 14f, cache.slotLabelWidth(QuickActionSelector.DIR_UP, 0), 0.001f);
+            assertEquals("headFont差し替えのみではsmall再計測0回", sBeforeHeadSwap, smallCalls[0]);
+
+            // smallFont差し替え：smallFontスキル幅が再計測されること
+            smallCharW[0] = 11f;
+            cache.updateAssets(Localization.getLanguage(), titleFont, headFontB, smallFontB);
+            String skillTxt2 = cache.skillLabel(1, QuickActionSelector.DP_SKILL_HIT_AND_AWAY, hitAway, smallFontB, 200f, smallM);
+            assertEquals(skillTxt2.length() * 11f, cache.skillLabelWidth(1), 0.001f);
+
+            // 言語切替：スロット/スキル幅はリセット＆再計測、バッジ幅(X/Y/A)は言語非依存で再計測0回
+            int hBeforeLang = headCalls[0];
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), titleFont, headFontB, smallFontB);
+            cache.updateBadgeWidths(headM);
+            assertEquals("言語切替のみではバッジ幅再計測0回", hBeforeLang, headCalls[0]);
+            String slotEn = cache.slotLabel(QuickActionSelector.DIR_UP, 0, drink, headFontB, 200f, headM);
+            assertTrue("言語切替でスロット幅再計測", headCalls[0] > hBeforeLang);
+            assertEquals(slotEn.length() * 14f, cache.slotLabelWidth(QuickActionSelector.DIR_UP, 0), 0.001f);
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
+
+    @Test
     public void encyclopediaRenderCacheReusesOnStaticFrameAndInvalidatesOnMutations() {
         MallOverlayRenderer.EncyclopediaRenderCache cache = new MallOverlayRenderer.EncyclopediaRenderCache();
         BitmapFont hudFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
