@@ -6021,9 +6021,6 @@ final class MallOverlayRenderer {
 
         // スロットごとのアイテム一覧（スロット別4バッファ再利用）と選択可能状態
         ArrayList<Item>[] slotLists = quickSlotLists;
-        for (int i = 0; i < cachedStatusMaxW.length; i++) {
-            cachedStatusMaxW[i] = -1f;
-        }
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
             QuickActionSelector.fillItemsForSlot(s, inventory, equippedWeapon, slotLists[s]);
         }
@@ -6054,9 +6051,6 @@ final class MallOverlayRenderer {
         float[] chipY = quickChipY;
         float[] chipW = quickChipW;
         float chipH = 22f;
-        for (int i = 0; i < cachedStatusMaxW.length; i++) {
-            cachedStatusMaxW[i] = -1f;
-        }
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
             groupLabels[s] = quickActionSlotGroupLabel(s);
             layout.setText(smallFont, groupLabels[s]);
@@ -6139,9 +6133,6 @@ final class MallOverlayRenderer {
         }
 
         // アイテム4スロット（背景・枠線［グループ名部欠け］・アンカー［破線 or アンバーピル］・チップ）
-        for (int i = 0; i < cachedStatusMaxW.length; i++) {
-            cachedStatusMaxW[i] = -1f;
-        }
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
             float sx = lay.slotX[s];
             float sy = lay.slotY[s];
@@ -6286,9 +6277,6 @@ final class MallOverlayRenderer {
         headFont.draw(batch, Localization.t("quick.area.skill"), lay.rightX + 24f, lay.rightY + lay.rightH - 18f);
 
         // アイテム4スロットの帯テキスト＋枠グループ名
-        for (int i = 0; i < cachedStatusMaxW.length; i++) {
-            cachedStatusMaxW[i] = -1f;
-        }
         for (int s = 0; s < QuickActionSelector.SLOT_COUNT; s++) {
             float sx = lay.slotX[s];
             float sy = lay.slotY[s];
