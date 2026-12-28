@@ -287,6 +287,34 @@ public final class UiTheme {
         if (batch == null || font == null || layout == null || text == null || text.isEmpty()) {
             return;
         }
+        drawEquippedBadgeBackground(batch, whitePixel, x, yBottom, w, h);
+        layout.setText(font, text);
+        font.setColor(EQUIPPED_TEXT);
+        font.draw(batch, text,
+                x + (w - layout.width) * 0.5f,
+                yBottom + (h + layout.height) * 0.5f);
+    }
+
+    /**
+     * 計測済みテキスト寸法を受け取る装備中バッジ描画オーバーロード（Issue #692）。
+     * 毎フレームの {@code layout.setText()} を避けるためにキャッシュ済みの幅・高さを渡す。
+     */
+    public static void drawEquippedBadge(SpriteBatch batch, Texture whitePixel,
+                                         BitmapFont font,
+                                         float x, float yBottom, float w, float h,
+                                         String text, float textWidth, float textHeight) {
+        if (batch == null || font == null || text == null || text.isEmpty()) {
+            return;
+        }
+        drawEquippedBadgeBackground(batch, whitePixel, x, yBottom, w, h);
+        font.setColor(EQUIPPED_TEXT);
+        font.draw(batch, text,
+                x + (w - textWidth) * 0.5f,
+                yBottom + (h + textHeight) * 0.5f);
+    }
+
+    private static void drawEquippedBadgeBackground(SpriteBatch batch, Texture whitePixel,
+                                                    float x, float yBottom, float w, float h) {
         if (whitePixel != null) {
             batch.setColor(EQUIPPED_BADGE_BG);
             batch.draw(whitePixel, x, yBottom, w, h);
@@ -297,10 +325,5 @@ public final class UiTheme {
             batch.draw(whitePixel, x + w - BORDER_THIN, yBottom, BORDER_THIN, h);
             batch.setColor(Color.WHITE);
         }
-        layout.setText(font, text);
-        font.setColor(EQUIPPED_TEXT);
-        font.draw(batch, text,
-                x + (w - layout.width) * 0.5f,
-                yBottom + (h + layout.height) * 0.5f);
     }
 }

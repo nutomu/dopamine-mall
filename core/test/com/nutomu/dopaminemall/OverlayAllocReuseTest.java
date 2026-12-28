@@ -2698,4 +2698,164 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void switchFloorLabelCacheReusesMeasurementPerFont() {
+        final int[] setTextCalls = {0};
+        com.badlogic.gdx.graphics.g2d.GlyphLayout countingLayout =
+                new com.badlogic.gdx.graphics.g2d.GlyphLayout() {
+                    @Override
+                    public void setText(BitmapFont font, CharSequence str) {
+                        setTextCalls[0]++;
+                        width = (str == null ? 0f : str.length() * 10f);
+                        height = 14f;
+                    }
+                };
+        BitmapFont fontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont fontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+        MallScreen.SwitchFloorLabelCache cache = new MallScreen.SwitchFloorLabelCache();
+        cache.ensureMeasured(fontA, countingLayout);
+        assertEquals(1, setTextCalls[0]);
+        assertEquals(10f, cache.width(), 0.001f);
+        assertEquals(14f, cache.height(), 0.001f);
+
+        // 同一フォントなら再計測しない
+        cache.ensureMeasured(fontA, countingLayout);
+        assertEquals(1, setTextCalls[0]);
+
+        // フォント差し替えなら再計測する
+        cache.ensureMeasured(fontB, countingLayout);
+        assertEquals(2, setTextCalls[0]);
+    }
+
+    @Test
+    public void infoDeskAndStairsConfirmCachesReuseArraysAndUpdateOnLanguageChange() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallOverlayRenderer.InfoDeskMenuRenderCache infoCache =
+                    new MallOverlayRenderer.InfoDeskMenuRenderCache();
+            infoCache.update(Localization.getLanguage());
+            String jaTitle = infoCache.title;
+            String[] unused1 = infoCache.options(false);
+            String[] used1 = infoCache.options(true);
+            assertEquals(3, unused1.length);
+            assertEquals(3, used1.length);
+            assertFalse("broadcast未使用/使用済みで2行目文言が異なること", unused1[1].equals(used1[1]));
+
+            infoCache.update(Localization.getLanguage());
+            assertSame("同一言語で配列を再利用", unused1, infoCache.options(false));
+            assertSame("同一言語で配列を再利用", used1, infoCache.options(true));
+
+            MallOverlayRenderer.StairsConfirmRenderCache stairsCache =
+                    new MallOverlayRenderer.StairsConfirmRenderCache();
+            stairsCache.update(Localization.getLanguage());
+            String jaStairsTitle = stairsCache.title;
+            String[] stairsOpts1 = stairsCache.options;
+            assertEquals(2, stairsOpts1.length);
+            stairsCache.update(Localization.getLanguage());
+            assertSame(stairsOpts1, stairsCache.options);
+
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            infoCache.update(Localization.getLanguage());
+            stairsCache.update(Localization.getLanguage());
+            assertFalse("言語切替で案内所タイトルが更新されること", jaTitle.equals(infoCache.title));
+            assertFalse("言語切替で階段確認タイトルが更新されること", jaStairsTitle.equals(stairsCache.title));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
+
+    @Test
+    public void encyclopediaTitleColumnsAndBadgeSizeCacheRefreshOnAssetChange() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            BitmapFont hudFont = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            final int[] setTextCalls = {0};
+            com.badlogic.gdx.graphics.g2d.GlyphLayout countingLayout =
+                    new com.badlogic.gdx.graphics.g2d.GlyphLayout() {
+                        @Override
+                        public void setText(BitmapFont font, CharSequence str) {
+                            setTextCalls[0]++;
+                            width = (str == null ? 0f : str.length() * 8f);
+                            height = 12f;
+                        }
+                    };
+            MallOverlayRenderer.TextWidthMeasurer smallMeasurer = s -> s == null ? 0f : s.length() * 8f;
+
+            MallOverlayRenderer.EncyclopediaRenderCache cache =
+                    new MallOverlayRenderer.EncyclopediaRenderCache();
+            cache.updateAssets(Localization.getLanguage(), hudFont, smallFontA);
+            cache.updateTitleColumns();
+            String jaEquip = cache.titleColEquip;
+            assertFalse(jaEquip.isEmpty());
+            assertFalse(cache.titleColName.isEmpty());
+            assertFalse(cache.titleColEffect.isEmpty());
+            assertFalse(cache.titleColCond.isEmpty());
+
+            String badgeText = cache.badgeText(80f, smallMeasurer);
+            cache.updateBadgeSize(smallFontA, countingLayout, badgeText);
+            assertEquals(1, setTextCalls[0]);
+            cache.updateBadgeSize(smallFontA, countingLayout, badgeText);
+            assertEquals("同一フォント・同一バッジ文言は再計測しない", 1, setTextCalls[0]);
+
+            // smallFont差し替え → 再計測
+            cache.updateAssets(Localization.getLanguage(), hudFont, smallFontB);
+            cache.updateBadgeSize(smallFontB, countingLayout, badgeText);
+            assertEquals("smallFont差し替えで再計測", 2, setTextCalls[0]);
+
+            // 言語切替 → 列見出し・バッジとも無効化
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), hudFont, smallFontB);
+            cache.updateTitleColumns();
+            assertFalse("言語切替で列見出しが更新されること", jaEquip.equals(cache.titleColEquip));
+            String enBadgeText = cache.badgeText(80f, smallMeasurer);
+            cache.updateBadgeSize(smallFontB, countingLayout, enBadgeText);
+            assertEquals("言語切替でバッジ寸法を再計測", 3, setTextCalls[0]);
+
+            // 新オーバーロードがnullグラフィックスで例外を出さないこと
+            UiTheme.drawEquippedBadge(null, null, null, 0f, 0f, 80f, 22f, "装備中", 48f, 12f);
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
+
+    @Test
+    public void quickActionBadgeWidthsInvalidatedWhenLangAndHeadFontChangeTogether() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            BitmapFont titleFont = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont headFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont headFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFont = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            final int[] measureCalls = {0};
+            MallOverlayRenderer.TextWidthMeasurer headMeasurer = s -> {
+                measureCalls[0]++;
+                return s == null ? 0f : s.length() * 10f;
+            };
+
+            MallOverlayRenderer.QuickActionRenderCache cache =
+                    new MallOverlayRenderer.QuickActionRenderCache();
+            cache.updateAssets(Localization.getLanguage(), titleFont, headFontA, smallFont);
+            cache.updateBadgeWidths(headMeasurer);
+            assertEquals("初回計測でX/Y/Aの3回", 3, measureCalls[0]);
+
+            cache.updateBadgeWidths(headMeasurer);
+            assertEquals("静止フレームは再計測0回", 3, measureCalls[0]);
+
+            // 言語切替と headFont 差し替えが同一フレームで発生
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), titleFont, headFontB, smallFont);
+            cache.updateBadgeWidths(headMeasurer);
+            assertEquals("langChanged && headFontChanged同時発生時もbadgeWidthsが再計測されること",
+                    6, measureCalls[0]);
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }

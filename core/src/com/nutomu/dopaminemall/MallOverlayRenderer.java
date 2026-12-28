@@ -1307,12 +1307,13 @@ final class MallOverlayRenderer {
             float condW = cols[7];
 
             float headerY = y0 - ENCYCLOPEDIA_HEADER_H - 7f;
+            encyclopediaCache.updateTitleColumns();
             smallFont.setColor(UiTheme.TEXT_MUTED);
-            smallFont.draw(batch, Localization.t("enc.title_col_equip"), equipX, headerY);
-            smallFont.draw(batch, Localization.t("enc.title_col_name"), nameX, headerY);
-            smallFont.draw(batch, Localization.t("enc.title_col_effect"), effectX, headerY);
+            smallFont.draw(batch, encyclopediaCache.titleColEquip, equipX, headerY);
+            smallFont.draw(batch, encyclopediaCache.titleColName, nameX, headerY);
+            smallFont.draw(batch, encyclopediaCache.titleColEffect, effectX, headerY);
             if (!inDungeon) {
-                smallFont.draw(batch, Localization.t("enc.title_col_cond"), condX, headerY);
+                smallFont.draw(batch, encyclopediaCache.titleColCond, condX, headerY);
             }
 
             TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
@@ -1329,8 +1330,10 @@ final class MallOverlayRenderer {
                 // 装備列：固定幅のシアン系バッジ（カーソル選択時の黄色と競合せず同時に判別可能）。
                 if (equipped) {
                     float badgeY = rowY - 19f;
-                    UiTheme.drawEquippedBadge(batch, whitePixel, smallFont, layout,
-                            equipX, badgeY, equipW, UiTheme.BADGE_H, badgeText);
+                    encyclopediaCache.updateBadgeSize(smallFont, layout, badgeText);
+                    UiTheme.drawEquippedBadge(batch, whitePixel, smallFont,
+                            equipX, badgeY, equipW, UiTheme.BADGE_H, badgeText,
+                            encyclopediaCache.badgeTextWidth, encyclopediaCache.badgeTextHeight);
                 }
 
                 // 称号名列・効果列・解放条件列（各列ごとに幅省略結果をキャッシュ、Issue #642）。
@@ -3659,6 +3662,9 @@ final class MallOverlayRenderer {
                 skillCostValid = false;
                 unselectedTitleValid = false;
                 unselectedDescValid = false;
+                if (headFontChanged) {
+                    badgeWidthsValid = false;
+                }
                 updateFixedLabels();
                 return;
             }
@@ -4039,10 +4045,22 @@ final class MallOverlayRenderer {
         final GlyphLayout detailHeadingLayout = new GlyphLayout();
         GlyphLayout[] detailLineLayouts = new GlyphLayout[INITIAL_DETAIL_LAYOUTS];
 
+        // 称号タブ：列見出し（4件）
+        private boolean titleColsValid = false;
+        String titleColEquip = "";
+        String titleColName = "";
+        String titleColEffect = "";
+        String titleColCond = "";
+
         // 称号タブ：装備中バッジ
         private boolean badgeValid = false;
         private float badgeMaxW = Float.NaN;
         String badgeText = "";
+        private boolean badgeSizeValid = false;
+        private BitmapFont badgeSizeFont = null;
+        private String badgeSizeText = null;
+        float badgeTextWidth = 0f;
+        float badgeTextHeight = 0f;
 
         // 称号タブ一覧テーブル（最大11行 × 3列）
         private final boolean[] titleNameValid = new boolean[TITLE_MAX_ROWS];
@@ -4093,6 +4111,9 @@ final class MallOverlayRenderer {
             }
             if (langChanged || smallFontChanged) {
                 badgeValid = false;
+                badgeSizeValid = false;
+                badgeSizeFont = null;
+                badgeSizeText = null;
                 invalidateTitleColumn(titleEffectValid, titleEffectItems, titleEffectMaxW, titleEffectTexts);
                 invalidateTitleColumn(titleCondValid, titleCondItems, titleCondMaxW, titleCondTexts);
                 noteValid = false;
@@ -4100,6 +4121,7 @@ final class MallOverlayRenderer {
             }
             if (langChanged) {
                 summaryValid = false;
+                titleColsValid = false;
             }
         }
 
@@ -4197,6 +4219,17 @@ final class MallOverlayRenderer {
             }
         }
 
+        void updateTitleColumns() {
+            if (titleColsValid) {
+                return;
+            }
+            titleColsValid = true;
+            titleColEquip = Localization.t("enc.title_col_equip");
+            titleColName = Localization.t("enc.title_col_name");
+            titleColEffect = Localization.t("enc.title_col_effect");
+            titleColCond = Localization.t("enc.title_col_cond");
+        }
+
         String badgeText(float maxW, TextWidthMeasurer smallMeasurer) {
             if (badgeValid && badgeMaxW == maxW) {
                 return badgeText;
@@ -4204,7 +4237,21 @@ final class MallOverlayRenderer {
             badgeValid = true;
             badgeMaxW = maxW;
             badgeText = truncateToWidth(Localization.t("enc.title_badge_equipped"), maxW, smallMeasurer);
+            badgeSizeValid = false;
+            badgeSizeText = null;
             return badgeText;
+        }
+
+        void updateBadgeSize(BitmapFont smallFont, GlyphLayout layout, String text) {
+            if (badgeSizeValid && badgeSizeFont == smallFont && text.equals(badgeSizeText)) {
+                return;
+            }
+            layout.setText(smallFont, text);
+            badgeSizeFont = smallFont;
+            badgeSizeText = text;
+            badgeTextWidth = layout.width;
+            badgeTextHeight = layout.height;
+            badgeSizeValid = true;
         }
 
         String titleNameText(int row, Encyclopedia.Title t, float maxW, TextWidthMeasurer hudMeasurer) {
@@ -7959,6 +8006,54 @@ final class MallOverlayRenderer {
         return y0 - 86f - row * lineH;
     }
 
+    private final InfoDeskMenuRenderCache infoDeskMenuCache = new InfoDeskMenuRenderCache();
+    private final StairsConfirmRenderCache stairsConfirmCache = new StairsConfirmRenderCache();
+
+    /** 案内所メニューの固定ラベル・選択肢配列を言語単位でキャッシュする（Issue #692）。 */
+    static final class InfoDeskMenuRenderCache {
+        private Localization.Language lang = null;
+        String title = "";
+        final String[] optionsUnused = new String[3];
+        final String[] optionsUsed = new String[3];
+
+        void update(Localization.Language currentLang) {
+            if (lang == currentLang) {
+                return;
+            }
+            lang = currentLang;
+            title = Localization.t("info_desk.menu_title");
+            String info = Localization.t("info_desk.menu_info");
+            String cancel = Localization.t("info_desk.menu_cancel");
+            optionsUnused[0] = info;
+            optionsUnused[1] = Localization.t("info_desk.menu_broadcast");
+            optionsUnused[2] = cancel;
+            optionsUsed[0] = info;
+            optionsUsed[1] = Localization.t("info_desk.menu_broadcast_used");
+            optionsUsed[2] = cancel;
+        }
+
+        String[] options(boolean broadcastUsed) {
+            return broadcastUsed ? optionsUsed : optionsUnused;
+        }
+    }
+
+    /** 階段確認ダイアログの固定ラベル・選択肢配列を言語単位でキャッシュする（Issue #692）。 */
+    static final class StairsConfirmRenderCache {
+        private Localization.Language lang = null;
+        String title = "";
+        final String[] options = new String[2];
+
+        void update(Localization.Language currentLang) {
+            if (lang == currentLang) {
+                return;
+            }
+            lang = currentLang;
+            title = Localization.t("stairs.confirm");
+            options[0] = Localization.t("stairs.yes");
+            options[1] = Localization.t("stairs.no");
+        }
+    }
+
     /** 案内所メニューダイアログ（Issue #559 第2弾）。
      * 3択（フロアの様子を聞く／館内放送を流す／やめる）を中央パネルに表示する。 */
     void drawInfoDeskMenu(int selectedIndex, boolean broadcastUsed) {
@@ -7988,13 +8083,10 @@ final class MallOverlayRenderer {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        infoDeskMenuCache.update(Localization.getLanguage());
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, Localization.t("info_desk.menu_title"), x0 + MENU_PAD_X, y0 - 24f);
-        String[] options = {
-                Localization.t("info_desk.menu_info"),
-                Localization.t(broadcastUsed ? "info_desk.menu_broadcast_used" : "info_desk.menu_broadcast"),
-                Localization.t("info_desk.menu_cancel")
-        };
+        hudFont.draw(batch, infoDeskMenuCache.title, x0 + MENU_PAD_X, y0 - 24f);
+        String[] options = infoDeskMenuCache.options(broadcastUsed);
         float textX = x0 + MENU_TEXT_X_OFFSET;
         for (int i = 0; i < options.length; i++) {
             float rowY = infoDeskMenuRowBaseline(y0, lineH, i);
@@ -8043,10 +8135,10 @@ final class MallOverlayRenderer {
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        stairsConfirmCache.update(Localization.getLanguage());
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, Localization.t("stairs.confirm"), x0 + MENU_PAD_X, y0 - 24f);
-        String[] options = {Localization.t("stairs.yes"),
-                Localization.t("stairs.no")};
+        hudFont.draw(batch, stairsConfirmCache.title, x0 + MENU_PAD_X, y0 - 24f);
+        String[] options = stairsConfirmCache.options;
         float textX = x0 + MENU_TEXT_X_OFFSET;
         for (int i = 0; i < options.length; i++) {
             float rowY = stairsConfirmRowBaseline(y0, lineH, i);
