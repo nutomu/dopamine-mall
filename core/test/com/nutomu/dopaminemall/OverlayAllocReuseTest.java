@@ -940,4 +940,93 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void customShopRenderCacheReusesAndInvalidates() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallOverlayRenderer.CustomShopRenderCache cache =
+                    new MallOverlayRenderer.CustomShopRenderCache();
+            BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            final int[] calls = {0};
+            MallOverlayRenderer.TextWidthMeasurer smallM = s -> {
+                calls[0]++;
+                return s.length() * 8f;
+            };
+
+            // 初回フレーム：フローチャート＋バッジを計算
+            cache.updateAssets(Localization.getLanguage(), smallFontA);
+            cache.updateFlowchart(640f, "フライパン", "", null, null, smallM);
+            cache.updateCustomizedBadge(smallM);
+
+            String title0_1 = cache.stepTitles[0];
+            String val0_1 = cache.stepVals[0];
+            String val1_1 = cache.stepVals[1];
+            String val2_1 = cache.stepVals[2];
+            String badge1 = cache.badgeText;
+            float titleW0_1 = cache.stepTitleWidths[0];
+            float badgeW1 = cache.badgeTextWidth;
+            int after1 = calls[0];
+            assertEquals("-", val1_1);
+            assertEquals("-", val2_1);
+            assertTrue(titleW0_1 > 0f);
+            assertTrue(badgeW1 > 0f);
+            assertTrue(after1 > 0);
+
+            // 静止フレーム：再計測0回・同一参照再利用（null / "" 表現揺れも正規化されて再計測0回）
+            cache.updateAssets(Localization.getLanguage(), smallFontA);
+            cache.updateFlowchart(640f, "フライパン", null, "", "", smallM);
+            cache.updateCustomizedBadge(smallM);
+            assertSame(title0_1, cache.stepTitles[0]);
+            assertSame(val0_1, cache.stepVals[0]);
+            assertSame(badge1, cache.badgeText);
+            assertEquals("静止フレーム・null/空文字揺れで再計測0回", after1, calls[0]);
+
+            // val1〜val4 変化：フローチャートだけ無効化され、バッジは再計測されない
+            int beforeVal = calls[0];
+            cache.updateFlowchart(640f, "フライパン", "ドリンク", "", "", smallM);
+            assertTrue("val変化でフローチャートが再計測されること", calls[0] > beforeVal);
+            assertEquals("ドリンク", cache.stepVals[1]);
+            int afterVal = calls[0];
+            cache.updateCustomizedBadge(smallM);
+            assertSame(badge1, cache.badgeText);
+            assertEquals("val変化でバッジは再計測0回", afterVal, calls[0]);
+
+            // panelW 変化：フローチャートだけ無効化され、バッジは再計測されない
+            int beforeW = calls[0];
+            cache.updateFlowchart(420f, "フライパン", "ドリンク", "", "", smallM);
+            assertTrue("panelW変化でフローチャートが再計測されること", calls[0] > beforeW);
+            int afterW = calls[0];
+            cache.updateCustomizedBadge(smallM);
+            assertSame(badge1, cache.badgeText);
+            assertEquals("panelW変化でバッジは再計測0回", afterW, calls[0]);
+
+            // smallFont 参照変化：フローチャート＋バッジ両方が無効化される
+            cache.updateAssets(Localization.getLanguage(), smallFontB);
+            int beforeFontFlow = calls[0];
+            cache.updateFlowchart(420f, "フライパン", "ドリンク", "", "", smallM);
+            assertTrue("smallFont参照変化でフローチャートが再計測されること", calls[0] > beforeFontFlow);
+            int beforeFontBadge = calls[0];
+            cache.updateCustomizedBadge(smallM);
+            assertTrue("smallFont参照変化でバッジが再計測されること", calls[0] > beforeFontBadge);
+
+            // 言語切替：フローチャート＋バッジ両方が無効化され、表示文言が切り替わる
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            String titleJa = cache.stepTitles[0];
+            String badgeJa = cache.badgeText;
+            cache.updateAssets(Localization.getLanguage(), smallFontB);
+            int beforeLangFlow = calls[0];
+            cache.updateFlowchart(420f, "フライパン", "ドリンク", "", "", smallM);
+            assertTrue("言語切替でフローチャートが再計測されること", calls[0] > beforeLangFlow);
+            assertFalse("言語切替でフローチャート見出しが切り替わること", titleJa.equals(cache.stepTitles[0]));
+            int beforeLangBadge = calls[0];
+            cache.updateCustomizedBadge(smallM);
+            assertTrue("言語切替でバッジが再計測されること", calls[0] > beforeLangBadge);
+            assertFalse("言語切替でバッジ文言が切り替わること", badgeJa.equals(cache.badgeText));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
