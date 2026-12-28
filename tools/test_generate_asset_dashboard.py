@@ -254,5 +254,30 @@ class AssetDashboardTest(unittest.TestCase):
         # スキル一覧→保持敵カードへの逆リンク
         self.assertIn('href="#char-ESCAPED_DOG" data-goto-tab="characters" data-goto-target="char-ESCAPED_DOG">逃げ出した犬</a>', page)
 
+    def test_referenced_assets_not_excluded_by_gradle(self):
+        import fnmatch
+        import re
+
+        gradle_path = dashboard.ROOT / "gradle" / "asset-excludes.gradle"
+        text = gradle_path.read_text(encoding="utf-8")
+        m = re.search(r"excludes\.addAll\(\[(.*?)\]\)", text, re.S)
+        self.assertIsNotNone(m, "excludes.addAll([...]) block not found")
+        patterns = re.findall(r"'([^']+)'", m.group(1))
+        self.assertIn("sprites2d/wall.png", patterns)
+
+        dashboard.REFERENCED_ASSETS.clear()
+        dashboard.build_html("../assets/", "test", "test")
+        self.assertGreater(len(dashboard.REFERENCED_ASSETS), 0)
+        self.assertNotIn("sprites2d/wall.png", dashboard.REFERENCED_ASSETS)
+
+        excluded_hits = sorted(
+            asset for asset in dashboard.REFERENCED_ASSETS
+            if any(fnmatch.fnmatch(asset, pat) for pat in patterns)
+        )
+        self.assertEqual(
+            excluded_hits, [],
+            f"Dashboard references assets excluded by gradle/asset-excludes.gradle: {excluded_hits}",
+        )
+
 if __name__ == "__main__":
     unittest.main()
