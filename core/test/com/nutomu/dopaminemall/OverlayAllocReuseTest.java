@@ -240,7 +240,7 @@ public class OverlayAllocReuseTest {
             inv.add(drink);
 
             // 初回フレーム
-            cache.updateLanguageAssets(Localization.getLanguage(), font, listM, smallM);
+            cache.updateLanguageAssets(Localization.getLanguage(), font, font, listM, smallM);
             String title1 = cache.titleText(2);
             cache.updateHp(50, 100, smallM);
             String sort1 = cache.sortHintText(240f, smallM);
@@ -251,7 +251,7 @@ public class OverlayAllocReuseTest {
             int smallAfter1 = smallCalls[0];
 
             // 2フレーム目（無変化）：再計測0回・同一参照再利用
-            cache.updateLanguageAssets(Localization.getLanguage(), font, listM, smallM);
+            cache.updateLanguageAssets(Localization.getLanguage(), font, font, listM, smallM);
             assertSame(title1, cache.titleText(2));
             cache.updateHp(50, 100, smallM);
             assertSame(sort1, cache.sortHintText(240f, smallM));
@@ -267,10 +267,20 @@ public class OverlayAllocReuseTest {
             assertSame(row0_1, cache.rowBodies[0]);
             assertFalse("個数変化した行1は再計算されること", row1_1.equals(cache.rowBodies[1]));
 
+            // 同一言語でも smallFont 参照が変わったら statusBadge / hp / sortHint を無効化
+            BitmapFont reloadedSmallFont = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            int smallBeforeFontReload = smallCalls[0];
+            cache.updateLanguageAssets(Localization.getLanguage(), font, reloadedSmallFont, listM, smallM);
+            assertEquals("smallFont変更でstatusBadgeが再計測されること", smallBeforeFontReload + 1, smallCalls[0]);
+            cache.updateHp(50, 100, smallM);
+            assertEquals("smallFont変更後はHP不変でもhpWが再計測されること", smallBeforeFontReload + 2, smallCalls[0]);
+            cache.sortHintText(240f, smallM);
+            org.junit.Assert.assertTrue("smallFont変更後は幅不変でもsortHintが再計測されること", smallCalls[0] > smallBeforeFontReload + 2);
+
             // 言語切替：バッジ・装備タグ・行・タイトル・ソートヒントが無効化される
             Localization.setLanguage(Localization.Language.ENGLISH);
             int smallBeforeLang = smallCalls[0];
-            cache.updateLanguageAssets(Localization.getLanguage(), font, listM, smallM);
+            cache.updateLanguageAssets(Localization.getLanguage(), font, reloadedSmallFont, listM, smallM);
             assertFalse("言語切替でstatusBadgeが再計測されること", smallBeforeLang == smallCalls[0]);
             cache.updateRowBodies(inv, 200f, listM);
             assertFalse("言語切替で行テキストが更新されること", row0_1.equals(cache.rowBodies[0]));
