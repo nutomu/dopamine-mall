@@ -1904,6 +1904,7 @@ public class MallScreen implements Screen, InputProcessor {
         playerX = nx;
         playerY = ny;
         consecutiveWallBumps = 0;
+        cancelConsumeHeroAction();
         turn++;
         pendingTurnAction = TURN_ACTION_WALK;
         updateVisibility();
@@ -3034,9 +3035,32 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 主人公の正面アクション再生を開始する（表示だけの演出。
      * playerFacing は変えないのでゲームプレイに影響しない）。 */
-    private void startHeroAction(String action) {
+    void startHeroAction(String action) {
         heroAction = action;
         heroActionTimer = HERO_ACTION_TIME;
+    }
+
+    /** 飲食アクション（eat / drink）を次の移動・行動でキャンセル対象とするか判定する（Issue #669）。
+     * {@code trap} など飲食以外の正面アクションは対象外。 */
+    static boolean isConsumeHeroAction(String action) {
+        return "eat".equals(action) || "drink".equals(action);
+    }
+
+    /** 飲食アニメーション再生中なら即座にキャンセルする（Issue #669）。
+     * アイテム消費・ターン進行は確定済みのため演出のみリセットする。 */
+    void cancelConsumeHeroAction() {
+        if (heroActionTimer > 0f && isConsumeHeroAction(heroAction)) {
+            heroAction = null;
+            heroActionTimer = 0f;
+        }
+    }
+
+    String currentHeroAction() {
+        return heroAction;
+    }
+
+    float currentHeroActionTimer() {
+        return heroActionTimer;
     }
 
     /** 吸着床から抜ける判定（主人公）。抜けたら true。
@@ -3652,6 +3676,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** 指定マスの敵を攻撃する。endTurn=false のときはターン終了処理
      * （turn++ と enemyTurn）を呼び出し側で行う（体当たりの吹き飛ばし用）。 */
     private void attackEnemyAt(int nx, int ny, Enemy target, boolean endTurn) {
+        cancelConsumeHeroAction();
         // 巨大ボスの部位（2026-12-13決定）：当たったマスの部位で
         // ダメージ倍率が変わる（弱点1.75倍、無敵0）。
         Enemy.Part part = target.partAt(nx, ny);
@@ -4874,6 +4899,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (!beginPlayerAction()) {
             return true;
         }
+        cancelConsumeHeroAction();
         turn++;
         pendingTurnAction = TURN_ACTION_WAIT;
         enemyTurn();
@@ -4889,6 +4915,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (!beginPlayerAction()) {
             return true;
         }
+        cancelConsumeHeroAction();
         waitHopTimer = WAIT_HOP_TIME;
         sfx.playWait();
         setMessage(Localization.t("msg.waited"));
