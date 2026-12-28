@@ -2383,6 +2383,7 @@ final class MallOverlayRenderer {
         String equippedTag = "";
         float equippedPrefixW = 0f;
         private BitmapFont cachedListFont = null;
+        private BitmapFont cachedSmallFont = null;
 
         private float cachedDescMaxW = Float.NaN;
         String sortHintText = "";
@@ -2396,6 +2397,7 @@ final class MallOverlayRenderer {
 
         void updateLanguageAssets(Localization.Language currentLang,
                                   BitmapFont listFont,
+                                  BitmapFont smallFont,
                                   TextWidthMeasurer listMeasurer,
                                   TextWidthMeasurer smallMeasurer) {
             boolean langChanged = (lang != currentLang);
@@ -2406,14 +2408,21 @@ final class MallOverlayRenderer {
                 cachedMaxBodyW = Float.NaN;
                 cachedCount = -1;
                 statusBadgeText = Localization.t("inv.status_badge");
-                statusBadgeW = smallMeasurer.measure(statusBadgeText);
                 equippedTag = Localization.t("npc.tag_equipped");
                 cachedListFont = null;
+                cachedSmallFont = null;
             }
             if (cachedListFont != listFont) {
                 cachedListFont = listFont;
                 equippedPrefixW = listMeasurer.measure(equippedTag + " ");
                 cachedMaxBodyW = Float.NaN;
+            }
+            if (cachedSmallFont != smallFont) {
+                cachedSmallFont = smallFont;
+                statusBadgeW = smallMeasurer.measure(statusBadgeText);
+                cachedHp = Integer.MIN_VALUE;
+                cachedMaxHp = Integer.MIN_VALUE;
+                cachedDescMaxW = Float.NaN;
             }
         }
 
@@ -2507,7 +2516,7 @@ final class MallOverlayRenderer {
         final BitmapFont listFont = hudFont;
         TextWidthMeasurer listMeasurer = fontWidthMeasurer(listFont);
         TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
-        inventoryCache.updateLanguageAssets(Localization.getLanguage(), listFont, listMeasurer, smallMeasurer);
+        inventoryCache.updateLanguageAssets(Localization.getLanguage(), listFont, smallFont, listMeasurer, smallMeasurer);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
