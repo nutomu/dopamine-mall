@@ -674,6 +674,15 @@ final class MallOverlayRenderer {
      * {@code inDungeon == true} の場合は解放条件列を非表示（condX=0, condW=0）とし、3列で横幅を活用する。
      */
     static float[] computeTitleTableColumns(float x0, float panelW, boolean inDungeon) {
+        return computeTitleTableColumns(x0, panelW, inDungeon, new float[8]);
+    }
+
+    /**
+     * 称号一覧テーブルの固定列レイアウトを {@code out} に書き込んで返す（毎フレーム確保回避、Issue #629）。
+     * {@code out} が null または長さ 8 未満の場合は新規配列を確保して返す。
+     */
+    static float[] computeTitleTableColumns(float x0, float panelW, boolean inDungeon, float[] out) {
+        float[] cols = (out != null && out.length >= 8) ? out : new float[8];
         float left = x0 + MENU_TEXT_X_OFFSET;
         float right = x0 + panelW - MENU_PAD_X;
         float equipX = left;
@@ -684,7 +693,15 @@ final class MallOverlayRenderer {
             float nameW = Math.round((rem - TITLE_COL_GAP) * 0.44f);
             float effectX = nameX + nameW + TITLE_COL_GAP;
             float effectW = Math.max(40f, right - effectX);
-            return new float[]{equipX, equipW, nameX, nameW, effectX, effectW, 0f, 0f};
+            cols[0] = equipX;
+            cols[1] = equipW;
+            cols[2] = nameX;
+            cols[3] = nameW;
+            cols[4] = effectX;
+            cols[5] = effectW;
+            cols[6] = 0f;
+            cols[7] = 0f;
+            return cols;
         }
         float avail = rem - TITLE_COL_GAP * 2f;
         float nameW = Math.round(avail * 0.30f);
@@ -692,7 +709,15 @@ final class MallOverlayRenderer {
         float effectW = Math.round(avail * 0.33f);
         float condX = effectX + effectW + TITLE_COL_GAP;
         float condW = Math.max(40f, right - condX);
-        return new float[]{equipX, equipW, nameX, nameW, effectX, effectW, condX, condW};
+        cols[0] = equipX;
+        cols[1] = equipW;
+        cols[2] = nameX;
+        cols[3] = nameW;
+        cols[4] = effectX;
+        cols[5] = effectW;
+        cols[6] = condX;
+        cols[7] = condW;
+        return cols;
     }
 
     /** 称号一覧の1行分の各列テキストを返す（inDungeon時は3列、タイトル画面時は4列。Issue #446）。 */
@@ -967,6 +992,8 @@ final class MallOverlayRenderer {
     /** 図鑑右ペイン描画用の再利用矩形配列（毎フレームのアロケーション回避）。 */
     private final float[] encyclopediaArtRect = new float[4];
     private final float[] encyclopediaInfoRect = new float[4];
+    /** 称号一覧テーブル列レイアウト用の再利用配列（Issue #629）。 */
+    private final float[] titleTableCols = new float[8];
 
     /** 図鑑・称号ヘッダの各タブ枠の左端X座標を返す（選択状態に依存しない固定位置、Issue #227）。 */
     static float encyclopediaTabX(float panelX, int tabIndex) {
@@ -1127,7 +1154,7 @@ final class MallOverlayRenderer {
         float lineH = g[4];
 
         Enemy.Kind[] kinds = Encyclopedia.activeEnemyKinds();
-        List<Encyclopedia.Title> visibleTitles = enc.visibleTitles();
+        List<Encyclopedia.Title> visibleTitles = (tab == 0) ? null : enc.visibleTitles();
         int listSize = tab == 0 ? kinds.length : visibleTitles.size();
         int clampedCursor = listSize > 0 ? Math.max(0, Math.min(cursor, listSize - 1)) : 0;
         int maxRows = encyclopediaVisibleRowsForTab(tab);
@@ -1278,7 +1305,7 @@ final class MallOverlayRenderer {
         } else {
             // 称号タブ（Issue #265 / #446）：固定幅テーブル（列見出し・装備列バッジ・選択ハイライト両立）。
             // ゲーム中（inDungeon == true）は解放条件列を完全非表示にして3列で横幅を活用する。
-            float[] cols = computeTitleTableColumns(x0, panelW, inDungeon);
+            float[] cols = computeTitleTableColumns(x0, panelW, inDungeon, titleTableCols);
             float equipX = cols[0];
             float equipW = cols[1];
             float nameX = cols[2];
@@ -1300,35 +1327,36 @@ final class MallOverlayRenderer {
             TextWidthMeasurer hudMeasurer = fontWidthMeasurer(hudFont);
             TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
             Texture whitePixel = sprites != null ? sprites.whitePixel : null;
+            String equippedBadgeLabel = Localization.t("enc.title_badge_equipped");
             int end = Math.min(visibleTitles.size(), windowStart + maxRows);
             for (int i = windowStart; i < end; i++) {
                 float rowY = encyclopediaRowBaselineForTab(y0, lineH, tab, i - windowStart);
                 Encyclopedia.Title t = visibleTitles.get(i);
                 boolean equipped = enc.selectedTitle() == t;
                 boolean sel = (i == clampedCursor);
-                String[] cells = formatTitleTableCells(t, equipped, inDungeon);
 
                 // 装備列：固定幅のシアン系バッジ（カーソル選択時の黄色と競合せず同時に判別可能）。
                 if (equipped) {
                     float badgeY = rowY - 19f;
-                    String badgeText = truncateToWidth(cells[0], equipW - UiTheme.SPACE_SM, smallMeasurer);
+                    String badgeText = truncateToWidth(equippedBadgeLabel, equipW - UiTheme.SPACE_SM, smallMeasurer);
                     UiTheme.drawEquippedBadge(batch, whitePixel, smallFont, layout,
                             equipX, badgeY, equipW, UiTheme.BADGE_H, badgeText);
                 }
 
-                // 称号名列・効果列・解放条件列（各列ごとに幅省略して後ろの列をずらさない）。
+                // 称号名列・効果列・解放条件列（各列ごとに幅省略して後ろの列をずらさない。String[]確保回避）。
                 hudFont.setColor(sel ? UiTheme.SELECT_TEXT : UiTheme.TEXT_PRIMARY);
-                hudFont.draw(batch, truncateToWidth(cells[1], nameW, hudMeasurer), nameX, rowY);
+                hudFont.draw(batch, truncateToWidth(t.label(), nameW, hudMeasurer), nameX, rowY);
 
                 smallFont.setColor(sel ? UiTheme.SELECT_TEXT : UiTheme.TEXT_SECONDARY);
-                smallFont.draw(batch, truncateToWidth(cells[2], effectW, smallMeasurer), effectX, rowY - 1f);
+                smallFont.draw(batch, truncateToWidth(t.buffLabel(), effectW, smallMeasurer), effectX, rowY - 1f);
 
                 if (!inDungeon) {
                     smallFont.setColor(sel ? UiTheme.SELECT_SUB_TEXT : UiTheme.TEXT_MUTED);
-                    smallFont.draw(batch, truncateToWidth(cells[3], condW, smallMeasurer), condX, rowY - 1f);
+                    smallFont.draw(batch, truncateToWidth(t.conditionLabel(), condW, smallMeasurer), condX, rowY - 1f);
                 }
             }
-            String summary = enc.formatTitleSummary();
+            // visibleTitles は Title.NONE を必ず含むため、サイズ-1 が解放済み称号数と一致する（Issue #629）。
+            String summary = enc.formatTitleSummary(Math.max(0, visibleTitles.size() - 1));
             smallFont.setColor(UiTheme.TEXT_MUTED);
             smallFont.draw(batch, summary, x0 + MENU_PAD_X, titleNoteDividerY - 18f);
             if (inDungeon) {

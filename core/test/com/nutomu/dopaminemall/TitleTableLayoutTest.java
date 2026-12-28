@@ -4,8 +4,10 @@ import org.junit.Test;
 
 import java.util.List;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -115,5 +117,43 @@ public class TitleTableLayoutTest {
         assertEquals(lh,
                 MallOverlayRenderer.encyclopediaRowBaselineForTab(y0, lh, 1, 0)
                         - MallOverlayRenderer.encyclopediaRowBaselineForTab(y0, lh, 1, 1), 0.001f);
+    }
+
+    @Test
+    public void computeTitleTableColumnsReusesOutputBuffer() {
+        float x0 = 100f;
+        float panelW = 1040f;
+        float[] buf = new float[8];
+
+        float[] titleExpected = MallOverlayRenderer.computeTitleTableColumns(x0, panelW, false);
+        float[] titleActual = MallOverlayRenderer.computeTitleTableColumns(x0, panelW, false, buf);
+        assertSame(buf, titleActual);
+        assertArrayEquals(titleExpected, titleActual, 0.001f);
+
+        float[] dungeonExpected = MallOverlayRenderer.computeTitleTableColumns(x0, panelW, true);
+        float[] dungeonActual = MallOverlayRenderer.computeTitleTableColumns(x0, panelW, true, buf);
+        assertSame(buf, dungeonActual);
+        assertArrayEquals(dungeonExpected, dungeonActual, 0.001f);
+    }
+
+    @Test
+    public void formatTitleSummaryWithCountMatchesDefaultAndClamps() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            Encyclopedia enc = new Encyclopedia();
+            enc.titleStats().onFloorEntered(10, 100f);
+
+            int unlocked = Math.max(0, enc.visibleTitles().size() - 1);
+            assertEquals(enc.formatTitleSummary(), enc.formatTitleSummary(unlocked));
+
+            int total = enc.totalUnlockableTitles();
+            assertEquals(Localization.t("enc.title_summary", 0, total, total),
+                    enc.formatTitleSummary(-3));
+            assertEquals(Localization.t("enc.title_summary", total, total, 0),
+                    enc.formatTitleSummary(total + 10));
+        } finally {
+            Localization.setLanguage(prev);
+        }
     }
 }
