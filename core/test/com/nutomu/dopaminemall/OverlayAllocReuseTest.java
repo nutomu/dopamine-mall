@@ -1422,4 +1422,121 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void startMenuCommonRenderCacheReusesAndInvalidates() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallOverlayRenderer.StartMenuCommonRenderCache cache =
+                    new MallOverlayRenderer.StartMenuCommonRenderCache();
+            BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            final int[] calls = {0};
+            MallOverlayRenderer.TextWidthMeasurer smallM = s -> {
+                calls[0]++;
+                return s.length() * 8f;
+            };
+
+            // 1. タブバー: 初回計測・静止フレーム再計測0回
+            cache.updateAssets(Localization.getLanguage(), smallFontA);
+            cache.updateTabBar(smallM);
+            String tab0Ja = cache.tabLabels[0];
+            assertEquals("タブバー初回は [R1] + 7タブ = 8回計測", 8, calls[0]);
+            assertTrue(cache.tabR1Width > 0f);
+            assertTrue(cache.tabLabelWidths[0] > 0f);
+
+            cache.updateAssets(Localization.getLanguage(), smallFontA);
+            cache.updateTabBar(smallM);
+            assertSame(tab0Ja, cache.tabLabels[0]);
+            assertEquals("タブバー静止フレームで再計測0回", 8, calls[0]);
+
+            // 2. ログ履歴: 初回計測・静止フレーム0回・追加/スクロール/clear()検証
+            MessageLog log = new MessageLog(3);
+            log.add(1, "テストメッセージ1", 1f, 1f, 1f);
+            log.add(2, "テストメッセージ2", 0.5f, 1f, 0.5f);
+            int beforeLog = calls[0];
+            cache.updateLog(log, log.size(), log.capacity(), 0, 500f, smallM);
+            int afterLog = calls[0];
+            assertTrue(afterLog > beforeLog);
+            String logTitle1 = cache.logTitleText;
+            String logRange1 = cache.logRangeText;
+            String logTag0 = cache.logFloorTags[0];
+            String logFit0 = cache.logFittedTexts[0];
+
+            cache.updateLog(log, log.size(), log.capacity(), 0, 500f, smallM);
+            assertSame(logTitle1, cache.logTitleText);
+            assertSame(logRange1, cache.logRangeText);
+            assertSame(logTag0, cache.logFloorTags[0]);
+            assertSame(logFit0, cache.logFittedTexts[0]);
+            assertEquals("ログ静止フレームで再計測0回", afterLog, calls[0]);
+
+            // ログ追加（容量超過で押し出し: Entry参照変化）
+            log.add(3, "テストメッセージ3", 1f, 0.5f, 0.5f);
+            log.add(4, "テストメッセージ4", 1f, 1f, 0.5f);
+            cache.updateLog(log, log.size(), log.capacity(), 0, 500f, smallM);
+            assertTrue("ログ押し出しで再計測されること", calls[0] > afterLog);
+            assertEquals("[2F]", cache.logFloorTags[0]);
+
+            // clear() 時は古い Entry 参照を解放する
+            log.clear();
+            cache.updateLog(log, log.size(), log.capacity(), 0, 500f, smallM);
+            assertNull("clear()後はEntry参照を保持しないこと", cache.logEntryRefs[0]);
+            assertEquals("", cache.logRangeText);
+
+            // 3. ヘルプ: タブ見出しと本文のキー分離検証
+            int beforeHelp = calls[0];
+            cache.updateHelpTabs(smallM);
+            cache.updateHelpPage(0, smallM);
+            cache.updateHelpBody(0, GamepadSettings.Layout.NINTENDO, 520f, smallM);
+            int afterHelp = calls[0];
+            assertTrue(afterHelp > beforeHelp);
+            String helpTab0 = cache.helpTabLabels[0];
+            String helpPage0 = cache.helpPageLabel;
+            String helpHeading0 = cache.helpHeading;
+
+            // 静止フレームで再計測0回
+            cache.updateHelpTabs(smallM);
+            cache.updateHelpPage(0, smallM);
+            cache.updateHelpBody(0, GamepadSettings.Layout.NINTENDO, 520f, smallM);
+            assertSame(helpTab0, cache.helpTabLabels[0]);
+            assertSame(helpPage0, cache.helpPageLabel);
+            assertSame(helpHeading0, cache.helpHeading);
+            assertEquals("ヘルプ静止フレームで再計測0回", afterHelp, calls[0]);
+
+            // null レイアウトは NINTENDO に正規化されるため再計測されない
+            cache.updateHelpBody(0, null, 520f, smallM);
+            assertEquals("nullとNINTENDOの往復で再計測0回", afterHelp, calls[0]);
+
+            // セクション切替: page/body のみ更新され、tabLabels 参照は維持される
+            cache.updateHelpTabs(smallM);
+            cache.updateHelpPage(1, smallM);
+            cache.updateHelpBody(1, GamepadSettings.Layout.XBOX, 520f, smallM);
+            assertTrue("セクション切替で再計測されること", calls[0] > afterHelp);
+            assertSame("タブ見出し配列はセクション切替で再計測されない", helpTab0, cache.helpTabLabels[0]);
+            assertTrue(cache.helpPageLabel.contains("2 /"));
+
+            // フォント参照変化で全キャッシュ無効化
+            cache.updateAssets(Localization.getLanguage(), smallFontB);
+            int beforeFont = calls[0];
+            cache.updateTabBar(smallM);
+            cache.updateHelpTabs(smallM);
+            cache.updateHelpPage(1, smallM);
+            cache.updateHelpBody(1, GamepadSettings.Layout.XBOX, 520f, smallM);
+            assertTrue("フォント参照変化で再計測されること", calls[0] > beforeFont);
+
+            // 言語切替で文言が切り替わる
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), smallFontB);
+            int beforeLang = calls[0];
+            cache.updateTabBar(smallM);
+            cache.updateLog(log, log.size(), log.capacity(), 0, 500f, smallM);
+            cache.updateHelpTabs(smallM);
+            cache.updateHelpBody(1, GamepadSettings.Layout.XBOX, 520f, smallM);
+            assertTrue("言語切替で再計測されること", calls[0] > beforeLang);
+            assertFalse("言語切替でタブ見出しが切り替わること", tab0Ja.equals(cache.tabLabels[0]));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }

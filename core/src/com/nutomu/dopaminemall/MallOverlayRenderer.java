@@ -1452,6 +1452,210 @@ final class MallOverlayRenderer {
     }
 
     /**
+     * スタートメニュー共通タブバー・ログ履歴・ヘルプ画面の描画用文字列・幅計測キャッシュ（Issue #659）。
+     * 言語・フォント参照・レイアウト幅・表示データが変わらない静止フレームでは
+     * 配列確保・文字列生成・truncateToWidth()・幅計測を 0 回にする。
+     */
+    static final class StartMenuCommonRenderCache {
+        private Localization.Language lang;
+        private BitmapFont smallFont;
+
+        // 1. drawStartMenuTabBar() キャッシュ（activeTab / barW はキー外）
+        private boolean tabBarValid;
+        final String[] tabLabels = new String[START_MENU_TAB_COUNT];
+        final float[] tabLabelWidths = new float[START_MENU_TAB_COUNT];
+        float tabR1Width;
+
+        // 2. drawLogHistory() キャッシュ（Entry は全フィールド final の不変クラス）
+        private boolean logStringsValid;
+        private int logTotal = -1;
+        private int logCapacity = -1;
+        private int logClampedTop = -1;
+        private float logMaxRowTextW = -1f;
+        private int logVisibleCount = -1;
+        private boolean logRowsValid;
+        String logTitleText = "";
+        String logRangeText = "";
+        float logRangeWidth;
+        String logEmptyText = "";
+        String logHintText = "";
+        final MessageLog.Entry[] logEntryRefs = new MessageLog.Entry[LOG_VISIBLE_ROWS];
+        final String[] logFloorTags = new String[LOG_VISIBLE_ROWS];
+        final String[] logFittedTexts = new String[LOG_VISIBLE_ROWS];
+
+        // 3. drawHelp() キャッシュ
+        private boolean helpTabsValid;
+        String helpTitleText = "";
+        String helpHintText = "";
+        String helpHintTabsText = "";
+        final String[] helpTabLabels = new String[HELP_SECTION_COUNT];
+        final float[] helpTabWidths = new float[HELP_SECTION_COUNT];
+
+        private boolean helpPageValid;
+        private int helpPageSec = -1;
+        String helpPageLabel = "";
+        float helpPageLabelWidth;
+
+        private boolean helpBodyValid;
+        private int helpBodySec = -1;
+        private GamepadSettings.Layout helpBodyLayout;
+        private float helpBodyMaxW = -1f;
+        String helpHeading = "";
+        String[] helpFittedRows = new String[0];
+
+        void updateAssets(Localization.Language currentLang, BitmapFont currentSmallFont) {
+            if (currentLang != lang || currentSmallFont != smallFont) {
+                lang = currentLang;
+                smallFont = currentSmallFont;
+                tabBarValid = false;
+                logStringsValid = false;
+                logRowsValid = false;
+                helpTabsValid = false;
+                helpPageValid = false;
+                helpBodyValid = false;
+            }
+        }
+
+        void updateTabBar(TextWidthMeasurer measurer) {
+            if (tabBarValid) {
+                return;
+            }
+            tabLabels[0] = Localization.t("menu.tab_items");
+            tabLabels[1] = Localization.t("menu.tab_skills");
+            tabLabels[2] = Localization.t("menu.tab_log");
+            tabLabels[3] = Localization.t("menu.tab_encyclopedia");
+            tabLabels[4] = Localization.t("menu.tab_titles");
+            tabLabels[5] = Localization.t("menu.tab_help");
+            tabLabels[6] = Localization.t("menu.tab_settings");
+            tabR1Width = measurer.measure("[R1]");
+            for (int i = 0; i < START_MENU_TAB_COUNT; i++) {
+                tabLabelWidths[i] = measurer.measure(tabLabels[i]);
+            }
+            tabBarValid = true;
+        }
+
+        void updateLog(MessageLog log, int total, int capacity, int clampedTop,
+                float maxRowTextW, TextWidthMeasurer rowMeasurer) {
+            if (!logStringsValid || total != logTotal || capacity != logCapacity
+                    || clampedTop != logClampedTop) {
+                if (!logStringsValid) {
+                    logEmptyText = Localization.t("log.empty");
+                    logHintText = Localization.t("log.hint");
+                }
+                if (!logStringsValid || total != logTotal || capacity != logCapacity) {
+                    logTitleText = Localization.t("log.title", total, capacity);
+                }
+                if (total > 0) {
+                    int firstNo = clampedTop + 1;
+                    int lastNo = Math.min(total, clampedTop + LOG_VISIBLE_ROWS);
+                    logRangeText = firstNo + "-" + lastNo + " / " + total;
+                    logRangeWidth = rowMeasurer.measure(logRangeText);
+                } else {
+                    logRangeText = "";
+                    logRangeWidth = 0f;
+                }
+                logStringsValid = true;
+                logTotal = total;
+                logCapacity = capacity;
+                logClampedTop = clampedTop;
+            }
+
+            if (total == 0) {
+                if (logVisibleCount != 0 || !logRowsValid) {
+                    for (int i = 0; i < LOG_VISIBLE_ROWS; i++) {
+                        logEntryRefs[i] = null;
+                        logFloorTags[i] = null;
+                        logFittedTexts[i] = null;
+                    }
+                    logVisibleCount = 0;
+                    logMaxRowTextW = maxRowTextW;
+                    logRowsValid = true;
+                }
+                return;
+            }
+
+            int visibleCount = Math.min(LOG_VISIBLE_ROWS, total - clampedTop);
+            boolean rowsMatch = logRowsValid
+                    && visibleCount == logVisibleCount
+                    && Float.compare(maxRowTextW, logMaxRowTextW) == 0;
+            if (rowsMatch) {
+                for (int i = 0; i < visibleCount; i++) {
+                    if (log.get(clampedTop + i) != logEntryRefs[i]) {
+                        rowsMatch = false;
+                        break;
+                    }
+                }
+            }
+            if (!rowsMatch) {
+                for (int i = 0; i < visibleCount; i++) {
+                    MessageLog.Entry entry = log.get(clampedTop + i);
+                    logEntryRefs[i] = entry;
+                    logFloorTags[i] = "[" + entry.floorNumber + "F]";
+                    logFittedTexts[i] = truncateToWidth(entry.text, maxRowTextW, rowMeasurer);
+                }
+                for (int i = visibleCount; i < LOG_VISIBLE_ROWS; i++) {
+                    logEntryRefs[i] = null;
+                    logFloorTags[i] = null;
+                    logFittedTexts[i] = null;
+                }
+                logVisibleCount = visibleCount;
+                logMaxRowTextW = maxRowTextW;
+                logRowsValid = true;
+            }
+        }
+
+        void updateHelpTabs(TextWidthMeasurer bodyMeasurer) {
+            if (helpTabsValid) {
+                return;
+            }
+            helpTitleText = Localization.t("help.title");
+            helpHintText = Localization.t("help.hint");
+            helpHintTabsText = Localization.t("help.hint_tabs");
+            for (int i = 0; i < HELP_SECTION_COUNT; i++) {
+                helpTabLabels[i] = helpSectionTabLabel(i);
+                helpTabWidths[i] = bodyMeasurer.measure(helpTabLabels[i]);
+            }
+            helpTabsValid = true;
+        }
+
+        void updateHelpPage(int safeSec, TextWidthMeasurer bodyMeasurer) {
+            if (helpPageValid && safeSec == helpPageSec) {
+                return;
+            }
+            helpPageLabel = "< " + (safeSec + 1) + " / " + HELP_SECTION_COUNT + " >";
+            helpPageLabelWidth = bodyMeasurer.measure(helpPageLabel);
+            helpPageSec = safeSec;
+            helpPageValid = true;
+        }
+
+        void updateHelpBody(int safeSec, GamepadSettings.Layout gamepadLayout,
+                float maxBodyW, TextWidthMeasurer bodyMeasurer) {
+            GamepadSettings.Layout normalizedLayout =
+                    gamepadLayout != null ? gamepadLayout : GamepadSettings.Layout.NINTENDO;
+            if (helpBodyValid
+                    && safeSec == helpBodySec
+                    && normalizedLayout == helpBodyLayout
+                    && Float.compare(maxBodyW, helpBodyMaxW) == 0) {
+                return;
+            }
+            helpHeading = helpSectionHeading(safeSec, normalizedLayout);
+            String[] rows = helpSectionRows(safeSec, normalizedLayout);
+            if (helpFittedRows.length != rows.length) {
+                helpFittedRows = new String[rows.length];
+            }
+            for (int i = 0; i < rows.length; i++) {
+                helpFittedRows[i] = truncateToWidth(rows[i], maxBodyW, bodyMeasurer);
+            }
+            helpBodySec = safeSec;
+            helpBodyLayout = normalizedLayout;
+            helpBodyMaxW = maxBodyW;
+            helpBodyValid = true;
+        }
+    }
+
+    private final StartMenuCommonRenderCache startMenuCommonCache = new StartMenuCommonRenderCache();
+
+    /**
      * Xメニュー上部の7タブバー（持ち物・スキル・ログ ｜ 図鑑・称号・ヘルプ・設定）を描画する（Issue #177 / #326 / #330）。
      */
     void drawStartMenuTabBar(int activeTab) {
@@ -1478,29 +1682,20 @@ final class MallOverlayRenderer {
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        String[] labels = {
-            Localization.t("menu.tab_items"),
-            Localization.t("menu.tab_skills"),
-            Localization.t("menu.tab_log"),
-            Localization.t("menu.tab_encyclopedia"),
-            Localization.t("menu.tab_titles"),
-            Localization.t("menu.tab_help"),
-            Localization.t("menu.tab_settings"),
-        };
         BitmapFont font = Fonts.hudSmallFont;
+        startMenuCommonCache.updateAssets(Localization.getLanguage(), font);
+        startMenuCommonCache.updateTabBar(fontWidthMeasurer(font));
         float textY = yBottom + barH / 2f + font.getCapHeight() / 2f;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         font.setColor(UiTheme.TEXT_META);
         font.draw(batch, "[L1]", x0 + 12f, textY);
-        layout.setText(font, "[R1]");
-        font.draw(batch, "[R1]", x0 + barW - 12f - layout.width, textY);
+        font.draw(batch, "[R1]", x0 + barW - 12f - startMenuCommonCache.tabR1Width, textY);
         for (int i = 0; i < START_MENU_TAB_COUNT; i++) {
             float tx = startMenuTabLeftX(x0, barW, i);
-            layout.setText(font, labels[i]);
-            float lx = tx + (tabW - layout.width) / 2f;
+            float lx = tx + (tabW - startMenuCommonCache.tabLabelWidths[i]) / 2f;
             font.setColor(i == activeTab ? UiTheme.TAB_ACTIVE_TEXT : UiTheme.TEXT_MUTED);
-            font.draw(batch, labels[i], lx, textY);
+            font.draw(batch, startMenuCommonCache.tabLabels[i], lx, textY);
         }
         font.setColor(Color.WHITE);
         batch.end();
@@ -1965,19 +2160,22 @@ final class MallOverlayRenderer {
         int total = log != null ? log.size() : 0;
         int capacity = log != null ? log.capacity() : MessageLog.DEFAULT_CAPACITY;
         int clampedTop = MessageLog.clampScrollTop(scrollTop, total, LOG_VISIBLE_ROWS);
+        float tagX = x0 + UiTheme.SPACE_LG;
+        float textX = x0 + 96f;
+        float maxRowTextW = panelW - (textX - x0) - UiTheme.SPACE_LG;
+        startMenuCommonCache.updateAssets(Localization.getLanguage(), rowFont);
+        startMenuCommonCache.updateLog(log, total, capacity, clampedTop,
+                maxRowTextW, fontWidthMeasurer(rowFont));
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         float ty = y0 - 26f;
         titleFont.setColor(UiTheme.SELECT_TEXT);
-        titleFont.draw(batch, Localization.t("log.title", total, capacity), x0 + UiTheme.SPACE_LG, ty);
+        titleFont.draw(batch, startMenuCommonCache.logTitleText, x0 + UiTheme.SPACE_LG, ty);
         if (total > 0) {
-            int firstNo = clampedTop + 1;
-            int lastNo = Math.min(total, clampedTop + LOG_VISIBLE_ROWS);
-            String range = firstNo + "-" + lastNo + " / " + total;
-            layout.setText(rowFont, range);
             rowFont.setColor(UiTheme.TEXT_HEADER_INFO);
-            rowFont.draw(batch, range, x0 + panelW - UiTheme.SPACE_LG - layout.width, ty - 2f);
+            rowFont.draw(batch, startMenuCommonCache.logRangeText,
+                    x0 + panelW - UiTheme.SPACE_LG - startMenuCommonCache.logRangeWidth, ty - 2f);
         }
 
         ty -= lineH + 6f;
@@ -1985,33 +2183,27 @@ final class MallOverlayRenderer {
         if (total == 0) {
             ty -= lineH * 1.5f;
             rowFont.setColor(UiTheme.TEXT_MUTED);
-            rowFont.draw(batch, Localization.t("log.empty"), x0 + UiTheme.SPACE_LG, ty);
+            rowFont.draw(batch, startMenuCommonCache.logEmptyText, x0 + UiTheme.SPACE_LG, ty);
         } else {
-            float tagX = x0 + UiTheme.SPACE_LG;
-            float textX = x0 + 96f;
-            float maxRowTextW = panelW - (textX - x0) - UiTheme.SPACE_LG;
-            TextWidthMeasurer rowMeasurer = fontWidthMeasurer(rowFont);
             int visibleCount = Math.min(LOG_VISIBLE_ROWS, total - clampedTop);
             for (int i = 0; i < visibleCount; i++) {
                 ty -= lineH;
-                MessageLog.Entry entry = log.get(clampedTop + i);
-                String floorTag = "[" + entry.floorNumber + "F]";
+                MessageLog.Entry entry = startMenuCommonCache.logEntryRefs[i];
                 rowFont.setColor(UiTheme.TEXT_META);
-                rowFont.draw(batch, floorTag, tagX, ty);
+                rowFont.draw(batch, startMenuCommonCache.logFloorTags[i], tagX, ty);
                 // 種別カラーを白寄りへ薄くブレンドして読みやすさを保つ
                 float r = 0.25f + 0.75f * entry.r;
                 float gr = 0.25f + 0.75f * entry.g;
                 float b = 0.25f + 0.75f * entry.b;
                 rowFont.setColor(r, gr, b, 0.96f);
-                String fitted = truncateToWidth(entry.text, maxRowTextW, rowMeasurer);
-                rowFont.draw(batch, fitted, textX, ty);
+                rowFont.draw(batch, startMenuCommonCache.logFittedTexts[i], textX, ty);
             }
         }
 
         // 下部フッタ（最小限の操作案内のみ。Issue #260：Selectミニマップ案内は表示しない）
         float footerY = y0 - panelH + 22f;
         rowFont.setColor(UiTheme.TEXT_META);
-        rowFont.draw(batch, Localization.t("log.hint"), x0 + UiTheme.SPACE_LG, footerY);
+        rowFont.draw(batch, startMenuCommonCache.logHintText, x0 + UiTheme.SPACE_LG, footerY);
 
         titleFont.setColor(Color.WHITE);
         rowFont.setColor(Color.WHITE);
@@ -2227,44 +2419,43 @@ final class MallOverlayRenderer {
 
         BitmapFont titleFont = Fonts.hudFont;
         final BitmapFont bodyFont = Fonts.hudSmallFont;
-        String[] rows = helpSectionRows(safeSec, gamepadLayout);
-        String heading = helpSectionHeading(safeSec, gamepadLayout);
+        float textX = x0 + MENU_PAD_X + 12f;
+        float maxBodyW = panelW - (textX - x0) - MENU_PAD_X;
+        TextWidthMeasurer measurer = fontWidthMeasurer(bodyFont);
+        startMenuCommonCache.updateAssets(Localization.getLanguage(), bodyFont);
+        startMenuCommonCache.updateHelpTabs(measurer);
+        startMenuCommonCache.updateHelpPage(safeSec, measurer);
+        startMenuCommonCache.updateHelpBody(safeSec, gamepadLayout, maxBodyW, measurer);
 
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         // タイトル行 + ページ表示
         float titleY = y0 - 20f;
         titleFont.setColor(UiTheme.SELECT_TEXT);
-        titleFont.draw(batch, Localization.t("help.title"), x0 + MENU_PAD_X, titleY);
-        String pageLabel = "< " + (safeSec + 1) + " / " + HELP_SECTION_COUNT + " >";
-        layout.setText(bodyFont, pageLabel);
+        titleFont.draw(batch, startMenuCommonCache.helpTitleText, x0 + MENU_PAD_X, titleY);
         bodyFont.setColor(UiTheme.TEXT_HEADER_INFO);
-        bodyFont.draw(batch, pageLabel, x0 + panelW - MENU_PAD_X - layout.width, titleY - 2f);
+        bodyFont.draw(batch, startMenuCommonCache.helpPageLabel,
+                x0 + panelW - MENU_PAD_X - startMenuCommonCache.helpPageLabelWidth, titleY - 2f);
 
         // セクションタブ見出し
         float tabTextY = barY + barH / 2f + bodyFont.getCapHeight() / 2f;
         for (int i = 0; i < HELP_SECTION_COUNT; i++) {
-            String lbl = helpSectionTabLabel(i);
-            layout.setText(bodyFont, lbl);
-            float lx = barX + i * tabW + (tabW - layout.width) / 2f;
+            float lx = barX + i * tabW + (tabW - startMenuCommonCache.helpTabWidths[i]) / 2f;
             bodyFont.setColor(i == safeSec ? UiTheme.TAB_ACTIVE_TEXT : UiTheme.TEXT_MUTED);
-            bodyFont.draw(batch, lbl, lx, tabTextY);
+            bodyFont.draw(batch, startMenuCommonCache.helpTabLabels[i], lx, tabTextY);
         }
 
         // セクション本文見出し
         titleFont.setColor(UiTheme.TAB_ACTIVE_TEXT);
-        titleFont.draw(batch, heading, x0 + MENU_PAD_X + UiTheme.SPACE_XS, y0 - HELP_HEADING_OFFSET);
+        titleFont.draw(batch, startMenuCommonCache.helpHeading, x0 + MENU_PAD_X + UiTheme.SPACE_XS, y0 - HELP_HEADING_OFFSET);
 
         // 本文行（行間・余白を確保し、幅超過時は安全に省略）
-        float textX = x0 + MENU_PAD_X + 12f;
-        float maxBodyW = panelW - (textX - x0) - MENU_PAD_X;
-        TextWidthMeasurer measurer = fontWidthMeasurer(bodyFont);
         float ty = y0 - HELP_BODY_TOP_OFFSET;
-        for (int i = 0; i < rows.length; i++) {
+        String[] fittedRows = startMenuCommonCache.helpFittedRows;
+        for (int i = 0; i < fittedRows.length; i++) {
             boolean highlightDiag = (safeSec == HELP_SECTION_GAMEPAD && i == 0);
             bodyFont.setColor(highlightDiag ? UiTheme.SELECT_TEXT : UiTheme.TEXT_SECONDARY);
-            String fitted = truncateToWidth(rows[i], maxBodyW, measurer);
-            bodyFont.draw(batch, fitted, textX, ty);
+            bodyFont.draw(batch, fittedRows[i], textX, ty);
             ty -= HELP_LINE_H;
         }
 
@@ -2272,7 +2463,7 @@ final class MallOverlayRenderer {
         float footerY = y0 - panelH + 28f;
         bodyFont.setColor(UiTheme.TEXT_META);
         bodyFont.draw(batch,
-                Localization.t(withStartTabs ? "help.hint_tabs" : "help.hint"),
+                withStartTabs ? startMenuCommonCache.helpHintTabsText : startMenuCommonCache.helpHintText,
                 x0 + MENU_PAD_X, footerY);
 
         titleFont.setColor(Color.WHITE);
