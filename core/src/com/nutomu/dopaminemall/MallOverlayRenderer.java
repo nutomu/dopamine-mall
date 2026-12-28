@@ -832,12 +832,9 @@ final class MallOverlayRenderer {
     private final QuickActionLayout quickLayoutBuf = new QuickActionLayout();
     @SuppressWarnings("unchecked")
     private final ArrayList<Item>[] quickSlotLists = new ArrayList[QuickActionSelector.SLOT_COUNT];
-    private final String[] quickSkillLabels = new String[QuickActionSelector.DP_SKILL_COUNT];
     private final boolean[] quickSkillUsable = new boolean[QuickActionSelector.DP_SKILL_COUNT];
-    private final String[] quickGroupLabels = new String[QuickActionSelector.SLOT_COUNT];
     private final float[] quickChipX = new float[QuickActionSelector.SLOT_COUNT];
     private final float[] quickChipY = new float[QuickActionSelector.SLOT_COUNT];
-    private final float[] quickChipW = new float[QuickActionSelector.SLOT_COUNT];
     private final int[] quickItemBeltBuf = new int[3];
     private final int[] quickSkillBeltBuf = new int[3];
     private final QuickActionRenderCache quickActionCache = new QuickActionRenderCache();
@@ -3539,6 +3536,12 @@ final class MallOverlayRenderer {
         final String[] groupLabels = new String[QuickActionSelector.SLOT_COUNT];
         final float[] chipW = new float[QuickActionSelector.SLOT_COUNT];
 
+        // 固定バッジ幅キャッシュ（Issue #689: headFont 参照変化時のみ再計測）
+        private boolean badgeWidthsValid = false;
+        float badgeWidthX = 0f;
+        float badgeWidthY = 0f;
+        float badgeWidthA = 0f;
+
         // 固定ラベルキャッシュ（Issue #685: lang 変化時のみ再取得）
         private boolean fixedLabelsValid = false;
         final String[] skillLabels = new String[QuickActionSelector.DP_SKILL_COUNT];
@@ -3555,6 +3558,7 @@ final class MallOverlayRenderer {
         private final BitmapFont[] slotFonts = new BitmapFont[SLOT_ENTRY_COUNT];
         private final float[] slotMaxW = new float[SLOT_ENTRY_COUNT];
         final String[] slotTexts = new String[SLOT_ENTRY_COUNT];
+        final float[] slotWidths = new float[SLOT_ENTRY_COUNT];
 
         // スキル帯（3件）固定配列
         private final boolean[] skillValid = new boolean[SLOT_BELT_LEN];
@@ -3562,6 +3566,7 @@ final class MallOverlayRenderer {
         private final BitmapFont[] skillFonts = new BitmapFont[SLOT_BELT_LEN];
         private final float[] skillMaxW = new float[SLOT_BELT_LEN];
         final String[] skillTexts = new String[SLOT_BELT_LEN];
+        final float[] skillWidths = new float[SLOT_BELT_LEN];
 
         // 下帯：アイテム空
         private boolean emptyTitleValid = false;
@@ -3665,12 +3670,14 @@ final class MallOverlayRenderer {
                     if (slotValid[i] && slotFonts[i] != headFont && slotFonts[i] != smallFont) {
                         slotValid[i] = false;
                         slotTexts[i] = null;
+                        slotWidths[i] = 0f;
                     }
                 }
                 for (int i = 0; i < SLOT_BELT_LEN; i++) {
                     if (skillValid[i] && skillFonts[i] != headFont && skillFonts[i] != smallFont) {
                         skillValid[i] = false;
                         skillTexts[i] = null;
+                        skillWidths[i] = 0f;
                     }
                 }
             }
@@ -3682,6 +3689,7 @@ final class MallOverlayRenderer {
                 skillTitleValid = false;
             }
             if (headFontChanged) {
+                badgeWidthsValid = false;
                 itemDescValid = false;
                 skillDescValid = false;
                 unselectedTitleValid = false;
@@ -3716,6 +3724,16 @@ final class MallOverlayRenderer {
             }
         }
 
+        void updateBadgeWidths(TextWidthMeasurer headMeasurer) {
+            if (badgeWidthsValid) {
+                return;
+            }
+            badgeWidthsValid = true;
+            badgeWidthX = headMeasurer.measure("X");
+            badgeWidthY = headMeasurer.measure("Y");
+            badgeWidthA = headMeasurer.measure("A");
+        }
+
         private void invalidateAllSlots() {
             for (int i = 0; i < SLOT_ENTRY_COUNT; i++) {
                 slotValid[i] = false;
@@ -3724,6 +3742,7 @@ final class MallOverlayRenderer {
                 slotFonts[i] = null;
                 slotMaxW[i] = Float.NaN;
                 slotTexts[i] = null;
+                slotWidths[i] = 0f;
             }
         }
 
@@ -3734,6 +3753,7 @@ final class MallOverlayRenderer {
                 skillFonts[i] = null;
                 skillMaxW[i] = Float.NaN;
                 skillTexts[i] = null;
+                skillWidths[i] = 0f;
             }
         }
 
@@ -3745,6 +3765,7 @@ final class MallOverlayRenderer {
             slotFonts[idx] = null;
             slotMaxW[idx] = Float.NaN;
             slotTexts[idx] = null;
+            slotWidths[idx] = 0f;
         }
 
         String slotLabel(int slot, int beltPos, Item item, BitmapFont font,
@@ -3763,8 +3784,14 @@ final class MallOverlayRenderer {
             slotFonts[idx] = font;
             slotMaxW[idx] = maxW;
             String raw = formatQuickActionSlotItemLabel(item);
-            slotTexts[idx] = truncateToWidth(raw, maxW, measurer);
-            return slotTexts[idx];
+            String truncated = truncateToWidth(raw, maxW, measurer);
+            slotTexts[idx] = truncated;
+            slotWidths[idx] = measurer.measure(truncated);
+            return truncated;
+        }
+
+        float slotLabelWidth(int slot, int beltPos) {
+            return slotWidths[slot * SLOT_BELT_LEN + beltPos];
         }
 
         void clearSkillLabel(int beltPos) {
@@ -3773,6 +3800,7 @@ final class MallOverlayRenderer {
             skillFonts[beltPos] = null;
             skillMaxW[beltPos] = Float.NaN;
             skillTexts[beltPos] = null;
+            skillWidths[beltPos] = 0f;
         }
 
         String skillLabel(int beltPos, int skillIdx, String rawLabel, BitmapFont font,
@@ -3787,8 +3815,14 @@ final class MallOverlayRenderer {
             skillIndices[beltPos] = skillIdx;
             skillFonts[beltPos] = font;
             skillMaxW[beltPos] = maxW;
-            skillTexts[beltPos] = truncateToWidth(rawLabel, maxW, measurer);
-            return skillTexts[beltPos];
+            String truncated = truncateToWidth(rawLabel, maxW, measurer);
+            skillTexts[beltPos] = truncated;
+            skillWidths[beltPos] = measurer.measure(truncated);
+            return truncated;
+        }
+
+        float skillLabelWidth(int beltPos) {
+            return skillWidths[beltPos];
         }
 
         String emptyTitle(float maxW, TextWidthMeasurer titleMeasurer) {
@@ -9660,6 +9694,7 @@ final class MallOverlayRenderer {
         TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
         quickActionCache.updateAssets(Localization.getLanguage(), titleFont, headFont, smallFont);
         quickActionCache.updateGroupChips(smallMeasurer);
+        quickActionCache.updateBadgeWidths(headMeasurer);
         String[] skillLabels = quickActionCache.skillLabels;
 
         // グループ名チップの配置計算（枠線を一部消す位置とテキスト描画で共有・キャッシュ再利用）
@@ -9931,15 +9966,18 @@ final class MallOverlayRenderer {
                     if (k == 0 && selected) {
                         headFont.setColor(selectedItemUsable ? QUICK_SLOT_INK_DARK : QUICK_DESC_USABLE_COLOR);
                         String txt = quickActionCache.slotLabel(s, k, beltItem, headFont, sw - 54f, headMeasurer);
-                        drawCentered(headFont, txt, centerX, rowCy + headFont.getCapHeight() / 2f);
+                        headFont.draw(batch, txt, centerX - quickActionCache.slotLabelWidth(s, k) / 2f,
+                                rowCy + headFont.getCapHeight() / 2f);
                     } else if (k == 1) {
                         smallFont.setColor(QUICK_SLOT_ITEM_TEXT);
                         String txt = quickActionCache.slotLabel(s, k, beltItem, smallFont, maxW, smallMeasurer);
-                        drawCentered(smallFont, txt, centerX, rowCy + smallFont.getCapHeight() / 2f);
+                        smallFont.draw(batch, txt, centerX - quickActionCache.slotLabelWidth(s, k) / 2f,
+                                rowCy + smallFont.getCapHeight() / 2f);
                     } else {
                         smallFont.setColor(QUICK_SLOT_ITEM_FADE);
                         String txt = quickActionCache.slotLabel(s, k, beltItem, smallFont, maxW, smallMeasurer);
-                        drawCentered(smallFont, txt, centerX, rowCy + smallFont.getCapHeight() / 2f);
+                        smallFont.draw(batch, txt, centerX - quickActionCache.slotLabelWidth(s, k) / 2f,
+                                rowCy + smallFont.getCapHeight() / 2f);
                     }
                 }
             } else {
@@ -9956,7 +9994,9 @@ final class MallOverlayRenderer {
                 if (belt[0] >= 0 && belt[0] < list.size() && selected) {
                     smallFont.setColor(selectedItemUsable ? QUICK_SLOT_INK_DARK : QUICK_DESC_USABLE_COLOR);
                     String txt = quickActionCache.slotLabel(s, 0, list.get(belt[0]), smallFont, pillW - 12f, smallMeasurer);
-                    drawCentered(smallFont, txt, anchorCx + animShiftX * 0.35f, rowCy + smallFont.getCapHeight() / 2f);
+                    smallFont.draw(batch, txt,
+                            anchorCx + animShiftX * 0.35f - quickActionCache.slotLabelWidth(s, 0) / 2f,
+                            rowCy + smallFont.getCapHeight() / 2f);
                 } else {
                     quickActionCache.clearSlotLabel(s, 0);
                 }
@@ -9968,7 +10008,8 @@ final class MallOverlayRenderer {
                             ? (sx + sw - 12f - pillW - 44f + animShiftX * 0.5f)
                             : (sx + 12f + pillW + 44f + animShiftX * 0.5f);
                     String txt = quickActionCache.slotLabel(s, 1, list.get(belt[1]), smallFont, nextW, smallMeasurer);
-                    drawCentered(smallFont, txt, nextCx, rowCy + smallFont.getCapHeight() / 2f);
+                    smallFont.draw(batch, txt, nextCx - quickActionCache.slotLabelWidth(s, 1) / 2f,
+                            rowCy + smallFont.getCapHeight() / 2f);
                 } else {
                     quickActionCache.clearSlotLabel(s, 1);
                 }
@@ -9978,7 +10019,8 @@ final class MallOverlayRenderer {
                     float fadeW = 54f;
                     float fadeCx = isLeft ? (sx + 30f) : (sx + sw - 30f);
                     String txt = quickActionCache.slotLabel(s, 2, list.get(belt[2]), smallFont, fadeW, smallMeasurer);
-                    drawCentered(smallFont, txt, fadeCx, rowCy + smallFont.getCapHeight() / 2f);
+                    smallFont.draw(batch, txt, fadeCx - quickActionCache.slotLabelWidth(s, 2) / 2f,
+                            rowCy + smallFont.getCapHeight() / 2f);
                 } else {
                     quickActionCache.clearSlotLabel(s, 2);
                 }
@@ -9987,8 +10029,10 @@ final class MallOverlayRenderer {
 
         // 右エリア：スキル縦リストのテキスト（▲X / 前 / 選択中 / 次 / ▼Y）
         headFont.setColor(QUICK_SKILL_KEY_CYAN);
-        drawCentered(headFont, "X", xBadgeCx, xBadgeCy + headFont.getCapHeight() / 2f);
-        drawCentered(headFont, "Y", yBadgeCx, yBadgeCy + headFont.getCapHeight() / 2f);
+        headFont.draw(batch, "X", xBadgeCx - quickActionCache.badgeWidthX / 2f,
+                xBadgeCy + headFont.getCapHeight() / 2f);
+        headFont.draw(batch, "Y", yBadgeCx - quickActionCache.badgeWidthY / 2f,
+                yBadgeCy + headFont.getCapHeight() / 2f);
 
         int[] skillBelt = quickSkillBeltBuf;
         fillSkillBeltIndices(QuickActionSelector.DP_SKILL_COUNT, selSkill, isSkillMode, skillBelt);
@@ -9999,21 +10043,24 @@ final class MallOverlayRenderer {
         if (skillBelt[0] >= 0 && skillBelt[0] < skillLabels.length) {
             smallFont.setColor(QUICK_SLOT_ITEM_TEXT);
             String txt = quickActionCache.skillLabel(0, skillBelt[0], skillLabels[skillBelt[0]], smallFont, sbW - 40f, smallMeasurer);
-            drawCentered(smallFont, txt, skillCenterX, skillCenterY + 58f + skillShiftY + smallFont.getCapHeight() / 2f);
+            smallFont.draw(batch, txt, skillCenterX - quickActionCache.skillLabelWidth(0) / 2f,
+                    skillCenterY + 58f + skillShiftY + smallFont.getCapHeight() / 2f);
         } else {
             quickActionCache.clearSkillLabel(0);
         }
         if (skillBelt[1] >= 0 && skillBelt[1] < skillLabels.length && isSkillMode) {
             headFont.setColor(selUsable ? QUICK_SLOT_INK_DARK : QUICK_DESC_USABLE_COLOR);
             String txt = quickActionCache.skillLabel(1, skillBelt[1], skillLabels[skillBelt[1]], headFont, skPillW - 18f, headMeasurer);
-            drawCentered(headFont, txt, skillCenterX, skillCenterY + skillShiftY * 0.4f + headFont.getCapHeight() / 2f);
+            headFont.draw(batch, txt, skillCenterX - quickActionCache.skillLabelWidth(1) / 2f,
+                    skillCenterY + skillShiftY * 0.4f + headFont.getCapHeight() / 2f);
         } else {
             quickActionCache.clearSkillLabel(1);
         }
         if (skillBelt[2] >= 0 && skillBelt[2] < skillLabels.length) {
             smallFont.setColor(QUICK_SLOT_ITEM_TEXT);
             String txt = quickActionCache.skillLabel(2, skillBelt[2], skillLabels[skillBelt[2]], smallFont, sbW - 40f, smallMeasurer);
-            drawCentered(smallFont, txt, skillCenterX, skillCenterY - 58f + skillShiftY + smallFont.getCapHeight() / 2f);
+            smallFont.draw(batch, txt, skillCenterX - quickActionCache.skillLabelWidth(2) / 2f,
+                    skillCenterY - 58f + skillShiftY + smallFont.getCapHeight() / 2f);
         } else {
             quickActionCache.clearSkillLabel(2);
         }
@@ -10090,7 +10137,8 @@ final class MallOverlayRenderer {
 
         // A 決定ボタンテキスト
         headFont.setColor(selUsable ? QUICK_SLOT_INK_DARK : QUICK_CONFIRM_DIM_TEXT);
-        drawCentered(headFont, "A", lay.confirmCx, lay.confirmCy + headFont.getCapHeight() / 2f);
+        headFont.draw(batch, "A", lay.confirmCx - quickActionCache.badgeWidthA / 2f,
+                lay.confirmCy + headFont.getCapHeight() / 2f);
         headFont.setColor(selUsable ? Color.WHITE : QUICK_CONFIRM_DIM_TEXT);
         headFont.draw(batch, quickActionCache.confirmLabel,
                 lay.confirmCx + lay.confirmR + 12f, lay.confirmCy + headFont.getCapHeight() / 2f);
