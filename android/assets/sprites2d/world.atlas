@@ -382,37 +382,37 @@ plant
   orig: 41, 63
   offset: 0, 0
   index: -1
-cart
+cart_side
   rotate: false
-  xy: 479, 1972
-  size: 33, 53
-  orig: 33, 53
+  xy: 1446, 700
+  size: 56, 56
+  orig: 56, 56
   offset: 0, 0
   index: -1
 sign
   rotate: false
-  xy: 1446, 700
+  xy: 1669, 924
   size: 95, 47
   orig: 95, 47
   offset: 0, 0
   index: -1
 lantern
   rotate: false
-  xy: 1545, 700
+  xy: 1728, 420
   size: 21, 42
   orig: 21, 42
   offset: 0, 0
   index: -1
 trash
   rotate: false
-  xy: 1669, 924
+  xy: 1768, 924
   size: 64, 37
   orig: 64, 37
   offset: 0, 0
   index: -1
 coins
   rotate: false
-  xy: 1737, 924
+  xy: 1506, 700
   size: 63, 24
   orig: 63, 24
   offset: 0, 0

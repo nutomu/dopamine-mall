@@ -124,7 +124,7 @@ def packedSingleSprites = [
     'plant',
     'vending',
     'trash',
-    'cart',
+    'cart_side',
     'sign',
     'lamp',
     'coins',
@@ -168,6 +168,9 @@ excludes.addAll([
     'music/title.ogg',
     // スプライト生成ツール用メタデータ（実行時は参照されない）
     'sprites2d/manifest.json',
+    // 未使用の元壁画像・旧正面カート画像（ファイルはツール/参照用に保持し配信・ロードから除外。Issue #698）
+    'sprites2d/wall.png',
+    'sprites2d/cart.png',
     // 実行時に参照されない敵の *_idle.png
     'sprites2d/*_idle.png',
 ])

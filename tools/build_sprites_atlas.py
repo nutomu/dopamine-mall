@@ -110,7 +110,7 @@ WORLD_REGIONS = [
     "plant",
     "vending",
     "trash",
-    "cart",
+    "cart_side",
     "sign",
     "lamp",
     "coins",
