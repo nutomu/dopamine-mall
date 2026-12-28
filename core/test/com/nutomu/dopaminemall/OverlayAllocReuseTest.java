@@ -2238,4 +2238,142 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void titleRenderCacheReusesAndInvalidates() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallOverlayRenderer.TitleRenderCache cache = new MallOverlayRenderer.TitleRenderCache();
+            BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+            final int[] measureCalls = {0};
+            MallOverlayRenderer.TextWidthMeasurer measurer = s -> {
+                measureCalls[0]++;
+                return s.length() * 8f;
+            };
+
+            // 初回フレーム
+            cache.updateMenu(Localization.getLanguage());
+            cache.updateMeta(smallFontA, "abc1234", 42L, measurer);
+            assertEquals(2, measureCalls[0]);
+            String item0Ja = cache.menuItems[0];
+            String build1 = cache.buildText;
+            String seed1 = cache.seedText;
+            assertEquals("build abc1234", build1);
+            assertEquals("seed 42", seed1);
+
+            // 静止フレーム・カーソル移動相当 → 再計測0回・同一参照再利用
+            cache.updateMenu(Localization.getLanguage());
+            cache.updateMeta(smallFontA, "abc1234", 42L, measurer);
+            assertEquals("静止フレームでmeta再計測0回", 2, measureCalls[0]);
+            assertSame(item0Ja, cache.menuItems[0]);
+            assertSame(build1, cache.buildText);
+            assertSame(seed1, cache.seedText);
+
+            // 言語切替 → メニュー4件のみ更新、meta 再計測0回
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateMenu(Localization.getLanguage());
+            cache.updateMeta(smallFontA, "abc1234", 42L, measurer);
+            assertEquals("言語切替でmeta再計測0回", 2, measureCalls[0]);
+            assertFalse("言語切替でメニュー文字列が変わること", item0Ja.equals(cache.menuItems[0]));
+            String item0En = cache.menuItems[0];
+
+            // smallFont 差し替え → meta のみ再計測
+            cache.updateMenu(Localization.getLanguage());
+            cache.updateMeta(smallFontB, "abc1234", 42L, measurer);
+            assertEquals("smallFont差し替えでmeta再計測", 4, measureCalls[0]);
+            assertSame(item0En, cache.menuItems[0]);
+
+            // buildVersion 変化 → meta 再計測（null 含む）
+            cache.updateMeta(smallFontB, "def5678", 42L, measurer);
+            assertEquals("buildVersion変化でmeta再計測", 6, measureCalls[0]);
+            assertEquals("build def5678", cache.buildText);
+            cache.updateMeta(smallFontB, null, 42L, measurer);
+            assertEquals("buildVersion=nullでmeta再計測", 8, measureCalls[0]);
+            assertEquals("build null", cache.buildText);
+
+            // masterSeed 変化 → meta 再計測
+            cache.updateMeta(smallFontB, null, 99L, measurer);
+            assertEquals("masterSeed変化でmeta再計測", 10, measureCalls[0]);
+            assertEquals("seed 99", cache.seedText);
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
+
+    @Test
+    public void npcDialogBarRenderCacheReusesAndInvalidates() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallOverlayRenderer.NpcDialogBarRenderCache cache =
+                    new MallOverlayRenderer.NpcDialogBarRenderCache();
+            BitmapFont bodyFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont bodyFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+            final int[] measureCalls = {0};
+            final String[] lastMeasuredText = {""};
+            MallOverlayRenderer.NpcDialogBodyMeasurer measurer = (target, text, wrapW) -> {
+                measureCalls[0]++;
+                lastMeasuredText[0] = text;
+                target.colors.clear();
+                target.colors.add(0);
+                // 0xFF221C1C (ABGR: alpha=FF, RGB=#1C1C22)
+                target.colors.add(0xFF221C1C);
+            };
+
+            // 初回フレーム
+            cache.update(Localization.getLanguage(), bodyFontA,
+                    DepositNpc.NpcKind.BLACKSMITH, NpcDialog.Stage.CUSTOM_ENTRY, 480f, measurer);
+            assertEquals(1, measureCalls[0]);
+            String speakerJa = cache.speakerLabel;
+            String textJa = lastMeasuredText[0];
+            assertEquals(DepositNpc.NpcKind.BLACKSMITH.label(), speakerJa);
+
+            // フェード中（alpha変化のみ）→ 再折り返し計測0回、RGB維持でalphaのみ更新
+            MallOverlayRenderer.StoryRenderCache.applyAlpha(cache.bodyLayout, 0.5f);
+            cache.update(Localization.getLanguage(), bodyFontA,
+                    DepositNpc.NpcKind.BLACKSMITH, NpcDialog.Stage.CUSTOM_ENTRY, 480f, measurer);
+            MallOverlayRenderer.StoryRenderCache.applyAlpha(cache.bodyLayout, 0.25f);
+            cache.update(Localization.getLanguage(), bodyFontA,
+                    DepositNpc.NpcKind.BLACKSMITH, NpcDialog.Stage.CUSTOM_ENTRY, 480f, measurer);
+            assertEquals("フェード中で再計測0回", 1, measureCalls[0]);
+            assertSame(speakerJa, cache.speakerLabel);
+            int abgr = cache.bodyLayout.colors.get(1);
+            assertEquals("RGBが維持されること", 0x00221C1C, abgr & 0x00FFFFFF);
+            assertEquals("alphaのみ更新されること", (int) (0.25f * 255f), (abgr >>> 24) & 0xFF);
+
+            // bodyFont 差し替え → 再計測
+            cache.update(Localization.getLanguage(), bodyFontB,
+                    DepositNpc.NpcKind.BLACKSMITH, NpcDialog.Stage.CUSTOM_ENTRY, 480f, measurer);
+            assertEquals("bodyFont差し替えで再計測", 2, measureCalls[0]);
+
+            // kind 変化 → 再計測
+            cache.update(Localization.getLanguage(), bodyFontB,
+                    DepositNpc.NpcKind.TRADER, NpcDialog.Stage.CUSTOM_ENTRY, 480f, measurer);
+            assertEquals("kind変化で再計測", 3, measureCalls[0]);
+            assertEquals(DepositNpc.NpcKind.TRADER.label(), cache.speakerLabel);
+
+            // stage 変化 → 再計測
+            cache.update(Localization.getLanguage(), bodyFontB,
+                    DepositNpc.NpcKind.TRADER, NpcDialog.Stage.CUSTOM_DONE, 480f, measurer);
+            assertEquals("stage変化で再計測", 4, measureCalls[0]);
+
+            // textW 変化 → 再計測
+            cache.update(Localization.getLanguage(), bodyFontB,
+                    DepositNpc.NpcKind.TRADER, NpcDialog.Stage.CUSTOM_DONE, 520f, measurer);
+            assertEquals("textW変化で再計測", 5, measureCalls[0]);
+
+            // 言語切替 → 再計測
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.update(Localization.getLanguage(), bodyFontB,
+                    DepositNpc.NpcKind.TRADER, NpcDialog.Stage.CUSTOM_DONE, 520f, measurer);
+            assertEquals("言語切替で再計測", 6, measureCalls[0]);
+            assertFalse("言語切替で本文が変わること", textJa.equals(lastMeasuredText[0]));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
