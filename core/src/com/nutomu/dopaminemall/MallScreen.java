@@ -11231,14 +11231,18 @@ public class MallScreen implements Screen, InputProcessor {
         if (minimapMode != 0) {
             drawMinimap();
         }
-        if (showPlayOverlays) {
+        if (showPlayOverlays && quickActionSelector.isOpen()) {
             overlayRenderer.drawCenterBanner(notificationBanner);
             overlayRenderer.drawStatusMessageBox(notificationBanner);
-            if (quickActionSelector.isOpen()) {
-                overlayRenderer.drawQuickActionSelector(
-                        quickActionSelector, inventory, equippedWeapon, dopamine,
-                        hasAdjacentAttackTarget(), hasHitAndAwayTarget(), hasTackleTarget(), delta);
+            overlayRenderer.drawQuickActionSelector(
+                    quickActionSelector, inventory, equippedWeapon, dopamine,
+                    hasAdjacentAttackTarget(), hasHitAndAwayTarget(), hasTackleTarget(), delta);
+        } else {
+            if (showPlayOverlays) {
+                overlayRenderer.drawCenterBanner(notificationBanner);
+                overlayRenderer.drawStatusMessageBox(notificationBanner);
             }
+            overlayRenderer.resetQuickActionAnimState();
         }
         if (showInventory) {
             drawInventory();

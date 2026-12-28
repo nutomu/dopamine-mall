@@ -397,15 +397,15 @@ final class MallOverlayRenderer {
     private static final Color QUICK_CONFIRM_DIM_TEXT = new Color(0.52f, 0.56f, 0.64f, 0.88f);
     private static final Color QUICK_SUB_TEXT_COLOR = new Color(0.76f, 0.82f, 0.90f, 0.82f);
 
-    /** クイックアクションUIのアニメ用軽量状態（ゼロGC。Issue #319）。 */
-    private float quickAnimTime = 0f;
-    private QuickActionSelector.Mode quickPrevMode = QuickActionSelector.Mode.NONE;
-    private int quickPrevSlot = -1;
-    private int quickPrevItemIndex = -1;
-    private int quickPrevSkill = -1;
-    private float quickItemScrollTimer = 0f;
-    private float quickSkillScrollTimer = 0f;
-    private int quickSkillScrollDir = 0;
+    /** クイックアクションUIのアニメ用軽量状態（ゼロGC。Issue #319 / #631）。 */
+    float quickAnimTime = 0f;
+    QuickActionSelector.Mode quickPrevMode = QuickActionSelector.Mode.NONE;
+    int quickPrevSlot = -1;
+    int quickPrevItemIndex = -1;
+    int quickPrevSkill = -1;
+    float quickItemScrollTimer = 0f;
+    float quickSkillScrollTimer = 0f;
+    int quickSkillScrollDir = 0;
     private static final Color SKILL_DP_BADGE_COLOR = new Color(0.45f, 0.90f, 1.00f, 1f);
     /** メニュー共通の左右余白と▶カーソル領域幅（固定X座標で行頭ずれを防止。Issue #182）。 */
     static final float MENU_PAD_X = 20f;
@@ -6072,27 +6072,27 @@ final class MallOverlayRenderer {
     }
 
     /**
-     * L1集約クイックアクションオーバーレイを描画する（Issue #261 / #319 / #330 / #333）。
-     * 左アイテム十字（帯スクロール）＋右スキル縦リスト＋下詳細帯を隙間なく隣接配置し、
-     * アイテム選択中は左＋下を青L字、スキル選択中は右＋下を赤逆L字で連結強調する。
+     * クイックアクション非表示時にアニメ状態を初期化する（Issue #631）。
+     * {@code MallScreen.render()} の非表示分岐（{@code !showPlayOverlays || !quickActionSelector.isOpen()}）
+     * および {@link #drawQuickActionSelector} の防御分岐から呼ばれる。
      */
-    void drawQuickActionSelector(QuickActionSelector selector,
-                                 List<Item> inventory,
-                                 Item equippedWeapon,
-                                 float currentDopamine,
-                                 boolean hasAdjacentTarget,
-                                 boolean hasHitAndAwayTarget,
-                                 boolean hasTackleTarget,
-                                 float delta) {
+    void resetQuickActionAnimState() {
+        quickAnimTime = 0f;
+        quickPrevMode = QuickActionSelector.Mode.NONE;
+        quickPrevSlot = -1;
+        quickPrevItemIndex = -1;
+        quickPrevSkill = -1;
+        quickItemScrollTimer = 0f;
+        quickSkillScrollTimer = 0f;
+        quickSkillScrollDir = 0;
+    }
+
+    /**
+     * クイックアクションの選択変化検出とアニメタイマー更新を行う（Issue #319 / #631）。
+     */
+    void updateQuickActionAnimState(QuickActionSelector selector, float delta) {
         if (selector == null || !selector.isOpen()) {
-            quickAnimTime = 0f;
-            quickPrevMode = QuickActionSelector.Mode.NONE;
-            quickPrevSlot = -1;
-            quickPrevItemIndex = -1;
-            quickPrevSkill = -1;
-            quickItemScrollTimer = 0f;
-            quickSkillScrollTimer = 0f;
-            quickSkillScrollDir = 0;
+            resetQuickActionAnimState();
             return;
         }
         float dt = Math.max(0f, Math.min(0.1f, delta));
@@ -6138,6 +6138,31 @@ final class MallOverlayRenderer {
         if (quickSkillScrollTimer > 0f) {
             quickSkillScrollTimer = Math.max(0f, quickSkillScrollTimer - dt);
         }
+    }
+
+    /**
+     * L1集約クイックアクションオーバーレイを描画する（Issue #261 / #319 / #330 / #333）。
+     * 左アイテム十字（帯スクロール）＋右スキル縦リスト＋下詳細帯を隙間なく隣接配置し、
+     * アイテム選択中は左＋下を青L字、スキル選択中は右＋下を赤逆L字で連結強調する。
+     */
+    void drawQuickActionSelector(QuickActionSelector selector,
+                                 List<Item> inventory,
+                                 Item equippedWeapon,
+                                 float currentDopamine,
+                                 boolean hasAdjacentTarget,
+                                 boolean hasHitAndAwayTarget,
+                                 boolean hasTackleTarget,
+                                 float delta) {
+        if (selector == null || !selector.isOpen()) {
+            resetQuickActionAnimState();
+            return;
+        }
+        updateQuickActionAnimState(selector, delta);
+        QuickActionSelector.Mode mode = selector.mode();
+        boolean isItemMode = (mode == QuickActionSelector.Mode.ITEM);
+        boolean isSkillMode = (mode == QuickActionSelector.Mode.DP_SKILL);
+        int selSlot = isItemMode ? selector.selectedSlot() : -1;
+        int selSkill = isSkillMode ? selector.selectedDpSkill() : -1;
 
         float itemScrollProgress = QUICK_BELT_SCROLL_DURATION > 0f
                 ? quickBeltEaseOut(quickItemScrollTimer / QUICK_BELT_SCROLL_DURATION) : 0f;

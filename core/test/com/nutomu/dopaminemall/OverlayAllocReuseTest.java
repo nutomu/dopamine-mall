@@ -277,5 +277,44 @@ public class OverlayAllocReuseTest {
         } finally {
             Localization.setLanguage(prevLang);
         }
+    public void resetQuickActionAnimStatePreventsStaleScrollAndBlinkOnReopen() {
+        MallOverlayRenderer renderer = new MallOverlayRenderer(null, null, null, null);
+        QuickActionSelector selector = new QuickActionSelector();
+        List<Item> inv = new ArrayList<Item>();
+        inv.add(new Item(Item.Kind.FRYING_PAN, 0, 0));
+        inv.add(new Item(Item.Kind.DRINK, 0, 0));
+
+        // 1回目オープン → DPスキル選択 → 切替でスクロール方向・タイマー・経過時間を進める
+        selector.open();
+        renderer.updateQuickActionAnimState(selector, 0.016f);
+        selector.onCycleDpSkill(1);
+        renderer.updateQuickActionAnimState(selector, 0.016f);
+        selector.onCycleDpSkill(-1);
+        renderer.updateQuickActionAnimState(selector, 0.016f);
+        assertEquals(QuickActionSelector.Mode.DP_SKILL, renderer.quickPrevMode);
+        assertFalse(renderer.quickSkillScrollDir == 0);
+        assertFalse(renderer.quickAnimTime == 0f);
+
+        // クローズ（または showPlayOverlays == false）時のリセット
+        selector.cancel();
+        renderer.resetQuickActionAnimState();
+        assertEquals(QuickActionSelector.Mode.NONE, renderer.quickPrevMode);
+        assertEquals(-1, renderer.quickPrevSlot);
+        assertEquals(-1, renderer.quickPrevItemIndex);
+        assertEquals(-1, renderer.quickPrevSkill);
+        assertEquals(0f, renderer.quickAnimTime, 0.0001f);
+        assertEquals(0f, renderer.quickItemScrollTimer, 0.0001f);
+        assertEquals(0f, renderer.quickSkillScrollTimer, 0.0001f);
+        assertEquals(0, renderer.quickSkillScrollDir);
+
+        // 2回目オープン（別モード: ITEM）で帯スクロールタイマー誤発火なし・quickAnimTime == 0f
+        selector.open();
+        selector.onDirection(0, -1, inv, null);
+        renderer.updateQuickActionAnimState(selector, 0.016f);
+        assertEquals(QuickActionSelector.Mode.ITEM, renderer.quickPrevMode);
+        assertEquals(0f, renderer.quickAnimTime, 0.0001f);
+        assertEquals(0f, renderer.quickItemScrollTimer, 0.0001f);
+        assertEquals(0f, renderer.quickSkillScrollTimer, 0.0001f);
+        assertEquals(0, renderer.quickSkillScrollDir);
     }
 }
