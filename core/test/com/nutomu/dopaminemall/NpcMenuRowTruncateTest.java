@@ -183,8 +183,9 @@ public class NpcMenuRowTruncateTest {
         String customCacheBody = (customCacheIdx >= 0 && cacheIdx > customCacheIdx)
                 ? src.substring(customCacheIdx, cacheIdx) : "";
         String customBody = src.substring(customIdx, shopDescIdx);
-        assertTrue("drawCustomShopMenu が formatNpcItemRowText を使うこと",
-                customBody.contains("formatNpcItemRowText("));
+        assertTrue("drawCustomShopMenu または CustomShopRenderCache が formatNpcItemRowText を使うこと",
+                customBody.contains("formatNpcItemRowText(")
+                        || customCacheBody.contains("formatNpcItemRowText("));
         assertTrue("drawCustomShopMenu / CustomShopRenderCache のコンボ選択で truncateToWidth を使うこと",
                 customBody.contains("truncateToWidth(comboLine,")
                         || customCacheBody.contains("truncateToWidth(radioTitle,"));

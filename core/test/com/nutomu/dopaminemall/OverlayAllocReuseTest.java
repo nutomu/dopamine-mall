@@ -1999,6 +1999,138 @@ public class OverlayAllocReuseTest {
     }
 
     @Test
+    public void customShopItemSelectFooterButtonAndEntryCacheReuseAndInvalidate() {
+        MallOverlayRenderer.CustomShopRenderCache cache = new MallOverlayRenderer.CustomShopRenderCache();
+        BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont hudFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+        BitmapFont hudFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+
+        final int[] smallCalls = {0};
+        final int[] hudCalls = {0};
+        MallOverlayRenderer.TextWidthMeasurer smallM = s -> {
+            smallCalls[0]++;
+            return s.length() * 8f;
+        };
+        MallOverlayRenderer.TextWidthMeasurer hudM = s -> {
+            hudCalls[0]++;
+            return s.length() * 10f;
+        };
+
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            cache.updateAssets(Localization.getLanguage(), smallFontA);
+            cache.updateHudFont(hudFontA);
+
+            // --- 共通フッター ---
+            String footer1 = cache.updateFooter("決定: Enter / 戻る: Esc", 300f, smallM);
+            int smallAfterFooter1 = smallCalls[0];
+            assertTrue(smallAfterFooter1 > 0);
+            assertSame(footer1, cache.updateFooter("決定: Enter / 戻る: Esc", 300f, smallM));
+            assertEquals("静止フレームでフッター再計測0回", smallAfterFooter1, smallCalls[0]);
+
+            // --- ボタンラベル幅（単一スロット） ---
+            float btnW1 = cache.updateButtonLabelWidth("修理する", hudM);
+            int hudAfterBtn1 = hudCalls[0];
+            assertEquals(1, hudAfterBtn1);
+            assertEquals(btnW1, cache.updateButtonLabelWidth("修理する", hudM), 0.001f);
+            assertEquals("静止フレームでボタン幅再計測0回", hudAfterBtn1, hudCalls[0]);
+            cache.updateButtonLabelWidth("決定する", hudM);
+            assertEquals("ラベル変更でボタン幅再計測", hudAfterBtn1 + 1, hudCalls[0]);
+
+            // --- 入口画面固定ラベル ---
+            cache.updateEntryLabels();
+            String entryTitleJp = cache.entryTitleNormal;
+            String entrySaleJp = cache.entryTitleSale;
+            String entryOpt0Jp = cache.entryOptionLabels[0];
+            assertEquals(DepositNpc.NpcKind.BLACKSMITH.label() + Localization.t("shop.sale_tag"), entrySaleJp);
+            cache.updateEntryLabels();
+            assertSame(entryTitleJp, cache.entryTitleNormal);
+            assertSame(entryOpt0Jp, cache.entryOptionLabels[0]);
+
+            // --- ステップ1/2固定ラベル・prefix・一覧行 ---
+            cache.updateItemSelectLabels();
+            String titleJp = cache.itemSelectTitle;
+            String prompt1Jp = cache.itemSelectPromptStep1;
+            cache.updateItemSelectPrefix(hudM);
+            String equippedJp = cache.itemSelectEquippedTag;
+
+            Item bat = new Item(Item.Kind.BAT, 1, 0);
+            List<Item> singleList = new ArrayList<Item>();
+            singleList.add(bat);
+            cache.updateItemSelectRows(520f, false, -1, singleList, 0, 1, hudM);
+            assertFalse("items.size()==1 の場合はベース選択不可", cache.itemSelectRowSelectable[0]);
+            String rowSingle = cache.itemSelectRowTexts[0];
+            int hudAfterSingle = hudCalls[0];
+
+            // 静止フレーム: 再計測0回・同一参照
+            cache.updateItemSelectPrefix(hudM);
+            cache.updateItemSelectRows(520f, false, -1, singleList, 0, 1, hudM);
+            assertSame(rowSingle, cache.itemSelectRowTexts[0]);
+            assertEquals("静止フレームで行再計測0回", hudAfterSingle, hudCalls[0]);
+
+            // items.size() が 1 → 2 に増えると selectable が true に更新される
+            Item pan = new Item(Item.Kind.FRYING_PAN, 0, 0);
+            List<Item> twoItems = new ArrayList<Item>();
+            twoItems.add(bat);
+            twoItems.add(pan);
+            cache.updateItemSelectRows(520f, false, -1, twoItems, 0, 2, hudM);
+            assertTrue("items.size()>=2 でベース選択可に更新", cache.itemSelectRowSelectable[0]);
+            assertTrue("items.size()>=2 で2行目も選択可", cache.itemSelectRowSelectable[1]);
+            int hudAfterTwo = hudCalls[0];
+            assertTrue(hudAfterTwo > hudAfterSingle);
+
+            // step2 で baseIdx==0 は選択不可（[元]タグ）
+            cache.updateItemSelectRows(520f, true, 0, twoItems, 0, 2, hudM);
+            assertFalse("step2のベース行は選択不可", cache.itemSelectRowSelectable[0]);
+            assertTrue("step2の素材行は選択可", cache.itemSelectRowSelectable[1]);
+            int hudAfterStep2 = hudCalls[0];
+            assertTrue(hudAfterStep2 > hudAfterTwo);
+
+            // enhanceLevel 変更で無効化
+            bat.enhanceLevel = 2;
+            cache.updateItemSelectRows(520f, true, 0, twoItems, 0, 2, hudM);
+            int hudAfterEnh = hudCalls[0];
+            assertTrue("enhanceLevel変更で行再計測", hudAfterEnh > hudAfterStep2);
+
+            // smallFont 差し替え: フッターのみ再計測、ステップ1/2行とボタン幅は維持
+            int smallBeforeSmallSwap = smallCalls[0];
+            cache.updateAssets(Localization.getLanguage(), smallFontB);
+            cache.updateFooter("決定: Enter / 戻る: Esc", 300f, smallM);
+            assertTrue("smallFont差し替えでフッター再計測", smallCalls[0] > smallBeforeSmallSwap);
+            cache.updateButtonLabelWidth("決定する", hudM);
+            cache.updateItemSelectRows(520f, true, 0, twoItems, 0, 2, hudM);
+            assertEquals("smallFont差し替えでhud再計測0回", hudAfterEnh, hudCalls[0]);
+
+            // hudFont 差し替え: prefix・行・ボタン幅が再計測、フッターは維持
+            int smallAfterSmallSwap = smallCalls[0];
+            cache.updateHudFont(hudFontB);
+            cache.updateButtonLabelWidth("決定する", hudM);
+            cache.updateItemSelectPrefix(hudM);
+            cache.updateItemSelectRows(520f, true, 0, twoItems, 0, 2, hudM);
+            assertTrue("hudFont差し替えでhud再計測", hudCalls[0] > hudAfterEnh);
+            cache.updateFooter("決定: Enter / 戻る: Esc", 300f, smallM);
+            assertEquals("hudFont差し替えでフッター再計測0回", smallAfterSmallSwap, smallCalls[0]);
+
+            // 言語切替: 固定ラベル・prefix・行・フッター・ボタン幅がすべて無効化
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), smallFontB);
+            cache.updateEntryLabels();
+            cache.updateItemSelectLabels();
+            cache.updateItemSelectPrefix(hudM);
+            cache.updateItemSelectRows(520f, true, 0, twoItems, 0, 2, hudM);
+            assertFalse("言語切替で入口タイトル変化", entryTitleJp.equals(cache.entryTitleNormal));
+            assertFalse("言語切替で入口選択肢変化", entryOpt0Jp.equals(cache.entryOptionLabels[0]));
+            assertFalse("言語切替でタイトル変化", titleJp.equals(cache.itemSelectTitle));
+            assertFalse("言語切替でプロンプト変化", prompt1Jp.equals(cache.itemSelectPromptStep1));
+            assertEquals("言語切替で装備タグ更新", Localization.t("npc.tag_equipped"), cache.itemSelectEquippedTag);
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
+
+    @Test
     public void startMenuPanelsRenderCacheReusesAndInvalidates() {
         Localization.Language prevLang = Localization.getLanguage();
         try {
