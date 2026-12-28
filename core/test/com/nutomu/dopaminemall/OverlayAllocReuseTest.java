@@ -1126,4 +1126,128 @@ public class OverlayAllocReuseTest {
             Localization.setLanguage(prevLang);
         }
     }
+
+    @Test
+    public void customShopRepairCacheReusesAndInvalidates() {
+        Localization.Language prevLang = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallOverlayRenderer.CustomShopRenderCache cache =
+                    new MallOverlayRenderer.CustomShopRenderCache();
+            BitmapFont hudFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont hudFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFontA = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            BitmapFont smallFontB = new BitmapFont(new BitmapFont.BitmapFontData(), new TextureRegion(), false);
+            final int[] hudCalls = {0};
+            final int[] smallCalls = {0};
+            MallOverlayRenderer.TextWidthMeasurer hudM = s -> {
+                hudCalls[0]++;
+                return s.length() * 10f;
+            };
+            MallOverlayRenderer.TextWidthMeasurer smallM = s -> {
+                smallCalls[0]++;
+                return s.length() * 8f;
+            };
+
+            Item weapon = new Item(Item.Kind.BAT, 1, 0);
+            weapon.enhanceLevel = -2;
+            List<Item> repairable = Arrays.asList(weapon);
+
+            cache.updateAssets(Localization.getLanguage(), smallFontA);
+            cache.updateHudFont(hudFontA);
+            cache.updateRepairPrefix(hudM);
+            cache.updateRepairRows(640f, repairable, 0, repairable.size(), hudM);
+            cache.updateRepairCost(150, 150, false, 500, weapon.enhanceLevel, hudM, smallM);
+
+            String tag1 = cache.repairEquippedTag;
+            String row1 = cache.repairRowTexts[0];
+            String fee1 = cache.repairFeeStr;
+            String note1 = cache.repairRestoreNote;
+            String gold1 = cache.repairGoldStr;
+            assertTrue(cache.repairPrefixW > 0f);
+            assertTrue(cache.repairGoldWidth > 0f);
+            assertTrue(row1.contains("-2"));
+            int hudAfter1 = hudCalls[0];
+            int smallAfter1 = smallCalls[0];
+            assertTrue(hudAfter1 > 0);
+            assertTrue(smallAfter1 > 0);
+
+            // 静止フレーム: 再計測0回・同一参照再利用
+            cache.updateAssets(Localization.getLanguage(), smallFontA);
+            cache.updateHudFont(hudFontA);
+            cache.updateRepairPrefix(hudM);
+            cache.updateRepairRows(640f, repairable, 0, repairable.size(), hudM);
+            cache.updateRepairCost(150, 150, false, 500, weapon.enhanceLevel, hudM, smallM);
+            assertSame(tag1, cache.repairEquippedTag);
+            assertSame(row1, cache.repairRowTexts[0]);
+            assertSame(fee1, cache.repairFeeStr);
+            assertSame(note1, cache.repairRestoreNote);
+            assertSame(gold1, cache.repairGoldStr);
+            assertEquals("静止フレームでhud再計測0回", hudAfter1, hudCalls[0]);
+            assertEquals("静止フレームでsmall再計測0回", smallAfter1, smallCalls[0]);
+
+            // enhanceLevel 変更: 行・補足テキストが無効化されて更新される
+            weapon.enhanceLevel = -1;
+            cache.updateRepairRows(640f, repairable, 0, repairable.size(), hudM);
+            cache.updateRepairCost(150, 150, false, 500, weapon.enhanceLevel, hudM, smallM);
+            assertTrue("enhanceLevel変更で行テキストが再計測されること", hudCalls[0] > hudAfter1);
+            assertTrue(cache.repairRowTexts[0].contains("-1"));
+            assertTrue(cache.repairRestoreNote.contains("-1"));
+
+            // count 変更: 行が無効化される
+            int hudBeforeCount = hudCalls[0];
+            weapon.count = 2;
+            cache.updateRepairRows(640f, repairable, 0, repairable.size(), hudM);
+            assertTrue("count変更で行テキストが再計測されること", hudCalls[0] > hudBeforeCount);
+            assertTrue(cache.repairRowTexts[0].contains("x2"));
+
+            // customized 変更: maxBodyW が変わるため無効化される
+            int hudBeforeCustom = hudCalls[0];
+            weapon.comboEffect = ComboEffect.fromCustomization(weapon, new Item(Item.Kind.BAT, 0, 0));
+            cache.updateRepairRows(640f, repairable, 0, repairable.size(), hudM);
+            assertTrue("customized変化で行テキストが再計測されること", hudCalls[0] > hudBeforeCustom);
+
+            // セール状態切替: fee 幅・定価文字列・打ち消し線幅が計測される
+            int hudBeforeSale = hudCalls[0];
+            int smallBeforeSale = smallCalls[0];
+            cache.updateRepairCost(100, 200, true, 500, weapon.enhanceLevel, hudM, smallM);
+            assertTrue("セール時にfee幅が計測されること", hudCalls[0] > hudBeforeSale);
+            assertTrue("セール時に定価幅が計測されること", smallCalls[0] > smallBeforeSale);
+            assertTrue(cache.repairFeeWidth > 0f);
+            assertFalse(cache.repairRegText.isEmpty());
+            assertTrue(cache.repairRegPriceWidth > 0f);
+
+            // panelW 変更: 行が無効化される
+            int hudBeforeW = hudCalls[0];
+            cache.updateRepairRows(420f, repairable, 0, repairable.size(), hudM);
+            assertTrue("panelW変更で行テキストが再計測されること", hudCalls[0] > hudBeforeW);
+
+            // hudFont 参照変更: prefix・行・費用すべて無効化
+            cache.updateHudFont(hudFontB);
+            int hudBeforeFont = hudCalls[0];
+            cache.updateRepairPrefix(hudM);
+            cache.updateRepairRows(420f, repairable, 0, repairable.size(), hudM);
+            cache.updateRepairCost(100, 200, true, 500, weapon.enhanceLevel, hudM, smallM);
+            assertTrue("hudFont参照変化で再計測されること", hudCalls[0] > hudBeforeFont);
+
+            // smallFont 参照変更: 費用部が再計測される
+            cache.updateAssets(Localization.getLanguage(), smallFontB);
+            int smallBeforeFont = smallCalls[0];
+            cache.updateRepairCost(100, 200, true, 500, weapon.enhanceLevel, hudM, smallM);
+            assertTrue("smallFont参照変化で再計測されること", smallCalls[0] > smallBeforeFont);
+
+            // 言語切替: 装備タグ・行・費用が更新される
+            String noteJa = cache.repairRestoreNote;
+            int hudBeforeLang = hudCalls[0];
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            cache.updateAssets(Localization.getLanguage(), smallFontB);
+            cache.updateRepairPrefix(hudM);
+            cache.updateRepairRows(420f, repairable, 0, repairable.size(), hudM);
+            cache.updateRepairCost(100, 200, true, 500, weapon.enhanceLevel, hudM, smallM);
+            assertTrue("言語切替でhud再計測されること", hudCalls[0] > hudBeforeLang);
+            assertFalse("言語切替で補足文言が切り替わること", noteJa.equals(cache.repairRestoreNote));
+        } finally {
+            Localization.setLanguage(prevLang);
+        }
+    }
 }
