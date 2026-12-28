@@ -3692,7 +3692,7 @@ final class MallOverlayRenderer {
 
     private final ShopMenuRenderCache shopMenuCache = new ShopMenuRenderCache();
 
-    /** 魔改造ショップのフローチャート・魔改造済バッジ描画用キャッシュ（Issue #651）。 */
+    /** 魔改造ショップのフローチャート・魔改造済バッジ・詳細枠描画用キャッシュ（Issue #651 / #655）。 */
     static final class CustomShopRenderCache {
         private static final String[] FLOW_TITLE_KEYS = {
             "custom.flow_1",
@@ -3718,6 +3718,28 @@ final class MallOverlayRenderer {
         String badgeText = "";
         float badgeTextWidth = 0f;
 
+        // 詳細枠部（Issue #655）: lang / smallFont / panelW / showLine5 / item 不変属性
+        private boolean detailValid = false;
+        private float detailPanelW = Float.NaN;
+        private boolean detailShowLine5 = false;
+        private Item.Kind detailKind = null;
+        private int detailEnhanceLevel = 0;
+        private ComboEffect detailComboEffect = null;
+        private int detailComboBonusPercent = 0;
+        private boolean detailIsCustomized = false;
+        private int detailEffectCount = 0;
+        private ItemEffect.Kind[] detailEffectKinds = new ItemEffect.Kind[4];
+        private Enemy.Category[] detailEffectTargets = new Enemy.Category[4];
+        private int[] detailEffectPowers = new int[4];
+
+        String detailHeaderPrefix = "";
+        float detailHeaderPrefixWidth = 0f;
+        String detailName = "";
+        String detailStatsLine = "";
+        String detailEffectsLine = "";
+        String detailComboLine = "";
+        String detailMetaLine = "";
+
         private static String normalizeVal(String val) {
             return (val != null && !val.isEmpty()) ? val : "-";
         }
@@ -3732,11 +3754,13 @@ final class MallOverlayRenderer {
                 cachedSmallFont = null;
                 flowchartValid = false;
                 badgeValid = false;
+                detailValid = false;
             }
             if (cachedSmallFont != smallFont) {
                 cachedSmallFont = smallFont;
                 flowchartValid = false;
                 badgeValid = false;
+                detailValid = false;
             }
         }
 
@@ -3783,6 +3807,116 @@ final class MallOverlayRenderer {
             badgeValid = true;
             badgeText = Localization.t("custom.badge_customized");
             badgeTextWidth = smallMeasurer.measure(badgeText);
+        }
+
+        private boolean detailEffectsMatch(List<ItemEffect> effects) {
+            int sz = effects == null ? 0 : effects.size();
+            if (sz != detailEffectCount) {
+                return false;
+            }
+            for (int i = 0; i < sz; i++) {
+                ItemEffect fx = effects.get(i);
+                if (fx.kind != detailEffectKinds[i]
+                        || fx.targetCategory != detailEffectTargets[i]
+                        || fx.powerRarity != detailEffectPowers[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private void snapshotDetailEffects(List<ItemEffect> effects) {
+            int sz = effects == null ? 0 : effects.size();
+            if (sz > detailEffectKinds.length) {
+                detailEffectKinds = new ItemEffect.Kind[sz];
+                detailEffectTargets = new Enemy.Category[sz];
+                detailEffectPowers = new int[sz];
+            }
+            detailEffectCount = sz;
+            for (int i = 0; i < sz; i++) {
+                ItemEffect fx = effects.get(i);
+                detailEffectKinds[i] = fx.kind;
+                detailEffectTargets[i] = fx.targetCategory;
+                detailEffectPowers[i] = fx.powerRarity;
+            }
+        }
+
+        /**
+         * 魔改造ショップの詳細枠（1〜5行目）の表示文字列と prefix 幅をキャッシュ更新する（Issue #655）。
+         * 色は描画側で決定し、effects は可変リスト参照ではなく不変3フィールドをスナップショット保持する。
+         */
+        void updateDetailBox(float panelW, boolean showLine5, Item item, TextWidthMeasurer smallMeasurer) {
+            boolean customized = CustomShop.isCustomized(item);
+            if (detailValid
+                    && detailPanelW == panelW
+                    && detailShowLine5 == showLine5
+                    && detailKind == item.kind
+                    && detailEnhanceLevel == item.enhanceLevel
+                    && detailComboEffect == item.comboEffect
+                    && detailComboBonusPercent == item.comboBonusPercent
+                    && detailIsCustomized == customized
+                    && detailEffectsMatch(item.effects)) {
+                return;
+            }
+            detailValid = true;
+            detailPanelW = panelW;
+            detailShowLine5 = showLine5;
+            detailKind = item.kind;
+            detailEnhanceLevel = item.enhanceLevel;
+            detailComboEffect = item.comboEffect;
+            detailComboBonusPercent = item.comboBonusPercent;
+            detailIsCustomized = customized;
+            snapshotDetailEffects(item.effects);
+
+            float bw = panelW - MENU_PAD_X * 2f;
+            float maxW = bw - 24f;
+
+            // 1行目: 詳細 <アイテム名> (+ [魔改造済] 幅)
+            detailHeaderPrefix = Localization.t("custom.detail_header") + "  ";
+            detailHeaderPrefixWidth = smallMeasurer.measure(detailHeaderPrefix);
+            float nameMaxW = maxW - detailHeaderPrefixWidth - (customized ? 84f : 0f);
+            detailName = truncateToWidth(item.kind.label(), nameMaxW, smallMeasurer);
+
+            // 2行目: カテゴリ・性能・強化値
+            String statsLine;
+            if (item.kind.type == Item.Type.WEAPON) {
+                statsLine = item.kind.category().label() + "  ATK +" + item.effectiveAttackBonus()
+                        + "  " + Localization.t("custom.detail_enhance", Item.formatEnhanceSigned(item.enhanceLevel));
+            } else if (item.kind.type == Item.Type.ARMOR) {
+                statsLine = item.kind.category().label() + "  DEF +" + item.effectiveDefenseBonus()
+                        + "  " + Localization.t("custom.detail_enhance", Item.formatEnhanceSigned(item.enhanceLevel));
+            } else {
+                statsLine = item.kind.category().label() + "  " + formatInventoryEffectLine(item);
+            }
+            detailStatsLine = truncateToWidth(statsLine, maxW, smallMeasurer);
+
+            // 3行目: 付与効果
+            String fxStr = item.effects.isEmpty()
+                    ? Localization.t("custom.detail_none")
+                    : CustomShop.formatEffectList(item.effects);
+            String effectsLine = Localization.t("custom.detail_effects", fxStr);
+            detailEffectsLine = truncateToWidth(effectsLine, maxW, smallMeasurer);
+
+            // 4行目: 合成効果（あれば効果名＋発動率＋説明）
+            if (item.comboEffect != null) {
+                String comboInfo = Localization.t("custom.detail_combo",
+                        item.comboEffect.labelWithRate(item.comboBonusPercent))
+                        + "  " + item.comboEffect.description();
+                detailComboLine = truncateToWidth(comboInfo, maxW, smallMeasurer);
+            } else {
+                String comboNone = Localization.t("custom.detail_combo", Localization.t("custom.detail_none"));
+                detailComboLine = truncateToWidth(comboNone, maxW, smallMeasurer);
+            }
+
+            // 5行目: 説明・メタ情報（高さに余裕がある場合）
+            if (showLine5) {
+                String meta = (item.kind.type == Item.Type.WEAPON || item.kind.type == Item.Type.ARMOR)
+                        ? formatInventoryEffectLine(item) + "  " + formatInventoryMetaLine(item)
+                        : formatInventoryMetaLine(item);
+                detailMetaLine = truncateToWidth(meta, maxW, smallMeasurer);
+            } else {
+                detailMetaLine = "";
+            }
         }
     }
 
@@ -4990,67 +5124,42 @@ final class MallOverlayRenderer {
         float bx = x0 + MENU_PAD_X;
         float bw = panelW - MENU_PAD_X * 2f;
         float tx = bx + 12f;
-        float maxW = bw - 24f;
         float topY = boxBottom + boxH - 10f;
+        float line5Y = topY - 96f;
+        boolean showLine5 = (line5Y - 14f >= boxBottom);
+
+        customShopCache.updateAssets(Localization.getLanguage(), smallFont);
+        customShopCache.updateDetailBox(panelW, showLine5, item, smallMeasurer);
 
         // 1行目: 詳細 <アイテム名> + [魔改造済]
-        String headerPrefix = Localization.t("custom.detail_header") + "  ";
-        float prefixW = smallMeasurer.measure(headerPrefix);
-        float nameMaxW = maxW - prefixW - (CustomShop.isCustomized(item) ? 84f : 0f);
+        boolean customized = CustomShop.isCustomized(item);
         smallFont.setColor(UiTheme.GOLD_TEXT);
-        smallFont.draw(batch, headerPrefix, tx, topY);
+        smallFont.draw(batch, customShopCache.detailHeaderPrefix, tx, topY);
         smallFont.setColor(UiTheme.TEXT_PRIMARY);
-        smallFont.draw(batch, truncateToWidth(item.kind.label(), nameMaxW, smallMeasurer), tx + prefixW, topY);
-        if (CustomShop.isCustomized(item)) {
+        smallFont.draw(batch, customShopCache.detailName, tx + customShopCache.detailHeaderPrefixWidth, topY);
+        if (customized) {
             drawCustomizedBadgeText(bx + bw - 10f, boxBottom + boxH - 18f, 76f);
         }
 
         // 2行目: カテゴリ・性能・強化値
         float line2Y = topY - 24f;
-        String statsLine;
-        if (item.kind.type == Item.Type.WEAPON) {
-            statsLine = item.kind.category().label() + "  ATK +" + item.effectiveAttackBonus()
-                    + "  " + Localization.t("custom.detail_enhance", Item.formatEnhanceSigned(item.enhanceLevel));
-        } else if (item.kind.type == Item.Type.ARMOR) {
-            statsLine = item.kind.category().label() + "  DEF +" + item.effectiveDefenseBonus()
-                    + "  " + Localization.t("custom.detail_enhance", Item.formatEnhanceSigned(item.enhanceLevel));
-        } else {
-            statsLine = item.kind.category().label() + "  " + formatInventoryEffectLine(item);
-        }
         smallFont.setColor(item.enhanceLevel < 0 ? UiTheme.DANGER_TEXT : UiTheme.TEXT_SECONDARY);
-        smallFont.draw(batch, truncateToWidth(statsLine, maxW, smallMeasurer), tx, line2Y);
+        smallFont.draw(batch, customShopCache.detailStatsLine, tx, line2Y);
 
         // 3行目: 付与効果
         float line3Y = topY - 48f;
-        String fxStr = item.effects.isEmpty()
-                ? Localization.t("custom.detail_none")
-                : CustomShop.formatEffectList(item.effects);
-        String effectsLine = Localization.t("custom.detail_effects", fxStr);
         smallFont.setColor(item.effects.isEmpty() ? UiTheme.TEXT_MUTED : UiTheme.TEXT_SECONDARY);
-        smallFont.draw(batch, truncateToWidth(effectsLine, maxW, smallMeasurer), tx, line3Y);
+        smallFont.draw(batch, customShopCache.detailEffectsLine, tx, line3Y);
 
         // 4行目: 合成効果（あれば効果名＋発動率＋説明）
         float line4Y = topY - 72f;
-        if (item.comboEffect != null) {
-            String comboInfo = Localization.t("custom.detail_combo",
-                    item.comboEffect.labelWithRate(item.comboBonusPercent))
-                    + "  " + item.comboEffect.description();
-            smallFont.setColor(UiTheme.WARNING_TEXT);
-            smallFont.draw(batch, truncateToWidth(comboInfo, maxW, smallMeasurer), tx, line4Y);
-        } else {
-            String comboNone = Localization.t("custom.detail_combo", Localization.t("custom.detail_none"));
-            smallFont.setColor(UiTheme.TEXT_MUTED);
-            smallFont.draw(batch, truncateToWidth(comboNone, maxW, smallMeasurer), tx, line4Y);
-        }
+        smallFont.setColor(item.comboEffect != null ? UiTheme.WARNING_TEXT : UiTheme.TEXT_MUTED);
+        smallFont.draw(batch, customShopCache.detailComboLine, tx, line4Y);
 
         // 5行目: 説明・メタ情報（高さに余裕がある場合）
-        float line5Y = topY - 96f;
-        if (line5Y - 14f >= boxBottom) {
-            String meta = (item.kind.type == Item.Type.WEAPON || item.kind.type == Item.Type.ARMOR)
-                    ? formatInventoryEffectLine(item) + "  " + formatInventoryMetaLine(item)
-                    : formatInventoryMetaLine(item);
+        if (showLine5) {
             smallFont.setColor(UiTheme.TEXT_META);
-            smallFont.draw(batch, truncateToWidth(meta, maxW, smallMeasurer), tx, line5Y);
+            smallFont.draw(batch, customShopCache.detailMetaLine, tx, line5Y);
         }
     }
 
