@@ -12880,9 +12880,38 @@ public class MallScreen implements Screen, InputProcessor {
         batch.setColor(1f, 1f, 1f, 1f);
     }
 
+    private final SwitchFloorLabelCache switchFloorLabelCache = new SwitchFloorLabelCache();
+
+    /** スイッチ床の「？」記号の幅・高さをフォント参照ごとにキャッシュする（Issue #692）。 */
+    static final class SwitchFloorLabelCache {
+        private BitmapFont cachedFont;
+        private float width;
+        private float height;
+        private boolean valid;
+
+        void ensureMeasured(BitmapFont font, GlyphLayout layout) {
+            if (valid && cachedFont == font) {
+                return;
+            }
+            layout.setText(font, "?");
+            cachedFont = font;
+            width = layout.width;
+            height = layout.height;
+            valid = true;
+        }
+
+        float width() {
+            return width;
+        }
+
+        float height() {
+            return height;
+        }
+    }
+
     /** スイッチ床の「？」記号をまとめて描画する（フォントテクスチャ切替を1回に集約）。 */
     private void drawSwitchFloorLabels(int x0, int x1, int y0, int y1) {
-        boolean layoutReady = false;
+        boolean colorReady = false;
         for (int i = 0; i < floor.gimmicks.size(); i++) {
             Floor.Gimmick gimmick = floor.gimmicks.get(i);
             if (!gimmick.active || gimmick.kind != Floor.GimmickKind.SWITCH) {
@@ -12897,13 +12926,13 @@ public class MallScreen implements Screen, InputProcessor {
                     || floor.isInUnenteredRoom(x, y) || !floor.visited[x][y]) {
                 continue;
             }
-            if (!layoutReady) {
-                layout.setText(font, "?");
+            if (!colorReady) {
+                switchFloorLabelCache.ensureMeasured(font, layout);
                 font.setColor(Color.WHITE);
-                layoutReady = true;
+                colorReady = true;
             }
-            font.draw(batch, "?", tileX(x) - layout.width / 2f,
-                    tileY(y) + layout.height / 2f);
+            font.draw(batch, "?", tileX(x) - switchFloorLabelCache.width() / 2f,
+                    tileY(y) + switchFloorLabelCache.height() / 2f);
         }
     }
 
