@@ -3369,6 +3369,7 @@ public class MallScreen implements Screen, InputProcessor {
                     e.ry = e.y;
                     e.vx = 0f;
                     e.vy = 0f;
+                    e.renderWaypoints.clear();
                     if (visible) {
                         setMessage(Localization.t("msg.gimmick_warp_enemy", e.label()));
                     }
@@ -4047,9 +4048,14 @@ public class MallScreen implements Screen, InputProcessor {
                     break;
                 }
             }
-            if (moved > 0 && !gimmickTriggered
-                    && target.isAlive() && enemies.contains(target)) {
-                setMessage(Localization.t("msg.knocked_back", target.label(), moved));
+            if (moved > 0 && target.isAlive() && enemies.contains(target)) {
+                if (!gimmickTriggered) {
+                    setMessage(Localization.t("msg.knocked_back", target.label(), moved));
+                }
+                if (Math.abs(target.rx - target.x) > 0.001f
+                        || Math.abs(target.ry - target.y) > 0.001f) {
+                    enqueueRenderWaypoint(target.renderWaypoints, target.x, target.y);
+                }
             }
         }
         if (gameOver) {
@@ -4057,6 +4063,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
         turn++;
         enemyTurn();
+        if (target != null && target.isAlive() && enemies.contains(target)
+                && !target.renderWaypoints.isEmpty()) {
+            enqueueRenderWaypoint(target.renderWaypoints, target.x, target.y);
+        }
         return true;
     }
 
@@ -5722,6 +5732,7 @@ public class MallScreen implements Screen, InputProcessor {
             e.ry = e.y;
             e.vx = 0f;
             e.vy = 0f;
+            e.renderWaypoints.clear();
         }
         return moved;
     }
@@ -8202,6 +8213,7 @@ public class MallScreen implements Screen, InputProcessor {
         e.ry = e.y;
         e.vx = 0f;
         e.vy = 0f;
+        e.renderWaypoints.clear();
         e.stopFleeing();
         if (wasVisible) {
             setMessage(Localization.t("msg.thief_warped", e.label()));
@@ -14836,11 +14848,7 @@ public class MallScreen implements Screen, InputProcessor {
         }
         for (int i = 0; i < enemies.size(); i++) {
             Enemy e = enemies.get(i);
-            smoothMove(e.rx, e.ry, e.vx, e.vy, e.x, e.y, delta);
-            e.rx = smoothOut[0];
-            e.ry = smoothOut[1];
-            e.vx = smoothOut[2];
-            e.vy = smoothOut[3];
+            updateEnemyRenderPosition(e, delta);
             if (e.lungeTimer > 0) {
                 e.lungeTimer -= delta;
             }
@@ -14860,6 +14868,38 @@ public class MallScreen implements Screen, InputProcessor {
                 heroAction = null;
             }
         }
+    }
+
+    /** 敵の描画補間位置を更新する。
+     * 体当たりの押し下げ→戻り等で {@link Enemy#renderWaypoints} がある場合は
+     * 経由点を順に高速補間し、空になったら通常補間へ戻る（Issue #719）。 */
+    void updateEnemyRenderPosition(Enemy e, float delta) {
+        if (!e.renderWaypoints.isEmpty()) {
+            int[] wp = e.renderWaypoints.get(0);
+            boolean brakeAtTarget = e.renderWaypoints.size() <= 1;
+            float fastDelta = Math.min(0.05f, delta * 2.5f);
+            smoothMove(e.rx, e.ry, e.vx, e.vy, wp[0], wp[1], fastDelta, brakeAtTarget);
+            e.rx = smoothOut[0];
+            e.ry = smoothOut[1];
+            e.vx = smoothOut[2];
+            e.vy = smoothOut[3];
+            if (Math.abs(e.rx - wp[0]) < 0.02f && Math.abs(e.ry - wp[1]) < 0.02f) {
+                e.rx = wp[0];
+                e.ry = wp[1];
+                e.renderWaypoints.remove(0);
+                if (!e.renderWaypoints.isEmpty()) {
+                    // 折り返し時に壁側へオーバーシュートしないよう速度をリセットする。
+                    e.vx = 0f;
+                    e.vy = 0f;
+                }
+            }
+            return;
+        }
+        smoothMove(e.rx, e.ry, e.vx, e.vy, e.x, e.y, delta);
+        e.rx = smoothOut[0];
+        e.ry = smoothOut[1];
+        e.vx = smoothOut[2];
+        e.vy = smoothOut[3];
     }
 
     /** 残り移動ベクトル (dx, dy) に応じた最高移動速度（タイル/秒）を返す（Issue #252）。

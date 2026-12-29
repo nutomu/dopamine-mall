@@ -120,4 +120,45 @@ public class MoveSpeedTest {
         assertEquals(11, screen.playerRenderWaypoints.get(0)[0]);
         assertEquals(10, screen.playerRenderWaypoints.get(0)[1]);
     }
+
+    @Test
+    public void enemyKnockbackWaypointsAnimatePushThenReturn() {
+        // 体当たりで (5,5) -> (6,5) へ押し下げ後、同一フレームで (5,5) へ戻っても
+        // 描画上は押し下げ先へ弾き飛んでから元の位置へ戻る（Issue #719）。
+        MallScreen screen = new MallScreen(null);
+        Enemy e = new Enemy(Enemy.Kind.DOPAKID_MALE, 5, 5, 1, false);
+        MallScreen.enqueueRenderWaypoint(e.renderWaypoints, 6, 5);
+        MallScreen.enqueueRenderWaypoint(e.renderWaypoints, 5, 5);
+        assertEquals(2, e.renderWaypoints.size());
+
+        float maxRx = e.rx;
+        for (int i = 0; i < 40; i++) {
+            screen.updateEnemyRenderPosition(e, 0.016f);
+            if (e.rx > maxRx) {
+                maxRx = e.rx;
+            }
+            assertTrue("should not overshoot past knockback tile", e.rx <= 6.001f);
+        }
+        assertTrue("enemy should visibly move to knockback tile before returning", maxRx >= 5.95f);
+        assertTrue("waypoints should be drained after push and return", e.renderWaypoints.isEmpty());
+        assertEquals("enemy should return to logical x", 5f, e.rx, 0.02f);
+        assertEquals("enemy should remain on logical y", 5f, e.ry, 0.001f);
+    }
+
+    @Test
+    public void enemyKnockbackSingleWaypointMovesOnceWhenNotReturning() {
+        // 押し下げ先で止まった場合は 1 段の補間で押し下げ先へ移動する（Issue #719）。
+        MallScreen screen = new MallScreen(null);
+        Enemy e = new Enemy(Enemy.Kind.DOPAKID_MALE, 5, 5, 1, false);
+        e.x = 7;
+        MallScreen.enqueueRenderWaypoint(e.renderWaypoints, 7, 5);
+        assertEquals(1, e.renderWaypoints.size());
+
+        for (int i = 0; i < 40; i++) {
+            screen.updateEnemyRenderPosition(e, 0.016f);
+        }
+        assertTrue("single waypoint should be cleared on arrival", e.renderWaypoints.isEmpty());
+        assertEquals(7f, e.rx, 0.02f);
+        assertEquals(5f, e.ry, 0.001f);
+    }
 }

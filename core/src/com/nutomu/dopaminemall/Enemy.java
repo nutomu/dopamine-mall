@@ -614,6 +614,8 @@ public class Enemy {
     /** 描画補間の速度（タイル/秒）。速度を連続的に変えて滑らかに動かす。 */
     public float vx;
     public float vy;
+    /** 押し下げ→戻りなど、同一フレーム内で連続移動した際の描画専用経由点（論理座標には影響しない）。 */
+    public final List<int[]> renderWaypoints = new ArrayList<int[]>();
     /** 向き（0=南、1=南西、2=西、3=北西、4=北、5=北東、6=東、7=南東）。 */
     public int facing = 0;
     /** 攻撃時の突進アニメーション（0 なら攻撃中でない）。 */
