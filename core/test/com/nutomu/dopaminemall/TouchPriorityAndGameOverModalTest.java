@@ -134,6 +134,7 @@ public class TouchPriorityAndGameOverModalTest {
         MallScreen screen = new MallScreen(null);
         screen.titleScreen = false;
         screen.gameOver = true;
+        screen.gameOverOverlayShown = true;
         screen.showSkills = true;
         screen.showLog = true;
 
@@ -213,17 +214,32 @@ public class TouchPriorityAndGameOverModalTest {
 
             tapScreen.triggerGameOver();
             assertTrue(modal + " で triggerGameOver() 後に gameOver=true になること", tapScreen.gameOver);
+            // 入力ロック中は誤スキップされずオーバーレイ未表示のまま維持されること（Issue #710）
+            assertTrue(modal + " でロック中タップが消費されること", tapScreen.touchDown(100, 100, 0, 0));
+            assertFalse(modal + " でロック中はタイトルへ戻らないこと", tapScreen.titleScreen);
+            assertFalse(modal + " でロック中はオーバーレイへ遷移しないこと", tapScreen.gameOverOverlayShown);
+            // ロック解除後の1回目タップでオーバーレイ表示、2回目タップでタイトルへ戻れること
+            tapScreen.gameOverElapsed = MallScreen.GAME_OVER_INPUT_LOCK_SECONDS;
+            assertTrue(modal + " でロック解除後のタップが受理されること", tapScreen.touchDown(100, 100, 0, 0));
+            assertTrue(modal + " で1回目タップ後にオーバーレイ表示になること", tapScreen.gameOverOverlayShown);
+            assertFalse(modal + " で1回目タップ後はまだタイトルへ戻らないこと", tapScreen.titleScreen);
             assertTrue(modal + " でゲームオーバータップが受理されること", tapScreen.touchDown(100, 100, 0, 0));
             assertTrue(modal + " から死亡後、タップでタイトルへ戻れること", tapScreen.titleScreen);
             assertFalse(modal + " からタイトル復帰後に gameOver=false になること", tapScreen.gameOver);
 
-            // 2. キー入力（Enter）でもタイトルへ戻れること
+            // 2. キー入力（Enter）でもロック解除後2回でタイトルへ戻れること
             MallScreen keyScreen = new MallScreen(null);
             keyScreen.titleScreen = false;
             keyScreen.gameOver = false;
             openModal(keyScreen, modal);
 
             keyScreen.triggerGameOver();
+            keyScreen.gameOverElapsed = MallScreen.GAME_OVER_INPUT_LOCK_SECONDS;
+            assertTrue(modal + " でロック解除後の Enter キーが受理されること",
+                    keyScreen.keyDown(Input.Keys.ENTER));
+            assertTrue(modal + " で1回目 Enter 後にオーバーレイ表示になること", keyScreen.gameOverOverlayShown);
+            assertFalse(modal + " で1回目 Enter 後はまだタイトルへ戻らないこと", keyScreen.titleScreen);
+            keyScreen.keyUp(Input.Keys.ENTER);
             assertTrue(modal + " でゲームオーバー Enter キーが受理されること",
                     keyScreen.keyDown(Input.Keys.ENTER));
             assertTrue(modal + " から死亡後、Enter キーでタイトルへ戻れること", keyScreen.titleScreen);

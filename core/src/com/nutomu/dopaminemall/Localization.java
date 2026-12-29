@@ -983,6 +983,15 @@ public final class Localization {
                 "持ち物がいっぱい！装備を交換できない。");
         put("msg.hit_by", "%s hit you for %d dmg!", "%sの攻撃！%d ダメージ！");
         put("msg.game_over", "GAME OVER...", "ゲームオーバー…");
+        put("over.cause.someone", "An enemy", "敵");
+        put("over.cause.enemy_attack", "Defeated by %s (%d dmg)", "%sの攻撃で倒れた（%dダメージ）");
+        put("over.cause.confused_enemy_attack", "Defeated by confused %s (%d dmg)", "混乱した%sの攻撃で倒れた（%dダメージ）");
+        put("over.cause.medal_throw", "Defeated by %s's medal throw (%d dmg)", "%sのメダル投げで倒れた（%dダメージ）");
+        put("over.cause.lightning", "Defeated by %s's lightning (%d dmg)", "%sの雷撃で倒れた（%dダメージ）");
+        put("over.cause.landmine", "Defeated by a landmine blast (%d dmg)", "地雷の爆発で倒れた（%dダメージ）");
+        put("over.cause.poison", "Succumbed to poison (%d dmg)", "毒で倒れた（%dダメージ）");
+        put("over.cause.dopamine_depleted", "Collapsed from 0%% dopamine (%d dmg)", "ドーパミン切れで倒れた（%dダメージ）");
+        put("over.cause.unknown", "Defeated", "力尽きた");
         put("msg.dp_not_enough", "Not enough dopamine!", "ドーパミンが足りない！");
         put("msg.knocked_back", "%s was knocked back %d tiles!", "%sは %d マス飛んだ！");
         put("msg.no_enemy_ahead", "No enemy ahead!", "目の前に敵はいない。");

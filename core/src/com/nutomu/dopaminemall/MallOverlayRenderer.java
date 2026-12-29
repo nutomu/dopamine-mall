@@ -125,6 +125,9 @@ final class MallOverlayRenderer {
     static final float GAME_OVER_LINE_G = 0.18f;
     static final float GAME_OVER_LINE_B = 0.20f;
     static final float GAME_OVER_LINE_MAX_ALPHA = 0.90f;
+    static final float GAME_OVER_CAUSE_OFFSET_Y = 140f;
+    static final float GAME_OVER_CAUSE_MAX_WIDTH = 860f;
+    static final float GAME_OVER_CAUSE_SCALE = 1.0f;
     static final float GAME_OVER_STATS_WIDTH = 780f;
     static final float GAME_OVER_STATS_OFFSET_Y = 82f;
     static final float GAME_OVER_STAT_LABEL_SCALE = 1.0f;
@@ -1962,6 +1965,13 @@ final class MallOverlayRenderer {
         float titleHeight;
         float titleTrackedWidth;
 
+        private boolean causeValid;
+        private GameOverCause lastCause;
+        private String lastCauseSource;
+        private int lastCauseDamage;
+        String causeText = "";
+        float causeWidth;
+
         private boolean statsLabelsValid;
         final String[] statLabels = new String[STAT_COUNT];
         final float[] statLabelWidths = new float[STAT_COUNT];
@@ -2035,6 +2045,7 @@ final class MallOverlayRenderer {
 
                 if (langChanged) {
                     titleValid = false;
+                    causeValid = false;
                     statsLabelsValid = false;
                     statsValuesValid = false;
                     gainedValid = false;
@@ -2047,6 +2058,7 @@ final class MallOverlayRenderer {
                         statsLabelsValid = false;
                     }
                     if (hudChanged) {
+                        causeValid = false;
                         statsValuesValid = false;
                         gainedValid = false;
                         promptValid = false;
@@ -2066,6 +2078,25 @@ final class MallOverlayRenderer {
             titleHeight = titleMeasureOut[0];
             titleTrackedWidth = titleMeasureOut[1];
             titleValid = true;
+        }
+
+        void updateCause(GameOverCause cause, String sourceName, int damage,
+                         TextWidthMeasurer causeMeasurer) {
+            GameOverCause safeCause = (cause != null) ? cause : GameOverCause.UNKNOWN;
+            String safeSource = (sourceName != null) ? sourceName : "";
+            if (causeValid
+                    && lastCause == safeCause
+                    && lastCauseDamage == damage
+                    && safeSource.equals(lastCauseSource)) {
+                return;
+            }
+            String raw = safeCause.format(safeSource, damage);
+            causeText = truncateToWidth(raw, GAME_OVER_CAUSE_MAX_WIDTH, causeMeasurer);
+            causeWidth = causeMeasurer.measure(causeText);
+            lastCause = safeCause;
+            lastCauseSource = safeSource;
+            lastCauseDamage = damage;
+            causeValid = true;
         }
 
         void updateStatsLabels(TextWidthMeasurer labelMeasurer) {
@@ -8224,6 +8255,14 @@ final class MallOverlayRenderer {
      */
     void drawGameOver(int floorNumber, int turn, int defeats, int playerGold,
                       RunRecord runRecord, float elapsed) {
+        drawGameOver(floorNumber, turn, defeats, playerGold, runRecord, elapsed,
+                GameOverCause.UNKNOWN, "", 0);
+    }
+
+    /** ゲームオーバー画面（死因表示付き、Issue #289 / #710）。 */
+    void drawGameOver(int floorNumber, int turn, int defeats, int playerGold,
+                      RunRecord runRecord, float elapsed,
+                      GameOverCause cause, String causeSource, int causeDamage) {
         float cx = camera.position.x;
         float cy = camera.position.y;
         float contentAlpha = gameOverContentAlpha(elapsed);
@@ -8298,6 +8337,21 @@ final class MallOverlayRenderer {
             } finally {
                 titleFont.getData().setScale(baseTitleScaleX, baseTitleScaleY);
                 titleFont.setColor(Color.WHITE);
+            }
+
+            // 1.5. 死因表示（赤いライン直下・戦績4項目の上、Issue #710）
+            try {
+                hudFont.getData().setScale(
+                        baseHudScaleX * GAME_OVER_CAUSE_SCALE,
+                        baseHudScaleY * GAME_OVER_CAUSE_SCALE);
+                gameOverCache.updateCause(cause, causeSource, causeDamage, fontWidthMeasurer(hudFont));
+                hudFont.setColor(UiTheme.TEXT_SECONDARY.r, UiTheme.TEXT_SECONDARY.g,
+                        UiTheme.TEXT_SECONDARY.b, contentAlpha);
+                hudFont.draw(batch, gameOverCache.causeText,
+                        cx - gameOverCache.causeWidth * 0.5f, cy + GAME_OVER_CAUSE_OFFSET_Y);
+            } finally {
+                hudFont.getData().setScale(baseHudScaleX, baseHudScaleY);
+                hudFont.setColor(Color.WHITE);
             }
 
             // 2. 戦績4項目を横並び表示（到達フロア / ターン / 討伐数 / 所持金）

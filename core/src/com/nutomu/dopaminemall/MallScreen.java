@@ -738,7 +738,14 @@ public class MallScreen implements Screen, InputProcessor {
     /** 1挑戦の戦績・初達成記録とアイテム永続初入手記録（Issue #289）。 */
     final RunRecord runRecord = new RunRecord();
     /** ゲームオーバー画面の経過秒数（フェードイン・プロンプト演出用、Issue #289）。 */
+    static final float GAME_OVER_HOLD_SECONDS = 1.2f;
+    static final float GAME_OVER_INPUT_LOCK_SECONDS = 0.5f;
     float gameOverElapsed = 0f;
+    float gameOverOverlayElapsed = 0f;
+    boolean gameOverOverlayShown = false;
+    GameOverCause gameOverCause = GameOverCause.UNKNOWN;
+    String gameOverSourceName = "";
+    int gameOverDamage = 0;
     /** 最小限のストーリー表示・既読管理（Issue #169）。 */
     final StoryManager storyManager = new StoryManager();
     /** このラン開始時に確定した称号（ラン途中の切り替えで最大HPが増減しないようにする）。 */
@@ -3453,7 +3460,7 @@ public class MallScreen implements Screen, InputProcessor {
             }
             recordEvent("damaged");
             if (playerHp <= 0) {
-                triggerGameOver();
+                triggerGameOver(GameOverCause.LANDMINE, "", damage);
             }
             playPlayerDamageSe();
         }
@@ -4156,18 +4163,29 @@ public class MallScreen implements Screen, InputProcessor {
         spriteDebug = false;
     }
 
-    /** ゲームオーバー状態へ遷移する共通処理（完全ブラックアウトの経過時間も初期化、Issue #289 / #352）。 */
+    /** ゲームオーバー状態へ遷移する共通処理（死因未指定時のフォールバック、Issue #289 / #352 / #710）。 */
     void triggerGameOver() {
+        triggerGameOver(GameOverCause.UNKNOWN, "", 0);
+    }
+
+    /** ゲームオーバー状態へ遷移する共通処理（死因・一拍置く待機を保持、Issue #710）。 */
+    void triggerGameOver(GameOverCause cause, String sourceName, int damage) {
         playerHp = 0;
         if (!gameOver) {
             gameOverElapsed = 0f;
+            gameOverOverlayElapsed = 0f;
+            gameOverOverlayShown = false;
+            gameOverCause = (cause != null) ? cause : GameOverCause.UNKNOWN;
+            gameOverSourceName = (sourceName != null) ? sourceName : "";
+            gameOverDamage = Math.max(0, damage);
         }
         gameOver = true;
-        flashTimer = 0f;
         closeAllModalsOnScreenReset();
         clearStoryStateOnScreenReset(true);
         encyclopedia.saveIfTitleStatsDirty();
-        setMessage(Localization.t("msg.game_over"));
+        if (gameOverCause == GameOverCause.UNKNOWN) {
+            setMessage(Localization.t("msg.game_over"));
+        }
         recordEvent("game_over");
     }
 
@@ -7255,7 +7273,7 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(armorPreComboMsg[0]);
             }
             if (playerHp <= 0) {
-                triggerGameOver();
+                triggerGameOver(GameOverCause.CONFUSED_ENEMY_ATTACK, e.label(), damage);
             }
             playPlayerDamageSe();
             applyArmorComboPostDamage(e, damage, true);
@@ -7329,7 +7347,7 @@ public class MallScreen implements Screen, InputProcessor {
             flash(1f, 0.9f, 0.25f);
             setMessage(Localization.t("msg.lightning_bolt", e.label(), dmg));
             if (playerHp <= 0) {
-                triggerGameOver();
+                triggerGameOver(GameOverCause.LIGHTNING, e.label(), dmg);
             } else if (playRng.nextDouble() < LIGHTNING_BOLT_PARALYSIS_CHANCE) {
                 applyStatusToPlayer(StatusEffect.Kind.PARALYSIS, 2,
                         Localization.t("msg.lightning_bolt_paralyze", e.label()));
@@ -7401,7 +7419,7 @@ public class MallScreen implements Screen, InputProcessor {
                 setMessage(armorPreComboMsg[0]);
             }
             if (playerHp <= 0) {
-                triggerGameOver();
+                triggerGameOver(GameOverCause.ENEMY_ATTACK, e.label(), damage);
             }
             playPlayerDamageSe();
             applyArmorComboPostDamage(e, damage, true);
@@ -7821,7 +7839,7 @@ public class MallScreen implements Screen, InputProcessor {
             setMessage(Localization.t("msg.status_poison_player", result.poisonDamage));
         }
         if (result.fatalPoison) {
-            triggerGameOver();
+            triggerGameOver(GameOverCause.POISON, "", result.poisonDamage);
             playGameOverSeIfNeeded();
             return;
         }
@@ -7872,7 +7890,7 @@ public class MallScreen implements Screen, InputProcessor {
                 playerHp -= DOPAMINE_ZERO_WALK_HP_LOSS;
                 encyclopedia.titleStats().onPlayerDamaged();
                 if (playerHp <= 0) {
-                    triggerGameOver();
+                    triggerGameOver(GameOverCause.DOPAMINE_DEPLETED, "", DOPAMINE_ZERO_WALK_HP_LOSS);
                     playGameOverSeIfNeeded();
                 }
             }
@@ -7989,7 +8007,7 @@ public class MallScreen implements Screen, InputProcessor {
             setMessage(armorPreComboMsg[0]);
         }
         if (playerHp <= 0) {
-            triggerGameOver();
+            triggerGameOver(GameOverCause.MEDAL_THROW, clerk.label(), damage);
         }
         playPlayerDamageSe();
         applyArmorComboPostDamage(clerk, damage, false);
@@ -8778,6 +8796,11 @@ public class MallScreen implements Screen, InputProcessor {
         pendingTurnAction = TURN_ACTION_OTHER;
         gameOver = false;
         gameOverElapsed = 0f;
+        gameOverOverlayElapsed = 0f;
+        gameOverOverlayShown = false;
+        gameOverCause = GameOverCause.UNKNOWN;
+        gameOverSourceName = "";
+        gameOverDamage = 0;
         if (goToTitle) {
             encyclopedia.titleStats().resetRunState();
         } else {
@@ -9210,6 +9233,14 @@ public class MallScreen implements Screen, InputProcessor {
                     || keycode == Input.Keys.M
                     || keycode == Input.Keys.BUTTON_A || keycode == Input.Keys.BUTTON_B
                     || keycode == Input.Keys.DPAD_CENTER || keycode == Input.Keys.CENTER) {
+                if (!gameOverOverlayShown) {
+                    if (gameOverElapsed >= GAME_OVER_INPUT_LOCK_SECONDS) {
+                        gameOverOverlayShown = true;
+                        gameOverOverlayElapsed = 0f;
+                        sfx.playSelect();
+                    }
+                    return true;
+                }
                 returnToTitle();
                 sfx.playSelect();
                 recordLastAction("return_to_title", true);
@@ -10345,6 +10376,11 @@ public class MallScreen implements Screen, InputProcessor {
         titleScreen = false;
         gameOver = false;
         gameOverElapsed = 0f;
+        gameOverOverlayElapsed = 0f;
+        gameOverOverlayShown = false;
+        gameOverCause = GameOverCause.UNKNOWN;
+        gameOverSourceName = "";
+        gameOverDamage = 0;
         runRecord.resetRun();
         showEncyclopedia = false;
         showLog = false;
@@ -10815,8 +10851,16 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return true;
         }
-        // ゲームオーバー画面：タップでタイトル画面へ戻る（Issue #289）。
+        // ゲームオーバー画面：タップでタイトル画面へ戻る（Issue #289 / #710）。
         if (gameOver) {
+            if (!gameOverOverlayShown) {
+                if (gameOverElapsed >= GAME_OVER_INPUT_LOCK_SECONDS) {
+                    gameOverOverlayShown = true;
+                    gameOverOverlayElapsed = 0f;
+                    sfx.playSelect();
+                }
+                return true;
+            }
             returnToTitle();
             sfx.playSelect();
             recordLastAction("return_to_title", true);
@@ -11377,14 +11421,24 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
 
-        // ゲームオーバー画面：完全ブラックアウトとし、ダンジョン・主人公・HUDは一切描画しない（Issue #289）。
+        // ゲームオーバー画面：致命傷直後は一拍だけ盤面・被ダメージ演出・メッセージを残し、
+        // その後は完全ブラックアウトして死因と戦績を表示する（Issue #289 / #710）。
         if (gameOver) {
-            gameOverElapsed += delta;
-            Gdx.gl.glClearColor(0f, 0f, 0f, 1f);
-            Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
-            drawGameOver();
-            drawGameOverOverlays(delta);
-            return;
+            if (!gameOverOverlayShown) {
+                gameOverElapsed += delta;
+                if (gameOverElapsed >= GAME_OVER_HOLD_SECONDS) {
+                    gameOverOverlayShown = true;
+                    gameOverOverlayElapsed = 0f;
+                }
+            }
+            if (gameOverOverlayShown) {
+                gameOverOverlayElapsed += delta;
+                Gdx.gl.glClearColor(0f, 0f, 0f, 1f);
+                Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+                drawGameOver();
+                drawGameOverOverlays(delta);
+                return;
+            }
         }
 
         // プレイ時間を計測する（ポーズ・デバッグ中は停止、タブ切替等の異常deltaは除外。Issue #326）。
@@ -15043,7 +15097,8 @@ public class MallScreen implements Screen, InputProcessor {
 
     private void drawGameOver() {
         overlayRenderer.drawGameOver(floorNumber, turn, runRecord.runDefeats(),
-                playerGold, runRecord, gameOverElapsed);
+                playerGold, runRecord, gameOverOverlayElapsed,
+                gameOverCause, gameOverSourceName, gameOverDamage);
     }
 
     private final MallOverlayRenderer.EnemyVisibility minimapEnemyVisibility =
