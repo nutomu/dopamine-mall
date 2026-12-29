@@ -9117,8 +9117,22 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_encyclopedia", true);
                 return true;
             }
-            if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A
-                    || keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
+            if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
+                moveEncyclopediaPage(-1);
+                sfx.playSelect();
+                recordLastAction("encyclopedia_page_prev", true);
+                return true;
+            }
+            if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
+                moveEncyclopediaPage(1);
+                sfx.playSelect();
+                recordLastAction("encyclopedia_page_next", true);
+                return true;
+            }
+            if (titleScreen && (keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y
+                    || keycode == Input.Keys.MEDIA_REWIND
+                    || keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U
+                    || keycode == Input.Keys.MEDIA_FAST_FORWARD)) {
                 encyclopediaTab = 1 - encyclopediaTab;
                 encyclopediaCursor = 0;
                 sfx.playSelect();
@@ -10269,6 +10283,24 @@ public class MallScreen implements Screen, InputProcessor {
         return false;
     }
 
+    /** 図鑑・称号のページ送り先カーソルを計算する（端でクランプ、循環なし。Issue #714）。 */
+    static int computeEncyclopediaPageCursor(int currentCursor, int pageDelta, int listSize, int pageRows) {
+        if (listSize <= 0) {
+            return 0;
+        }
+        int step = Math.max(1, pageRows);
+        int target = currentCursor + pageDelta * step;
+        return Math.max(0, Math.min(listSize - 1, target));
+    }
+
+    private void moveEncyclopediaPage(int pageDelta) {
+        int size = encyclopediaTab == 0
+                ? Encyclopedia.activeEnemyKinds().length
+                : encyclopedia.visibleTitles().size();
+        int pageRows = MallOverlayRenderer.encyclopediaVisibleRowsForTab(encyclopediaTab);
+        encyclopediaCursor = computeEncyclopediaPageCursor(encyclopediaCursor, pageDelta, size, pageRows);
+    }
+
     private void moveEncyclopediaCursor(int delta) {
         int size = encyclopediaTab == 0
                 ? Encyclopedia.activeEnemyKinds().length
@@ -10701,15 +10733,17 @@ public class MallScreen implements Screen, InputProcessor {
                 recordLastAction("close_encyclopedia", true);
                 return true;
             }
-            // ヘッダ行タップでタブ切替（各タブ枠タップはそのタブを直接選択、枠外ヘッダはトグル。Issue #227）
+            // ヘッダ行タップでタブ切替（タイトル画面のみ。Start/Xメニュー経由時はL1/R1に一本化。Issue #227 / #714）
             if (v.y >= y0 - 58f) {
-                int hitTab = MallOverlayRenderer.encyclopediaTabAtX(x0, v.x);
-                int nextTab = hitTab >= 0 ? hitTab : (1 - encyclopediaTab);
-                if (nextTab != encyclopediaTab) {
-                    encyclopediaTab = nextTab;
-                    encyclopediaCursor = 0;
-                    sfx.playSelect();
-                    recordLastAction("encyclopedia_tab", true);
+                if (titleScreen) {
+                    int hitTab = MallOverlayRenderer.encyclopediaTabAtX(x0, v.x);
+                    int nextTab = hitTab >= 0 ? hitTab : (1 - encyclopediaTab);
+                    if (nextTab != encyclopediaTab) {
+                        encyclopediaTab = nextTab;
+                        encyclopediaCursor = 0;
+                        sfx.playSelect();
+                        recordLastAction("encyclopedia_tab", true);
+                    }
                 }
                 return true;
             }
