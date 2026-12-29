@@ -1321,9 +1321,7 @@ public class Sprites {
      * アルバイトは通常モブ専用（PART_TIME_WORKER）、田中はボス専用（PART_TIMER）で分離済み。
      * バイトリーダー・副店長・店長はボス専用絵を持つ。社員／エリート社員は
      * 専用絵がまだないため社員の絵を仮に使う。
-     * 歪みドパガキ赤／黒（Issue #340）の専用ちび歩行アセット組み込み時は
-     * DISTORTED_DOPAKID_RED -> "distorted_dopakid_red"（原案再生成3版v1）、
-     * DISTORTED_DOPAKID_BLACK -> "distorted_dopakid_black"（原案再生成3版v2）へ割り当てる。 */
+     * 歪みドパガキ赤／黒は専用ちび歩行アセットを割り当てる。 */
     public String enemyChibiKey(Enemy.Kind kind, boolean isBoss) {
         return enemyChibiKeyStatic(kind, isBoss);
     }
@@ -1376,6 +1374,10 @@ public class Sprites {
                 return "manager";
             case SENTAI_HERO:
                 return "sentai_hero";
+            case DISTORTED_DOPAKID_RED:
+                return "distorted_dopakid_red";
+            case DISTORTED_DOPAKID_BLACK:
+                return "distorted_dopakid_black";
             case SENTAI_VILLAIN:
                 return "sentai_villain";
             case BEAR_MASCOT:
