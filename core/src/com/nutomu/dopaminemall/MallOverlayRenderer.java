@@ -967,7 +967,8 @@ final class MallOverlayRenderer {
     static final float ENCYCLOPEDIA_LINE_H = 34f;
     static final int ENCYCLOPEDIA_VISIBLE_ROWS = 13;
     static final float ENCYCLOPEDIA_HEADER_H = 58f;
-    static final float ENCYCLOPEDIA_BOTTOM_PAD = 22f;
+    static final float ENCYCLOPEDIA_BOTTOM_PAD = 46f;
+    static final float ENCYCLOPEDIA_FOOTER_H = 34f;
     /** 左ペイン（一覧）の幅（Issue #286）。 */
     static final float ENCYCLOPEDIA_LIST_W = 360f;
     static final float ENCYCLOPEDIA_RIGHT_PAD = 18f;
@@ -1035,7 +1036,7 @@ final class MallOverlayRenderer {
     /** 図鑑タブ右ペイン内の立ち絵枠矩形を返す（{x, bottomY, w, h}、Issue #286）。 */
     static float[] computeEncyclopediaArtRect(float panelX, float panelTopY, float panelH, float[] out) {
         float bodyTop = panelTopY - ENCYCLOPEDIA_HEADER_H;
-        float bodyBottom = panelTopY - panelH;
+        float bodyBottom = panelTopY - panelH + ENCYCLOPEDIA_FOOTER_H;
         float bodyH = bodyTop - bodyBottom;
         float artH = Math.min(ENCYCLOPEDIA_ART_BOX_H, Math.max(0f, bodyH - 28f));
         float artX = panelX + ENCYCLOPEDIA_LIST_W + ENCYCLOPEDIA_RIGHT_PAD;
@@ -1054,7 +1055,7 @@ final class MallOverlayRenderer {
         float infoX = artRight + ENCYCLOPEDIA_INFO_GAP;
         float infoRight = panelX + panelW - ENCYCLOPEDIA_RIGHT_PAD;
         float infoTopY = panelTopY - ENCYCLOPEDIA_HEADER_H - 24f;
-        float infoBottomY = panelTopY - panelH + 18f;
+        float infoBottomY = panelTopY - panelH + ENCYCLOPEDIA_FOOTER_H + 8f;
         out[0] = infoX;
         out[1] = infoTopY;
         out[2] = Math.max(0f, infoRight - infoX);
@@ -1109,6 +1110,16 @@ final class MallOverlayRenderer {
      * 図鑑・称号の統合オーバーレイ描画（タブ切替、Issue #150 / #182 / #286）。
      * tab == 0: 図鑑（左一覧・右スプラッシュ＋段階別詳細）、tab == 1: 称号（達成率解放＋装備切替）。
      */
+    /** スクロール可能な一覧で上方向（前の項目）へ移動できるか（Issue #714）。 */
+    static boolean canScrollUp(int windowStart) {
+        return windowStart > 0;
+    }
+
+    /** スクロール可能な一覧で下方向（次の項目）へ移動できるか（Issue #714）。 */
+    static boolean canScrollDown(int windowStart, int visibleRows, int totalSize) {
+        return windowStart + visibleRows < totalSize;
+    }
+
     /** タブごとの図鑑・称号一覧の表示行数（称号タブは列見出し＋下部サマリーのため2行余裕を持つ、Issue #265 / #446）。 */
     static int encyclopediaVisibleRowsForTab(int tab) {
         return tab == 0 ? ENCYCLOPEDIA_VISIBLE_ROWS : Math.max(1, ENCYCLOPEDIA_VISIBLE_ROWS - 2);
@@ -1163,7 +1174,10 @@ final class MallOverlayRenderer {
         BitmapFont smallFont = Fonts.hudSmallFont;
         float[] artRect = computeEncyclopediaArtRect(x0, y0, panelH, encyclopediaArtRect);
         float[] infoRect = computeEncyclopediaInfoRect(x0, y0, panelW, panelH, encyclopediaInfoRect);
-        float titleNoteDividerY = y0 - panelH + 48f;
+        float titleNoteDividerY = y0 - panelH + ENCYCLOPEDIA_FOOTER_H + 38f;
+        float footerDividerY = y0 - panelH + ENCYCLOPEDIA_FOOTER_H;
+        boolean canUp = canScrollUp(windowStart);
+        boolean canDown = canScrollDown(windowStart, maxRows, listSize);
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -1171,13 +1185,17 @@ final class MallOverlayRenderer {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG);
         UiTheme.drawDivider(shapes, x0, panelW, y0 - ENCYCLOPEDIA_HEADER_H);
+        UiTheme.drawDivider(shapes, x0, panelW, footerDividerY);
         int activeEncTab = (tab == 1) ? 1 : 0;
-        float activeTabX = encyclopediaTabX(x0, activeEncTab);
-        UiTheme.drawActiveTabHighlight(shapes, activeTabX, y0 - 55f, ENCYCLOPEDIA_TAB_W, 49f);
+        if (!inDungeon) {
+            float activeTabX = encyclopediaTabX(x0, activeEncTab);
+            UiTheme.drawActiveTabHighlight(shapes, activeTabX, y0 - 55f, ENCYCLOPEDIA_TAB_W, 49f);
+        }
 
         if (tab == 0) {
             // 左右ペイン区切り線
-            UiTheme.drawVerticalDivider(shapes, x0 + ENCYCLOPEDIA_LIST_W, y0 - panelH, panelH - ENCYCLOPEDIA_HEADER_H);
+            UiTheme.drawVerticalDivider(shapes, x0 + ENCYCLOPEDIA_LIST_W, footerDividerY,
+                    panelH - ENCYCLOPEDIA_HEADER_H - ENCYCLOPEDIA_FOOTER_H);
             // 立ち絵枠（黒シルエットの視認性を確保する薄スレート背景）
             shapes.setColor(ENCYCLOPEDIA_ART_BG_R, ENCYCLOPEDIA_ART_BG_G,
                     ENCYCLOPEDIA_ART_BG_B, ENCYCLOPEDIA_ART_BG_A);
@@ -1201,6 +1219,28 @@ final class MallOverlayRenderer {
             drawSelectionCursor(x0 + MENU_PAD_X, selectionRowCenterY(selBaseline, capH),
                     MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
         }
+        // スクロール可能方向の三角形示唆（▲▼：一覧端、◀▶：ページ送り可能時、Issue #714）
+        if (canUp || canDown) {
+            float triX = (tab == 0) ? (x0 + ENCYCLOPEDIA_LIST_W - 14f) : (x0 + panelW - 18f);
+            float upTriY = (tab == 0)
+                    ? (y0 - ENCYCLOPEDIA_HEADER_H - 12f)
+                    : (y0 - ENCYCLOPEDIA_HEADER_H - TITLE_TABLE_HEADER_H - 12f);
+            float downTriY = (tab == 0) ? (footerDividerY + 12f) : (titleNoteDividerY + 12f);
+            shapes.setColor(UiTheme.TEXT_HEADER_INFO);
+            if (canUp) {
+                drawDirectionTriangle(triX, upTriY, 5.5f, QuickActionSelector.DIR_UP);
+            }
+            if (canDown) {
+                drawDirectionTriangle(triX, downTriY, 5.5f, QuickActionSelector.DIR_DOWN);
+            }
+            float pageTriY = y0 - panelH + ENCYCLOPEDIA_FOOTER_H * 0.5f;
+            if (canUp) {
+                drawDirectionTriangle(x0 + panelW - MENU_PAD_X - 24f, pageTriY, 5.5f, QuickActionSelector.DIR_LEFT);
+            }
+            if (canDown) {
+                drawDirectionTriangle(x0 + panelW - MENU_PAD_X - 8f, pageTriY, 5.5f, QuickActionSelector.DIR_RIGHT);
+            }
+        }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
@@ -1210,12 +1250,18 @@ final class MallOverlayRenderer {
         TextWidthMeasurer hudMeasurer = fontWidthMeasurer(hudFont);
         encyclopediaCache.updateTabs(hudMeasurer);
         float tabTextY = (y0 - 55f) + 49f / 2f + hudFont.getCapHeight() / 2f;
-        for (int i = 0; i < ENCYCLOPEDIA_TAB_COUNT; i++) {
-            float tx = encyclopediaTabX(x0, i);
-            String tabLabel = encyclopediaCache.tabLabels[i];
-            float lx = tx + (ENCYCLOPEDIA_TAB_W - encyclopediaCache.tabWidths[i]) / 2f;
-            hudFont.setColor(i == activeEncTab ? UiTheme.TAB_ACTIVE_TEXT : UiTheme.TEXT_MUTED);
-            hudFont.draw(batch, tabLabel, lx, tabTextY);
+        if (inDungeon) {
+            // Start/Xメニュー経由時はダイアログ内サブタブを非表示にし、L1/R1に一本化する（Issue #714）
+            hudFont.setColor(UiTheme.SELECT_TEXT);
+            hudFont.draw(batch, encyclopediaCache.tabLabels[activeEncTab], x0 + MENU_PAD_X, tabTextY);
+        } else {
+            for (int i = 0; i < ENCYCLOPEDIA_TAB_COUNT; i++) {
+                float tx = encyclopediaTabX(x0, i);
+                String tabLabel = encyclopediaCache.tabLabels[i];
+                float lx = tx + (ENCYCLOPEDIA_TAB_W - encyclopediaCache.tabWidths[i]) / 2f;
+                hudFont.setColor(i == activeEncTab ? UiTheme.TAB_ACTIVE_TEXT : UiTheme.TEXT_MUTED);
+                hudFont.draw(batch, tabLabel, lx, tabTextY);
+            }
         }
         float textX = x0 + MENU_TEXT_X_OFFSET;
 
@@ -1351,6 +1397,11 @@ final class MallOverlayRenderer {
                         titleNoteDividerY - 18f);
             }
         }
+        // 下部フッタ（ログ履歴と揃った操作案内。Issue #714）
+        encyclopediaCache.updateHint();
+        float footerY = y0 - panelH + 22f;
+        smallFont.setColor(UiTheme.TEXT_META);
+        smallFont.draw(batch, encyclopediaCache.hintText, x0 + MENU_PAD_X, footerY);
         hudFont.setColor(Color.WHITE);
         smallFont.setColor(Color.WHITE);
         batch.end();
@@ -2900,20 +2951,34 @@ final class MallOverlayRenderer {
         float panelH = g[3];
         float lineH = g[4];
 
+        int total = log != null ? log.size() : 0;
+        int capacity = log != null ? log.capacity() : MessageLog.DEFAULT_CAPACITY;
+        int clampedTop = MessageLog.clampScrollTop(scrollTop, total, LOG_VISIBLE_ROWS);
+        boolean canUp = canScrollUp(clampedTop);
+        boolean canDown = canScrollDown(clampedTop, LOG_VISIBLE_ROWS, total);
+
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapes.setProjectionMatrix(camera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         UiTheme.drawPanel(shapes, x0, y0 - panelH, panelW, panelH, UiTheme.PANEL_BG_OVERLAY);
         drawDivider(x0, panelW, y0 - 58f);
+        // スクロール可能方向の三角形示唆（上端で▲、下端で▼を非表示。Issue #714）
+        if (canUp || canDown) {
+            float triX = x0 + panelW - UiTheme.SPACE_LG - 8f;
+            shapes.setColor(UiTheme.TEXT_HEADER_INFO);
+            if (canUp) {
+                drawDirectionTriangle(triX, y0 - 58f - 14f, 5.5f, QuickActionSelector.DIR_UP);
+            }
+            if (canDown) {
+                drawDirectionTriangle(triX, y0 - panelH + 40f, 5.5f, QuickActionSelector.DIR_DOWN);
+            }
+        }
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
         BitmapFont titleFont = Fonts.hudFont;
         final BitmapFont rowFont = Fonts.hudSmallFont;
-        int total = log != null ? log.size() : 0;
-        int capacity = log != null ? log.capacity() : MessageLog.DEFAULT_CAPACITY;
-        int clampedTop = MessageLog.clampScrollTop(scrollTop, total, LOG_VISIBLE_ROWS);
         float tagX = x0 + UiTheme.SPACE_LG;
         float textX = x0 + 96f;
         float maxRowTextW = panelW - (textX - x0) - UiTheme.SPACE_LG;
@@ -4077,6 +4142,9 @@ final class MallOverlayRenderer {
         String noteText = "";
         float noteWidth = 0f;
 
+        private boolean hintValid = false;
+        String hintText = "";
+
         EncyclopediaRenderCache() {
             for (int i = 0; i < detailLineLayouts.length; i++) {
                 detailLineLayouts[i] = new GlyphLayout();
@@ -4112,6 +4180,7 @@ final class MallOverlayRenderer {
             if (langChanged) {
                 summaryValid = false;
                 titleColsValid = false;
+                hintValid = false;
             }
         }
 
@@ -4297,6 +4366,14 @@ final class MallOverlayRenderer {
             noteValid = true;
             noteText = Localization.t("enc.title_next_run_note");
             noteWidth = smallMeasurer.measure(noteText);
+        }
+
+        void updateHint() {
+            if (hintValid) {
+                return;
+            }
+            hintValid = true;
+            hintText = Localization.t("enc.hint");
         }
     }
 

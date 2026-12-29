@@ -403,4 +403,50 @@ public class MenuUiLayoutTest {
             Localization.setLanguage(prev);
         }
     }
+
+    @Test
+    public void encyclopediaPageTurnAndScrollTriangleHelpers() {
+        int recRows = MallOverlayRenderer.encyclopediaVisibleRowsForTab(0);
+        int titleRows = MallOverlayRenderer.encyclopediaVisibleRowsForTab(1);
+        assertEquals(13, recRows);
+        assertEquals(11, titleRows);
+
+        // 図鑑タブ（13行ページ送り・端クランプ・空リスト）
+        assertEquals(0, MallScreen.computeEncyclopediaPageCursor(0, 1, 0, recRows));
+        assertEquals(13, MallScreen.computeEncyclopediaPageCursor(0, 1, 30, recRows));
+        assertEquals(26, MallScreen.computeEncyclopediaPageCursor(13, 1, 30, recRows));
+        assertEquals(29, MallScreen.computeEncyclopediaPageCursor(26, 1, 30, recRows));
+        assertEquals(16, MallScreen.computeEncyclopediaPageCursor(29, -1, 30, recRows));
+        assertEquals(0, MallScreen.computeEncyclopediaPageCursor(5, -1, 30, recRows));
+
+        // 称号タブ（11行ページ送り・端クランプ）
+        assertEquals(11, MallScreen.computeEncyclopediaPageCursor(0, 1, 20, titleRows));
+        assertEquals(19, MallScreen.computeEncyclopediaPageCursor(11, 1, 20, titleRows));
+        assertEquals(8, MallScreen.computeEncyclopediaPageCursor(19, -1, 20, titleRows));
+
+        // スクロール方向三角形の表示判定（上端・中央・下端・非スクロール）
+        assertFalse(MallOverlayRenderer.canScrollUp(0));
+        assertTrue(MallOverlayRenderer.canScrollDown(0, 13, 30));
+        assertTrue(MallOverlayRenderer.canScrollUp(5));
+        assertTrue(MallOverlayRenderer.canScrollDown(5, 13, 30));
+        assertTrue(MallOverlayRenderer.canScrollUp(17));
+        assertFalse(MallOverlayRenderer.canScrollDown(17, 13, 30));
+        assertFalse(MallOverlayRenderer.canScrollUp(0));
+        assertFalse(MallOverlayRenderer.canScrollDown(0, 13, 10));
+
+        // 操作説明（日英ともページ送り・L1/R1タブ切替を明示）
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            String jaHint = Localization.t("enc.hint");
+            assertTrue("ja enc.hint should mention page turn: " + jaHint, jaHint.contains("ページ送り"));
+            assertTrue("ja enc.hint should mention L1/R1: " + jaHint, jaHint.contains("[L1]/[R1]"));
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            String enHint = Localization.t("enc.hint");
+            assertTrue("en enc.hint should mention Page: " + enHint, enHint.contains("Page"));
+            assertTrue("en enc.hint should mention L1/R1: " + enHint, enHint.contains("[L1]/[R1]"));
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
 }

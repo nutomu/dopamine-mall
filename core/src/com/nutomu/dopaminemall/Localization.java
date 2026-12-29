@@ -53,8 +53,8 @@ public final class Localization {
         put("enc.tab_titles", "Titles", "称号");
         put("enc.progress", "Seen %d%%  Defeated %d%%  Details %d%%",
                 "目撃 %d%%  撃破 %d%%  詳細 %d%%");
-        put("enc.hint", "Left/Right: Sub-tab  Up/Down: Select  [A]: Equip  [B]/[X]: Close",
-                "左右：サブタブ  上下：選択  [A]：決定  [B]/[X]：閉じる");
+        put("enc.hint", "Left/Right: Page  Up/Down: Select  [L1]/[R1]: Tabs  [A]: Equip  [B]/[X]: Close",
+                "左右：ページ送り  上下：選択  [L1]/[R1]：タブ切替  [A]：決定  [B]/[X]：閉じる");
         // Startメニュー集約タブ・ログ履歴画面（Issue #177）
         put("menu.tab_items", "Items", "持ち物");
         put("menu.tab_skills", "Skills", "スキル");
