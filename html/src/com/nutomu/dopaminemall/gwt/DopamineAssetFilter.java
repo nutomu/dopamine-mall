@@ -54,6 +54,13 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "escaped_bird_",
         "distorted_dopakid_red_",
         "distorted_dopakid_black_",
+        "kappa_",
+        "mothman_",
+        "zombie_",
+        "tengu_",
+        "bigfoot_",
+        "chupacabra_",
+        "angel_d",
     };
 
     /** sprites2d/characters.atlas に 8 方向＋基本絵が統合済みの従来敵キー。 */

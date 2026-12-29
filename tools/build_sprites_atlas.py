@@ -58,6 +58,13 @@ CHIBI_ENEMY_KEYS = [
     "rabbit_mascot",
     "escaped_dog",
     "escaped_bird",
+    "kappa",
+    "mothman",
+    "zombie",
+    "tengu",
+    "bigfoot",
+    "chupacabra",
+    "angel",
 ]
 
 LEGACY_DIR_ENEMY_KEYS = [
