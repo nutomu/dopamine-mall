@@ -65,6 +65,9 @@ CHIBI_ENEMY_KEYS = [
     "bigfoot",
     "chupacabra",
     "angel",
+    "vampire",
+    "lesser_angel",
+    "archangel",
 ]
 
 LEGACY_DIR_ENEMY_KEYS = [

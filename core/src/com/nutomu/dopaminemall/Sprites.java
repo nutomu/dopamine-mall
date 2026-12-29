@@ -1402,6 +1402,12 @@ public class Sprites {
                 return "chupacabra";
             case ANGEL:
                 return "angel";
+            case VAMPIRE:
+                return "vampire";
+            case LESSER_ANGEL:
+                return "lesser_angel";
+            case ARCHANGEL:
+                return "archangel";
             default:
                 return null;
         }
