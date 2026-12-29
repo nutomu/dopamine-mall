@@ -10,8 +10,8 @@ android/assets/sprites/ に出力する。出力先はこのスクリプトの�
         counter / stage / seat / escalator / stairs
   プレイヤー: player
   敵: enemy_customer / enemy_clerk / enemy_guard / enemy_bear_mascot /
-      enemy_rabbit_mascot / enemy_dog / enemy_monkey / enemy_tsuchinoko /
-      enemy_yeti / enemy_angel / enemy_lion_god /
+      enemy_rabbit_mascot / enemy_dog / enemy_monkey /
+      enemy_angel / enemy_lion_god /
       boss_manager / boss_giant_mascot / boss_archangel
   アイテム: item_drink / item_onigiri / item_sweets / item_umbrella /
             item_frying_pan / item_apron / item_jacket
@@ -413,48 +413,6 @@ def sprite_monkey():
     return outline_sprite(img)
 
 
-def sprite_tsuchinoko():
-    """ツチノコ：緑の太い胴体＋目＋腹。"""
-    img = canvas()
-    d = ImageDraw.Draw(img)
-    shadow(d)
-    body_c = (75, 205, 75, 255)
-    # 太い胴体（S字）
-    box(d, 8, 18, 23, 27, body_c)
-    box(d, 8, 18, 23, 20, light(body_c, 1.25))
-    box(d, 8, 25, 23, 27, dark(body_c, 0.65))
-    box(d, 11, 21, 20, 24, (220, 240, 180, 255))
-    # 頭
-    box(d, 18, 8, 26, 18, body_c)
-    box(d, 18, 8, 26, 10, light(body_c, 1.25))
-    box(d, 20, 11, 21, 12, (20, 20, 20, 255))
-    box(d, 23, 11, 24, 12, (20, 20, 20, 255))
-    box(d, 21, 14, 24, 15, (200, 60, 60, 255))
-    # しっぽ
-    box(d, 5, 20, 8, 23, body_c)
-    return outline_sprite(img)
-
-
-def sprite_yeti():
-    """雪男：白っぽい水色の大きな毛むくじゃら。"""
-    img = canvas()
-    d = ImageDraw.Draw(img)
-    shadow(d)
-    body_c = (215, 230, 240, 255)
-    # 毛のギザギザ（頭と胴体）
-    for x in (10, 14, 18, 21):
-        box(d, x, 3, x + 2, 6, body_c)
-    box(d, 9, 5, 22, 15, body_c)
-    box(d, 12, 8, 19, 13, (180, 205, 225, 255))
-    box(d, 13, 9, 14, 10, (25, 25, 35, 255))
-    box(d, 17, 9, 18, 10, (25, 25, 35, 255))
-    box(d, 14, 11, 17, 12, (120, 140, 160, 255))
-    body_base(d, body_c, (165, 185, 205, 255), (240, 248, 255, 255))
-    # 腕の毛
-    box(d, 6, 16, 8, 24, body_c)
-    box(d, 23, 16, 25, 24, body_c)
-    return outline_sprite(img)
-
 
 def sprite_angel(body=(255, 230, 130, 255), wing=(255, 250, 230, 255), halo=True):
     """天使：金色の体＋白い翼＋光輪。"""
@@ -691,8 +649,6 @@ SPRITES = {
     "enemy_rabbit_mascot": lambda: sprite_mascot((245, 235, 240, 255), (245, 190, 200, 255), (255, 200, 215, 255), None),
     "enemy_dog": sprite_dog,
     "enemy_monkey": sprite_monkey,
-    "enemy_tsuchinoko": sprite_tsuchinoko,
-    "enemy_yeti": sprite_yeti,
     "enemy_angel": lambda: sprite_angel(),
     "enemy_lion_god": sprite_lion_god,
     "boss_manager": sprite_manager,

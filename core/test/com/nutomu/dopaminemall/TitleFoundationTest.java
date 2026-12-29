@@ -449,9 +449,7 @@ public class TitleFoundationTest {
         st.onFloorCleared(62, 100f);
         assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_NO_DAMAGE));
 
-        // --- 上層10（出現除外種のツチノコ・雪男を含めなくても全種達成可能であること） ---
-        assertFalse(Encyclopedia.isUpperFloorEnemy(Enemy.Kind.TSUCHINOKO));
-        assertFalse(Encyclopedia.isUpperFloorEnemy(Enemy.Kind.YETI));
+        // --- 上層10（上層敵の全種達成が可能であること） ---
         assertTrue("Upper enemy pool should have at least 5 kinds", enc.upperTotalKinds() >= 5);
 
         assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_84F));

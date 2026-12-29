@@ -114,7 +114,6 @@ class AssetDashboardTest(unittest.TestCase):
         self.assertEqual(len(chars["MOUSE_UMA"]["dirs"]), 8)
 
         # 正面のみの敵はダイアログ対象外
-        self.assertNotIn("TSUCHINOKO", chars)
         self.assertNotIn("LION_GOD", chars)
 
     def test_atlas_rotation_and_trim_detection(self):
@@ -173,7 +172,7 @@ class AssetDashboardTest(unittest.TestCase):
         self.assertIn("9F（ボス時配分）：HP", page)
         # 正面のみの敵はダイアログトリガーを持たず状態タグで判別できる
         self.assertIn("旧絵・正面のみ", page)
-        self.assertNotIn('data-anim="TSUCHINOKO"', page)
+        self.assertNotIn('data-anim="LION_GOD"', page)
 
     def test_budget_bar_includes_skill_share_for_mobs_and_excludes_for_bosses(self):
         # 通常モブ（スキルあり）：HP/攻撃/防御を (1 - skillCost) で按分し4要素で100%
