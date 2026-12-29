@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Quantize approved delivered PNG assets to 256-color PNG8 (FASTOCTREE + tRNS).
 
-Issue #702 / #734 (dynamic atlas page exclusion + lossless original policy):
+Issue #702 / #734 / #741 (dynamic atlas page exclusion + lossless original policy):
   - Character atlas pages (`characters_*.png`) are resolved dynamically by
     parsing `android/assets/sprites2d/characters.atlas`:
-      * Any page containing a sprite in `LOSSLESS_CHAR_SPRITES` (currently
-        `archangel`) is kept lossless RGBA.
+      * Any page containing an **exact sprite name** in `LOSSLESS_CHAR_SPRITES`
+        (currently `archangel`) is kept lossless RGBA.
+      * Matching is intentionally exact (not prefix-based): walk frames such as
+        `archangel_d*_f*` are quantized to PNG8 by default to keep bundle size
+        small (Issue #741). Pages that only happen to share a page with the
+        exact still sprite stay lossless RGBA.
       * All other `characters_*.png` pages plus `tiles.png` are quantized to
         PNG8 and checked by `--check`.
   - Explicitly excluded static assets kept lossless RGBA:
@@ -44,6 +48,7 @@ SPLASH_DIR = REPO_ROOT / "android" / "assets" / "splash"
 SPLASH_SRC_DIR = REPO_ROOT / "tools" / "splash_src"
 CHARACTERS_ATLAS_NAME = "characters.atlas"
 
+# Exact sprite names kept lossless RGBA (walk frames like `archangel_d*_f*` stay PNG8; Issue #741).
 LOSSLESS_CHAR_SPRITES: frozenset[str] = frozenset({"archangel"})
 
 STATIC_ATLAS_TARGETS: tuple[str, ...] = ("tiles.png",)
@@ -94,9 +99,12 @@ def resolve_atlas_policy(
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Return `(atlas_targets, atlas_excludes)` resolved from `characters.atlas`.
 
-    Every character page containing any sprite in `lossless_sprites` is excluded
-    (handles multiple pages containing the same lossless sprite). All other
-    character pages plus `STATIC_ATLAS_TARGETS` are quantized targets.
+    Every character page containing an exact sprite name in `lossless_sprites`
+    is excluded (handles multiple pages containing the same lossless sprite).
+    Matching is intentionally exact rather than prefix-based so walk frames
+    (e.g. `archangel_d*_f*`) stay quantized to PNG8 unless explicitly listed
+    (Issue #741). All other character pages plus `STATIC_ATLAS_TARGETS` are
+    quantized targets.
     """
     atlas_path = sprites_dir / CHARACTERS_ATLAS_NAME
     pages = parse_atlas_pages(atlas_path)
