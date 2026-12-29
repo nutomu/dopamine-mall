@@ -517,7 +517,7 @@ public class EncyclopediaTest {
     public void activeListAndCompletionDenominatorCoverAllKinds() {
         Enemy.Kind[] all = Enemy.Kind.values();
         Enemy.Kind[] active = Encyclopedia.activeEnemyKinds();
-        assertEquals(all.length - 2, active.length);
+        assertEquals(all.length, active.length);
 
         // 若警備員・老警備員は spawnWeight=0 の特別抽選で実際に出現するため、
         // 図鑑一覧・称号母数に含まれる（Issue #465 レビューで意図的変更として確認）
