@@ -97,7 +97,7 @@ public class UiThemeTest {
         String encMethod = src.substring(encStart, encEnd);
         assertTrue("drawEncyclopedia uses UiTheme.drawPanel", encMethod.contains("UiTheme.drawPanel("));
         assertTrue("drawEncyclopedia uses UiTheme.drawSelectionRow", encMethod.contains("UiTheme.drawSelectionRow("));
-        assertTrue("drawEncyclopedia uses UiTheme.drawEquippedBadge", encMethod.contains("UiTheme.drawEquippedBadge("));
+        assertTrue("drawEncyclopedia uses UiTheme.equippedMarkerColor", encMethod.contains("UiTheme.equippedMarkerColor("));
 
         int invStart = src.indexOf("void drawInventory(");
         int invEnd = src.indexOf("void drawShopMenu(", invStart);
