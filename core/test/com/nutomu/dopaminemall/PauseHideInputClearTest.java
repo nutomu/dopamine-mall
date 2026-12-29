@@ -123,8 +123,9 @@ public class PauseHideInputClearTest {
         assertFalse("pause()で向き変更予約がクリアされること",
                 screen.hasAnyPauseClearableInputState());
 
-        // 右移動が「向き変更だけ」にならず実際に1マス進むこと
+        // 右移動が「向き変更だけ」にならず実際に1マス進むこと（Issue #706: 単方向タップは離した時点で確定）
         assertTrue(screen.keyDown(Input.Keys.RIGHT));
+        screen.keyUp(Input.Keys.RIGHT);
         assertEquals("向き変更予約クリア後は通常通り1マス移動すること", startX + 1, screen.playerX);
         assertEquals(startY, screen.playerY);
 
@@ -134,6 +135,7 @@ public class PauseHideInputClearTest {
         assertFalse("hide()で向き変更予約がクリアされること",
                 screen.hasAnyPauseClearableInputState());
         assertTrue(screen.keyDown(Input.Keys.LEFT));
+        screen.keyUp(Input.Keys.LEFT);
         assertEquals("hide()後も通常通り1マス移動すること", startX, screen.playerX);
         assertEquals(startY, screen.playerY);
     }
