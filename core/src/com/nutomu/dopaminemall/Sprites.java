@@ -1888,6 +1888,15 @@ public class Sprites {
         return enemyPortrait(fallbackKind, false);
     }
 
+    /** 案内所受付嬢の会話バー用フォールバックスプライトを返す（Issue #717）。 */
+    public TextureRegion receptionistPortrait() {
+        try {
+            return cachedRegion("npc_receptionist");
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     public void dispose() {
         tilesAtlas.dispose();
         charactersAtlas.dispose();

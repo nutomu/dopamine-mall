@@ -183,4 +183,35 @@ public class NpcDialogTest {
                     descDividerY - 42f > fy0 - fPanelH);
         }
     }
+
+    @Test
+    public void receptionistDoneOneLinerAndMenuGeometryWorkWithoutOverlap() {
+        NpcDialog dialog = new NpcDialog();
+        dialog.triggerReceptionistDone(NpcDialog.Stage.RECEPTION_INFO);
+        assertTrue(dialog.isDoneShowing());
+        assertTrue(dialog.isDoneReceptionist());
+        assertNull(dialog.doneKind());
+        assertEquals(NpcDialog.Stage.RECEPTION_INFO, dialog.doneStage());
+        assertEquals(1f, dialog.doneAlpha(), 0.0001f);
+
+        dialog.update(NpcDialog.doneTotalDuration());
+        assertFalse(dialog.isDoneShowing());
+        assertFalse(dialog.isDoneReceptionist());
+        assertNull(dialog.doneStage());
+
+        float camX = MallScreen.VIEW_W / 2f;
+        float camY = MallScreen.VIEW_H / 2f;
+        float bustRight = MallOverlayRenderer.NPC_DIALOG_BUST_X
+                + MallOverlayRenderer.NPC_DIALOG_BUST_MAX_W;
+        float barTop = MallOverlayRenderer.NPC_DIALOG_BAR_H;
+        float[] geom = new float[5];
+        MallOverlayRenderer.computeInfoDeskMenuGeometry(camX, camY, geom);
+        assertTrue("Info desk menu must not overlap left bust", geom[0] >= bustRight);
+        assertTrue("Info desk menu must stay inside right screen edge",
+                geom[0] + geom[2] <= MallScreen.VIEW_W);
+        assertTrue("Info desk menu bottom must stay above white bar",
+                geom[1] - geom[3] >= barTop);
+        assertTrue("Info desk menu top must stay inside top screen edge",
+                geom[1] <= MallScreen.VIEW_H);
+    }
 }
