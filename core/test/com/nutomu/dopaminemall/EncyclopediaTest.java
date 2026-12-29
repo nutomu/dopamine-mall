@@ -189,7 +189,6 @@ public class EncyclopediaTest {
                 "enc.defeat_hint",
                 "enc.mastered_detail",
                 "enc.detail_unlocked",
-                "enc.equipped",
                 "enc.locked",
                 "enc.title_locked_msg",
                 "enc.title_unlocked_msg",

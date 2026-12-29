@@ -55,7 +55,7 @@ public class TitleTableLayoutTest {
             // タイトル画面・装備中
             String[] titleEquipped = MallOverlayRenderer.formatTitleTableCells(t, true, false);
             assertEquals(4, titleEquipped.length);
-            assertEquals(Localization.t("enc.title_badge_equipped"), titleEquipped[0]);
+            assertEquals("[E]", titleEquipped[0]);
             assertEquals(t.label(), titleEquipped[1]);
             assertFalse("Name column must not embed equipped tag",
                     titleEquipped[1].contains("装備中"));
@@ -71,9 +71,18 @@ public class TitleTableLayoutTest {
             // ゲーム中・装備中（解放条件列なし）
             String[] dungeonEquipped = MallOverlayRenderer.formatTitleTableCells(t, true, true);
             assertEquals(3, dungeonEquipped.length);
-            assertEquals(Localization.t("enc.title_badge_equipped"), dungeonEquipped[0]);
+            assertEquals("[E]", dungeonEquipped[0]);
             assertEquals(t.label(), dungeonEquipped[1]);
             assertEquals(t.buffLabel(), dungeonEquipped[2]);
+
+            // 日英とも E / [E] に統一し、列幅もコンパクトであること（Issue #711）
+            assertEquals("E", Localization.t("enc.title_col_equip"));
+            assertEquals("[E]", Localization.t("enc.title_badge_equipped"));
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            assertEquals("E", Localization.t("enc.title_col_equip"));
+            assertEquals("[E]", Localization.t("enc.title_badge_equipped"));
+            assertTrue("Equip column should be compact for [E]",
+                    MallOverlayRenderer.TITLE_EQUIP_COL_W <= 48f);
         } finally {
             Localization.setLanguage(prev);
         }

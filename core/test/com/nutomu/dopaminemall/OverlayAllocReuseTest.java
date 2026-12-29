@@ -2792,7 +2792,8 @@ public class OverlayAllocReuseTest {
             cache.updateAssets(Localization.getLanguage(), hudFont, smallFontA);
             cache.updateTitleColumns();
             String jaEquip = cache.titleColEquip;
-            assertFalse(jaEquip.isEmpty());
+            String jaName = cache.titleColName;
+            assertEquals("E", jaEquip);
             assertFalse(cache.titleColName.isEmpty());
             assertFalse(cache.titleColEffect.isEmpty());
             assertFalse(cache.titleColCond.isEmpty());
@@ -2808,12 +2809,14 @@ public class OverlayAllocReuseTest {
             cache.updateBadgeSize(smallFontB, countingLayout, badgeText);
             assertEquals("smallFont差し替えで再計測", 2, setTextCalls[0]);
 
-            // 言語切替 → 列見出し・バッジとも無効化
+            // 言語切替 → 列見出し・バッジとも無効化（E / [E] は日英共通）
             Localization.setLanguage(Localization.Language.ENGLISH);
             cache.updateAssets(Localization.getLanguage(), hudFont, smallFontB);
             cache.updateTitleColumns();
-            assertFalse("言語切替で列見出しが更新されること", jaEquip.equals(cache.titleColEquip));
+            assertEquals("E", cache.titleColEquip);
+            assertFalse("言語切替で列見出しが更新されること", jaName.equals(cache.titleColName));
             String enBadgeText = cache.badgeText(80f, smallMeasurer);
+            assertEquals("[E]", enBadgeText);
             cache.updateBadgeSize(smallFontB, countingLayout, enBadgeText);
             assertEquals("言語切替でバッジ寸法を再計測", 3, setTextCalls[0]);
 

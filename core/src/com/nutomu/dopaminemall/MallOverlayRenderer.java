@@ -657,8 +657,8 @@ final class MallOverlayRenderer {
     static final float TITLE_TABLE_HEADER_H = 28f;
     /** 称号テーブル列間の余白（px、Issue #446）。 */
     static final float TITLE_COL_GAP = 14f;
-    /** 称号テーブルの固定幅「装備」列幅（px、Issue #446）。 */
-    static final float TITLE_EQUIP_COL_W = 86f;
+    /** 称号テーブルの固定幅「E」列幅（px、Issue #446 / #711）。 */
+    static final float TITLE_EQUIP_COL_W = 44f;
 
     /** タブに応じた行ベースラインY座標（称号タブは列見出し分だけ下へオフセット、Issue #446）。 */
     static float encyclopediaRowBaselineForTab(float y0, float lineH, int tab, int row) {
@@ -1114,12 +1114,6 @@ final class MallOverlayRenderer {
         return tab == 0 ? ENCYCLOPEDIA_VISIBLE_ROWS : Math.max(1, ENCYCLOPEDIA_VISIBLE_ROWS - 2);
     }
 
-    /** 解放済み称号（＋NONE）の1行表示テキストを組み立てる（後方互換ヘルパー、Issue #265）。 */
-    static String formatVisibleTitleRow(Encyclopedia.Title t, boolean equipped) {
-        String statusTag = equipped ? Localization.t("enc.equipped") + " " : "";
-        return statusTag + t.label() + "  -  " + t.buffLabel() + " (" + t.conditionLabel() + ")";
-    }
-
     /** 称号タブに表示される行テキスト一覧（タイトル画面相当・全列）。 */
     static List<String> buildTitleTabVisibleRows(Encyclopedia enc) {
         return buildTitleTabVisibleRows(enc, false);
@@ -1317,8 +1311,7 @@ final class MallOverlayRenderer {
             }
 
             TextWidthMeasurer smallMeasurer = fontWidthMeasurer(smallFont);
-            Texture whitePixel = sprites != null ? sprites.whitePixel : null;
-            String badgeText = encyclopediaCache.badgeText(equipW - UiTheme.SPACE_SM, smallMeasurer);
+            String badgeText = encyclopediaCache.badgeText(equipW, hudMeasurer);
             int end = Math.min(visibleTitles.size(), windowStart + maxRows);
             for (int i = windowStart; i < end; i++) {
                 int rowIdx = i - windowStart;
@@ -1327,13 +1320,10 @@ final class MallOverlayRenderer {
                 boolean equipped = enc.selectedTitle() == t;
                 boolean sel = (i == clampedCursor);
 
-                // 装備列：固定幅のシアン系バッジ（カーソル選択時の黄色と競合せず同時に判別可能）。
+                // 装備列：アイテム一覧と同じ [E] マーカーを固定幅で直接描画（Issue #711）。
                 if (equipped) {
-                    float badgeY = rowY - 19f;
-                    encyclopediaCache.updateBadgeSize(smallFont, layout, badgeText);
-                    UiTheme.drawEquippedBadge(batch, whitePixel, smallFont,
-                            equipX, badgeY, equipW, UiTheme.BADGE_H, badgeText,
-                            encyclopediaCache.badgeTextWidth, encyclopediaCache.badgeTextHeight);
+                    hudFont.setColor(UiTheme.equippedMarkerColor(true));
+                    hudFont.draw(batch, badgeText, equipX, rowY);
                 }
 
                 // 称号名列・効果列・解放条件列（各列ごとに幅省略結果をキャッシュ、Issue #642）。
