@@ -1573,7 +1573,7 @@ public final class Localization {
                 "みんな見た目で判断してるのか？暴れてないって。。。あぁ、楽しい");
 
         // 29F エリート社員
-        put("story.pre_boss_employee.title", "29F BOSS: EXECUTIVE CANDIDATE",
+        put("story.pre_boss_employee.title", "29F BOSS: ELITE EMPLOYEE",
                 "29F ボス：エリート社員");
         put("story.pre_boss_employee.line1",
                 "Are you the one inciting this commotion? Cease this foolishness at once.",
@@ -1581,7 +1581,7 @@ public final class Localization {
         put("story.pre_boss_employee.line2",
                 "(These people have it completely wrong...)",
                 "（こいつら、完全に勘違いしている。。。）");
-        put("story.boss_employee.title", "EXECUTIVE CANDIDATE DEFEATED",
+        put("story.boss_employee.title", "ELITE EMPLOYEE DEFEATED",
                 "エリート社員 撃破");
         put("story.boss_employee.line1",
                 "Yeehawww, that felt good.",

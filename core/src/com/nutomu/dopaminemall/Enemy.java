@@ -273,8 +273,10 @@ public class Enemy {
         PART_TIMER("バイト田中", "Part-Timer Tanaka", 'B', 0.47, 0.53, 0.00, 9, 9, 0.0, 0.6f, 0.8f, 1.0f, 60),
         /** バイトリーダー：19Fの中ボス（HP寄り配分）、記号 'B'、青緑色。 */
         SHIFT_LEADER("バイトリーダー", "Shift Leader", 'B', 0.64, 0.35, 0.01, 19, 19, 0.0, 0.3f, 0.8f, 0.8f, 70),
-        /** エリート社員：下層モブ兼29F中ボス、記号 'B'、灰青色。 */
-        EMPLOYEE("エリート社員", "Elite Employee", 'B', 0.48, 0.50, 0.02, 3, 50, 8.0, 0.6f, 0.6f, 0.8f, 75),
+        /** 社員：下層〜中層前半モブ（21-60F、21-40F中心。Issue #749）、記号 'B'、灰青色。 */
+        EMPLOYEE("社員", "Employee", 'B', 0.48, 0.50, 0.02, 21, 60, 8.0, 0.6f, 0.6f, 0.8f, 75),
+        /** エリート社員：29Fの中ボス専用（HP寄り配分。Issue #748）、記号 'B'、灰青色。 */
+        ELITE_EMPLOYEE("エリート社員", "Elite Employee", 'B', 0.63, 0.35, 0.02, 29, 29, 0.0, 0.6f, 0.6f, 0.8f, 75),
         /** 副店長：44Fの中ボス（HP寄り配分）、記号 'B'、濃い紫色。 */
         ASSISTANT_MANAGER("副店長", "Assistant Manager", 'B', 0.63, 0.35, 0.02, 44, 44, 0.0, 0.5f, 0.3f, 0.7f, 85),
         /** 狂ったバイト田中：59Fの中ボス（HP寄り配分）、記号 'B'、病的な緑色。 */
@@ -282,7 +284,7 @@ public class Enemy {
         /** 狂ったバイトリーダー：64Fの中ボス（HP寄り配分）、記号 'B'、暗い赤色。 */
         MAD_SHIFT_LEADER("狂ったバイトリーダー", "Mad Shift Leader", 'B', 0.62, 0.36, 0.02, 64, 64, 0.0, 0.8f, 0.2f, 0.2f, 70),
         /** 狂ったエリート社員：69Fの中ボス（HP寄り配分）、記号 'B'、濁った金色。 */
-        MAD_EMPLOYEE("狂ったエリート社員", "Mad Elite Employee", 'B', 0.63, 0.35, 0.02, 69, 69, 0.0, 0.8f, 0.7f, 0.2f, 75),
+        MAD_ELITE_EMPLOYEE("狂ったエリート社員", "Mad Elite Employee", 'B', 0.63, 0.35, 0.02, 69, 69, 0.0, 0.8f, 0.7f, 0.2f, 75),
         /** 狂った副店長：74Fの中ボス（HP寄り配分）、記号 'B'、暗いマゼンタ。 */
         MAD_ASSISTANT_MANAGER("狂った副店長", "Mad Assistant Manager", 'B', 0.62, 0.36, 0.02, 74, 74, 0.0, 0.7f, 0.2f, 0.6f, 85),
         /** 狂った店長：79Fの大ボス（HP寄り配分）、記号 'B'、黒ずんだ金色。 */
@@ -397,11 +399,12 @@ public class Enemy {
                 case PART_TIMER:
                 case SHIFT_LEADER:
                 case EMPLOYEE:
+                case ELITE_EMPLOYEE:
                 case ASSISTANT_MANAGER:
                 case MANAGER:
                 case MAD_PART_TIMER:
                 case MAD_SHIFT_LEADER:
-                case MAD_EMPLOYEE:
+                case MAD_ELITE_EMPLOYEE:
                 case MAD_ASSISTANT_MANAGER:
                 case MAD_MANAGER:
                     return Category.STAFF;
@@ -719,17 +722,8 @@ public class Enemy {
         this.defense = Math.max(0, defense);
     }
 
-    /**
-     * 現在の言語での表示名を返す。
-     * 通常モブの社員は無名の一般店員として「社員」を返し、
-     * 固定ボス（bossRank != NONE）のみ固有名称（「エリート社員」）を返す。
-     */
+    /** 現在の言語での表示名を返す。 */
     public String label() {
-        if (bossRank == BossRank.NONE) {
-            if (kind == Kind.EMPLOYEE) {
-                return Localization.isJapanese() ? "社員" : "Employee";
-            }
-        }
         return kind.label();
     }
 
@@ -1092,9 +1086,9 @@ public class Enemy {
         }
         double total = 0;
         for (Kind kind : Kind.values()) {
-            if (kind.spawnWeight > 0
-                    && floorNumber >= kind.minFloor && floorNumber <= kind.maxFloor) {
-                total += kind.spawnWeight;
+            double weight = effectiveSpawnWeight(kind, floorNumber);
+            if (weight > 0) {
+                total += weight;
             }
         }
         if (total <= 0) {
@@ -1102,15 +1096,26 @@ public class Enemy {
         }
         double roll = random.nextDouble() * total;
         for (Kind kind : Kind.values()) {
-            if (kind.spawnWeight > 0
-                    && floorNumber >= kind.minFloor && floorNumber <= kind.maxFloor) {
-                roll -= kind.spawnWeight;
+            double weight = effectiveSpawnWeight(kind, floorNumber);
+            if (weight > 0) {
+                roll -= weight;
                 if (roll < 0) {
                     return kind;
                 }
             }
         }
         return Kind.DOPAKID_MALE;
+    }
+
+    /** 指定階での出現重みを返す（Issue #749: モブ社員は21-40F中心、41-60Fは控えめ）。 */
+    public static double effectiveSpawnWeight(Kind kind, int floorNumber) {
+        if (kind.spawnWeight <= 0 || floorNumber < kind.minFloor || floorNumber > kind.maxFloor) {
+            return 0.0;
+        }
+        if (kind == Kind.EMPLOYEE && floorNumber > 40) {
+            return kind.spawnWeight * 0.5;
+        }
+        return kind.spawnWeight;
     }
 
     /** ボスが出る階かどうか。 */
@@ -1164,7 +1169,7 @@ public class Enemy {
             case 19:
                 return Kind.SHIFT_LEADER;
             case 29:
-                return Kind.EMPLOYEE;
+                return Kind.ELITE_EMPLOYEE;
             case 44:
                 return Kind.ASSISTANT_MANAGER;
             case 49:
@@ -1174,7 +1179,7 @@ public class Enemy {
             case 64:
                 return Kind.MAD_SHIFT_LEADER;
             case 69:
-                return Kind.MAD_EMPLOYEE;
+                return Kind.MAD_ELITE_EMPLOYEE;
             case 74:
                 return Kind.MAD_ASSISTANT_MANAGER;
             case 79:

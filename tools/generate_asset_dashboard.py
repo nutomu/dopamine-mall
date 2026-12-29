@@ -358,10 +358,15 @@ def parse_enemies(skills: dict[str, Skill]) -> list[Enemy]:
 
 
 def splash_candidates(enemy: Enemy) -> list[str]:
+    if enemy.key == "ELITE_EMPLOYEE":
+        return ["boss_elite_employee.png", "boss_employee.png",
+                "enemy_elite_employee.png", "elite_employee.png"]
+    if enemy.key == "MAD_ELITE_EMPLOYEE":
+        return ["boss_mad_elite_employee.png", "boss_mad_employee.png",
+                "enemy_mad_elite_employee.png", "mad_elite_employee.png"]
     lower = enemy.key.lower()
     prefer_boss = enemy.spawn_weight <= 0 and enemy.key not in (
-        "GUARD_YOUNG", "GUARD_OLD") or enemy.key in (
-        "EMPLOYEE", "ANGEL")
+        "GUARD_YOUNG", "GUARD_OLD") or enemy.key == "ANGEL"
     names = ([f"boss_{lower}.png"] if prefer_boss else []) + \
         [f"enemy_{lower}.png", f"{lower}.png"]
     return names

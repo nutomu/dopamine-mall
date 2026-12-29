@@ -98,11 +98,19 @@ public class EnemyBudgetTest {
     }
 
     @Test
-    public void dualRoleKindUsesHpWeightedProfileAsBoss() {
+    public void employeeMobAndEliteBossAreSplitCorrectly() {
         Enemy mobEmployee = new Enemy(Enemy.Kind.EMPLOYEE, 0, 0, 29, Enemy.BossRank.NONE);
-        Enemy bossEmployee = new Enemy(Enemy.Kind.EMPLOYEE, 0, 0, 29, Enemy.BossRank.MID);
+        Enemy bossEmployee = new Enemy(Enemy.Kind.ELITE_EMPLOYEE, 0, 0, 29, Enemy.BossRank.MID);
         double mobHpShare = (double) mobEmployee.maxHp / (mobEmployee.maxHp + 4 * mobEmployee.attack);
         double bossHpShare = (double) bossEmployee.maxHp / (bossEmployee.maxHp + 4 * bossEmployee.attack);
         assertTrue("MID boss form should be more HP-weighted than mob form", bossHpShare > mobHpShare + 0.10);
+        assertEquals("社員", Enemy.Kind.EMPLOYEE.japaneseName);
+        assertEquals("エリート社員", Enemy.Kind.ELITE_EMPLOYEE.japaneseName);
+        assertTrue("ELITE_EMPLOYEE should be boss-only", Enemy.Kind.ELITE_EMPLOYEE.isBossOnly());
+        assertEquals("EMPLOYEE should not spawn below 21F", 0.0, Enemy.effectiveSpawnWeight(Enemy.Kind.EMPLOYEE, 20), 0.0001);
+        assertTrue("EMPLOYEE should spawn at 21F", Enemy.effectiveSpawnWeight(Enemy.Kind.EMPLOYEE, 21) > 0.0);
+        assertTrue("EMPLOYEE weight should taper after 40F",
+                Enemy.effectiveSpawnWeight(Enemy.Kind.EMPLOYEE, 41) < Enemy.effectiveSpawnWeight(Enemy.Kind.EMPLOYEE, 40));
+        assertEquals("EMPLOYEE should not spawn above 60F", 0.0, Enemy.effectiveSpawnWeight(Enemy.Kind.EMPLOYEE, 61), 0.0001);
     }
 }

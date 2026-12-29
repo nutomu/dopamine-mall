@@ -1050,6 +1050,7 @@ public class Item {
             case PART_TIME_WORKER: return Kind.HAMBURGER;
             case PART_TIMER: return Kind.HAMBURGER;
             case EMPLOYEE: return Kind.CAFFEINE;
+            case ELITE_EMPLOYEE: return Kind.CAFFEINE;
             case SHIFT_LEADER: return Kind.CAFFEINE;
             case ASSISTANT_MANAGER: return Kind.SWEETS;
             case MANAGER: return Kind.SWEETS;
@@ -1057,7 +1058,7 @@ public class Item {
             case ARCHANGEL: return Kind.BIG_FIREWORK;
             case MAD_PART_TIMER: return Kind.TAPE;
             case MAD_SHIFT_LEADER: return Kind.BUZZER;
-            case MAD_EMPLOYEE: return Kind.CAFFEINE;
+            case MAD_ELITE_EMPLOYEE: return Kind.CAFFEINE;
             case MAD_ASSISTANT_MANAGER: return Kind.FIRECRACKER;
             case MAD_MANAGER: return Kind.FIREWORK;
             default: return Kind.DRINK;

@@ -10577,11 +10577,11 @@ public class MallScreen implements Screen, InputProcessor {
             case ARCHANGEL:
             case PART_TIMER:
             case SHIFT_LEADER:
-            case EMPLOYEE:
+            case ELITE_EMPLOYEE:
             case ASSISTANT_MANAGER:
             case MAD_PART_TIMER:
             case MAD_SHIFT_LEADER:
-            case MAD_EMPLOYEE:
+            case MAD_ELITE_EMPLOYEE:
             case MAD_ASSISTANT_MANAGER:
             case MAD_MANAGER:
                 return true;

@@ -20,8 +20,12 @@ class AssetDashboardTest(unittest.TestCase):
         enemies = dashboard.parse_enemies(skills)
         self.assertGreaterEqual(len(enemies), 40)
         by_key = {e.key: e for e in enemies}
-        self.assertEqual(by_key["EMPLOYEE"].name, "エリート社員")
-        self.assertEqual(by_key["EMPLOYEE"].boss_floor, 29)
+        self.assertEqual(by_key["EMPLOYEE"].name, "社員")
+        self.assertEqual(by_key["EMPLOYEE"].min_floor, 21)
+        self.assertEqual(by_key["EMPLOYEE"].max_floor, 60)
+        self.assertEqual(by_key["ELITE_EMPLOYEE"].name, "エリート社員")
+        self.assertEqual(by_key["ELITE_EMPLOYEE"].boss_floor, 29)
+        self.assertEqual(by_key["MAD_ELITE_EMPLOYEE"].boss_floor, 69)
         _, lineup = dashboard.parse_ledger()
         missing = [n for n in lineup if n not in {e.name for e in enemies}]
         # 上層13種は Issue #387 で本実装済みのため、ラインアップ未実装ギャップは0件。
@@ -166,10 +170,10 @@ class AssetDashboardTest(unittest.TestCase):
         self.assertIn('<script id="anim-data" type="application/json">', page)
         self.assertIn('data-anim="hero"', page)
         self.assertIn('data-splash-src="../assets/splash/hero.png"', page)
-        # モブ兼ボス（バイト田中など）はモブ時配分・ボス時配分の2本バーと代表値注記を持つ
+        # モブ兼ボス（天使など）はモブ時配分・ボス時配分の2本バーと代表値注記を持つ
         self.assertIn("モブ時配分", page)
         self.assertIn("ボス時配分", page)
-        self.assertIn("9F（ボス時配分）：HP", page)
+        self.assertIn("84F（ボス時配分）：HP", page)
         # 正面のみの敵はダイアログトリガーを持たず状態タグで判別できる
         self.assertIn("旧絵・正面のみ", page)
         self.assertNotIn('data-anim="LION_GOD"', page)

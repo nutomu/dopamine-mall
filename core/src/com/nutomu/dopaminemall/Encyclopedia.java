@@ -121,9 +121,24 @@ public final class Encyclopedia {
         if (kind == null) {
             return new String[0];
         }
+        if (kind == Enemy.Kind.ELITE_EMPLOYEE) {
+            return new String[] {
+                    "splash/boss_elite_employee.png",
+                    "splash/boss_employee.png",
+                    "splash/enemy_elite_employee.png",
+                    "splash/elite_employee.png"
+            };
+        }
+        if (kind == Enemy.Kind.MAD_ELITE_EMPLOYEE) {
+            return new String[] {
+                    "splash/boss_mad_elite_employee.png",
+                    "splash/boss_mad_employee.png",
+                    "splash/enemy_mad_elite_employee.png",
+                    "splash/mad_elite_employee.png"
+            };
+        }
         String lower = kind.name().toLowerCase();
         boolean preferBossPath = kind.isBossOnly()
-                || kind == Enemy.Kind.EMPLOYEE
                 || kind == Enemy.Kind.ANGEL;
         if (preferBossPath) {
             return new String[] {
