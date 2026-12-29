@@ -265,6 +265,18 @@ final class MallDebugRenderer {
         batch.end();
     }
 
+    /** スプライト確認画面（歩行8方向3×3）のレイアウト定数（Issue #731）。 */
+    static final float DEBUG_HEADER_TITLE_Y_OFFSET = 310f;
+    static final float DEBUG_HEADER_NAME_Y_OFFSET = 272f;
+    static final float DEBUG_HEADER_ACTION_Y_OFFSET = 236f;
+    static final float DEBUG_HINT_Y_OFFSET = -305f;
+    static final float DEBUG_WALK_COL_SPACING = 195f;
+    static final float DEBUG_WALK_ROW_SPACING = 154f;
+    static final float DEBUG_WALK_CENTER_FEET_Y_OFFSET = -100f;
+    static final float DEBUG_WALK_BOUNCE_MAX = 3f;
+    static final float DEBUG_ACTION_FEET_Y_OFFSET = -110f;
+    static final float DEBUG_ACTION_SCALE = 2.1f;
+
     /** 歩行8方向を 3×3 グリッド（中央空け）へ配置する際のグリッド座標 (col, row) を返す。
      * col: -1(西)/0/1(東)、row: -1(南)/0/1(北)。 */
     static int[] walkGridOffset(int dir) {
@@ -296,33 +308,31 @@ final class MallDebugRenderer {
         batch.begin();
         // タイトル・キャラ名・現在の種別名（歩行／アクション）
         hudFont.setColor(Color.YELLOW);
-        drawCentered(hudFont, Localization.t("debug.title"), cx, cy + 310f);
+        drawCentered(hudFont, Localization.t("debug.title"), cx, cy + DEBUG_HEADER_TITLE_Y_OFFSET);
         hudFont.setColor(Color.WHITE);
         drawCentered(hudFont, debugName + "  (" + (debugKindIndex + 1)
-                + " / " + debugEntryCount + ")", cx, cy + 272f);
+                + " / " + debugEntryCount + ")", cx, cy + DEBUG_HEADER_NAME_Y_OFFSET);
         hudFont.setColor(Color.CYAN);
-        drawCentered(hudFont, actionLabel, cx, cy + 236f);
+        drawCentered(hudFont, actionLabel, cx, cy + DEBUG_HEADER_ACTION_Y_OFFSET);
 
         if (actionView) {
             // アクションスプライトは正面単一アニメーションのため中央に1体大きく表示
-            float feetY = cy - 110f;
-            float actionH = baseH * 2.1f;
+            float feetY = cy + DEBUG_ACTION_FEET_Y_OFFSET;
+            float actionH = baseH * DEBUG_ACTION_SCALE;
             String name = nameProvider.spriteName(0, animFrame);
             sprites.drawShadow(batch, cx, feetY, actionH * 0.62f);
             sprites.drawCharacter(batch, name, cx, feetY, actionH);
         } else {
             // 歩行8方向を方向に対応する 3×3 配置（中央空き）で表示
-            float colSpacing = 175f;
-            float rowSpacing = 148f;
-            float centerFeetY = cy - 78f;
+            float centerFeetY = cy + DEBUG_WALK_CENTER_FEET_Y_OFFSET;
             for (int d = 0; d < 8; d++) {
                 int[] grid = walkGridOffset(d);
-                float drawX = cx + grid[0] * colSpacing;
-                float feetY = centerFeetY + grid[1] * rowSpacing;
+                float drawX = cx + grid[0] * DEBUG_WALK_COL_SPACING;
+                float feetY = centerFeetY + grid[1] * DEBUG_WALK_ROW_SPACING;
                 float drawY = feetY;
                 // 1フレームしかない敵は小さく跳ねて歩行中を示す
                 if (frames <= 1) {
-                    drawY += (float) Math.abs(Math.sin(debugTime * 6f)) * 3f;
+                    drawY += (float) Math.abs(Math.sin(debugTime * 6f)) * DEBUG_WALK_BOUNCE_MAX;
                 }
                 String name = nameProvider.spriteName(d, animFrame);
                 sprites.drawShadow(batch, drawX, feetY, baseH * 0.62f);
@@ -332,7 +342,7 @@ final class MallDebugRenderer {
 
         hudFont.setColor(Color.WHITE);
         String hintKey = hasActions ? "debug.hint_actions" : "debug.hint";
-        drawCentered(hudFont, Localization.t(hintKey), cx, cy - 305f);
+        drawCentered(hudFont, Localization.t(hintKey), cx, cy + DEBUG_HINT_Y_OFFSET);
         batch.end();
     }
 
