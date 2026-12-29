@@ -525,6 +525,15 @@ public class MallScreen implements Screen, InputProcessor {
      * 左スティック等の短い倒し込みで意図せず2マス進んでしまう誤爆を防ぐため、
      * 1歩目→2歩目のみ {@link #HOLD_MOVE_MIN_INTERVAL} より長く待ち、3歩目以降は維持する。 */
     static final float HOLD_MOVE_INITIAL_DELAY = 0.40f;
+    /** 単方向キー入力から斜め合成（2方向目入力）を待つ猶予時間（秒、Issue #706）。
+     * Web Gamepad ブリッジの同フレーム2キー連続発火や、十字キー・左スティックの1〜2フレームの
+     * 接点／軸ずれで「単方向1歩＋斜め1歩」の2歩進みになるのを防ぐ。 */
+    static final float DIAGONAL_GRACE_TIME = 0.035f;
+    /** 斜め合成猶予で確定待ちの単方向入力状態（Issue #706）。 */
+    boolean pendingCardinalActive = false;
+    int pendingCardinalDx = 0;
+    int pendingCardinalDy = 0;
+    float pendingCardinalTimer = 0f;
     /** 方向キー押しっぱなし移動の経過時間と方向（2026-12-13）。
      * 移動アニメーション（MOVE_TIME）と同じ間隔で次の1マスへ進む。 */
     float holdMoveTimer = 0f;
@@ -5229,17 +5238,96 @@ public class MallScreen implements Screen, InputProcessor {
         return composeHeldDirection(dx, dy, false, heldFacingDirectionBuf);
     }
 
+    /** 斜め合成猶予の保留状態をクリアする（Issue #706）。 */
+    void clearPendingCardinalMove() {
+        pendingCardinalActive = false;
+        pendingCardinalDx = 0;
+        pendingCardinalDy = 0;
+        pendingCardinalTimer = 0f;
+    }
+
+    /** 猶予確定・斜め確定後に長押しタイマーを初期化する（Issue #706）。
+     * 猶予時間と HOLD_MOVE_INITIAL_DELAY が二重に効かないよう経過時間を引き継ぎ、
+     * 大フレームスパイクで同フレーム2歩目が出ないよう DIAGONAL_GRACE_TIME で上限を切る。 */
+    private void seedHoldMoveAfterGrace(int dx, int dy, float elapsed) {
+        holdMoveDx = dx;
+        holdMoveDy = dy;
+        holdMoveTimer = Math.min(Math.max(0f, elapsed), DIAGONAL_GRACE_TIME);
+        holdMoveRepeating = false;
+        holdMoveBlocked = false;
+    }
+
     /** 方向キーの keyDown での移動。押下中の方向を合成して決めるため、
-     * 2方向同時押し（2つ目の keyDown）で斜めに進む（Issue #245 / #314）。 */
+     * 2方向同時押し（2つ目の keyDown）で斜めに進む（Issue #245 / #314）。
+     * 単方向入力は {@link #DIAGONAL_GRACE_TIME} だけ確定を保留し、同フレームまたは
+     * 数フレーム内の2方向目入力を斜め1歩へ統合する（Issue #706）。 */
     private boolean moveInDirection(int dx, int dy) {
         int[] dir = heldDirection();
         if (dir != null) {
-            return requestMove(dir[0], dir[1]);
+            if (dir[0] != 0 && dir[1] != 0) {
+                clearPendingCardinalMove();
+                boolean moved = requestMove(dir[0], dir[1]);
+                seedHoldMoveAfterGrace(dir[0], dir[1], 0f);
+                return moved;
+            }
+            pendingCardinalActive = true;
+            pendingCardinalDx = dir[0];
+            pendingCardinalDy = dir[1];
+            pendingCardinalTimer = 0f;
+            return true;
         }
         if (isR1Held() && (dx == 0 || dy == 0)) {
+            clearPendingCardinalMove();
+            return false;
+        }
+        // 反対方向キー同時押し（LEFT+RIGHT 等）で heldDirection() が相殺された場合、
+        // heldDirection() の仕様どおり移動を確定せず相殺状態にする。
+        if (pendingCardinalActive) {
+            pendingCardinalDx = 0;
+            pendingCardinalDy = 0;
             return false;
         }
         return requestMove(dx, dy);
+    }
+
+    /**
+     * 斜め合成猶予で保留中の単方向移動を更新する（Issue #706）。
+     * このフレームで移動を確定・発行した場合は {@code true} を返す。
+     */
+    boolean updatePendingCardinalMove(float delta) {
+        if (!pendingCardinalActive) {
+            return false;
+        }
+        if (isGameplayInputBlocked()
+                || isBHeld() || isYHeld() || isLHeld() || quickActionSelector.isOpen()
+                || isR1Held()) {
+            clearPendingCardinalMove();
+            return false;
+        }
+        int[] dir = heldDirection();
+        if (dir != null && dir[0] != 0 && dir[1] != 0) {
+            clearPendingCardinalMove();
+            requestMove(dir[0], dir[1]);
+            seedHoldMoveAfterGrace(dir[0], dir[1], 0f);
+            return true;
+        }
+        if (delta > 0f) {
+            pendingCardinalTimer += delta;
+        }
+        if (pendingCardinalTimer < DIAGONAL_GRACE_TIME) {
+            return false;
+        }
+        float elapsed = pendingCardinalTimer;
+        if (dir == null) {
+            clearPendingCardinalMove();
+            return false;
+        }
+        int commitDx = dir[0];
+        int commitDy = dir[1];
+        clearPendingCardinalMove();
+        requestMove(commitDx, commitDy);
+        seedHoldMoveAfterGrace(commitDx, commitDy, elapsed);
+        return true;
     }
 
     /** Q11：Xボタンで向き先の隣接マスの敵を攻撃する（剣の挙動。矢・ガジェットは未実装）。
@@ -5632,11 +5720,13 @@ public class MallScreen implements Screen, InputProcessor {
             holdMoveDy = 0;
             holdMoveRepeating = false;
             holdMoveBlocked = false;
+            clearPendingCardinalMove();
             resetHoldWait();
             return;
         }
         if (isYHeld() || isLHeld() || quickActionSelector.isOpen()) {
             dashBumpShown = false;
+            clearPendingCardinalMove();
             resetHoldWait();
             return;
         }
@@ -5647,9 +5737,13 @@ public class MallScreen implements Screen, InputProcessor {
             dashLastDy = 0;
             dashDoneDx = 0;
             dashDoneDy = 0;
+            if (updatePendingCardinalMove(delta) || pendingCardinalActive) {
+                return;
+            }
             updateHoldMove(delta);
             return;
         }
+        clearPendingCardinalMove();
         holdMoveTimer = 0f;
         holdMoveDx = 0;
         holdMoveDy = 0;
@@ -9513,12 +9607,14 @@ public class MallScreen implements Screen, InputProcessor {
                 || keycode == Input.Keys.BUTTON_B || keycode == Input.Keys.N
                 || keycode == Input.Keys.BUTTON_L1 || keycode == Input.Keys.Y
                 || keycode == Input.Keys.BUTTON_R1 || keycode == Input.Keys.U) {
+            clearPendingCardinalMove();
             return true;
         }
         // B（Nキー）＋方向：瞬間移動ダッシュ。方向キーの keyDown で
         // 通常移動の1歩が先に出ないよう、ここで処理して消費する。
         // 方向を先に押してからBを押した場合は updateHeldInput が拾う。
         if (isBHeld() && isDirectionKey(keycode)) {
+            clearPendingCardinalMove();
             int[] dir = heldDirection();
             if (dir != null) {
                 dashDoneDx = dir[0];
@@ -9558,19 +9654,24 @@ public class MallScreen implements Screen, InputProcessor {
                 return true;
             // 残りの4方向は Q／E／Z／C キー（Q＝北西、E＝北東、Z＝南西、C＝南東）。
             case Input.Keys.Q:
+                clearPendingCardinalMove();
                 recordLastAction("move:northwest", requestMove(-1, -1));
                 return true;
             case Input.Keys.E:
+                clearPendingCardinalMove();
                 recordLastAction("move:northeast", requestMove(1, -1));
                 return true;
             case Input.Keys.Z:
+                clearPendingCardinalMove();
                 recordLastAction("move:southwest", requestMove(-1, 1));
                 return true;
             case Input.Keys.C:
+                clearPendingCardinalMove();
                 recordLastAction("move:southeast", requestMove(1, 1));
                 return true;
             case Input.Keys.S:
             case Input.Keys.PERIOD:
+                clearPendingCardinalMove();
                 recordLastAction("wait", waitTurn());
                 return true;
             case Input.Keys.SPACE:
@@ -10894,6 +10995,30 @@ public class MallScreen implements Screen, InputProcessor {
     @Override
     public boolean keyUp(int keycode) {
         heldKeys.remove(Integer.valueOf(keycode));
+        if (pendingCardinalActive && isDirectionKey(keycode)) {
+            if (isGameplayInputBlocked()
+                    || isBHeld() || isYHeld() || isLHeld() || quickActionSelector.isOpen()
+                    || isR1Held()) {
+                clearPendingCardinalMove();
+            } else {
+                int[] dir = heldDirection();
+                if (dir == null) {
+                    int commitDx = pendingCardinalDx;
+                    int commitDy = pendingCardinalDy;
+                    clearPendingCardinalMove();
+                    if (commitDx != 0 || commitDy != 0) {
+                        requestMove(commitDx, commitDy);
+                    }
+                } else if (dir[0] != 0 && dir[1] != 0) {
+                    clearPendingCardinalMove();
+                    requestMove(dir[0], dir[1]);
+                    seedHoldMoveAfterGrace(dir[0], dir[1], 0f);
+                } else {
+                    pendingCardinalDx = dir[0];
+                    pendingCardinalDy = dir[1];
+                }
+            }
+        }
         if (isDashKey(keycode)) {
             dashDoneDx = 0;
             dashDoneDy = 0;
@@ -14824,6 +14949,7 @@ public class MallScreen implements Screen, InputProcessor {
         dashLastDx = 0;
         dashLastDy = 0;
         dashBumpShown = false;
+        clearPendingCardinalMove();
         resetHoldMove();
         resetHoldWait();
     }
@@ -14846,6 +14972,10 @@ public class MallScreen implements Screen, InputProcessor {
                 || holdMoveDy != 0
                 || holdMoveRepeating
                 || holdMoveBlocked
+                || pendingCardinalActive
+                || pendingCardinalTimer != 0f
+                || pendingCardinalDx != 0
+                || pendingCardinalDy != 0
                 || holdWaitTimer != 0f
                 || holdWaitRepeating
                 || holdWaitBlocked;
@@ -14873,6 +15003,10 @@ public class MallScreen implements Screen, InputProcessor {
         holdMoveDy = 0;
         holdMoveRepeating = true;
         holdMoveBlocked = true;
+        pendingCardinalActive = true;
+        pendingCardinalDx = 1;
+        pendingCardinalDy = 0;
+        pendingCardinalTimer = 0.02f;
         holdWaitTimer = 0.5f;
         holdWaitRepeating = true;
         holdWaitBlocked = true;
