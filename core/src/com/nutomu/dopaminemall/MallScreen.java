@@ -5766,24 +5766,39 @@ public class MallScreen implements Screen, InputProcessor {
         return false;
     }
 
-    /** 今いるマスがダッシュの分岐・曲がり角か（直進ダッシュのみ判定）。
-     * 通路（進行方向と直交する側のどちらかが壁）で、横方向の開口が
-     * 前のマスになかったのに現れたら分岐として止まる。開けた場所
-     * （両側とも開いている）では止まらず、壁・敵まで進む。 */
+    /** 今いるマスがダッシュの分岐・曲がり角か（直進ダッシュのみ判定）。 */
     private boolean isDashBranch(int dx, int dy, int prevX, int prevY) {
-        if (dx != 0 && dy != 0) {
+        return isDashBranch(floor, playerX, playerY, dx, dy, prevX, prevY);
+    }
+
+    /**
+     * 指定マスが直進ダッシュの分岐・曲がり角かを判定する純粋ヘルパー（Issue #712）。
+     * <ul>
+     *   <li>斜めダッシュ（{@code dx != 0 && dy != 0}）や無移動は常に {@code false}。</li>
+     *   <li>部屋内（{@code roomId >= 0}）では従来どおり両側とも開いているマスを
+     *       「開けた場所」として素通りし、壁際・柱横からの誤停止を防ぐ。</li>
+     *   <li>通路側（{@code roomId < 0}）では前のマスですでに両側とも開いていた場合のみ
+     *       開けた場所扱いとし、1マス通路から十字路・両側開口T字路に入った際の新規開口でも停止する。</li>
+     * </ul>
+     */
+    static boolean isDashBranch(Floor floor, int x, int y, int dx, int dy, int prevX, int prevY) {
+        if (floor == null || (dx == 0 && dy == 0) || (dx != 0 && dy != 0)) {
             return false;
         }
         // 直交方向（横）の2方向。
         int px = dy;
         int py = dx;
-        boolean sideA = floor.isWalkable(playerX + px, playerY + py);
-        boolean sideB = floor.isWalkable(playerX - px, playerY - py);
-        if (sideA && sideB) {
+        boolean sideA = floor.isWalkable(x + px, y + py);
+        boolean sideB = floor.isWalkable(x - px, y - py);
+        boolean inRoom = floor.inBounds(x, y) && floor.roomId[x][y] >= 0;
+        if (inRoom && sideA && sideB) {
             return false;
         }
         boolean prevA = floor.isWalkable(prevX + px, prevY + py);
         boolean prevB = floor.isWalkable(prevX - px, prevY - py);
+        if (sideA && sideB && prevA && prevB) {
+            return false;
+        }
         return (sideA && !prevA) || (sideB && !prevB);
     }
 
