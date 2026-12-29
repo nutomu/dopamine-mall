@@ -14,7 +14,10 @@ Design constraints:
 
 from __future__ import annotations
 
+import argparse
 import re
+import subprocess
+import sys
 from pathlib import Path
 from PIL import Image
 
@@ -415,7 +418,17 @@ def build_atlas(
     )
 
 
-def main() -> None:
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Build characters/world TextureAtlases and quantize delivered PNG8 pages."
+    )
+    parser.add_argument(
+        "--no-quantize",
+        action="store_true",
+        help="Skip automatic PNG8 quantization after atlas packing (debug only).",
+    )
+    args = parser.parse_args()
+
     char_regions = build_character_regions()
     build_atlas(
         "characters",
@@ -425,6 +438,23 @@ def main() -> None:
     )
     build_atlas("world", WORLD_REGIONS, group_by_height=True)
 
+    if args.no_quantize:
+        print("Skipping PNG8 quantization (--no-quantize).")
+        return 0
+
+    quantize_script = Path(__file__).resolve().parent / "quantize_assets.py"
+    result = subprocess.run(
+        [sys.executable, str(quantize_script), "--atlases-only"],
+        check=False,
+    )
+    if result.returncode != 0:
+        print(
+            f"ERROR: quantize_assets.py --atlases-only failed (exit {result.returncode}).",
+            file=sys.stderr,
+        )
+        return result.returncode
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

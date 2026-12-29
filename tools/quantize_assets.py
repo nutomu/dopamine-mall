@@ -1,71 +1,202 @@
 #!/usr/bin/env python3
 """Quantize approved delivered PNG assets to 256-color PNG8 (FASTOCTREE + tRNS).
 
-Issue #702 (Phase 1: 58 files, lossless originals preserved outside delivered assets):
-  - Quantized targets (58 files):
-      * android/assets/sprites2d/characters_0.png .. characters_9.png (10 files)
-      * android/assets/sprites2d/tiles.png (1 file)
-      * android/assets/splash/*.png excluding title_logo.png (47 files)
-  - Explicitly excluded / kept lossless RGBA (3 files):
+Issue #702 / #734 (dynamic atlas page exclusion + lossless original policy):
+  - Character atlas pages (`characters_*.png`) are resolved dynamically by
+    parsing `android/assets/sprites2d/characters.atlas`:
+      * Any page containing a sprite in `LOSSLESS_CHAR_SPRITES` (currently
+        `archangel`) is kept lossless RGBA.
+      * All other `characters_*.png` pages plus `tiles.png` are quantized to
+        PNG8 and checked by `--check`.
+  - Explicitly excluded static assets kept lossless RGBA:
       * android/assets/sprites2d/world_0.png (boutique_mannequin color shift)
-      * android/assets/sprites2d/characters_10.png (archangel highlight banding)
       * android/assets/splash/title_logo.png (neon glow alpha banding)
 
 One-way generation & original preservation policy:
   - Splash PNGs are ALWAYS read from lossless originals in `tools/splash_src/`
     and written to `android/assets/splash/`, preventing cumulative quality loss.
-  - Atlas PNGs (`characters_0..9.png`, `tiles.png`) have their lossless source
-    sprites preserved under `android/assets/sprites2d/` (excluded from delivery
-    by `gradle/asset-excludes.gradle` and `DopamineAssetFilter.java`). When
-    re-packing atlases, run `build_sprites_atlas.py` / `build_tiles_atlas.py`
-    first, then run this script. Already-quantized (mode == 'P') atlases are
-    skipped unless `--force` is passed.
+  - Atlas PNGs have their lossless source sprites preserved under
+    `android/assets/sprites2d/` (excluded from delivery by
+    `gradle/asset-excludes.gradle` and `DopamineAssetFilter.java`). When
+    re-packing atlases, run `build_sprites_atlas.py` (which invokes this script
+    with `--atlases-only` unless `--no-quantize` is passed). Already-quantized
+    (mode == 'P') atlases are skipped unless `--force` is passed.
+
+`--check` uses only the Python standard library (PNG chunk scanning) so CI can
+run it without installing Pillow.
 
 Usage:
-  python3 tools/quantize_assets.py           # Quantize targets from lossless sources
-  python3 tools/quantize_assets.py --check   # Verify 58 targets / 3 excludes / originals
+  python3 tools/quantize_assets.py                # Quantize targets from lossless sources
+  python3 tools/quantize_assets.py --atlases-only # Quantize atlas targets only
+  python3 tools/quantize_assets.py --check        # Verify PNG8 targets / excludes / originals
 """
 
 from __future__ import annotations
 
 import argparse
+import struct
 import sys
 from pathlib import Path
-from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SPRITES_DIR = REPO_ROOT / "android" / "assets" / "sprites2d"
 SPLASH_DIR = REPO_ROOT / "android" / "assets" / "splash"
 SPLASH_SRC_DIR = REPO_ROOT / "tools" / "splash_src"
+CHARACTERS_ATLAS_NAME = "characters.atlas"
 
-ATLAS_TARGETS: tuple[str, ...] = (
-    *[f"characters_{i}.png" for i in range(10)],
-    "tiles.png",
-)
+LOSSLESS_CHAR_SPRITES: frozenset[str] = frozenset({"archangel"})
 
-ATLAS_EXCLUDES: tuple[str, ...] = (
-    "world_0.png",
-    "characters_10.png",
-)
+STATIC_ATLAS_TARGETS: tuple[str, ...] = ("tiles.png",)
+STATIC_ATLAS_EXCLUDES: tuple[str, ...] = ("world_0.png",)
 
 SPLASH_EXCLUDES: tuple[str, ...] = (
     "title_logo.png",
 )
 
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+_COLOR_TYPE_TO_MODE: dict[int, str] = {
+    0: "L",
+    2: "RGB",
+    3: "P",
+    4: "LA",
+    6: "RGBA",
+}
 
-def list_splash_targets() -> list[str]:
+
+def parse_atlas_pages(atlas_path: Path) -> list[tuple[str, set[str]]]:
+    """Parse a LibGDX `.atlas` file into `(page_png_name, sprite_names)` entries."""
+    if not atlas_path.is_file():
+        raise FileNotFoundError(f"Atlas file not found: {atlas_path}")
+    pages: list[tuple[str, set[str]]] = []
+    current_page: str | None = None
+    current_sprites: set[str] = set()
+    for raw_line in atlas_path.read_text(encoding="utf-8").splitlines():
+        if not raw_line.strip():
+            continue
+        if raw_line.startswith((" ", "\t")):
+            continue
+        line = raw_line.strip()
+        if line.endswith(".png") and ":" not in line:
+            if current_page is not None:
+                pages.append((current_page, current_sprites))
+            current_page = line
+            current_sprites = set()
+        elif current_page is not None and ":" not in line:
+            current_sprites.add(line)
+    if current_page is not None:
+        pages.append((current_page, current_sprites))
+    return pages
+
+
+def resolve_atlas_policy(
+    sprites_dir: Path = SPRITES_DIR,
+    lossless_sprites: frozenset[str] = LOSSLESS_CHAR_SPRITES,
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Return `(atlas_targets, atlas_excludes)` resolved from `characters.atlas`.
+
+    Every character page containing any sprite in `lossless_sprites` is excluded
+    (handles multiple pages containing the same lossless sprite). All other
+    character pages plus `STATIC_ATLAS_TARGETS` are quantized targets.
+    """
+    atlas_path = sprites_dir / CHARACTERS_ATLAS_NAME
+    pages = parse_atlas_pages(atlas_path)
+    if not pages:
+        raise ValueError(f"No pages found in atlas: {atlas_path}")
+
+    char_targets: list[str] = []
+    char_excludes: list[str] = []
+    found_lossless_sprites: set[str] = set()
+
+    for page_name, sprites in pages:
+        matched = sprites & lossless_sprites
+        if matched:
+            found_lossless_sprites.update(matched)
+            char_excludes.append(page_name)
+        else:
+            char_targets.append(page_name)
+
+    missing_lossless = sorted(lossless_sprites - found_lossless_sprites)
+    if missing_lossless:
+        raise ValueError(
+            f"Lossless sprite(s) not found in {atlas_path}: {', '.join(missing_lossless)}"
+        )
+
+    targets = tuple([*char_targets, *STATIC_ATLAS_TARGETS])
+    excludes = tuple([*STATIC_ATLAS_EXCLUDES, *char_excludes])
+    return targets, excludes
+
+
+def read_png_info(path: Path) -> dict[str, object]:
+    """Read PNG dimensions, color mode, and tRNS presence using stdlib only."""
+    data = path.read_bytes()
+    if len(data) < 8 or data[:8] != PNG_SIGNATURE:
+        raise ValueError(f"Not a valid PNG file: {path}")
+
+    pos = 8
+    width: int | None = None
+    height: int | None = None
+    color_type: int | None = None
+    has_trns = False
+
+    while pos + 8 <= len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        chunk_type = data[pos + 4 : pos + 8]
+        chunk_start = pos + 8
+        chunk_end = chunk_start + length
+        if chunk_end + 4 > len(data):
+            raise ValueError(f"Truncated PNG chunk {chunk_type!r} in {path}")
+        if chunk_type == b"IHDR":
+            if length < 13:
+                raise ValueError(f"Invalid IHDR chunk length {length} in {path}")
+            width, height, _bit_depth, color_type = struct.unpack(
+                ">IIBB", data[chunk_start : chunk_start + 10]
+            )
+        elif chunk_type == b"tRNS":
+            has_trns = True
+        elif chunk_type == b"IEND":
+            break
+        pos = chunk_end + 4
+
+    if width is None or height is None or color_type is None:
+        raise ValueError(f"Missing IHDR chunk in {path}")
+
+    mode = _COLOR_TYPE_TO_MODE.get(color_type, f"CT{color_type}")
+    return {
+        "width": width,
+        "height": height,
+        "size": (width, height),
+        "color_type": color_type,
+        "mode": mode,
+        "has_trns": has_trns,
+    }
+
+
+def _load_pillow_image():
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise RuntimeError(
+            "Pillow is required for PNG8 quantization. "
+            "Install it (e.g. `python3 -m pip install Pillow`) or pass --no-quantize "
+            "when running build_sprites_atlas.py explicitly."
+        ) from exc
+    return Image
+
+
+def list_splash_targets(splash_src_dir: Path = SPLASH_SRC_DIR) -> list[str]:
     """Return sorted splash PNG filenames to quantize (from tools/splash_src/)."""
-    if not SPLASH_SRC_DIR.is_dir():
+    if not splash_src_dir.is_dir():
         return []
     return sorted(
         p.name
-        for p in SPLASH_SRC_DIR.glob("*.png")
+        for p in splash_src_dir.glob("*.png")
         if p.name not in SPLASH_EXCLUDES
     )
 
 
 def quantize_png8(src_path: Path, dst_path: Path) -> tuple[int, int]:
     """Convert an RGBA PNG to 256-color palette PNG8 (FASTOCTREE + tRNS)."""
+    Image = _load_pillow_image()
     before_bytes = src_path.stat().st_size
     with Image.open(src_path) as im:
         rgba = im.convert("RGBA")
@@ -80,11 +211,26 @@ def quantize_png8(src_path: Path, dst_path: Path) -> tuple[int, int]:
     return before_bytes, after_bytes
 
 
-def run_quantize(force_atlases: bool = False) -> int:
-    splash_targets = list_splash_targets()
-    if not splash_targets:
-        print(f"ERROR: No lossless splash originals found in {SPLASH_SRC_DIR}", file=sys.stderr)
+def run_quantize(
+    force_atlases: bool = False,
+    atlases_only: bool = False,
+    sprites_dir: Path = SPRITES_DIR,
+    splash_dir: Path = SPLASH_DIR,
+    splash_src_dir: Path = SPLASH_SRC_DIR,
+) -> int:
+    try:
+        _load_pillow_image()
+        atlas_targets, atlas_excludes = resolve_atlas_policy(sprites_dir=sprites_dir)
+    except (FileNotFoundError, RuntimeError, ValueError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
         return 1
+
+    splash_targets: list[str] = []
+    if not atlases_only:
+        splash_targets = list_splash_targets(splash_src_dir=splash_src_dir)
+        if not splash_targets:
+            print(f"ERROR: No lossless splash originals found in {splash_src_dir}", file=sys.stderr)
+            return 1
 
     total_before = 0
     total_after = 0
@@ -92,14 +238,14 @@ def run_quantize(force_atlases: bool = False) -> int:
     skipped = 0
 
     print("=== Quantizing Atlas Targets ===")
-    for name in ATLAS_TARGETS:
-        path = SPRITES_DIR / name
+    print(f"  Lossless excludes: {', '.join(atlas_excludes)}")
+    for name in atlas_targets:
+        path = sprites_dir / name
         if not path.is_file():
             print(f"ERROR: Missing atlas target: {path}", file=sys.stderr)
             return 1
-        with Image.open(path) as im:
-            mode = im.mode
-        if mode == "P" and not force_atlases:
+        info = read_png_info(path)
+        if info["mode"] == "P" and not force_atlases:
             sz = path.stat().st_size
             print(f"  [SKIP already PNG8] {name}: {sz:,} B")
             skipped += 1
@@ -111,16 +257,17 @@ def run_quantize(force_atlases: bool = False) -> int:
         diff_pct = (after_b - before_b) / before_b * 100.0
         print(f"  [OK] {name}: {before_b:,} -> {after_b:,} B ({diff_pct:+.1f}%)")
 
-    print("\n=== Quantizing Splash Targets (from tools/splash_src/) ===")
-    for name in splash_targets:
-        src = SPLASH_SRC_DIR / name
-        dst = SPLASH_DIR / name
-        before_b, after_b = quantize_png8(src, dst)
-        total_before += before_b
-        total_after += after_b
-        processed += 1
-        diff_pct = (after_b - before_b) / before_b * 100.0
-        print(f"  [OK] splash/{name}: {before_b:,} -> {after_b:,} B ({diff_pct:+.1f}%)")
+    if not atlases_only:
+        print("\n=== Quantizing Splash Targets (from tools/splash_src/) ===")
+        for name in splash_targets:
+            src = splash_src_dir / name
+            dst = splash_dir / name
+            before_b, after_b = quantize_png8(src, dst)
+            total_before += before_b
+            total_after += after_b
+            processed += 1
+            diff_pct = (after_b - before_b) / before_b * 100.0
+            print(f"  [OK] splash/{name}: {before_b:,} -> {after_b:,} B ({diff_pct:+.1f}%)")
 
     saved = total_before - total_after
     print(f"\nSummary: processed={processed}, skipped={skipped}")
@@ -133,66 +280,93 @@ def run_quantize(force_atlases: bool = False) -> int:
     return 0
 
 
-def run_check() -> int:
+def run_check(
+    sprites_dir: Path = SPRITES_DIR,
+    splash_dir: Path = SPLASH_DIR,
+    splash_src_dir: Path = SPLASH_SRC_DIR,
+) -> int:
     errors: list[str] = []
 
+    try:
+        atlas_targets, atlas_excludes = resolve_atlas_policy(sprites_dir=sprites_dir)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"CHECK FAILED:\n  - {exc}", file=sys.stderr)
+        return 1
+
     # 1. Verify atlas targets are PNG8 (mode == 'P') with tRNS
-    for name in ATLAS_TARGETS:
-        p = SPRITES_DIR / name
+    for name in atlas_targets:
+        p = sprites_dir / name
         if not p.is_file():
             errors.append(f"Missing atlas target: {p}")
             continue
-        with Image.open(p) as im:
-            if im.mode != "P":
-                errors.append(f"Atlas target not PNG8 (mode={im.mode}): {p}")
-            if "transparency" not in im.info:
-                errors.append(f"Atlas target missing tRNS transparency chunk: {p}")
+        try:
+            info = read_png_info(p)
+        except ValueError as exc:
+            errors.append(str(exc))
+            continue
+        if info["mode"] != "P":
+            errors.append(f"Atlas target not PNG8 (mode={info['mode']}): {p}")
+        if not info["has_trns"]:
+            errors.append(f"Atlas target missing tRNS transparency chunk: {p}")
 
     # 2. Verify excluded atlases remain lossless RGBA
-    for name in ATLAS_EXCLUDES:
-        p = SPRITES_DIR / name
+    for name in atlas_excludes:
+        p = sprites_dir / name
         if not p.is_file():
             errors.append(f"Missing excluded atlas: {p}")
             continue
-        with Image.open(p) as im:
-            if im.mode != "RGBA":
-                errors.append(f"Excluded atlas should stay lossless RGBA (mode={im.mode}): {p}")
+        try:
+            info = read_png_info(p)
+        except ValueError as exc:
+            errors.append(str(exc))
+            continue
+        if info["mode"] != "RGBA":
+            errors.append(f"Excluded atlas should stay lossless RGBA (mode={info['mode']}): {p}")
 
-    # 3. Verify excluded splash remains lossless RGBA and is not duplicated in splash_src
+    # 3. Verify excluded splash remains lossless RGBA
     for name in SPLASH_EXCLUDES:
-        p = SPLASH_DIR / name
+        p = splash_dir / name
         if not p.is_file():
             errors.append(f"Missing excluded splash: {p}")
             continue
-        with Image.open(p) as im:
-            if im.mode != "RGBA":
-                errors.append(f"Excluded splash should stay lossless RGBA (mode={im.mode}): {p}")
+        try:
+            info = read_png_info(p)
+        except ValueError as exc:
+            errors.append(str(exc))
+            continue
+        if info["mode"] != "RGBA":
+            errors.append(f"Excluded splash should stay lossless RGBA (mode={info['mode']}): {p}")
 
     # 4. Verify splash targets match tools/splash_src/ 1-to-1 and dimensions match
     delivered_splashes = sorted(
-        p.name for p in SPLASH_DIR.glob("*.png") if p.name not in SPLASH_EXCLUDES
+        p.name for p in splash_dir.glob("*.png") if p.name not in SPLASH_EXCLUDES
     )
-    src_splashes = list_splash_targets()
+    src_splashes = list_splash_targets(splash_src_dir=splash_src_dir)
     if delivered_splashes != src_splashes:
         errors.append(
             f"Splash target mismatch: delivered={len(delivered_splashes)} vs splash_src={len(src_splashes)}"
         )
 
     for name in delivered_splashes:
-        dst = SPLASH_DIR / name
-        src = SPLASH_SRC_DIR / name
+        dst = splash_dir / name
+        src = splash_src_dir / name
         if not src.is_file():
             errors.append(f"Missing lossless splash original: {src}")
             continue
-        with Image.open(src) as im_src, Image.open(dst) as im_dst:
-            if im_src.mode != "RGBA":
-                errors.append(f"Splash original is not lossless RGBA (mode={im_src.mode}): {src}")
-            if im_dst.mode != "P":
-                errors.append(f"Delivered splash is not PNG8 (mode={im_dst.mode}): {dst}")
-            if "transparency" not in im_dst.info:
-                errors.append(f"Delivered splash missing tRNS transparency chunk: {dst}")
-            if im_src.size != im_dst.size:
-                errors.append(f"Dimension mismatch for {name}: src={im_src.size} vs dst={im_dst.size}")
+        try:
+            info_src = read_png_info(src)
+            info_dst = read_png_info(dst)
+        except ValueError as exc:
+            errors.append(str(exc))
+            continue
+        if info_src["mode"] != "RGBA":
+            errors.append(f"Splash original is not lossless RGBA (mode={info_src['mode']}): {src}")
+        if info_dst["mode"] != "P":
+            errors.append(f"Delivered splash is not PNG8 (mode={info_dst['mode']}): {dst}")
+        if not info_dst["has_trns"]:
+            errors.append(f"Delivered splash missing tRNS transparency chunk: {dst}")
+        if info_src["size"] != info_dst["size"]:
+            errors.append(f"Dimension mismatch for {name}: src={info_src['size']} vs dst={info_dst['size']}")
 
     if errors:
         print("CHECK FAILED:", file=sys.stderr)
@@ -200,26 +374,27 @@ def run_check() -> int:
             print(f"  - {e}", file=sys.stderr)
         return 1
 
-    total_targets = len(ATLAS_TARGETS) + len(delivered_splashes)
-    total_excludes = len(ATLAS_EXCLUDES) + len(SPLASH_EXCLUDES)
+    total_targets = len(atlas_targets) + len(delivered_splashes)
+    total_excludes = len(atlas_excludes) + len(SPLASH_EXCLUDES)
     print(
         f"CHECK PASSED: {total_targets} PNG8 targets verified "
-        f"({len(ATLAS_TARGETS)} atlases + {len(delivered_splashes)} splashes), "
-        f"{total_excludes} lossless excludes verified, "
+        f"({len(atlas_targets)} atlases + {len(delivered_splashes)} splashes), "
+        f"{total_excludes} lossless excludes verified ({', '.join([*atlas_excludes, *SPLASH_EXCLUDES])}), "
         f"{len(src_splashes)} lossless splash originals verified."
     )
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Quantize approved PNG assets to PNG8 (Issue #702).")
-    parser.add_argument("--check", action="store_true", help="Verify PNG8 targets, excludes, and originals.")
+    parser = argparse.ArgumentParser(description="Quantize approved PNG assets to PNG8 (Issue #702 / #734).")
+    parser.add_argument("--check", action="store_true", help="Verify PNG8 targets, excludes, and originals (stdlib only).")
     parser.add_argument("--force", action="store_true", help="Re-quantize atlas files even if already PNG8.")
+    parser.add_argument("--atlases-only", action="store_true", help="Quantize atlas targets only (skip splash PNGs).")
     args = parser.parse_args()
 
     if args.check:
         return run_check()
-    return run_quantize(force_atlases=args.force)
+    return run_quantize(force_atlases=args.force, atlases_only=args.atlases_only)
 
 
 if __name__ == "__main__":
