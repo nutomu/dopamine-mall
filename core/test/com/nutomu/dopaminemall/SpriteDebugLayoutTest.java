@@ -41,6 +41,47 @@ public class SpriteDebugLayoutTest {
     }
 
     @Test
+    public void walkHeightsExceedGameTileAndKeepBossRatio() {
+        float normal = MallScreen.debugWalkHeight(false);
+        float boss = MallScreen.debugWalkHeight(true);
+        assertEquals(108f, normal, 0.001f);
+        assertEquals(148f, boss, 0.001f);
+        assertTrue("Normal debug height must be >= game TILE", normal >= MallScreen.TILE);
+        float ratio = boss / normal;
+        assertTrue("Boss/normal ratio should stay near 1.4x (actual=" + ratio + ")",
+                ratio >= 1.3f && ratio <= 1.5f);
+    }
+
+    @Test
+    public void walkGridFitsWithinHeaderAndHintWithoutRowOverlap() {
+        float headerBottom = MallDebugRenderer.DEBUG_HEADER_ACTION_Y_OFFSET - 24f;
+        float hintTop = MallDebugRenderer.DEBUG_HINT_Y_OFFSET + 25f; // 保守的な余白
+        float[] heights = {MallScreen.debugWalkHeight(false), MallScreen.debugWalkHeight(true)};
+        for (float h : heights) {
+            float topRowFeet = MallDebugRenderer.DEBUG_WALK_CENTER_FEET_Y_OFFSET
+                    + MallDebugRenderer.DEBUG_WALK_ROW_SPACING;
+            float midRowFeet = MallDebugRenderer.DEBUG_WALK_CENTER_FEET_Y_OFFSET;
+            float botRowFeet = MallDebugRenderer.DEBUG_WALK_CENTER_FEET_Y_OFFSET
+                    - MallDebugRenderer.DEBUG_WALK_ROW_SPACING;
+
+            float maxTop = topRowFeet + h + MallDebugRenderer.DEBUG_WALK_BOUNCE_MAX;
+            assertTrue("Top row exceeds header bottom: " + maxTop + " > " + headerBottom,
+                    maxTop <= headerBottom);
+            assertTrue("Bottom row feet below conservative hint top: " + botRowFeet + " < " + hintTop,
+                    botRowFeet >= hintTop);
+            assertTrue("Middle row overlaps top row for height " + h,
+                    midRowFeet + h + MallDebugRenderer.DEBUG_WALK_BOUNCE_MAX <= topRowFeet);
+            assertTrue("Bottom row overlaps middle row for height " + h,
+                    botRowFeet + h + MallDebugRenderer.DEBUG_WALK_BOUNCE_MAX <= midRowFeet);
+        }
+
+        float normalActionTop = MallDebugRenderer.DEBUG_ACTION_FEET_Y_OFFSET
+                + MallScreen.debugWalkHeight(false) * MallDebugRenderer.DEBUG_ACTION_SCALE;
+        assertTrue("Action view exceeds header bottom: " + normalActionTop + " > " + headerBottom,
+                normalActionTop <= headerBottom);
+    }
+
+    @Test
     public void localizationContainsActionKeysAndRemovesObsoleteDebugKeys() {
         assertFalse("debug.walk".equals(Localization.t("debug.walk")));
         assertFalse("debug.action.drink".equals(Localization.t("debug.action.drink")));

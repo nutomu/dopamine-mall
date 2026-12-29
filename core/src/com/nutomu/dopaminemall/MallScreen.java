@@ -10554,12 +10554,19 @@ public class MallScreen implements Screen, InputProcessor {
         return sprites.enemyFrameCount(debugKind(), isBossKind(debugKind()));
     }
 
+    /** スプライト確認画面の歩行基準高さ（通常／ボス）。
+     * ゲーム内基準 TILE=102f を上回り、ボスとの相対比（1.4倍）もほぼ維持する（Issue #731）。 */
+    static final float DEBUG_WALK_NORMAL_HEIGHT = 108f;
+    static final float DEBUG_WALK_BOSS_HEIGHT = 148f;
+
+    /** スプライト確認画面の歩行基準高さを返す。 */
+    static float debugWalkHeight(boolean boss) {
+        return boss ? DEBUG_WALK_BOSS_HEIGHT : DEBUG_WALK_NORMAL_HEIGHT;
+    }
+
     /** デバッグモードで表示中のキャラクターの描画基準高さ（ボスは大きく）。 */
     private float debugBaseHeight() {
-        if (!debugIsHero() && isBossKind(debugKind())) {
-            return 100f;
-        }
-        return 72f;
+        return debugWalkHeight(!debugIsHero() && isBossKind(debugKind()));
     }
 
     /** ボスの種類かどうか（下層・中層・上層のボス全種）。 */
