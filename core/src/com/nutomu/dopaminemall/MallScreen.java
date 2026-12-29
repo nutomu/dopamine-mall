@@ -12723,21 +12723,21 @@ public class MallScreen implements Screen, InputProcessor {
                 }
                 break;
             case MACHINE:
-                // ゲーム筐体126x160→81（幅63.8、TILE=64時代の値）
-                drawAnchored(sprites.arcade, px, py, 89 * TILE / 102f); // 170cm
+                // Issue #695 中庸案A: ゲーム筐体を 0.87T(89px) → 0.95T(97px) に調整（幅約51px）。
+                drawAnchored(sprites.arcade, px, py, 97 * TILE / 102f); // 案A: 0.95T
                 break;
             case TABLE:
-                // テーブル160x96→38（幅63.3、TILE=64時代の値）
-                drawAnchored(sprites.table, px, py, 37 * TILE / 102f); // 70cm
+                // Issue #695 中庸案A: テーブルを 0.36T(37px) → 0.45T(46px) に調整（幅約62px）。
+                // ※table単独のさらなる見直しは別比較で判断する。
+                drawAnchored(sprites.table, px, py, 46 * TILE / 102f); // 案A: 0.45T
                 break;
             case COUNTER:
                 // Issue #716: 案内所の受付嬢が立っているマスだけテーブルを描画しない（COUNTER の通行不可判定は維持）。
                 if (infoDeskNpc.isAt(x, y)) {
                     break;
                 }
-                // カウンターはカナタ描き直し（2026-12-12）で横長（109x72）に
-                // なったため、幅が1タイルに収まる高さに調整。
-                drawAnchored(sprites.counter, px, py, 47 * TILE / 102f); // 90cm
+                // Issue #695 中庸案A: カウンターを 0.46T(47px) → 0.55T(56px) に調整（幅約90px）。
+                drawAnchored(sprites.counter, px, py, 56 * TILE / 102f); // 案A: 0.55T
                 break;
             case STAGE:
                 // ステージ160x115→46（幅64.0、TILE=64時代の値）
@@ -13751,8 +13751,49 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * 複数マス画像のワールド描画矩形 [x, y, w, h] を計算して {@code outRect} に書き込む（Issue #534）。
-     * 幅は {@code tileW * TILE}、高さは画像のアスペクト比を維持し、南端行の下辺を基準に上方へ伸ばす。
+     * SpanningSprite 描画時の高さ上限倍率（TILE 比、Issue #695 中庸案A）。
+     * 0f 以下は上限なし（未知キー・テスト用スプライト等）。
+     * 主人公・敵の 1.00T 基準を維持し、ブティック以外の店舗（書店・雑貨・カフェ）も含む
+     * 全14種で店舗間のスケール感を揃える。
+     */
+    static float spanningSpriteMaxHeightFactor(String spriteKey) {
+        if (spriteKey == null) {
+            return 0f;
+        }
+        switch (spriteKey) {
+            // 試着室カーテン（案A: 1.25T）
+            case "boutique_curtain":
+                return 1.25f;
+            // 棚・ラック・マネキン・雑誌・文具・ぬいぐるみ系（案A: 1.05T）
+            case "boutique_mannequin":
+            case "boutique_rack":
+            case "boutique_bag_shelf":
+            case "boutique_shoe_shelf":
+            case "bookstore_shelf":
+            case "bookstore_magazine":
+            case "general_plush":
+            case "general_stationery":
+            case "general_shelf":
+                return 1.05f;
+            // 2タイル幅ショーケース（低くしすぎると幅が痩せすぎるため 0.95T）
+            case "cafe_cake_case":
+                return 0.95f;
+            // 2タイル幅カウンター（通常カウンター0.55Tより大きく2Tの厚み感を保つ 0.85T）
+            case "cafe_counter":
+                return 0.85f;
+            // 2タイル幅テーブル（案A: 0.80T）
+            case "cafe_table":
+            case "bookstore_table":
+                return 0.80f;
+            default:
+                return 0f;
+        }
+    }
+
+    /**
+     * 複数マス画像のワールド描画矩形 [x, y, w, h] を計算して {@code outRect} に書き込む（Issue #534 / #695）。
+     * 幅は {@code tileW * TILE} を上限とし、{@link #spanningSpriteMaxHeightFactor(String)} による高さ上限を
+     * アスペクト比維持のまま適用し、南端行の下辺を基準に上方へ伸ばす。
      */
     static boolean computeSpanningSpriteDrawRect(Floor.SpanningSprite s, int regionW, int regionH, float[] outRect) {
         if (s == null || regionW <= 0 || regionH <= 0 || outRect == null || outRect.length < 4) {
@@ -13760,6 +13801,14 @@ public class MallScreen implements Screen, InputProcessor {
         }
         float drawW = s.tileW * TILE;
         float drawH = drawW * regionH / (float) regionW;
+        float maxHeightFactor = spanningSpriteMaxHeightFactor(s.spriteKey);
+        if (maxHeightFactor > 0f) {
+            float maxH = maxHeightFactor * TILE;
+            if (drawH > maxH) {
+                drawH = maxH;
+                drawW = drawH * regionW / (float) regionH;
+            }
+        }
         float footX = spanningSpriteFootX(s);
         float footY = spanningSpriteFootY(s);
         outRect[0] = footX - drawW / 2f;
