@@ -1175,8 +1175,8 @@ public final class Localization {
         put("combo.armor_thorns", "Thorns", "トゲ反射");
         put("combo.armor_emergency_dodge", "Emergency Dodge", "緊急回避");
         put("combo.armor_anti_theft", "Anti-Theft", "盗難防止");
-        put("combo.weapon_follow_up.desc", "Chance to strike multiple times at full power", "確率で攻撃回数が増える（威力減衰なし）");
-        put("combo.weapon_follow_up.desc_fmt", "Multi-strike odds: %s (full power)", "確率で攻撃回数が増える（%s・威力減衰なし）");
+        put("combo.weapon_follow_up.desc", "Chance to strike multiple times", "確率で攻撃回数が増える");
+        put("combo.weapon_follow_up.desc_fmt", "Multi-strike odds: %s", "確率で攻撃回数が増える（%s）");
         put("combo.weapon_follow_up.odds_ume", "2x 10%", "2回10%");
         put("combo.weapon_follow_up.odds_take", "2x 20%", "2回20%");
         put("combo.weapon_follow_up.odds_matsu", "2x 10%, 3x 10%", "2回10%・3回10%");
