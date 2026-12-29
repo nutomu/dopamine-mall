@@ -4381,23 +4381,114 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * モンスターハウスに入ったかどうかを調べる。初めて入ったときにだけ
-     * メッセージで知らせる（中の敵は視界ルール通り、入るまで見えない）。
+     * モンスターハウス領域内に未入室の部屋（暗闇）が含まれているかを返す（Issue #709）。
+     * 部屋外の通路に立っただけで、中身が見えないまま演出が先行するのを防ぐために使用する。
      */
-    private void checkMonsterHouseEntry() {
-        if (!floor.hasMonsterHouse || monsterHouseAnnounced) {
+    static boolean hasUnenteredRoomInMonsterHouse(Floor floor) {
+        if (floor == null || !floor.hasMonsterHouse) {
+            return false;
+        }
+        int x0 = Math.max(0, floor.mhX0);
+        int x1 = Math.min(floor.w - 1, floor.mhX1);
+        int y0 = Math.max(0, floor.mhY0);
+        int y1 = Math.min(floor.h - 1, floor.mhY1);
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                if (floor.isWalkable(x, y) && floor.isInUnenteredRoom(x, y)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * モンスターハウス演出を開始すべきか判定する（Issue #709）。
+     * - 入り口（ドア）マスに立っただけでは開始しない（部屋内がまだ暗いままのため）。
+     * - 部屋の中へ一歩入った時点で、モンスターハウス範囲内または同室内にモンスターハウスの
+     *   敵がいる場合に開始する。
+     * - 部屋外（通路・オープンエリア）では範囲内に入ったとき開始するが、範囲内に未入室の
+     *   暗い部屋が含まれ、かつ可視済みのモンスターハウス敵がいない場合は先行発火させない。
+     */
+    static boolean shouldTriggerMonsterHouseEntry(
+            Floor floor, List<Enemy> enemies, int playerX, int playerY,
+            boolean monsterHouseAnnounced) {
+        if (floor == null || !floor.hasMonsterHouse || monsterHouseAnnounced
+                || !floor.inBounds(playerX, playerY)) {
+            return false;
+        }
+        if (floor.doors[playerX][playerY]) {
+            return false;
+        }
+        boolean inBoundsRect = playerX >= floor.mhX0 && playerX <= floor.mhX1
+                && playerY >= floor.mhY0 && playerY <= floor.mhY1;
+        int playerRoom = floor.roomId[playerX][playerY];
+        if (playerRoom >= 0) {
+            if (inBoundsRect) {
+                return true;
+            }
+            if (enemies != null) {
+                for (int i = 0; i < enemies.size(); i++) {
+                    Enemy e = enemies.get(i);
+                    if (e == null) {
+                        continue;
+                    }
+                    if (e.x + e.tileWidth() - 1 >= floor.mhX0 && e.x <= floor.mhX1
+                            && e.y + e.tileHeight() - 1 >= floor.mhY0 && e.y <= floor.mhY1
+                            && floor.inBounds(e.x, e.y)
+                            && floor.roomId[e.x][e.y] == playerRoom) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        if (!inBoundsRect) {
+            return false;
+        }
+        if (!hasUnenteredRoomInMonsterHouse(floor)) {
+            return true;
+        }
+        if (enemies != null) {
+            for (int i = 0; i < enemies.size(); i++) {
+                Enemy e = enemies.get(i);
+                if (e == null) {
+                    continue;
+                }
+                if (e.x + e.tileWidth() - 1 >= floor.mhX0 && e.x <= floor.mhX1
+                        && e.y + e.tileHeight() - 1 >= floor.mhY0 && e.y <= floor.mhY1) {
+                    for (int dy = 0; dy < e.tileHeight(); dy++) {
+                        for (int dx = 0; dx < e.tileWidth(); dx++) {
+                            int ex = e.x + dx;
+                            int ey = e.y + dy;
+                            if (floor.inBounds(ex, ey) && floor.visited[ex][ey]
+                                    && !floor.isInUnenteredRoom(ex, ey)) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * モンスターハウスに入ったかどうかを調べる。初めて入ったときにだけ
+     * メッセージ・イベント・BGM を開始する（Issue #709：入り口マスではなく
+     * 一歩部屋に入って中が見えたタイミングで開始する）。
+     */
+    void checkMonsterHouseEntry() {
+        if (!shouldTriggerMonsterHouseEntry(floor, enemies, playerX, playerY, monsterHouseAnnounced)) {
             return;
         }
-        if (playerX >= floor.mhX0 && playerX <= floor.mhX1
-                && playerY >= floor.mhY0 && playerY <= floor.mhY1) {
-            monsterHouseAnnounced = true;
-            setMessage(Localization.t("msg.monster_house"));
-            recordEvent("monster_house");
-            // モンスターハウスに入ったら、中に敵がいるときだけボス曲に切り替える（Issue #115）。
-            if (monsterHouseHasEnemies()) {
-                monsterHouseMusic = true;
-                updateMusic();
-            }
+        monsterHouseAnnounced = true;
+        setMessage(Localization.t("msg.monster_house"));
+        recordEvent("monster_house");
+        // モンスターハウスに入ったら、中に敵がいるときだけボス曲に切り替える（Issue #115）。
+        if (monsterHouseHasEnemies()) {
+            monsterHouseMusic = true;
+            updateMusic();
         }
     }
 
