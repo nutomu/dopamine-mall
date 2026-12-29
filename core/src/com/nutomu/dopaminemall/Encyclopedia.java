@@ -201,13 +201,9 @@ public final class Encyclopedia {
 
     /**
      * 敵種が図鑑・称号母数（出現対象）に含まれるかを返す（Issue #265 / #465）。
-     * 出現除外種（Enemy.Kind#isExcludedFromSpawn()）は達成不能を避けるため母数から外す。
      */
     public static boolean isCountableForTitles(Enemy.Kind kind) {
-        if (kind == null) {
-            return false;
-        }
-        return !kind.isExcludedFromSpawn();
+        return kind != null;
     }
 
     private static final Enemy.Kind[] ENEMY_KINDS = Enemy.Kind.values();
@@ -239,7 +235,6 @@ public final class Encyclopedia {
 
     /**
      * 図鑑一覧・達成率母数に含める出現対象の敵種一覧（キャッシュ済み、要素を変更しないこと、Issue #465）。
-     * Enemy.Kind#isExcludedFromSpawn() な出現除外種を含まない。
      */
     public static Enemy.Kind[] activeEnemyKinds() {
         return ACTIVE_ENEMY_KINDS;

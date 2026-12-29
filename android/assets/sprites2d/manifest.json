@@ -639,11 +639,6 @@
   "h": 160,
   "w": 110
  },
- "tsuchinoko": {
-  "file": "tsuchinoko.png",
-  "h": 160,
-  "w": 122
- },
  "umbrella": {
   "file": "umbrella.png",
   "h": 141,
@@ -658,10 +653,5 @@
   "file": "wall.png",
   "h": 1944,
   "w": 972
- },
- "yeti": {
-  "file": "yeti.png",
-  "h": 160,
-  "w": 113
  }
 }
