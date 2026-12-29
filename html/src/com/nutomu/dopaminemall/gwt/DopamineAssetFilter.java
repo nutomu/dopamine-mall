@@ -61,6 +61,9 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "bigfoot_",
         "chupacabra_",
         "angel_d",
+        "vampire_",
+        "lesser_angel_",
+        "archangel_",
     };
 
     /** sprites2d/characters.atlas に 8 方向＋基本絵が統合済みの従来敵キー。 */
