@@ -12590,6 +12590,10 @@ public class MallScreen implements Screen, InputProcessor {
                 drawAnchored(sprites.table, px, py, 37 * TILE / 102f); // 70cm
                 break;
             case COUNTER:
+                // Issue #716: 案内所の受付嬢が立っているマスだけテーブルを描画しない（COUNTER の通行不可判定は維持）。
+                if (infoDeskNpc.isAt(x, y)) {
+                    break;
+                }
                 // カウンターはカナタ描き直し（2026-12-12）で横長（109x72）に
                 // なったため、幅が1タイルに収まる高さに調整。
                 drawAnchored(sprites.counter, px, py, 47 * TILE / 102f); // 90cm
@@ -14295,7 +14299,7 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         float px = tileX(infoDeskNpc.x());
-        float py = tileY(infoDeskNpc.y()) + TILE * 0.10f;
+        float py = tileY(infoDeskNpc.y());
         batch.setColor(1f, 1f, 1f, 1f);
         if (sprites.tryDrawCharacter(batch, "npc_receptionist", px, py, TILE)) {
             return;
