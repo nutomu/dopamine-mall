@@ -314,4 +314,46 @@ public class InfoDeskNpcTest {
         assertTrue("openPauseMenu() must clear showInfoDeskMenu",
                 src.substring(pauseStart, pauseEnd).contains("showInfoDeskMenu = false;"));
     }
+
+    @Test
+    public void counterDrawSkippedOnlyAtReceptionistTileAndFeetAreFloorAligned() throws Exception {
+        Floor floor = new Floor(FloorType.TENANT, 12, 12);
+        floor.tiles[4][2] = Floor.Tile.COUNTER;
+        floor.tiles[5][2] = Floor.Tile.COUNTER;
+        floor.tiles[9][9] = Floor.Tile.COUNTER; // 他施設のカウンター想定
+        floor.facilities.add(new FacilityPlacement(Facility.INFO_DESK, 3, 2, 6, 5, 0));
+
+        InfoDeskNpc npc = new InfoDeskNpc();
+        npc.spawnForFloor(floor);
+
+        assertTrue(npc.isPresent());
+        assertEquals(4, npc.x());
+        assertEquals(2, npc.y());
+        assertTrue(npc.isAt(4, 2));
+        assertFalse("adjacent empty info desk counter should still render", npc.isAt(5, 2));
+        assertFalse("other facility counter should still render", npc.isAt(9, 9));
+        assertEquals("COUNTER collision must remain intact", Floor.Tile.COUNTER, floor.tiles[4][2]);
+
+        java.nio.file.Path path = java.nio.file.Paths.get(
+                "src/com/nutomu/dopaminemall/MallScreen.java");
+        String src = new String(
+                java.nio.file.Files.readAllBytes(path),
+                java.nio.charset.StandardCharsets.UTF_8);
+
+        int counterStart = src.indexOf("case COUNTER:");
+        assertTrue("case COUNTER: must exist", counterStart >= 0);
+        int counterEnd = src.indexOf("case STAGE:", counterStart);
+        assertTrue("case STAGE: must follow case COUNTER:", counterEnd > counterStart);
+        String counterBlock = src.substring(counterStart, counterEnd);
+        assertTrue("case COUNTER: must skip draw when infoDeskNpc.isAt(x, y)",
+                counterBlock.contains("if (infoDeskNpc.isAt(x, y))"));
+
+        int recStart = src.indexOf("private void drawReceptionist()");
+        assertTrue("drawReceptionist() must exist", recStart >= 0);
+        int recEnd = src.indexOf("private void drawBlackoutOverlay", recStart);
+        assertTrue("drawReceptionist() end must exist", recEnd > recStart);
+        String recBlock = src.substring(recStart, recEnd);
+        assertFalse("drawReceptionist() must not lift by TILE * 0.10f",
+                recBlock.contains("TILE * 0.10f"));
+    }
 }
