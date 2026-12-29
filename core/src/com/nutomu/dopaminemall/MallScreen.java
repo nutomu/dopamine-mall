@@ -808,7 +808,11 @@ public class MallScreen implements Screen, InputProcessor {
     private final DebugActions debugActions = new DebugActions(this);
     /** デバッグモードで表示中のキャラクター種別（0=主人公、1〜=敵の種類順）。 */
     private int debugKindIndex = 0;
-    /** デバッグモードのアニメーション用タイマー（歩行・武器使用の再生に使う）。 */
+    /** 主人公スプライト確認のアクション一覧（null=歩行8方向配置）。 */
+    static final String[] HERO_DEBUG_ACTIONS = {null, "drink", "eat", "trap"};
+    /** デバッグモードで表示中のアクション種別（0=歩行、1〜=HERO_DEBUG_ACTIONS）。 */
+    private int debugActionIndex = 0;
+    /** デバッグモードのアニメーション用タイマー（歩行・アクションの再生に使う）。 */
     private float debugTime = 0f;
     // 20ターンごとの定型フレーバー放送・常時放送欄は廃止（Issue #176）。
     /** モンスターハウスに入ったあとボス曲を流しているかどうか。 */
@@ -9041,7 +9045,8 @@ public class MallScreen implements Screen, InputProcessor {
             showStateOverlay = !showStateOverlay;
             return true;
         }
-        // スプライト確認デバッグモード：左右で種別切替、N／Back／Esc／F1 で戻る。
+        // スプライト確認デバッグモード：左右で種別切替、上下でアクション切替（主人公のみ）、
+        // N／Back／Esc／F1 で戻る。
         // デバッグメニューから開いた場合はデバッグメニューへ、F1 で開いた場合は
         // タイトル画面へ戻る（デバッグメニューが開いたままかどうかで決まる）。
         // （2026-12-08 キーボード配置変更：戻る B キー → N キー、言語 L キー → Y キー）
@@ -9052,6 +9057,14 @@ public class MallScreen implements Screen, InputProcessor {
             }
             if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
                 moveDebugKind(1);
+                return true;
+            }
+            if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
+                moveDebugAction(-1);
+                return true;
+            }
+            if (keycode == Input.Keys.DOWN || keycode == Input.Keys.S) {
+                moveDebugAction(1);
                 return true;
             }
             if (keycode == Input.Keys.N || keycode == Input.Keys.BACK
@@ -10397,12 +10410,42 @@ public class MallScreen implements Screen, InputProcessor {
     private void openSpriteDebug() {
         spriteDebug = true;
         debugTime = 0f;
+        debugActionIndex = 0;
     }
 
     /** デバッグモードで表示するキャラクター種別を移動する（端で折り返す）。 */
     private void moveDebugKind(int delta) {
         int count = debugEntryCount();
         debugKindIndex = (debugKindIndex + delta + count) % count;
+        debugActionIndex = 0;
+    }
+
+    /** デバッグモードで表示するアクション種別を移動する（主人公のみ有効）。 */
+    void moveDebugAction(int delta) {
+        if (!debugIsHero()) {
+            debugActionIndex = 0;
+            return;
+        }
+        int count = HERO_DEBUG_ACTIONS.length;
+        debugActionIndex = (debugActionIndex + delta + count) % count;
+        debugTime = 0f;
+    }
+
+    /** 現在表示中のアクション名（歩行のときは null）。 */
+    private String debugCurrentAction() {
+        if (!debugIsHero()) {
+            return null;
+        }
+        return HERO_DEBUG_ACTIONS[debugActionIndex];
+    }
+
+    /** 現在表示中の種別ラベル（歩行／飲む／食べる／罠）。 */
+    private String debugActionLabel() {
+        String action = debugCurrentAction();
+        if (action == null) {
+            return Localization.t("debug.walk");
+        }
+        return Localization.t("debug.action." + action);
     }
 
     /** デバッグモードの表示対象の数（主人公＋敵14種）。 */
@@ -10472,21 +10515,17 @@ public class MallScreen implements Screen, InputProcessor {
      * row は 0=停止、1=歩行、2=武器使用。歩行は frame で切り替える。
      * 主人公は停止・武器使用の行に静止フレーム（idle）を使い、歩行の行だけ
      * 歩行フレームを使う。 */
-    private String debugSpriteName(int dir, int row, int frame) {
+    /** デバッグモードで表示するスプライト名（歩行8方向または主人公アクション）。 */
+    private String debugSpriteName(int dir, int frame) {
         if (debugIsHero()) {
-            if (row == 1) {
-                return sprites.heroSpriteName(dir, frame % sprites.heroFrameCount(dir));
+            String action = debugCurrentAction();
+            if (action != null) {
+                return sprites.heroActionSpriteName(action, frame % 8);
             }
-            return sprites.heroIdleSpriteName(dir);
+            return sprites.heroSpriteName(dir, frame % sprites.heroFrameCount(dir));
         }
         Enemy.Kind kind = debugKind();
-        if (row == 1) {
-            return sprites.enemySpriteName(kind, dir, frame, isBossKind(kind));
-        }
-        if (sprites.hasDirectionSprites(kind)) {
-            return sprites.enemySpriteName(kind, dir);
-        }
-        return sprites.enemySpriteName(kind);
+        return sprites.enemySpriteName(kind, dir, frame, isBossKind(kind));
     }
 
     /** 数字キー（1〜9、0）に対応する持ち物の番号を返す。数字キーでなければ -1。 */
@@ -12278,16 +12317,20 @@ public class MallScreen implements Screen, InputProcessor {
     private final MallDebugRenderer.SpriteNameProvider debugSpriteNameProvider =
             new MallDebugRenderer.SpriteNameProvider() {
                 @Override
-                public String spriteName(int dir, int row, int frame) {
-                    return debugSpriteName(dir, row, frame);
+                public String spriteName(int dir, int frame) {
+                    return debugSpriteName(dir, frame);
                 }
             };
 
     /** スプライト確認デバッグモードの画面（MallDebugRenderer へ委譲）。 */
     private void drawSpriteDebug(float delta) {
         debugTime += delta;
+        String action = debugCurrentAction();
+        boolean actionView = action != null;
+        int frames = actionView ? 8 : debugFrameCount();
         debugRenderer.drawSpriteDebug(sprites, debugTime, debugBaseHeight(),
-                debugFrameCount(), debugName(), debugKindIndex, debugEntryCount(),
+                frames, debugName(), debugActionLabel(), actionView,
+                debugIsHero(), debugKindIndex, debugEntryCount(),
                 debugSpriteNameProvider);
     }
 

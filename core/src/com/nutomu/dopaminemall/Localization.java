@@ -818,32 +818,24 @@ public final class Localization {
         put("debug.hero",
                 "Nami Kido",
                 "城戸 波深");
-        put("debug.idle",
-                "IDLE",
-                "停止");
         put("debug.walk",
                 "WALK",
                 "歩行");
-        put("debug.attack",
-                "ATTACK",
-                "武器使用");
+        put("debug.action.drink",
+                "DRINK",
+                "飲む");
+        put("debug.action.eat",
+                "EAT",
+                "食べる");
+        put("debug.action.trap",
+                "TRAP",
+                "罠");
         put("debug.hint",
                 "Left/Right: Character  [B]: Title",
                 "左右：キャラ切替  [B]：タイトルへ");
-        put("debug.cell",
-                "%dx%d  %d frames",
-                "%dx%d  %dフレーム");
-        put("debug.scales",
-                "scale:",
-                "倍率：");
-        put("debug.dir0", "S", "南");
-        put("debug.dir1", "SW", "南西");
-        put("debug.dir2", "W", "西");
-        put("debug.dir3", "NW", "北西");
-        put("debug.dir4", "N", "北");
-        put("debug.dir5", "NE", "北東");
-        put("debug.dir6", "E", "東");
-        put("debug.dir7", "SE", "南東");
+        put("debug.hint_actions",
+                "Left/Right: Character  Up/Down: Action  [B]: Title",
+                "左右：キャラ切替  上下：アクション切替  [B]：タイトルへ");
 
         put("hud.game_name", "DOPAMINE MALL", "ドパミン・モール");
         put("hud.floor", "%dF", "%d階");
