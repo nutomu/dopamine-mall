@@ -1388,6 +1388,20 @@ public class Sprites {
                 return "escaped_dog";
             case ESCAPED_BIRD:
                 return "escaped_bird";
+            case KAPPA:
+                return "kappa";
+            case MOTHMAN:
+                return "mothman";
+            case ZOMBIE:
+                return "zombie";
+            case TENGU:
+                return "tengu";
+            case BIGFOOT:
+                return "bigfoot";
+            case CHUPACABRA:
+                return "chupacabra";
+            case ANGEL:
+                return "angel";
             default:
                 return null;
         }
