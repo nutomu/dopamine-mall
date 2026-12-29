@@ -1032,8 +1032,6 @@ public class Item {
             case DISTORTED_COMPLAINER: return Kind.HAMBURGER;
             case DISTORTED_DOPAKID_RED: return Kind.CAFFEINE;
             case DISTORTED_DOPAKID_BLACK: return Kind.CAFFEINE;
-            case TSUCHINOKO: return Kind.AROMA;
-            case YETI: return Kind.CRACKER;
             case KAPPA: return Kind.DRINK;
             case MOTHMAN: return Kind.CAFFEINE;
             case JIANGSHI: return Kind.TAPE;

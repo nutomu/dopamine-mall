@@ -101,11 +101,9 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "gimmick_pitfall",
         "gimmick_launch",
         "gimmick_warp",
-        // characters.atlas: 従来 1 枚絵敵（8）
+        // characters.atlas: 従来 1 枚絵敵（6）
         "rabbit",
         "monkey",
-        "tsuchinoko",
-        "yeti",
         "lion",
         "manager",
         "giant_bear",

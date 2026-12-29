@@ -1226,16 +1226,13 @@ public class Sprites {
             case MOUSE_UMA:
             case CHUPACABRA:
             case CERBERUS:
-                return "dog";
             case ESCAPED_SNAKE:
-            case TSUCHINOKO:
             case KAPPA:
             case BASILISK:
-                return "tsuchinoko";
+                return "dog";
             case REAL_VILLAIN:
-            case YETI:
             case BIGFOOT:
-                return "yeti";
+                return "bear";
             case MOTHMAN:
             case COCKATRICE:
             case TENGU:
@@ -1575,16 +1572,13 @@ public class Sprites {
             case MOUSE_UMA:
             case CHUPACABRA:
             case CERBERUS:
-                return cachedRegion("dog");
             case ESCAPED_SNAKE:
-            case TSUCHINOKO:
             case KAPPA:
             case BASILISK:
-                return cachedRegion("tsuchinoko");
+                return cachedRegion("dog");
             case REAL_VILLAIN:
-            case YETI:
             case BIGFOOT:
-                return cachedRegion("yeti");
+                return cachedRegion("bear");
             case MOTHMAN:
             case COCKATRICE:
             case TENGU:

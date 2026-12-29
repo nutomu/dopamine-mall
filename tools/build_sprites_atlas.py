@@ -82,8 +82,6 @@ LEGACY_DIR_ENEMY_KEYS = [
 STATIC_ENEMY_KEYS = [
     "rabbit",
     "monkey",
-    "tsuchinoko",
-    "yeti",
     "lion",
     "manager",
     "giant_bear",

@@ -13,7 +13,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 上層（81–89F）敵13種の本実装とツチノコ・雪男の出現除外を検証するテスト（Issue #387）。
+ * 上層（81–89F）敵13種の本実装を検証するテスト（Issue #387 / #744 でツチノコ・雪男を削除済み）。
  */
 public class UpperFloorEnemiesTest {
 
@@ -51,8 +51,6 @@ public class UpperFloorEnemiesTest {
             Set<Enemy.Kind> seen = sampleKinds(floor, 4000, 38700L + floor);
             assertEquals("81-83F must spawn exactly the 9 lower-upper kinds (floor=" + floor + ")",
                     LOWER_UPPER_9, seen);
-            assertFalse("TSUCHINOKO must not spawn on " + floor + "F", seen.contains(Enemy.Kind.TSUCHINOKO));
-            assertFalse("YETI must not spawn on " + floor + "F", seen.contains(Enemy.Kind.YETI));
             for (Enemy.Kind upper : UPPER_UPPER_4) {
                 assertFalse("Upper-upper kind must not spawn on " + floor + "F: " + upper,
                         seen.contains(upper));
@@ -68,8 +66,6 @@ public class UpperFloorEnemiesTest {
                 assertTrue("Upper-upper kind must spawn on " + floor + "F: " + upper,
                         seen.contains(upper));
             }
-            assertFalse("TSUCHINOKO must not spawn on " + floor + "F", seen.contains(Enemy.Kind.TSUCHINOKO));
-            assertFalse("YETI must not spawn on " + floor + "F", seen.contains(Enemy.Kind.YETI));
             assertFalse("Must never fall back to DOPAKID_MALE on " + floor + "F",
                     seen.contains(Enemy.Kind.DOPAKID_MALE));
         }
@@ -86,24 +82,19 @@ public class UpperFloorEnemiesTest {
         assertEquals(Enemy.Kind.ARCHANGEL, Enemy.bossKind(89));
 
         Set<Enemy.Kind> f84 = sampleKinds(84, 2000, 38984L);
-        assertFalse(f84.contains(Enemy.Kind.TSUCHINOKO));
-        assertFalse(f84.contains(Enemy.Kind.YETI));
         assertFalse(f84.contains(Enemy.Kind.DOPAKID_MALE));
 
         Set<Enemy.Kind> f89 = sampleKinds(89, 2000, 38989L);
         assertEquals("89F mobs must be the 4 upper-upper kinds", UPPER_UPPER_4, f89);
-        assertFalse(f89.contains(Enemy.Kind.TSUCHINOKO));
-        assertFalse(f89.contains(Enemy.Kind.YETI));
     }
 
     @Test
-    public void retiredKindsRemainDefinedForCompatibilityButAreNotBossOnly() {
-        assertTrue(Enemy.Kind.TSUCHINOKO.isExcludedFromSpawn());
-        assertTrue(Enemy.Kind.YETI.isExcludedFromSpawn());
-        assertFalse("TSUCHINOKO must not be treated as boss-only", Enemy.Kind.TSUCHINOKO.isBossOnly());
-        assertFalse("YETI must not be treated as boss-only", Enemy.Kind.YETI.isBossOnly());
-        assertEquals(0.0, Enemy.Kind.TSUCHINOKO.spawnWeight, 1e-9);
-        assertEquals(0.0, Enemy.Kind.YETI.spawnWeight, 1e-9);
+    public void noRetiredKindsRemainDefined() {
+        for (Enemy.Kind k : Enemy.Kind.values()) {
+            assertNotEquals("TSUCHINOKO", k.name());
+            assertNotEquals("YETI", k.name());
+            assertFalse("No enemy kind should be excluded: " + k, k.isExcludedFromSpawn());
+        }
     }
 
     @Test

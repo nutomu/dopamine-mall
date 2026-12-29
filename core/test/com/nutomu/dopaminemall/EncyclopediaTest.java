@@ -517,7 +517,8 @@ public class EncyclopediaTest {
     public void excludedSpawnEnemiesAreOmittedFromActiveListAndCompletionDenominator() {
         Enemy.Kind[] all = Enemy.Kind.values();
         Enemy.Kind[] active = Encyclopedia.activeEnemyKinds();
-        assertEquals(all.length - 2, active.length);
+        // Issue #744 でツチノコ・雪男を削除済みのため、現在は全敵種が図鑑対象
+        assertEquals(all.length, active.length);
 
         // 若警備員・老警備員は spawnWeight=0 の特別抽選で実際に出現するため、
         // 図鑑一覧・称号母数に含まれる（Issue #465 レビューで意図的変更として確認）
@@ -541,22 +542,15 @@ public class EncyclopediaTest {
             assertEquals("Entry ID should be contiguous 1-based without gaps",
                     Encyclopedia.formatEntryId(i + 1), Encyclopedia.formatEntryId(k));
         }
-        assertFalse(Encyclopedia.isCountableForTitles(Enemy.Kind.TSUCHINOKO));
-        assertFalse(Encyclopedia.isCountableForTitles(Enemy.Kind.YETI));
-
-        // 出現可能な全敵種のみを登録し、TSUCHINOKO / YETI は UNSEEN のままでも 100%・uniformStageOrNull 一致となること
+        // 出現可能な全敵種を登録すると 100%・uniformStageOrNull 一致となること
         for (Enemy.Kind k : active) {
             enc.recordSeen(k);
         }
-        assertEquals(Encyclopedia.Stage.UNSEEN, enc.stageOf(Enemy.Kind.TSUCHINOKO));
-        assertEquals(Encyclopedia.Stage.UNSEEN, enc.stageOf(Enemy.Kind.YETI));
         assertEquals(active.length, enc.seenCount());
         assertEquals(100, enc.seenPercent());
         assertEquals(Encyclopedia.Stage.SEEN, enc.uniformStageOrNull());
 
         java.util.List<String> opts = enc.menuOptionsForTab(0);
-        assertFalse(opts.contains(Enemy.Kind.TSUCHINOKO.label()));
-        assertFalse(opts.contains(Enemy.Kind.YETI.label()));
         assertFalse("All active enemies seen should leave no ??? entries", opts.contains("???"));
 
         Random alwaysMiss = new FixedRandom(0.99);
@@ -575,26 +569,6 @@ public class EncyclopediaTest {
         assertEquals(100, enc.masteredPercent());
         assertEquals(Encyclopedia.Stage.MASTERED, enc.uniformStageOrNull());
         assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MALL_MASTER));
-    }
-
-    @Test
-    public void excludedEnemiesPreserveSaveCompatibilityWithoutAffectingCounts() {
-        Encyclopedia enc = new Encyclopedia();
-        enc.deserialize("TSUCHINOKO:3:10;YETI:2:1;DOPAKID_MALE:1:0", "NONE");
-
-        // 既存セーブの内部状態と再シリアライズ互換は維持される
-        assertEquals(Encyclopedia.Stage.MASTERED, enc.stageOf(Enemy.Kind.TSUCHINOKO));
-        assertEquals(10, enc.defeatsOf(Enemy.Kind.TSUCHINOKO));
-        assertEquals(Encyclopedia.Stage.DEFEATED, enc.stageOf(Enemy.Kind.YETI));
-        assertEquals(1, enc.defeatsOf(Enemy.Kind.YETI));
-        String reserialized = enc.serializeEntries();
-        assertTrue(reserialized.contains("TSUCHINOKO:3:10"));
-        assertTrue(reserialized.contains("YETI:2:1"));
-
-        // 一方で図鑑達成集計には含まれない（DOPAKID_MALE の 1 種目撃のみカウント）
-        assertEquals(1, enc.seenCount());
-        assertEquals(0, enc.defeatedCount());
-        assertEquals(0, enc.masteredCount());
     }
 
     @Test

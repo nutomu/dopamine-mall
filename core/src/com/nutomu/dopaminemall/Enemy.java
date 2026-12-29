@@ -229,10 +229,6 @@ public class Enemy {
         DISTORTED_DOPAKID_RED("歪みドパガキ（赤）", "Distorted Dopakid (Red)", 'k', 0.38, 0.62, 0.00, 51, 80, 6.0, 0.92f, 0.22f, 0.30f, 50, EnemySkill.DOUBLE_SPEED),
         /** 歪みドパガキ（黒）：黒紫色、記号 'K'（51〜80階、Issue #340 / 原案再生成3版v2）。髪逆立ち（紙装甲・高火力・倍速、スキルコスト25%）。 */
         DISTORTED_DOPAKID_BLACK("歪みドパガキ（黒）", "Distorted Dopakid (Black)", 'K', 0.38, 0.62, 0.00, 51, 80, 6.0, 0.24f, 0.22f, 0.30f, 50, EnemySkill.DOUBLE_SPEED),
-        /** ツチノコ：緑色、記号 't'（81〜89F出現除外済み・図鑑／セーブ互換のため定義維持、Issue #387）。 */
-        TSUCHINOKO("ツチノコ", "Tsuchinoko", 't', 0.47, 0.51, 0.02, 81, 89, 0.0, 0.3f, 0.8f, 0.3f, 40),
-        /** 雪男：白っぽい水色、記号 'Y'（81〜89F出現除外済み・図鑑／セーブ互換のため定義維持、Issue #387）。 */
-        YETI("雪男", "Yeti", 'Y', 0.48, 0.48, 0.04, 81, 89, 0.0, 0.85f, 0.9f, 0.95f, 150),
         // ---- 上層下 81–83F（9種：UMA・怪異中心、Issue #387） ----
         /** 河童：深緑色、記号 'w'（81–84F）。水辺の滑る床生成（スキルコスト10%）。 */
         KAPPA("河童", "Kappa", 'w', 0.48, 0.48, 0.04, 81, 84, 11.0, 0.25f, 0.72f, 0.42f, 45, EnemySkill.SLIPPERY_TRAIL),
@@ -420,8 +416,6 @@ public class Enemy {
                 case MOUSE_UMA:
                 case REAL_VILLAIN:
                 case DISTORTED_HERO:
-                case TSUCHINOKO:
-                case YETI:
                 case KAPPA:
                 case MOTHMAN:
                 case JIANGSHI:
@@ -446,9 +440,9 @@ public class Enemy {
             }
         }
 
-        /** ラインアップから除外された種かどうか（図鑑・過去セーブ互換のため定義のみ維持、Issue #387）。 */
+        /** ラインアップから除外された種かどうか（Issue #744 でツチノコ・雪男を削除済みのため現在は常に false）。 */
         public boolean isExcludedFromSpawn() {
-            return this == TSUCHINOKO || this == YETI;
+            return false;
         }
 
         /** ボス専用種かどうか（通常モブとして出現しない種。警備員と出現除外種は除く）。 */
