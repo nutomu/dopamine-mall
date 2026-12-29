@@ -317,6 +317,67 @@ public class SpanningSpriteTest {
     }
 
     @Test
+    public void computeDrawRectAppliesOptionAMaxHeightAndPreservesAspectRatio() {
+        float[] rect = new float[4];
+
+        // boutique_curtain (2T, 408x347 -> 素では1.70T) は案A上限 1.25T で縮小され、足元中央基準を維持
+        Floor.SpanningSprite curtain = new Floor.SpanningSprite("boutique_curtain", 3, 4, 2, 1, true,
+                Floor.SpanningLayer.OBJECT, 0f);
+        assertTrue(MallScreen.computeSpanningSpriteDrawRect(curtain, 408, 347, rect));
+        float expectedCurtainH = 1.25f * MallScreen.TILE;
+        float expectedCurtainW = expectedCurtainH * 408f / 347f;
+        assertEquals(expectedCurtainH, rect[3], EPS);
+        assertEquals(expectedCurtainW, rect[2], EPS);
+        assertEquals(MallScreen.spanningSpriteFootX(curtain) - expectedCurtainW / 2f, rect[0], EPS);
+        assertEquals(MallScreen.spanningSpriteFootY(curtain) - MallScreen.TILE / 2f, rect[1], EPS);
+
+        // 棚・ラック・マネキン・書店・雑貨系 9種はすべて 1.05T 上限
+        String[] tallKeys = {
+                "boutique_mannequin", "boutique_rack", "boutique_bag_shelf", "boutique_shoe_shelf",
+                "bookstore_shelf", "bookstore_magazine",
+                "general_plush", "general_stationery", "general_shelf"
+        };
+        for (String key : tallKeys) {
+            assertEquals("maxHeightFactor for " + key, 1.05f,
+                    MallScreen.spanningSpriteMaxHeightFactor(key), EPS);
+        }
+        Floor.SpanningSprite bookShelf = new Floor.SpanningSprite("bookstore_shelf", 2, 2, 1, 1, true);
+        assertTrue(MallScreen.computeSpanningSpriteDrawRect(bookShelf, 204, 326, rect));
+        assertEquals(1.05f * MallScreen.TILE, rect[3], EPS);
+        assertEquals(1.05f * MallScreen.TILE * 204f / 326f, rect[2], EPS);
+
+        // カフェ系 2T 家具（幅が痩せすぎない上限帯）
+        Floor.SpanningSprite cakeCase = new Floor.SpanningSprite("cafe_cake_case", 1, 1, 2, 1, true);
+        assertTrue(MallScreen.computeSpanningSpriteDrawRect(cakeCase, 408, 290, rect));
+        assertEquals(0.95f * MallScreen.TILE, rect[3], EPS);
+        assertTrue("cafe_cake_case width should stay readable", rect[2] > 1.3f * MallScreen.TILE);
+
+        Floor.SpanningSprite cafeCounter = new Floor.SpanningSprite("cafe_counter", 1, 1, 2, 1, true);
+        assertTrue(MallScreen.computeSpanningSpriteDrawRect(cafeCounter, 408, 245, rect));
+        assertEquals(0.85f * MallScreen.TILE, rect[3], EPS);
+        assertTrue("cafe_counter width should stay readable", rect[2] > 1.4f * MallScreen.TILE);
+
+        // テーブル系 2T 家具
+        Floor.SpanningSprite cafeTable = new Floor.SpanningSprite("cafe_table", 1, 1, 2, 1, true);
+        assertTrue(MallScreen.computeSpanningSpriteDrawRect(cafeTable, 408, 224, rect));
+        assertEquals(0.80f * MallScreen.TILE, rect[3], EPS);
+
+        Floor.SpanningSprite bookTable = new Floor.SpanningSprite("bookstore_table", 1, 1, 2, 1, true);
+        assertTrue(MallScreen.computeSpanningSpriteDrawRect(bookTable, 408, 173, rect));
+        assertEquals(0.80f * MallScreen.TILE, rect[3], EPS);
+
+        // 上限より低いスプライトは拡大されず幅基準を維持
+        Floor.SpanningSprite lowRack = new Floor.SpanningSprite("boutique_rack", 1, 1, 2, 1, true);
+        assertTrue(MallScreen.computeSpanningSpriteDrawRect(lowRack, 400, 100, rect));
+        assertEquals(2f * MallScreen.TILE, rect[2], EPS);
+        assertEquals(0.5f * MallScreen.TILE, rect[3], EPS);
+
+        // 未知キー・null は上限なし（0f）
+        assertEquals(0f, MallScreen.spanningSpriteMaxHeightFactor("unknown_sprite"), EPS);
+        assertEquals(0f, MallScreen.spanningSpriteMaxHeightFactor(null), EPS);
+    }
+
+    @Test
     public void restoreSpanningSpritesJsonHandlesMalformedJsonSafely() {
         Floor floor = new Floor(FloorType.TENANT, 12, 12);
         assertTrue(floor.addSpanningSprite(new Floor.SpanningSprite("display_2x2", 3, 3, 2, 2, true)));
