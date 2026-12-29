@@ -18,9 +18,9 @@ import java.util.List;
  */
 final class MallDebugRenderer {
 
-    /** スプライト確認画面で方向・行・フレームからスプライト名を解決するコールバック。 */
+    /** スプライト確認画面で方向・フレームからスプライト名を解決するコールバック。 */
     interface SpriteNameProvider {
-        String spriteName(int dir, int row, int frame);
+        String spriteName(int dir, int frame);
     }
 
     /** デバッグメニュー描画用の再利用データ。 */
@@ -265,9 +265,17 @@ final class MallDebugRenderer {
         batch.end();
     }
 
+    /** 歩行8方向を 3×3 グリッド（中央空け）へ配置する際のグリッド座標 (col, row) を返す。
+     * col: -1(西)/0/1(東)、row: -1(南)/0/1(北)。 */
+    static int[] walkGridOffset(int dir) {
+        int[] dxy = MallScreen.DIR_DXY[dir];
+        return new int[] {dxy[0], -dxy[1]};
+    }
+
     /** スプライト確認デバッグモードの画面。 */
     void drawSpriteDebug(Sprites sprites, float debugTime, float baseH, int frames,
-                         String debugName, int debugKindIndex, int debugEntryCount,
+                         String debugName, String actionLabel, boolean actionView,
+                         boolean hasActions, int debugKindIndex, int debugEntryCount,
                          SpriteNameProvider nameProvider) {
         float cx = camera.position.x;
         float cy = camera.position.y;
@@ -281,92 +289,50 @@ final class MallDebugRenderer {
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        float colW = MallScreen.VIEW_W / 8f;
-        // 歩行フレーム（0.15秒ごとに切り替える）と攻撃の進行度（0〜1を繰り返す）。
-        int walkFrame = (int) (debugTime / 0.15f) % Math.max(1, frames);
-        float attackPhase = (debugTime * 1.2f) % 1f;
+        int animFrame = (int) (debugTime / 0.15f) % Math.max(1, frames);
 
         BitmapFont hudFont = Fonts.hudFont;
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
-        // タイトルと種別名・番号
+        // タイトル・キャラ名・現在の種別名（歩行／アクション）
         hudFont.setColor(Color.YELLOW);
-        drawCentered(hudFont, Localization.t("debug.title"), cx, cy + 350);
+        drawCentered(hudFont, Localization.t("debug.title"), cx, cy + 310f);
         hudFont.setColor(Color.WHITE);
         drawCentered(hudFont, debugName + "  (" + (debugKindIndex + 1)
-                + " / " + debugEntryCount + ")", cx, cy + 315);
-        // 方向ごとの表示倍率（正規化の確認用）
-        sb.setLength(0);
-        sb.append(Localization.t("debug.scales"));
-        for (int d = 0; d < 8; d++) {
-            String name = nameProvider.spriteName(d, 0, 0);
-            Sprites.Norm n = sprites.normOf(name);
-            sb.append(" ").append(n != null ? fmt2(n.scale) : "-");
-        }
-        hudFont.setColor(Color.LIGHT_GRAY);
-        drawCentered(hudFont, sb.toString(), cx, cy + 288);
-        // 方向ラベル
-        for (int d = 0; d < 8; d++) {
-            float colCx = cx - MallScreen.VIEW_W / 2f + colW * (d + 0.5f);
-            drawCentered(hudFont, Localization.t("debug.dir" + d), colCx, cy + 262);
-        }
-        // 3段の行ラベルと各セル
-        String[] rowKeys = {"debug.idle", "debug.walk", "debug.attack"};
-        float[] rowFeet = {cy + 165, cy + 35, cy - 95};
-        float[] rowLabelY = {cy + 245, cy + 115, cy - 15};
-        for (int row = 0; row < 3; row++) {
-            hudFont.setColor(Color.CYAN);
-            hudFont.draw(batch, Localization.t(rowKeys[row]),
-                    cx - MallScreen.VIEW_W / 2f + 12, rowLabelY[row]);
+                + " / " + debugEntryCount + ")", cx, cy + 272f);
+        hudFont.setColor(Color.CYAN);
+        drawCentered(hudFont, actionLabel, cx, cy + 236f);
+
+        if (actionView) {
+            // アクションスプライトは正面単一アニメーションのため中央に1体大きく表示
+            float feetY = cy - 110f;
+            float actionH = baseH * 2.1f;
+            String name = nameProvider.spriteName(0, animFrame);
+            sprites.drawShadow(batch, cx, feetY, actionH * 0.62f);
+            sprites.drawCharacter(batch, name, cx, feetY, actionH);
+        } else {
+            // 歩行8方向を方向に対応する 3×3 配置（中央空き）で表示
+            float colSpacing = 175f;
+            float rowSpacing = 148f;
+            float centerFeetY = cy - 78f;
             for (int d = 0; d < 8; d++) {
-                float colCx = cx - MallScreen.VIEW_W / 2f + colW * (d + 0.5f);
-                float feetY = rowFeet[row];
-                // 武器使用の行：攻撃方向へ突進する（ゲーム内の攻撃アニメーションと同じ）
-                float drawX = colCx;
+                int[] grid = walkGridOffset(d);
+                float drawX = cx + grid[0] * colSpacing;
+                float feetY = centerFeetY + grid[1] * rowSpacing;
                 float drawY = feetY;
-                if (row == 2) {
-                    float mag = (float) Math.sin(attackPhase * Math.PI) * 0.35f * MallScreen.TILE;
-                    int[] dir = MallScreen.DIR_DXY[d];
-                    drawX += dir[0] * mag;
-                    drawY += -dir[1] * mag;
-                }
-                // 歩行の行：1フレームしかない敵は小さく跳ねて歩行中を示す
-                if (row == 1 && frames <= 1) {
+                // 1フレームしかない敵は小さく跳ねて歩行中を示す
+                if (frames <= 1) {
                     drawY += (float) Math.abs(Math.sin(debugTime * 6f)) * 3f;
                 }
-                int frame = row == 1 ? walkFrame : 0;
-                String name = nameProvider.spriteName(d, row, frame);
+                String name = nameProvider.spriteName(d, animFrame);
                 sprites.drawShadow(batch, drawX, feetY, baseH * 0.62f);
                 sprites.drawCharacter(batch, name, drawX, drawY, baseH);
-                // 武器使用の行：斬撃エフェクトとフラッシュ（攻撃対象の位置に描く）
-                if (row == 2) {
-                    int[] dir = MallScreen.DIR_DXY[d];
-                    float tx = colCx + dir[0] * MallScreen.TILE * 0.62f;
-                    float ty = feetY - dir[1] * MallScreen.TILE * 0.62f;
-                    float alpha = 1f - attackPhase;
-                    batch.setColor(1f, 1f, 1f, alpha);
-                    batch.draw(sprites.slash, tx - MallScreen.TILE / 2f, ty - MallScreen.TILE / 2f,
-                            MallScreen.TILE, MallScreen.TILE);
-                    batch.setColor(1f, 1f, 0.6f, alpha);
-                    batch.draw(sprites.hitstar, tx - MallScreen.TILE * 0.375f,
-                            ty - MallScreen.TILE * 0.375f,
-                            MallScreen.TILE * 0.75f, MallScreen.TILE * 0.75f);
-                    batch.setColor(1f, 1f, 1f, 1f);
-                }
-                // セルの下に実寸（幅×高さ）とフレーム数を表示する
-                Sprites.Norm n = sprites.normOf(name);
-                String size;
-                if (n != null && n.w > 0) {
-                    size = Localization.t("debug.cell", n.w, n.h, frames);
-                } else {
-                    size = Localization.t("debug.cell", 0, 0, frames);
-                }
-                hudFont.setColor(Color.LIGHT_GRAY);
-                drawCentered(hudFont, size, colCx, feetY - 18);
             }
         }
+
         hudFont.setColor(Color.WHITE);
-        drawCentered(hudFont, Localization.t("debug.hint"), cx, cy - 170);
+        String hintKey = hasActions ? "debug.hint_actions" : "debug.hint";
+        drawCentered(hudFont, Localization.t(hintKey), cx, cy - 305f);
         batch.end();
     }
 
