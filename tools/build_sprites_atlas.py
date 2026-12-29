@@ -68,6 +68,8 @@ CHIBI_ENEMY_KEYS = [
     "vampire",
     "lesser_angel",
     "archangel",
+    "mouse_mascot",
+    "escaped_snake",
 ]
 
 LEGACY_DIR_ENEMY_KEYS = [

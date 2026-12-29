@@ -1406,6 +1406,10 @@ public class Sprites {
                 return "lesser_angel";
             case ARCHANGEL:
                 return "archangel";
+            case MOUSE_MASCOT:
+                return "mouse_mascot";
+            case ESCAPED_SNAKE:
+                return "escaped_snake";
             default:
                 return null;
         }
