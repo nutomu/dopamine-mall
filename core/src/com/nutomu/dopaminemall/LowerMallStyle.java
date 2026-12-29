@@ -382,6 +382,12 @@ public final class LowerMallStyle {
         return wallTint(floorNumber, resolveWallZone(floor, x, y));
     }
 
+    /** 壁上面（基礎部分）の色調（RGB 3要素、静的配列）を返す。
+     * Issue #705: フロア内で壁上面の素材・色調を統一するため、店種や区画によらず共通値を返す。 */
+    public static float[] wallTopTint(int floorNumber) {
+        return isLowerTier(floorNumber) ? TINT_WALL_LOWER_DEFAULT : TINT_WALL_UPPER_DEFAULT;
+    }
+
     /** 壁ゾーンから壁タイルの色調（RGB 3要素、静的配列）を返す（キャッシュ利用向け）。 */
     public static float[] wallTint(int floorNumber, WallZone zone) {
         if (!isLowerTier(floorNumber)) {
@@ -518,7 +524,6 @@ public final class LowerMallStyle {
         public final ShopWallPattern wallPattern;
         public final float[] floorBaseRgb;
         public final float[] floorAccentRgb;
-        public final float[] wallTopRgb;
         public final float[] wallBaseRgb;
         public final float[] wallAccentRgb;
         public final float[] wainscotRgb;
@@ -533,7 +538,6 @@ public final class LowerMallStyle {
                           ShopWallPattern wallPattern,
                           float[] floorBaseRgb,
                           float[] floorAccentRgb,
-                          float[] wallTopRgb,
                           float[] wallBaseRgb,
                           float[] wallAccentRgb,
                           float[] wainscotRgb,
@@ -547,7 +551,6 @@ public final class LowerMallStyle {
             this.wallPattern = wallPattern;
             this.floorBaseRgb = floorBaseRgb;
             this.floorAccentRgb = floorAccentRgb;
-            this.wallTopRgb = wallTopRgb;
             this.wallBaseRgb = wallBaseRgb;
             this.wallAccentRgb = wallAccentRgb;
             this.wainscotRgb = wainscotRgb;
@@ -564,8 +567,10 @@ public final class LowerMallStyle {
     /** 店内壁タイルのプロシージャル生成サイズ（64:112 ≒ 102:178 の既存壁比率）。 */
     public static final int SHOP_WALL_TEX_W = 64;
     public static final int SHOP_WALL_TEX_H = 112;
-    /** 店内壁テクスチャ上面の高さ（px）。残りの下48pxが前面。 */
+    /** 既存壁テクスチャ上面の高さ比率基準（px）。残りの下48pxが前面。 */
     public static final int SHOP_WALL_TOP_PX = 64;
+    /** 店内壁前面テクスチャの高さ（px、Issue #705: 上面は wallAuto を共用するため前面のみ生成）。 */
+    public static final int SHOP_WALL_FRONT_H = SHOP_WALL_TEX_H - SHOP_WALL_TOP_PX;
 
     private static final ShopInteriorStyle STYLE_BOUTIQUE = new ShopInteriorStyle(
             TenantShopType.BOUTIQUE,
@@ -573,7 +578,6 @@ public final class LowerMallStyle {
             ShopWallPattern.VERTICAL_STRIPE,
             new float[]{0.96f, 0.93f, 0.91f},
             new float[]{0.87f, 0.80f, 0.78f},
-            new float[]{0.56f, 0.50f, 0.49f},
             new float[]{0.97f, 0.93f, 0.90f},
             new float[]{0.89f, 0.81f, 0.78f},
             new float[]{0.82f, 0.75f, 0.73f},
@@ -586,7 +590,6 @@ public final class LowerMallStyle {
             ShopWallPattern.PEG_DOT,
             new float[]{0.95f, 0.94f, 0.88f},
             new float[]{0.85f, 0.84f, 0.76f},
-            new float[]{0.52f, 0.56f, 0.49f},
             new float[]{0.93f, 0.96f, 0.90f},
             new float[]{0.82f, 0.87f, 0.78f},
             new float[]{0.76f, 0.83f, 0.72f},
@@ -599,7 +602,6 @@ public final class LowerMallStyle {
             ShopWallPattern.BRICK_PANEL,
             new float[]{0.87f, 0.78f, 0.67f},
             new float[]{0.75f, 0.64f, 0.52f},
-            new float[]{0.46f, 0.37f, 0.30f},
             new float[]{0.94f, 0.89f, 0.82f},
             new float[]{0.84f, 0.76f, 0.67f},
             new float[]{0.64f, 0.50f, 0.39f},
@@ -612,7 +614,6 @@ public final class LowerMallStyle {
             ShopWallPattern.WAINSCOT_WOOD,
             new float[]{0.79f, 0.82f, 0.88f},
             new float[]{0.71f, 0.75f, 0.83f},
-            new float[]{0.40f, 0.42f, 0.49f},
             new float[]{0.84f, 0.87f, 0.92f},
             new float[]{0.77f, 0.80f, 0.87f},
             new float[]{0.55f, 0.45f, 0.38f},
@@ -772,24 +773,14 @@ public final class LowerMallStyle {
     }
 
     /**
-     * 店内壁タイル（64x112、上64px=上面、下48px=前面）の1ピクセル分の RGB（0〜1）を
-     * 決定的に計算する（純粋関数・GWT互換）。
-     * 前面は上部壁紙＋チェアレール＋腰壁＋巾木で構成する。
+     * 店内壁前面タイル（64x48）の1ピクセル分の RGB（0〜1）を決定的に計算する（純粋関数・GWT互換）。
+     * Issue #705: 上面はフロア共通の wallAuto を共用するため、前面（上部壁紙＋チェアレール＋腰壁＋巾木）のみ生成する。
      */
-    public static void computeShopWallPixelRgb(ShopInteriorStyle style, int px, int py, float[] outRgb) {
+    public static void computeShopWallFrontPixelRgb(ShopInteriorStyle style, int px, int fy, float[] outRgb) {
+        int py = fy + SHOP_WALL_TOP_PX;
         int hash = ((px * 31 + py * 19) ^ (px * 7 - py * 13)) & 255;
         float grain = ((hash / 255f) - 0.5f) * 0.025f;
 
-        if (py < SHOP_WALL_TOP_PX) {
-            // 上面（天井断面）：南端（前面境界）にわずかな縁取りハイライト
-            float edge = (py >= SHOP_WALL_TOP_PX - 2) ? 0.08f : (py < 2 ? -0.05f : 0f);
-            for (int c = 0; c < 3; c++) {
-                outRgb[c] = clamp01(style.wallTopRgb[c] + edge + grain);
-            }
-            return;
-        }
-
-        int fy = py - SHOP_WALL_TOP_PX; // 0..47（0=上端, 47=床際下端）
         if (fy < 2) {
             // 天井際モールディング（見切り影）
             for (int c = 0; c < 3; c++) {
