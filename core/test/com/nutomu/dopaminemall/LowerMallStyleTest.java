@@ -434,9 +434,9 @@ public class LowerMallStyleTest {
             }
 
             samples = 0;
-            for (int py = LowerMallStyle.SHOP_WALL_TOP_PX + 2; py < LowerMallStyle.SHOP_WALL_TEX_H - 2; py += 3) {
+            for (int fy = 2; fy < LowerMallStyle.SHOP_WALL_FRONT_H - 2; fy += 3) {
                 for (int px = 0; px < LowerMallStyle.SHOP_WALL_TEX_W; px += 4) {
-                    LowerMallStyle.computeShopWallPixelRgb(st, px, py, rgbA);
+                    LowerMallStyle.computeShopWallFrontPixelRgb(st, px, fy, rgbA);
                     for (int c = 0; c < 3; c++) {
                         assertTrue(rgbA[c] >= 0f && rgbA[c] <= 1f);
                         avgWall[i][c] += rgbA[c];
@@ -449,8 +449,8 @@ public class LowerMallStyleTest {
             }
 
             // 上部壁紙と巾木の色が区別できること
-            LowerMallStyle.computeShopWallPixelRgb(st, 10, LowerMallStyle.SHOP_WALL_TOP_PX + 10, rgbA);
-            LowerMallStyle.computeShopWallPixelRgb(st, 10, LowerMallStyle.SHOP_WALL_TEX_H - 3, rgbB);
+            LowerMallStyle.computeShopWallFrontPixelRgb(st, 10, 10, rgbA);
+            LowerMallStyle.computeShopWallFrontPixelRgb(st, 10, LowerMallStyle.SHOP_WALL_FRONT_H - 3, rgbB);
             float baseDiff = Math.abs(rgbA[0] - rgbB[0]) + Math.abs(rgbA[1] - rgbB[1]) + Math.abs(rgbA[2] - rgbB[2]);
             assertTrue("Wallpaper and baseboard should be distinguishable for " + st.shopType, baseDiff > 0.2f);
         }
@@ -508,5 +508,22 @@ public class LowerMallStyleTest {
                 LowerMallStyle.floorTextureKind(f, 10, null));
         assertArrayEquals(LowerMallStyle.floorTint(f, 10, LowerMallStyle.FloorZone.CORRIDOR),
                 LowerMallStyle.floorTint(f, 10, null), 0f);
+    }
+
+    @Test
+    public void wallTopTintIsUniformAcrossZonesWithinFloor() {
+        // Issue #705: 壁上面はフロア内の全区画で同一色調を返し、店内壁前面寸法と既存壁比率が一致すること
+        assertEquals(48, LowerMallStyle.SHOP_WALL_FRONT_H);
+        assertEquals(LowerMallStyle.SHOP_WALL_TEX_H,
+                LowerMallStyle.SHOP_WALL_TOP_PX + LowerMallStyle.SHOP_WALL_FRONT_H);
+
+        float[] lowerTop = LowerMallStyle.wallTopTint(1);
+        assertArrayEquals(LowerMallStyle.wallTint(1, LowerMallStyle.WallZone.DEFAULT_WALL), lowerTop, 0.0001f);
+        assertArrayEquals(LowerMallStyle.wallTopTint(50), lowerTop, 0.0001f);
+
+        float[] upperTop = LowerMallStyle.wallTopTint(51);
+        assertArrayEquals(LowerMallStyle.wallTint(51, LowerMallStyle.WallZone.DEFAULT_WALL), upperTop, 0.0001f);
+        assertArrayEquals(LowerMallStyle.wallTint(51, LowerMallStyle.WallZone.SHOP_FACADE), upperTop, 0.0001f);
+        assertArrayEquals(LowerMallStyle.wallTint(51, LowerMallStyle.WallZone.FUNCTIONAL_WALL), upperTop, 0.0001f);
     }
 }

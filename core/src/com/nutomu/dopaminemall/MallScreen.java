@@ -13494,18 +13494,35 @@ public class MallScreen implements Screen, InputProcessor {
     private void drawWall(int x, int y, float px, float py) {
         LowerMallStyle.ShopInteriorStyle shopWallStyle = null;
         if (floor.tiles[x][y] == Floor.Tile.WALL) {
-            // 下層は明るい現代モール壁（店種別の店内内壁・店構え・通路・機能区画で差別化）、中層以降は寒色暗めで対比（Issue #148, #454, #586）。
+            // 下層は上面（基礎部分）をフロア共通の wallAuto＋基本tintに統一し、
+            // 前面のみ店種別／区画別で描き分ける2層描画（Issue #148, #454, #586, #705）。
             ensureLowerMallStyleCache();
+            int mask = wallAutoMask(x, y);
+            float left = px - TILE / 2f;
+            float bottom = py - TILE / 2f;
+            float[] topTint = LowerMallStyle.wallTopTint(floorNumber);
             shopWallStyle = lowerMallStyleCache.wallShopStyleAt(x, y);
             if (shopWallStyle != null) {
+                batch.setColor(topTint[0], topTint[1], topTint[2], 1f);
+                batch.draw(sprites.wallAutoTopTexture(mask),
+                        left, bottom + WALL_FRONT_H, TILE, WALL_TOP_H);
                 batch.setColor(Color.WHITE);
                 batch.draw(sprites.shopInteriorWallTexture(shopWallStyle.shopType),
-                        px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
+                        left, bottom, TILE, WALL_FRONT_H);
             } else {
-                float[] wt = LowerMallStyle.wallTint(floorNumber, lowerMallStyleCache.wallZoneAt(x, y));
-                batch.setColor(wt[0], wt[1], wt[2], 1f);
-                batch.draw(sprites.wallAutoTexture(wallAutoMask(x, y)),
-                        px - TILE / 2f, py - TILE / 2f, TILE, WALL_H);
+                LowerMallStyle.WallZone wallZone = lowerMallStyleCache.wallZoneAt(x, y);
+                float[] frontTint = LowerMallStyle.wallTint(floorNumber, wallZone);
+                if (topTint == frontTint) {
+                    batch.setColor(topTint[0], topTint[1], topTint[2], 1f);
+                    batch.draw(sprites.wallAutoTexture(mask), left, bottom, TILE, WALL_H);
+                } else {
+                    batch.setColor(topTint[0], topTint[1], topTint[2], 1f);
+                    batch.draw(sprites.wallAutoTopTexture(mask),
+                            left, bottom + WALL_FRONT_H, TILE, WALL_TOP_H);
+                    batch.setColor(frontTint[0], frontTint[1], frontTint[2], 1f);
+                    batch.draw(sprites.wallAutoFrontTexture(mask),
+                            left, bottom, TILE, WALL_FRONT_H);
+                }
                 batch.setColor(Color.WHITE);
             }
         }
