@@ -48,6 +48,8 @@ CHIBI_ENEMY_KEYS = [
     "assistant_manager",
     "manager",
     "sentai_hero",
+    "distorted_dopakid_red",
+    "distorted_dopakid_black",
     "sentai_villain",
     "bear_mascot",
     "rabbit_mascot",
