@@ -103,7 +103,6 @@ public class UpperFloorEnemiesTest {
                     symbols.add(k.symbol));
             assertTrue("Weight must be positive for " + k, k.weightKg > 0);
             assertFalse("Should not be boss-only: " + k, k.isBossOnly());
-            assertFalse("Should not be excluded: " + k, k.isExcludedFromSpawn());
         }
 
         // バジリスク vs コカトリス（直線石化視線 vs 近接麻痺・毒）

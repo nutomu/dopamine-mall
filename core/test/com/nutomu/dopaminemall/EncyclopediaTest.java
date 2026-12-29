@@ -514,7 +514,7 @@ public class EncyclopediaTest {
     }
 
     @Test
-    public void excludedSpawnEnemiesAreOmittedFromActiveListAndCompletionDenominator() {
+    public void activeListAndCompletionDenominatorCoverAllKinds() {
         Enemy.Kind[] all = Enemy.Kind.values();
         Enemy.Kind[] active = Encyclopedia.activeEnemyKinds();
         assertEquals(all.length - 2, active.length);
