@@ -134,7 +134,9 @@ public class EnemyTest {
         }
 
         Set<Enemy.Kind> f60 = sampleKinds(60, 5000, 20261226L);
-        assertEquals("51-80F mob pool must match the 10 mid-floor mobs (including Red/Black Dopakid)", midMobs, f60);
+        Set<Enemy.Kind> expected60 = EnumSet.copyOf(midMobs);
+        expected60.add(Enemy.Kind.EMPLOYEE);
+        assertEquals("60F mob pool must match the 10 mid-floor mobs plus EMPLOYEE (Issue #749: 21-60F)", expected60, f60);
 
         Set<Enemy.Kind> f81 = sampleKinds(81, 1000, 20261227L);
         for (Enemy.Kind k : midMobs) {

@@ -1145,6 +1145,7 @@ public class Sprites {
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
+            case ELITE_EMPLOYEE:
             case CHARISMATIC_CLERK:
             case DISCOUNT_CLERK:
             case ARCADE_CLERK:
@@ -1153,7 +1154,7 @@ public class Sprites {
             case CLEANER:
             case DISTORTED_CLEANER:
             case MAD_PART_TIMER:
-            case MAD_EMPLOYEE:
+            case MAD_ELITE_EMPLOYEE:
                 return "clerk_" + dir;
             case GUARD_YOUNG:
             case GUARD_OLD:
@@ -1199,6 +1200,7 @@ public class Sprites {
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
+            case ELITE_EMPLOYEE:
             case CHARISMATIC_CLERK:
             case DISCOUNT_CLERK:
             case ARCADE_CLERK:
@@ -1207,7 +1209,7 @@ public class Sprites {
             case CLEANER:
             case DISTORTED_CLEANER:
             case MAD_PART_TIMER:
-            case MAD_EMPLOYEE:
+            case MAD_ELITE_EMPLOYEE:
                 return "clerk";
             case GUARD_YOUNG:
             case GUARD_OLD:
@@ -1289,6 +1291,7 @@ public class Sprites {
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
+            case ELITE_EMPLOYEE:
             case CHARISMATIC_CLERK:
             case DISCOUNT_CLERK:
             case ARCADE_CLERK:
@@ -1297,7 +1300,7 @@ public class Sprites {
             case CLEANER:
             case DISTORTED_CLEANER:
             case MAD_PART_TIMER:
-            case MAD_EMPLOYEE:
+            case MAD_ELITE_EMPLOYEE:
             case GUARD_YOUNG:
             case GUARD_OLD:
             case SENTAI_HERO:
@@ -1363,6 +1366,7 @@ public class Sprites {
             case ARCADE_CLERK:
                 return "arcade_clerk";
             case EMPLOYEE:
+            case ELITE_EMPLOYEE:
                 return "employee";
             case SHIFT_LEADER:
                 return "shift_leader";
@@ -1500,6 +1504,7 @@ public class Sprites {
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
+            case ELITE_EMPLOYEE:
             case CHARISMATIC_CLERK:
             case DISCOUNT_CLERK:
             case ARCADE_CLERK:
@@ -1508,7 +1513,7 @@ public class Sprites {
             case CLEANER:
             case DISTORTED_CLEANER:
             case MAD_PART_TIMER:
-            case MAD_EMPLOYEE:
+            case MAD_ELITE_EMPLOYEE:
                 return cachedRegion("clerk_" + dir);
             case GUARD_YOUNG:
             case GUARD_OLD:
@@ -1550,6 +1555,7 @@ public class Sprites {
             case PART_TIMER:
             case SHIFT_LEADER:
             case EMPLOYEE:
+            case ELITE_EMPLOYEE:
             case CHARISMATIC_CLERK:
             case DISCOUNT_CLERK:
             case ARCADE_CLERK:
@@ -1558,7 +1564,7 @@ public class Sprites {
             case CLEANER:
             case DISTORTED_CLEANER:
             case MAD_PART_TIMER:
-            case MAD_EMPLOYEE:
+            case MAD_ELITE_EMPLOYEE:
                 return cachedRegion("clerk");
             case GUARD_YOUNG:
             case GUARD_OLD:
