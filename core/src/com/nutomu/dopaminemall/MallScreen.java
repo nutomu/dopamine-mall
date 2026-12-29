@@ -2273,6 +2273,7 @@ public class MallScreen implements Screen, InputProcessor {
             beginPlayerAction();
             return false;
         }
+        npcDialog.clearDone();
         showInfoDeskMenu = true;
         infoDeskMenuIndex = 0;
         sfx.playSelect();
@@ -2285,11 +2286,18 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean confirmInfoDeskMenu() {
         showInfoDeskMenu = false;
         if (infoDeskMenuIndex == 0) {
-            return executeInfoDeskFloorInfo();
+            boolean ok = executeInfoDeskFloorInfo();
+            npcDialog.triggerReceptionistDone(NpcDialog.Stage.RECEPTION_INFO);
+            return ok;
         }
         if (infoDeskMenuIndex == 1) {
-            return executeInfoDeskBroadcast();
+            boolean ok = executeInfoDeskBroadcast();
+            npcDialog.triggerReceptionistDone(ok
+                    ? NpcDialog.Stage.RECEPTION_BROADCAST_DONE
+                    : NpcDialog.Stage.RECEPTION_CLOSE);
+            return ok;
         }
+        npcDialog.triggerReceptionistDone(NpcDialog.Stage.RECEPTION_CLOSE);
         sfx.playCancel();
         return false;
     }
@@ -9370,6 +9378,7 @@ public class MallScreen implements Screen, InputProcessor {
                     || keycode == Input.Keys.BACK || keycode == Input.Keys.ESCAPE
                     || keycode == Input.Keys.BUTTON_SELECT || keycode == Input.Keys.SPACE) {
                 showInfoDeskMenu = false;
+                npcDialog.triggerReceptionistDone(NpcDialog.Stage.RECEPTION_CLOSE);
                 sfx.playCancel();
                 recordLastAction("close_info_desk", true);
                 return true;
@@ -10885,6 +10894,7 @@ public class MallScreen implements Screen, InputProcessor {
             float[] g = overlayRenderer.infoDeskMenuGeometry();
             if (v.x < g[0] || v.x > g[0] + g[2] || v.y < g[1] - g[3] || v.y > g[1]) {
                 showInfoDeskMenu = false;
+                npcDialog.triggerReceptionistDone(NpcDialog.Stage.RECEPTION_CLOSE);
                 sfx.playCancel();
                 recordLastAction("close_info_desk", true);
                 return true;
@@ -11545,6 +11555,8 @@ public class MallScreen implements Screen, InputProcessor {
             npcDialog.clearDone();
         }
         if (showInfoDeskMenu) {
+            overlayRenderer.drawReceptionistDialogBar(
+                    NpcDialog.Stage.RECEPTION_ENTRY, sprites, true, 1f);
             overlayRenderer.drawInfoDeskMenu(infoDeskMenuIndex, infoDeskNpc.isBroadcastUsed());
         }
         if (showNpcMenu && activeNpc != null) {
@@ -11572,8 +11584,13 @@ public class MallScreen implements Screen, InputProcessor {
                 npcDialog.isDoneShowing(),
                 showPauseMenu, showShopMenu, showInfoDeskMenu, showEncyclopedia, showSettings,
                 showInventory, showSkills, showHelp, showLog, showStairsConfirm)) {
-            overlayRenderer.drawNpcDialogBar(
-                    npcDialog.doneKind(), npcDialog.doneStage(), sprites, false, npcDialog.doneAlpha());
+            if (npcDialog.isDoneReceptionist()) {
+                overlayRenderer.drawReceptionistDialogBar(
+                        npcDialog.doneStage(), sprites, false, npcDialog.doneAlpha());
+            } else {
+                overlayRenderer.drawNpcDialogBar(
+                        npcDialog.doneKind(), npcDialog.doneStage(), sprites, false, npcDialog.doneAlpha());
+            }
         }
         if (showEncyclopedia) {
             overlayRenderer.drawEncyclopedia(encyclopedia, encyclopediaTab, encyclopediaCursor, true, runTitle, sprites);

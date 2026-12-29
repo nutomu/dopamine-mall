@@ -2257,7 +2257,9 @@ final class MallOverlayRenderer {
             kind = currentKind;
             stage = currentStage;
             textW = currentTextW;
-            speakerLabel = currentKind.label();
+            speakerLabel = currentKind != null
+                    ? currentKind.label()
+                    : Localization.t("npc.receptionist_name");
             measurer.measure(bodyLayout, NpcDialog.textFor(currentStage), currentTextW);
             valid = true;
         }
@@ -6852,6 +6854,23 @@ final class MallOverlayRenderer {
         if (kind == null || stage == null || alpha <= 0.001f) {
             return;
         }
+        drawNpcDialogBarInternal(kind, NpcDialog.splashPathFor(kind), stage, sprites, dimBackdrop, alpha);
+    }
+
+    /**
+     * 案内所受付嬢の会話バー（D1純白バー＋左はみ出し透過スプラッシュ上半身＋N3濃グレー話者名＋本文）を描画する（Issue #717）。
+     */
+    void drawReceptionistDialogBar(NpcDialog.Stage stage,
+                                   Sprites sprites, boolean dimBackdrop, float alpha) {
+        if (stage == null || alpha <= 0.001f) {
+            return;
+        }
+        drawNpcDialogBarInternal(null, NpcDialog.RECEPTIONIST_SPLASH_PATH, stage, sprites, dimBackdrop, alpha);
+    }
+
+    private void drawNpcDialogBarInternal(DepositNpc.NpcKind kind, String splashPath,
+                                          NpcDialog.Stage stage, Sprites sprites,
+                                          boolean dimBackdrop, float alpha) {
         float clampedAlpha = Math.max(0f, Math.min(1f, alpha));
         float viewLeft = camera.position.x - MallScreen.VIEW_W / 2f;
         float viewBottom = camera.position.y - MallScreen.VIEW_H / 2f;
@@ -6879,11 +6898,13 @@ final class MallOverlayRenderer {
         batch.begin();
         if (sprites != null) {
             batch.setColor(1f, 1f, 1f, clampedAlpha);
-            Texture splash = sprites.loadOptionalSplash(NpcDialog.splashPathFor(kind));
+            Texture splash = sprites.loadOptionalSplash(splashPath);
             if (splash != null) {
                 drawStoryBust(splash, viewLeft + NPC_DIALOG_BUST_X, viewBottom);
             } else {
-                TextureRegion portrait = sprites.npcPortrait(kind);
+                TextureRegion portrait = kind != null
+                        ? sprites.npcPortrait(kind)
+                        : sprites.receptionistPortrait();
                 drawCenteredRegion(portrait, viewLeft + NPC_DIALOG_BUST_X, viewBottom,
                         NPC_DIALOG_BUST_MAX_W, NPC_DIALOG_BUST_H * 0.8f);
             }
@@ -8056,17 +8077,37 @@ final class MallOverlayRenderer {
         return desc;
     }
 
-    /** 案内所メニューのパネル幾何計算（描画とタップ判定で共通。Issue #559 第2弾）。 */
-    float[] infoDeskMenuGeometry() {
+    /** 案内所メニューのパネル幾何計算（純粋計算、OpenGL非依存。Issue #559 / #717）。
+     * 転売ヤー・カスタム屋と同様に画面左スプラッシュ・下部白バーと重ならない右側へ配置する。
+     * 戻り値: {左端x, 上端y, 幅, 高さ, 行高}。 */
+    static float[] computeInfoDeskMenuGeometry(float camX, float camY, float[] out) {
         float panelW = 360f;
         float lineH = 38f;
         float panelH = 82f + 3 * lineH + 22f;
-        infoDeskMenuGeom[0] = camera.position.x - panelW / 2f;
-        infoDeskMenuGeom[1] = camera.position.y + panelH / 2f;
-        infoDeskMenuGeom[2] = panelW;
-        infoDeskMenuGeom[3] = panelH;
-        infoDeskMenuGeom[4] = lineH;
-        return infoDeskMenuGeom;
+        float viewLeft = camX - MallScreen.VIEW_W / 2f;
+        float viewBottom = camY - MallScreen.VIEW_H / 2f;
+        float x0 = viewLeft + MallScreen.VIEW_W - panelW - NPC_MENU_RIGHT_MARGIN;
+        float availBottom = viewBottom + NPC_DIALOG_BAR_H + NPC_MENU_BOTTOM_GAP;
+        float availTop = viewBottom + MallScreen.VIEW_H - NPC_MENU_TOP_MARGIN;
+        float centerY = (availBottom + availTop) * 0.5f;
+        float y0 = centerY + panelH * 0.5f;
+        if (y0 > availTop) {
+            y0 = availTop;
+        }
+        if (y0 - panelH < availBottom) {
+            y0 = availBottom + panelH;
+        }
+        out[0] = x0;
+        out[1] = y0;
+        out[2] = panelW;
+        out[3] = panelH;
+        out[4] = lineH;
+        return out;
+    }
+
+    /** 案内所メニューのパネル幾何計算（描画とタップ判定で共通。Issue #559 第2弾 / #717）。 */
+    float[] infoDeskMenuGeometry() {
+        return computeInfoDeskMenuGeometry(camera.position.x, camera.position.y, infoDeskMenuGeom);
     }
 
     static float infoDeskMenuRowBaseline(float y0, float lineH, int row) {

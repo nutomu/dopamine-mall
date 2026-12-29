@@ -52,7 +52,15 @@ public final class NpcDialog {
         /** 転売ヤー：受取確認。 */
         TRADER_CLAIM("npc.dialog.trader_claim"),
         /** 転売ヤー：受取完了時の一言。 */
-        TRADER_CLAIM_DONE("npc.dialog.trader_claim_done");
+        TRADER_CLAIM_DONE("npc.dialog.trader_claim_done"),
+        /** 案内所受付嬢：入口メニュー（Issue #717）。 */
+        RECEPTION_ENTRY("npc.dialog.reception_entry"),
+        /** 案内所受付嬢：フロア情報案内後の一言（Issue #717）。 */
+        RECEPTION_INFO("npc.dialog.reception_info"),
+        /** 案内所受付嬢：館内放送実行後の一言（Issue #717）。 */
+        RECEPTION_BROADCAST_DONE("npc.dialog.reception_broadcast_done"),
+        /** 案内所受付嬢：閉じる時の一言（Issue #717）。 */
+        RECEPTION_CLOSE("npc.dialog.reception_close");
 
         public final String textKey;
 
@@ -62,6 +70,7 @@ public final class NpcDialog {
     }
 
     private DepositNpc.NpcKind doneKind;
+    private boolean doneReceptionist;
     private Stage doneStage;
     private float doneElapsed;
 
@@ -176,13 +185,26 @@ public final class NpcDialog {
             return;
         }
         this.doneKind = kind;
+        this.doneReceptionist = false;
+        this.doneStage = stage;
+        this.doneElapsed = 0f;
+    }
+
+    /** 案内所受付嬢の完了時の一言台詞を開始する（Issue #717）。 */
+    public void triggerReceptionistDone(Stage stage) {
+        if (stage == null) {
+            clearDone();
+            return;
+        }
+        this.doneKind = null;
+        this.doneReceptionist = true;
         this.doneStage = stage;
         this.doneElapsed = 0f;
     }
 
     /** 完了時の一言台詞タイマーを進める。 */
     public void update(float delta) {
-        if (doneKind == null || doneStage == null) {
+        if ((doneKind == null && !doneReceptionist) || doneStage == null) {
             return;
         }
         doneElapsed += Math.max(0f, delta);
@@ -194,17 +216,22 @@ public final class NpcDialog {
     /** 完了時の一言台詞を即時消去する。 */
     public void clearDone() {
         doneKind = null;
+        doneReceptionist = false;
         doneStage = null;
         doneElapsed = 0f;
     }
 
     /** 完了時の一言台詞を表示中かどうか。 */
     public boolean isDoneShowing() {
-        return doneKind != null && doneStage != null && doneAlpha() > 0f;
+        return (doneKind != null || doneReceptionist) && doneStage != null && doneAlpha() > 0f;
     }
 
     public DepositNpc.NpcKind doneKind() {
         return doneKind;
+    }
+
+    public boolean isDoneReceptionist() {
+        return doneReceptionist;
     }
 
     public Stage doneStage() {
@@ -212,7 +239,7 @@ public final class NpcDialog {
     }
 
     public float doneAlpha() {
-        if (doneKind == null || doneStage == null) {
+        if ((doneKind == null && !doneReceptionist) || doneStage == null) {
             return 0f;
         }
         return doneAlphaFor(doneElapsed);

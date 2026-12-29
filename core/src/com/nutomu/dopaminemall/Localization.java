@@ -1234,6 +1234,10 @@ public final class Localization {
         put("npc.dialog.trader_deposit_done", "Catch you later.", "また後で会おうぜ");
         put("npc.dialog.trader_claim", "Got your trade. Take it.", "交換してきた。受け取ってくれ");
         put("npc.dialog.trader_claim_done", "Thanks for the trade.", "まいどあり");
+        put("npc.dialog.reception_entry", "Welcome. How can I help you?", "いらっしゃいませ。ご用件をどうぞ");
+        put("npc.dialog.reception_info", "Here is the latest floor info.", "フロアのご案内をどうぞ");
+        put("npc.dialog.reception_broadcast_done", "I've sent out the PA broadcast.", "館内放送を流しました");
+        put("npc.dialog.reception_close", "Feel free to ask anytime.", "またお気軽にお声がけください");
         put("npc.receptionist_name", "RECEPTIONIST", "受付嬢");
         put("msg.info_desk", "Receptionist: An escalator is %s, about %d tiles away.",
                 "受付嬢：エスカレーターは%sの方、約%dマス先にあるよ。");
