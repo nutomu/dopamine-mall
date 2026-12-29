@@ -112,6 +112,49 @@ public class StoryDialogueLayoutTest {
     }
 
     @Test
+    public void bossSpeakerNamesMatchEnemyKinds() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Enemy.Kind[] bosses = {
+                    Enemy.Kind.PART_TIMER,
+                    Enemy.Kind.SHIFT_LEADER,
+                    Enemy.Kind.EMPLOYEE,
+                    Enemy.Kind.ASSISTANT_MANAGER,
+                    Enemy.Kind.MANAGER,
+                    Enemy.Kind.MAD_PART_TIMER,
+                    Enemy.Kind.MAD_SHIFT_LEADER,
+                    Enemy.Kind.MAD_EMPLOYEE,
+                    Enemy.Kind.MAD_ASSISTANT_MANAGER,
+                    Enemy.Kind.MAD_MANAGER,
+                    Enemy.Kind.ANGEL,
+                    Enemy.Kind.ARCHANGEL
+            };
+            String[] keys = {
+                    "story.speaker.part_timer",
+                    "story.speaker.shift_leader",
+                    "story.speaker.employee",
+                    "story.speaker.assistant_manager",
+                    "story.speaker.manager",
+                    "story.speaker.mad_part_timer",
+                    "story.speaker.mad_shift_leader",
+                    "story.speaker.mad_employee",
+                    "story.speaker.mad_assistant_manager",
+                    "story.speaker.mad_manager",
+                    "story.speaker.angel",
+                    "story.speaker.archangel"
+            };
+            for (int i = 0; i < bosses.length; i++) {
+                Localization.setLanguage(Localization.Language.JAPANESE);
+                assertEquals(keys[i] + " (ja)", bosses[i].japaneseName, Localization.t(keys[i]));
+                Localization.setLanguage(Localization.Language.ENGLISH);
+                assertEquals(keys[i] + " (en)", bosses[i].englishName, Localization.t(keys[i]));
+            }
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
+
+    @Test
     public void mipMapsOnlyForPowerOfTwoSizes() {
         assertTrue(Sprites.isPowerOfTwo(512));
         assertTrue(Sprites.isPowerOfTwo(1024));

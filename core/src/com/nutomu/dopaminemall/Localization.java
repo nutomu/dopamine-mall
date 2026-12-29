@@ -1526,16 +1526,16 @@ public final class Localization {
 
         // 話者名
         put("story.speaker.hero", "Nami Kido", "城戸 波深");
-        put("story.speaker.part_timer", "Tanaka", "田中");
-        put("story.speaker.shift_leader", "Shift Leader", "リーダー");
+        put("story.speaker.part_timer", "Part-Timer Tanaka", "バイト田中");
+        put("story.speaker.shift_leader", "Shift Leader", "バイトリーダー");
         put("story.speaker.employee", "Elite Employee", "エリート社員");
         put("story.speaker.assistant_manager", "Assistant Manager", "副店長");
         put("story.speaker.manager", "Manager", "店長");
-        put("story.speaker.mad_part_timer", "Tanaka", "田中");
-        put("story.speaker.mad_shift_leader", "Shift Leader", "リーダー");
-        put("story.speaker.mad_employee", "Elite Employee", "エリート社員");
-        put("story.speaker.mad_assistant_manager", "Assistant Manager", "副店長");
-        put("story.speaker.mad_manager", "Manager", "店長");
+        put("story.speaker.mad_part_timer", "Mad Part-Timer Tanaka", "狂ったバイト田中");
+        put("story.speaker.mad_shift_leader", "Mad Shift Leader", "狂ったバイトリーダー");
+        put("story.speaker.mad_employee", "Mad Elite Employee", "狂ったエリート社員");
+        put("story.speaker.mad_assistant_manager", "Mad Assistant Manager", "狂った副店長");
+        put("story.speaker.mad_manager", "Mad Manager", "狂った店長");
         put("story.speaker.angel", "Angel", "天使");
         put("story.speaker.archangel", "Archangel", "大天使");
 
