@@ -121,12 +121,20 @@ public class EnemyTest {
 
     @Test
     public void midFloorUmaAndDistortedHumansSpawnBandsMatchIssue243() {
-        Set<Enemy.Kind> midMobs = EnumSet.of(
+        Set<Enemy.Kind> lateMidMobs = EnumSet.of(
+                Enemy.Kind.DISTORTED_CUSTOMER, Enemy.Kind.DISTORTED_SHOPLIFTER);
+        Set<Enemy.Kind> earlyMidMobs = EnumSet.of(
                 Enemy.Kind.MOUSE_UMA, Enemy.Kind.REAL_VILLAIN, Enemy.Kind.DISTORTED_HERO,
-                Enemy.Kind.DISTORTED_CUSTOMER, Enemy.Kind.DISTORTED_SHOPLIFTER,
                 Enemy.Kind.DISTORTED_GUARD, Enemy.Kind.DISTORTED_CLEANER,
                 Enemy.Kind.DISTORTED_COMPLAINER, Enemy.Kind.DISTORTED_DOPAKID_RED,
                 Enemy.Kind.DISTORTED_DOPAKID_BLACK);
+        Set<Enemy.Kind> midMobs = EnumSet.copyOf(earlyMidMobs);
+        midMobs.addAll(lateMidMobs);
+
+        assertEquals(70, Enemy.Kind.DISTORTED_CUSTOMER.minFloor);
+        assertEquals(80, Enemy.Kind.DISTORTED_CUSTOMER.maxFloor);
+        assertEquals(70, Enemy.Kind.DISTORTED_SHOPLIFTER.minFloor);
+        assertEquals(80, Enemy.Kind.DISTORTED_SHOPLIFTER.maxFloor);
 
         Set<Enemy.Kind> f50 = sampleKinds(50, 2000, 20261225L);
         for (Enemy.Kind k : midMobs) {
@@ -134,9 +142,18 @@ public class EnemyTest {
         }
 
         Set<Enemy.Kind> f60 = sampleKinds(60, 5000, 20261226L);
-        Set<Enemy.Kind> expected60 = EnumSet.copyOf(midMobs);
+        Set<Enemy.Kind> expected60 = EnumSet.copyOf(earlyMidMobs);
         expected60.add(Enemy.Kind.EMPLOYEE);
-        assertEquals("60F mob pool must match the 10 mid-floor mobs plus EMPLOYEE (Issue #749: 21-60F)", expected60, f60);
+        assertEquals("60F mob pool must match the 8 early mid-floor mobs plus EMPLOYEE (Issue #749, #784)", expected60, f60);
+
+        Set<Enemy.Kind> f69 = sampleKinds(69, 3000, 20261228L);
+        assertEquals("69F mob pool must exclude DISTORTED_CUSTOMER and DISTORTED_SHOPLIFTER (Issue #784)", earlyMidMobs, f69);
+
+        Set<Enemy.Kind> f70 = sampleKinds(70, 5000, 20261229L);
+        assertEquals("70F mob pool must include all 10 mid-floor mobs including DISTORTED_CUSTOMER and DISTORTED_SHOPLIFTER (Issue #784)", midMobs, f70);
+
+        Set<Enemy.Kind> f80 = sampleKinds(80, 5000, 20261230L);
+        assertEquals("80F mob pool must include all 10 mid-floor mobs (Issue #784)", midMobs, f80);
 
         Set<Enemy.Kind> f81 = sampleKinds(81, 1000, 20261227L);
         for (Enemy.Kind k : midMobs) {
