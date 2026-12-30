@@ -1359,8 +1359,8 @@ public final class Localization {
         put("inv.hint2", "", "");
         put("inv.empty", "(empty)", "（からっぽ）");
         put("inv.sort_hint",
-                "[A]: Use  [Y]: Sort by equip & type  [B]/[X]: Close",
-                "[A]：使う  [Y]：装備と種類別に並べ替え  [B]/[X]：閉じる");
+                "[A]: Use  [B]/[X]: Close",
+                "[A]：使う  [B]/[X]：閉じる");
         // 強さの内訳サブ枠（Issue #511 / #519）
         put("inv.status_badge", "[R1] Stats", "[R1] 強さ内訳");
         put("status.title", "STATS BREAKDOWN", "強さの内訳");
