@@ -453,6 +453,9 @@ public class Item {
     public int comboBonusPercent = 0;
     /** 魔改造の組み合わせ効果専用1枠（転移効果2枠とは独立、Issue #201）。未付与なら null。 */
     public ComboEffect comboEffect = null;
+    /** 同キー同士の持ち物自動並べ替えで順序を安定させるための内部連番（非表示、Issue #773）。 */
+    private static int nextSortOrderId = 0;
+    final int sortOrderId;
 
     public Item(Kind kind, int x, int y) {
         this(kind, x, y, 1);
@@ -463,6 +466,7 @@ public class Item {
         this.x = x;
         this.y = y;
         this.count = Math.max(1, count);
+        this.sortOrderId = ++nextSortOrderId;
         if (kind != null) {
             this.effects.addAll(kind.defaultEffects());
         }

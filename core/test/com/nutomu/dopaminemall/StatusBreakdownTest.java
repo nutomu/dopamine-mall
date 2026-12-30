@@ -152,10 +152,8 @@ public class StatusBreakdownTest {
         // Web版ゲームパッド合成キー（html/webapp/index.html: L1->y, R1->u）
         assertTrue(MallScreen.isInventoryStatusKey(Input.Keys.Y));
         assertTrue(MallScreen.isInventoryStatusKey(Input.Keys.U));
-        // ゲームパッドYボタン（並べ替え: BUTTON_Y / H）は誤反応させない
+        // ゲームパッドYボタン（持ち物画面では未割り当て: BUTTON_Y / H）は誤反応させない（Issue #773）
         assertFalse(MallScreen.isInventoryStatusKey(Input.Keys.BUTTON_Y));
         assertFalse(MallScreen.isInventoryStatusKey(Input.Keys.H));
-        assertTrue(MallScreen.isInventorySortKey(Input.Keys.BUTTON_Y));
-        assertTrue(MallScreen.isInventorySortKey(Input.Keys.H));
     }
 }
