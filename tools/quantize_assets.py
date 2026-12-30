@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Quantize approved delivered PNG assets to 256-color PNG8 (FASTOCTREE + tRNS).
 
-Issue #702 / #734 / #741 (dynamic atlas page exclusion + lossless original policy):
+Issue #702 / #734 / #741 / #752 (dynamic atlas page exclusion + lossless original policy):
   - Character atlas pages (`characters_*.png`) are resolved dynamically by
     parsing `android/assets/sprites2d/characters.atlas`:
       * Any page containing an **exact sprite name** in `LOSSLESS_CHAR_SPRITES`
@@ -15,6 +15,13 @@ Issue #702 / #734 / #741 (dynamic atlas page exclusion + lossless original polic
   - Explicitly excluded static assets kept lossless RGBA:
       * android/assets/sprites2d/world_0.png (boutique_mannequin color shift)
       * android/assets/splash/title_logo.png (neon glow alpha banding)
+  - Dialog character splashes kept lossless RGBA (Issue #752):
+      * Protagonist, NPC, and boss splashes (`hero.png`, `npc_*.png`,
+        `boss_*.png`) are copied losslessly from `tools/splash_src/` to
+        `android/assets/splash/` without PNG8 quantization, preventing
+        256-color skin-gradient mottling on large dialog portraits.
+      * Future NPC / boss splashes matching this naming rule are automatically
+        kept lossless RGBA.
 
 One-way generation & original preservation policy:
   - Splash PNGs are ALWAYS read from lossless originals in `tools/splash_src/`
@@ -30,7 +37,7 @@ One-way generation & original preservation policy:
 run it without installing Pillow.
 
 Usage:
-  python3 tools/quantize_assets.py                # Quantize targets from lossless sources
+  python3 tools/quantize_assets.py                # Quantize targets & sync lossless dialog splashes
   python3 tools/quantize_assets.py --atlases-only # Quantize atlas targets only
   python3 tools/quantize_assets.py --check        # Verify PNG8 targets / excludes / originals
 """
@@ -38,6 +45,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import shutil
 import struct
 import sys
 from pathlib import Path
@@ -60,6 +68,11 @@ SPLASH_EXCLUDES: tuple[str, ...] = (
     "title_logo.png",
 )
 
+# Dialog character splashes kept lossless RGBA (Issue #752 / docs/ASSET_PIPELINE.md):
+# protagonist (`hero.png`), NPCs (`npc_*.png`), and bosses (`boss_*.png`).
+LOSSLESS_DIALOG_SPLASH_EXACT: frozenset[str] = frozenset({"hero.png"})
+LOSSLESS_DIALOG_SPLASH_PREFIXES: tuple[str, ...] = ("npc_", "boss_")
+
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _COLOR_TYPE_TO_MODE: dict[int, str] = {
     0: "L",
@@ -68,6 +81,13 @@ _COLOR_TYPE_TO_MODE: dict[int, str] = {
     4: "LA",
     6: "RGBA",
 }
+
+
+def is_lossless_dialog_splash(name: str) -> bool:
+    """Return True if splash filename is a dialog character kept lossless RGBA (Issue #752)."""
+    if not name.endswith(".png"):
+        return False
+    return name in LOSSLESS_DIALOG_SPLASH_EXACT or name.startswith(LOSSLESS_DIALOG_SPLASH_PREFIXES)
 
 
 def parse_atlas_pages(atlas_path: Path) -> list[tuple[str, set[str]]]:
@@ -200,7 +220,18 @@ def list_splash_targets(splash_src_dir: Path = SPLASH_SRC_DIR) -> list[str]:
     return sorted(
         p.name
         for p in splash_src_dir.glob("*.png")
-        if p.name not in SPLASH_EXCLUDES
+        if p.name not in SPLASH_EXCLUDES and not is_lossless_dialog_splash(p.name)
+    )
+
+
+def list_lossless_dialog_splashes(splash_src_dir: Path = SPLASH_SRC_DIR) -> list[str]:
+    """Return sorted dialog splash PNG filenames kept lossless RGBA (from tools/splash_src/)."""
+    if not splash_src_dir.is_dir():
+        return []
+    return sorted(
+        p.name
+        for p in splash_src_dir.glob("*.png")
+        if p.name not in SPLASH_EXCLUDES and is_lossless_dialog_splash(p.name)
     )
 
 
@@ -236,9 +267,11 @@ def run_quantize(
         return 1
 
     splash_targets: list[str] = []
+    lossless_dialog_splashes: list[str] = []
     if not atlases_only:
         splash_targets = list_splash_targets(splash_src_dir=splash_src_dir)
-        if not splash_targets:
+        lossless_dialog_splashes = list_lossless_dialog_splashes(splash_src_dir=splash_src_dir)
+        if not splash_targets and not lossless_dialog_splashes:
             print(f"ERROR: No lossless splash originals found in {splash_src_dir}", file=sys.stderr)
             return 1
 
@@ -278,6 +311,17 @@ def run_quantize(
             processed += 1
             diff_pct = (after_b - before_b) / before_b * 100.0
             print(f"  [OK] splash/{name}: {before_b:,} -> {after_b:,} B ({diff_pct:+.1f}%)")
+
+        if lossless_dialog_splashes:
+            print("\n=== Syncing Lossless Dialog Splashes (from tools/splash_src/) ===")
+            splash_dir.mkdir(parents=True, exist_ok=True)
+            for name in lossless_dialog_splashes:
+                src = splash_src_dir / name
+                dst = splash_dir / name
+                shutil.copy2(src, dst)
+                sz = dst.stat().st_size
+                processed += 1
+                print(f"  [LOSSLESS] splash/{name}: {sz:,} B")
 
     saved = total_before - total_after
     print(f"\nSummary: processed={processed}, skipped={skipped}")
@@ -334,7 +378,7 @@ def run_check(
         if info["mode"] != "RGBA":
             errors.append(f"Excluded atlas should stay lossless RGBA (mode={info['mode']}): {p}")
 
-    # 3. Verify excluded splash remains lossless RGBA
+    # 3. Verify static excluded splashes remain lossless RGBA
     for name in SPLASH_EXCLUDES:
         p = splash_dir / name
         if not p.is_file():
@@ -348,9 +392,44 @@ def run_check(
         if info["mode"] != "RGBA":
             errors.append(f"Excluded splash should stay lossless RGBA (mode={info['mode']}): {p}")
 
-    # 4. Verify splash targets match tools/splash_src/ 1-to-1 and dimensions match
+    # 4. Verify dialog character splashes remain lossless RGBA and match tools/splash_src/ byte-for-byte
+    delivered_dialog_splashes = sorted(
+        p.name
+        for p in splash_dir.glob("*.png")
+        if p.name not in SPLASH_EXCLUDES and is_lossless_dialog_splash(p.name)
+    )
+    src_dialog_splashes = list_lossless_dialog_splashes(splash_src_dir=splash_src_dir)
+    if delivered_dialog_splashes != src_dialog_splashes:
+        errors.append(
+            f"Dialog splash mismatch: delivered={len(delivered_dialog_splashes)} vs splash_src={len(src_dialog_splashes)}"
+        )
+
+    for name in delivered_dialog_splashes:
+        dst = splash_dir / name
+        src = splash_src_dir / name
+        if not src.is_file():
+            errors.append(f"Missing lossless dialog splash original: {src}")
+            continue
+        try:
+            info_src = read_png_info(src)
+            info_dst = read_png_info(dst)
+        except ValueError as exc:
+            errors.append(str(exc))
+            continue
+        if info_src["mode"] != "RGBA":
+            errors.append(f"Dialog splash original is not lossless RGBA (mode={info_src['mode']}): {src}")
+        if info_dst["mode"] != "RGBA":
+            errors.append(f"Delivered dialog splash should stay lossless RGBA (mode={info_dst['mode']}): {dst}")
+        if info_src["size"] != info_dst["size"]:
+            errors.append(f"Dimension mismatch for dialog splash {name}: src={info_src['size']} vs dst={info_dst['size']}")
+        if src.read_bytes() != dst.read_bytes():
+            errors.append(f"Delivered dialog splash differs from lossless original: {dst} vs {src}")
+
+    # 5. Verify quantized splash targets match tools/splash_src/ 1-to-1 and dimensions match
     delivered_splashes = sorted(
-        p.name for p in splash_dir.glob("*.png") if p.name not in SPLASH_EXCLUDES
+        p.name
+        for p in splash_dir.glob("*.png")
+        if p.name not in SPLASH_EXCLUDES and not is_lossless_dialog_splash(p.name)
     )
     src_splashes = list_splash_targets(splash_src_dir=splash_src_dir)
     if delivered_splashes != src_splashes:
@@ -386,18 +465,21 @@ def run_check(
         return 1
 
     total_targets = len(atlas_targets) + len(delivered_splashes)
-    total_excludes = len(atlas_excludes) + len(SPLASH_EXCLUDES)
+    total_excludes = len(atlas_excludes) + len(SPLASH_EXCLUDES) + len(delivered_dialog_splashes)
+    total_originals = len(src_splashes) + len(src_dialog_splashes)
     print(
         f"CHECK PASSED: {total_targets} PNG8 targets verified "
         f"({len(atlas_targets)} atlases + {len(delivered_splashes)} splashes), "
-        f"{total_excludes} lossless excludes verified ({', '.join([*atlas_excludes, *SPLASH_EXCLUDES])}), "
-        f"{len(src_splashes)} lossless splash originals verified."
+        f"{total_excludes} lossless excludes verified "
+        f"({len(atlas_excludes)} atlases + {len(SPLASH_EXCLUDES)} static splash + "
+        f"{len(delivered_dialog_splashes)} dialog splashes), "
+        f"{total_originals} lossless splash originals verified."
     )
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Quantize approved PNG assets to PNG8 (Issue #702 / #734).")
+    parser = argparse.ArgumentParser(description="Quantize approved PNG assets to PNG8 (Issue #702 / #734 / #752).")
     parser.add_argument("--check", action="store_true", help="Verify PNG8 targets, excludes, and originals (stdlib only).")
     parser.add_argument("--force", action="store_true", help="Re-quantize atlas files even if already PNG8.")
     parser.add_argument("--atlases-only", action="store_true", help="Quantize atlas targets only (skip splash PNGs).")
