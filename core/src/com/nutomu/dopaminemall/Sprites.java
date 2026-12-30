@@ -1320,8 +1320,7 @@ public class Sprites {
     /** ちび動画歩行法の8フレーム歩行を持つ敵のスプライトキー。
      * 該当しない種類は null（従来の8方向1フレーム／1枚絵を使う）。
      * アルバイトは通常モブ専用（PART_TIME_WORKER）、田中はボス専用（PART_TIMER）で分離済み。
-     * バイトリーダー・副店長・店長はボス専用絵を持つ。社員／エリート社員は
-     * 専用絵がまだないため社員の絵を仮に使う。
+     * バイトリーダー・副店長・店長はボス専用絵を持つ。社員／エリート社員はそれぞれ専用絵を持つ。
      * 歪みドパガキ赤／黒は専用ちび歩行アセットを割り当てる。 */
     public String enemyChibiKey(Enemy.Kind kind, boolean isBoss) {
         return enemyChibiKeyStatic(kind, isBoss);
@@ -1366,8 +1365,9 @@ public class Sprites {
             case ARCADE_CLERK:
                 return "arcade_clerk";
             case EMPLOYEE:
-            case ELITE_EMPLOYEE:
                 return "employee";
+            case ELITE_EMPLOYEE:
+                return "elite_employee";
             case SHIFT_LEADER:
                 return "shift_leader";
             case ASSISTANT_MANAGER:
@@ -1414,6 +1414,40 @@ public class Sprites {
                 return "mouse_mascot";
             case ESCAPED_SNAKE:
                 return "escaped_snake";
+            case DISTORTED_GUARD:
+                return "distorted_guard";
+            case MAD_ASSISTANT_MANAGER:
+                return "mad_assistant_manager";
+            case DISTORTED_COMPLAINER:
+                return "distorted_complainer";
+            case DISTORTED_CUSTOMER:
+                return "distorted_customer";
+            case REAL_VILLAIN:
+                return "real_villain";
+            case DISTORTED_HERO:
+                return "distorted_hero";
+            case MOUSE_UMA:
+                return "mouse_uma";
+            case DISTORTED_SHOPLIFTER:
+                return "distorted_shoplifter";
+            case DISTORTED_CLEANER:
+                return "distorted_cleaner";
+            case MAD_PART_TIMER:
+                return "mad_part_timer";
+            case MAD_SHIFT_LEADER:
+                return "mad_shift_leader";
+            case MAD_MANAGER:
+                return "mad_manager";
+            case JIANGSHI:
+                return "jiangshi";
+            case BASILISK:
+                return "basilisk";
+            case COCKATRICE:
+                return "cockatrice";
+            case CERBERUS:
+                return "cerberus";
+            case KIRIN:
+                return "kirin";
             default:
                 return null;
         }
