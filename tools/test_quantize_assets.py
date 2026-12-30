@@ -68,9 +68,9 @@ class QuantizeAssetsTest(unittest.TestCase):
         splash_targets = qa.list_splash_targets()
         dialog_splashes = qa.list_lossless_dialog_splashes()
         self.assertEqual(set(splash_targets) & set(dialog_splashes), set())
-        self.assertEqual(len(dialog_splashes), 11)
+        self.assertEqual(len(dialog_splashes), 12)
         self.assertEqual(len(splash_targets), 36)
-        self.assertEqual(len(splash_targets) + len(dialog_splashes), 47)
+        self.assertEqual(len(splash_targets) + len(dialog_splashes), 48)
         self.assertGreaterEqual(len(targets), 2)
         for name in excludes:
             info = qa.read_png_info(qa.SPRITES_DIR / name)
