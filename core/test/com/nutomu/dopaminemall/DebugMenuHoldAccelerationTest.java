@@ -37,7 +37,8 @@ public class DebugMenuHoldAccelerationTest {
         assertFalse("Story viewer(8) は非数値行", MallScreen.isDebugNumericRow(8));
         assertFalse("Encyclopedia(9) は非数値行", MallScreen.isDebugNumericRow(9));
         assertFalse("Music(10) は非数値行", MallScreen.isDebugNumericRow(10));
-        assertFalse("Close(11) は非数値行", MallScreen.isDebugNumericRow(11));
+        assertFalse("Giant part markers(11) は非数値行", MallScreen.isDebugNumericRow(11));
+        assertFalse("Close(12) は非数値行", MallScreen.isDebugNumericRow(12));
     }
 
     @Test

@@ -771,6 +771,8 @@ public class MallScreen implements Screen, InputProcessor {
     /** デバッグメニュー（隠しコマンド：コナミコマンドで開く。テスト用）。
      * Q30(b)：G キー単独やタイトルメニューからは開けない。 */
     boolean debugMenu = false;
+    /** 巨大ボス部位色分け表示（デバッグ用、セッション内のみ・既定OFF、Issue #775）。 */
+    boolean giantPartMarkersEnabled = false;
     /** コナミコマンドの入力種別（konamiInput の戻り値）。 */
     private static final int KONAMI_UP = 0;
     private static final int KONAMI_DOWN = 1;
@@ -12145,7 +12147,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 行は英語ラベル（O オーバーレイと同じデバッグ表示の方針）。
      * 0=階、1=アイテムを渡す、2=HP、3=攻撃力、4=防御力、5=レベル、
      * 6=上書き解除、7=スプライト確認、8=ストーリー閲覧（一気通貫、Issue #323）、
-     * 9=図鑑詳細度一律設定（0〜3）、10=音楽、11=閉じる。
+     * 9=図鑑詳細度一律設定（0〜3）、10=音楽、11=巨大ボス部位色分け、12=閉じる。
      * （2026-12-08 キーボード配置変更：音楽のオン／オフを N キーから
      * デバッグメニューへ移した。N は Bボタンになったため） */
     private java.util.List<String> debugMenuOptions() {
@@ -12169,6 +12171,7 @@ public class MallScreen implements Screen, InputProcessor {
             rows.add("Encyclopedia: " + encLabel);
         }
         rows.add("Music: " + (music.isMuted() ? "OFF" : "ON"));
+        rows.add("Giant part markers: " + (giantPartMarkersEnabled ? "ON" : "OFF"));
         rows.add("Close");
         return rows;
     }
@@ -12272,6 +12275,8 @@ public class MallScreen implements Screen, InputProcessor {
                     Math.min(DebugActions.MAX_ENCYCLOPEDIA_STAGE, debugEncyclopediaStage + delta));
         } else if (debugMenuIndex == 10) {
             toggleMusic();
+        } else if (debugMenuIndex == 11) {
+            giantPartMarkersEnabled = !giantPartMarkersEnabled;
         }
     }
 
@@ -12300,6 +12305,8 @@ public class MallScreen implements Screen, InputProcessor {
         } else if (debugMenuIndex == 10) {
             toggleMusic();
         } else if (debugMenuIndex == 11) {
+            giantPartMarkersEnabled = !giantPartMarkersEnabled;
+        } else if (debugMenuIndex == 12) {
             closeDebugMenu();
         }
     }
@@ -13005,7 +13012,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 巨大ボス部位マーカーを描画すべき敵か判定する（単一ソース、Issue #432）。 */
     boolean isGiantPartMarkerVisible(Enemy e) {
-        return e != null && e.isGiant() && enemyVisible(e);
+        return giantPartMarkersEnabled && e != null && e.isGiant() && enemyVisible(e);
     }
 
     /** 可視状態の巨大ボスが1体以上いるか判定する（Issue #432）。 */

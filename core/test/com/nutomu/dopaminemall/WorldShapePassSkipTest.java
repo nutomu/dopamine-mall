@@ -165,9 +165,13 @@ public class WorldShapePassSkipTest {
         screen.enemies.add(giant);
         assertFalse("不可視の巨大ボスはfalse", screen.needsWorldShapePass());
 
-        // 巨大ボスの占有タイルのうち1マスでも可視になれば必要
+        // 部位色分けは既定OFF（通常プレイ非表示、Issue #775）
         screen.floor.visited[6][6] = true;
-        assertTrue("可視の巨大ボスがいればtrue", screen.needsWorldShapePass());
+        assertFalse("既定OFFでは可視の巨大ボスでもfalse", screen.needsWorldShapePass());
+
+        // デバッグ切替ONで、占有タイルのうち1マスでも可視なら必要
+        screen.giantPartMarkersEnabled = true;
+        assertTrue("ONで可視の巨大ボスがいればtrue", screen.needsWorldShapePass());
     }
 
     @Test
