@@ -1554,23 +1554,23 @@ public final class Localization {
         put("story.boss_part_timer.title", "PART-TIMER TANAKA DEFEATED",
                 "バイト田中 撃破");
         put("story.boss_part_timer.line1",
-                "He was probably just doing his job, being responsible and all... Beating him up was kind of fun, though.",
-                "仕事の責任感で止めに来ただけだろうな。。。ぶちのめしたら、ちょっと楽しくなってきた");
+                "Beating him up was kind of fun.",
+                "ぶちのめしたら、ちょっと楽しくなってきた");
 
         // 19F バイトリーダー
         put("story.pre_boss_shift_leader.title", "19F BOSS: SHIFT LEADER",
                 "19F ボス：バイトリーダー");
         put("story.pre_boss_shift_leader.line1",
-                "Tanaka got taken out? ...You're the rampaging customer?",
-                "田中がやられた？……お前か、暴れてる客ってのは");
+                "You're the rampaging customer?",
+                "お前か、暴れてる客ってのは？");
         put("story.pre_boss_shift_leader.line2",
                 "I'm not rampaging. That guy came at me on his own.",
                 "暴れてないって。あいつが勝手に止めに来ただけ");
         put("story.boss_shift_leader.title", "SHIFT LEADER DEFEATED",
                 "バイトリーダー 撃破");
         put("story.boss_shift_leader.line1",
-                "Is everyone judging by appearances? I'm not rampaging... Ahh, this is fun.",
-                "みんな見た目で判断してるのか？暴れてないって。。。あぁ、楽しい");
+                "I told you, I'm not rampaging... Ahh, this is fun.",
+                "だから、暴れてないって。。。あぁ、楽しい");
 
         // 29F エリート社員
         put("story.pre_boss_employee.title", "29F BOSS: ELITE EMPLOYEE",
@@ -1591,16 +1591,19 @@ public final class Localization {
         put("story.pre_boss_assistant_manager.title", "44F BOSS: ASSISTANT MANAGER",
                 "44F ボス：副店長");
         put("story.pre_boss_assistant_manager.line1",
-                "This is a problem. ...You're scheduled to have an 'accident' here.",
-                "困りますねえ。……君は、ここで『事故』に遭うことになっています");
+                "The safe is open. A man is stuffing money into a bag.",
+                "金庫が開いている。男が金をバッグに詰めている。");
         put("story.pre_boss_assistant_manager.line2",
-                "Huh? What accident?",
-                "は？事故ってなに？");
+                "A thief?",
+                "泥棒か？");
+        put("story.pre_boss_assistant_manager.line3",
+                "Damn it, who are you?",
+                "くそっ、なんだお前は？");
         put("story.boss_assistant_manager.title", "ASSISTANT MANAGER DEFEATED",
                 "副店長 撃破");
         put("story.boss_assistant_manager.line1",
-                "The assistant manager was fiddling with the safe. Looting during the chaos?",
-                "副店長は金庫でなにかゴソゴソしてたな。火事場泥棒か？");
+                "Some assistant manager...",
+                "副店長のくせに。。。");
 
         // 49F 店長
         put("story.pre_boss_manager.title", "49F BOSS: MANAGER",
@@ -1669,9 +1672,12 @@ public final class Localization {
         put("story.pre_boss_mad_assistant_manager.title", "74F BOSS: MAD ASSISTANT MANAGER",
                 "74F ボス：狂った副店長");
         put("story.pre_boss_mad_assistant_manager.line1",
+                "The safe is open. Money is scattered everywhere.",
+                "金庫が開いている。金が散らばっている。");
+        put("story.pre_boss_mad_assistant_manager.line2",
                 "Don't touch my money! ...You're after the safe too, aren't you?",
                 "私の金に触るな！……君も、金庫を狙いに来たんだろう");
-        put("story.pre_boss_mad_assistant_manager.line2",
+        put("story.pre_boss_mad_assistant_manager.line3",
                 "Not really. Well, taking it from a monster is fair game.",
                 "狙ってないけど。まぁ化け物から奪うなら問題ないか");
         put("story.boss_mad_assistant_manager.title", "MAD ASSISTANT MANAGER DEFEATED",

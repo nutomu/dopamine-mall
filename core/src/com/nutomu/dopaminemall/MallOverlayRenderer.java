@@ -9418,8 +9418,10 @@ final class MallOverlayRenderer {
             return;
         }
         boolean bossActive = line.speaker == StoryManager.Speaker.BOSS;
+        boolean narration = line.isNarration();
         // 話者1人のみ：透過済みスプラッシュ上半身がバー左から上へはみ出す
-        if (sprites != null) {
+        // ナレーション（状況説明）は立ち絵なし・話者名なしで本文を全幅に描く
+        if (sprites != null && !narration) {
             batch.setColor(1f, 1f, 1f, alpha);
             Texture splash = sprites.loadOptionalSplash(
                     bossActive ? event.splashPath : StoryManager.HERO_SPLASH_PATH);
@@ -9436,16 +9438,23 @@ final class MallOverlayRenderer {
         // 名前・本文は立ち絵と重ならない右側。名前は本文と同じ24pxフォントで描く
         // （32pxは大きすぎたため。ビットマップフォントのスケール変更はがくがくするので使わない）
         BitmapFont bodyFont = Fonts.hudFont;
+        float drawTextX = narration ? viewLeft + STORY_TEXT_RIGHT_PAD : textX;
+        float drawTextW = narration
+                ? MallScreen.VIEW_W - STORY_TEXT_RIGHT_PAD * 2f : textW;
         StoryRenderCache.BodySlot slot = storyCache.getOrBuildBodySlot(
-                line.speakerName(), line.text(), textW,
+                line.speakerName(), line.text(), drawTextW,
                 (target, body, maxW) -> target.setText(bodyFont, body, storyBodyBaseColor, maxW,
                         com.badlogic.gdx.utils.Align.left, true));
-        // 名前：濃グレー #55565e（N3、話者で色を変えない）
-        bodyFont.setColor(0x55 / 255f, 0x56 / 255f, 0x5E / 255f, alpha);
-        bodyFont.draw(batch, slot.speakerName, textX, speakerY);
+        if (!narration) {
+            // 名前：濃グレー #55565e（N3、話者で色を変えない）
+            bodyFont.setColor(0x55 / 255f, 0x56 / 255f, 0x5E / 255f, alpha);
+            bodyFont.draw(batch, slot.speakerName, textX, speakerY);
+        }
         // 本文：#1c1c22（再構築時にRGB焼き込み済み、描画時は各runのアルファのみ更新）
+        // ナレーションは名前行がない分、本文を名前の位置から始める
         StoryRenderCache.applyAlpha(slot.layout, alpha);
-        bodyFont.draw(batch, slot.layout, textX, speakerY - STORY_BODY_BASELINE_FROM_NAME);
+        bodyFont.draw(batch, slot.layout, drawTextX,
+                narration ? speakerY : speakerY - STORY_BODY_BASELINE_FROM_NAME);
         bodyFont.setColor(Color.WHITE);
     }
 

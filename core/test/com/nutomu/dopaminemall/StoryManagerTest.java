@@ -133,7 +133,9 @@ public class StoryManagerTest {
             StoryManager.Event pre = StoryManager.Event.forBossPreBattle(kind);
             assertNotNull("Pre-battle story event should exist for boss " + kind, pre);
             assertTrue("Pre-battle event should be face-off for " + kind, pre.isFaceOff());
-            assertEquals("Pre-battle event should have 2 lines for " + kind, 2, pre.lineCount());
+            // 44F・74F は状況説明のナレーション行を含む3行、その他は掛け合い2行
+            int expectedPreLines = (floor == 44 || floor == 74) ? 3 : 2;
+            assertEquals("Pre-battle line count for " + kind, expectedPreLines, pre.lineCount());
             assertTrue("Duplicate pre-battle event for floor " + floor, preSeen.add(pre));
 
             StoryManager.Event post = StoryManager.Event.forBoss(kind);
@@ -142,6 +144,23 @@ public class StoryManagerTest {
         }
         assertEquals(bossFloors.length, preSeen.size());
         assertEquals(bossFloors.length, postSeen.size());
+    }
+
+    @Test
+    public void assistantManagerPreBattleStartsWithNarration() {
+        // 44F・74F は話者名・立ち絵なしの状況説明（ナレーション）から始まる
+        for (StoryManager.Event event : new StoryManager.Event[]{
+                StoryManager.Event.PRE_BOSS_ASSISTANT_MANAGER,
+                StoryManager.Event.PRE_BOSS_MAD_ASSISTANT_MANAGER}) {
+            StoryManager.Line first = event.lineAt(0);
+            assertEquals(StoryManager.Speaker.NARRATION, first.speaker);
+            assertTrue(first.isNarration());
+            assertNull(first.speakerKey);
+            assertEquals("", first.speakerName());
+            assertFalse(event.lineAt(1).isNarration());
+        }
+        // ナレーション行はローカライズキー一覧に話者キーを含めない
+        assertFalse(StoryManager.allLocalizedKeys().contains(null));
     }
 
     @Test
