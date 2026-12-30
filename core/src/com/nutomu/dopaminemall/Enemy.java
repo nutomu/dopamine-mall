@@ -215,10 +215,10 @@ public class Enemy {
         REAL_VILLAIN("本物の怪人", "True Villain", 'X', 0.52, 0.41, 0.07, 51, 80, 11.0, 0.35f, 0.15f, 0.45f, 130, EnemySkill.POISON_OR_PARALYSIS),
         /** 歪んだ戦隊ヒーロー：鮮赤色、記号 'Z'（51〜80階、Issue #243）。他の通常敵も「悪」として裁く（スキルコスト5%）。 */
         DISTORTED_HERO("歪んだ戦隊ヒーロー", "Distorted Sentai Hero", 'Z', 0.45, 0.53, 0.02, 51, 80, 11.0, 0.85f, 0.1f, 0.2f, 85, EnemySkill.INDISCRIMINATE_JUSTICE),
-        /** 歪み客：濁青色、記号 'c'（51〜80階、Issue #243）。擬態廃止、最初から歪んだ姿の通常敵。 */
-        DISTORTED_CUSTOMER("歪み客", "Distorted Customer", 'c', 0.49, 0.49, 0.02, 51, 80, 14.0, 0.45f, 0.5f, 0.7f, 65),
-        /** 歪み万引き犯：暗緑色、記号 'h'（51〜80階、Issue #243）。手が増殖（盗み＋逃走強化、スキルコスト20%）。 */
-        DISTORTED_SHOPLIFTER("歪み万引き犯", "Distorted Shoplifter", 'h', 0.47, 0.53, 0.00, 51, 80, 9.0, 0.25f, 0.45f, 0.25f, 65, EnemySkill.STEAL_AND_FLEE_ENHANCED),
+        /** 歪み客：濁青色、記号 'c'（70〜80階、Issue #243 / #784）。擬態廃止、最初から歪んだ姿の通常敵。 */
+        DISTORTED_CUSTOMER("歪み客", "Distorted Customer", 'c', 0.49, 0.49, 0.02, 70, 80, 14.0, 0.45f, 0.5f, 0.7f, 65),
+        /** 歪み万引き犯：暗緑色、記号 'h'（70〜80階、Issue #243 / #784）。手が増殖（盗み＋逃走強化、スキルコスト20%）。 */
+        DISTORTED_SHOPLIFTER("歪み万引き犯", "Distorted Shoplifter", 'h', 0.47, 0.53, 0.00, 70, 80, 9.0, 0.25f, 0.45f, 0.25f, 65, EnemySkill.STEAL_AND_FLEE_ENHANCED),
         /** 歪み警備員：暗赤色、記号 'E'（51〜80階、Issue #243）。目が増殖（索敵範囲拡大、スキルコスト10%）。 */
         DISTORTED_GUARD("歪み警備員", "Distorted Guard", 'E', 0.47, 0.48, 0.05, 51, 80, 11.0, 0.75f, 0.1f, 0.15f, 85, EnemySkill.SUPER_WIDE_CHASE),
         /** 歪み清掃員：青緑色、記号 'W'（51〜80階、Issue #243）。モップ一体化（滑る床を広げて突進、スキルコスト15%）。 */
