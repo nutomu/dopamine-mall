@@ -68,7 +68,6 @@ public class CharacterSpriteCacheTest {
     @Test
     public void enemySpriteNameCacheMatchesAllKindsBossDirFrameAndReusesInstances() {
         boolean sawChibi = false;
-        boolean sawDir8 = false;
         boolean sawSingle = false;
 
         for (Enemy.Kind kind : Enemy.Kind.values()) {
@@ -95,9 +94,7 @@ public class CharacterSpriteCacheTest {
                     String base0Again = Sprites.enemySpriteNameStatic(kind, 0, 5, isBoss);
                     assertSame("Non-chibi enemy sprite name should ignore frame and reuse instance",
                             base0, base0Again);
-                    if (mode == 2) {
-                        sawDir8 = true;
-                    } else if (mode == 1) {
+                    if (mode == 1) {
                         sawSingle = true;
                     } else {
                         throw new AssertionError("Unexpected enemy sprite mode: " + mode);
@@ -106,8 +103,33 @@ public class CharacterSpriteCacheTest {
             }
         }
         assertTrue("Expected at least one chibi enemy", sawChibi);
-        // 8方向1フレーム（DIR8）の敵は全てちび歩行へ移行済みのため存在を要求しない
         assertTrue("Expected at least one single-image enemy", sawSingle);
+    }
+
+    @Test
+    public void allEnemyKindSpriteNamesExistInCharactersAtlas() throws IOException {
+        File root = resolveRepoRoot();
+        String atlas = readUtf8(new File(root, "android/assets/sprites2d/characters.atlas"));
+        java.util.Set<String> regions = new java.util.HashSet<String>();
+        for (String line : atlas.split("\n")) {
+            if (!line.isEmpty() && !Character.isWhitespace(line.charAt(0))
+                    && !line.endsWith(".png") && line.indexOf(':') < 0) {
+                regions.add(line.trim());
+            }
+        }
+        for (Enemy.Kind kind : Enemy.Kind.values()) {
+            for (int b = 0; b < 2; b++) {
+                boolean isBoss = (b == 1);
+                for (int dir = 0; dir < 8; dir++) {
+                    for (int frame = 0; frame < 8; frame++) {
+                        String name = Sprites.enemySpriteNameStatic(kind, dir, frame, isBoss);
+                        assertTrue("Sprite region missing in characters.atlas: "
+                                + kind + " boss=" + isBoss + " name=" + name,
+                                regions.contains(name));
+                    }
+                }
+            }
+        }
     }
 
     @Test
