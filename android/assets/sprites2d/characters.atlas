@@ -24301,70 +24301,70 @@ assistant_manager_d2_f7
   index: -1
 assistant_manager_d3_f0
   rotate: false
-  xy: 203, 2
-  size: 98, 208
-  orig: 98, 208
+  xy: 2, 641
+  size: 89, 209
+  orig: 89, 209
   offset: 0, 0
   index: -1
 assistant_manager_d3_f1
   rotate: false
-  xy: 2, 641
-  size: 93, 208
-  orig: 93, 208
+  xy: 203, 2
+  size: 98, 209
+  orig: 98, 209
   offset: 0, 0
   index: -1
 assistant_manager_d3_f2
   rotate: false
-  xy: 2, 853
-  size: 89, 208
-  orig: 89, 208
+  xy: 2, 854
+  size: 96, 209
+  orig: 96, 209
   offset: 0, 0
   index: -1
 assistant_manager_d3_f3
   rotate: false
-  xy: 2, 1065
-  size: 95, 208
-  orig: 95, 208
+  xy: 2, 1067
+  size: 96, 209
+  orig: 96, 209
   offset: 0, 0
   index: -1
 assistant_manager_d3_f4
   rotate: false
-  xy: 2, 1277
-  size: 96, 208
-  orig: 96, 208
+  xy: 2, 1280
+  size: 90, 209
+  orig: 90, 209
   offset: 0, 0
   index: -1
 assistant_manager_d3_f5
   rotate: false
-  xy: 2, 1489
-  size: 92, 208
-  orig: 92, 208
+  xy: 2, 1493
+  size: 89, 209
+  orig: 89, 209
   offset: 0, 0
   index: -1
 assistant_manager_d3_f6
   rotate: false
-  xy: 2, 1701
-  size: 90, 208
-  orig: 90, 208
+  xy: 2, 1706
+  size: 89, 209
+  orig: 89, 209
   offset: 0, 0
   index: -1
 assistant_manager_d3_f7
   rotate: false
   xy: 102, 215
-  size: 96, 208
-  orig: 96, 208
+  size: 90, 209
+  orig: 90, 209
   offset: 0, 0
   index: -1
 assistant_manager_d4_f0
   rotate: false
-  xy: 203, 214
+  xy: 203, 215
   size: 98, 208
   orig: 98, 208
   offset: 0, 0
   index: -1
 assistant_manager_d4_f1
   rotate: false
-  xy: 203, 426
+  xy: 203, 427
   size: 98, 208
   orig: 98, 208
   offset: 0, 0
@@ -24378,14 +24378,14 @@ assistant_manager_d4_f2
   index: -1
 assistant_manager_d4_f3
   rotate: false
-  xy: 203, 638
+  xy: 203, 639
   size: 98, 208
   orig: 98, 208
   offset: 0, 0
   index: -1
 assistant_manager_d4_f4
   rotate: false
-  xy: 203, 850
+  xy: 203, 851
   size: 98, 208
   orig: 98, 208
   offset: 0, 0
@@ -24406,28 +24406,28 @@ assistant_manager_d4_f6
   index: -1
 assistant_manager_d4_f7
   rotate: false
-  xy: 203, 1062
+  xy: 203, 1063
   size: 98, 207
   orig: 98, 207
   offset: 0, 0
   index: -1
 assistant_manager_d5_f0
   rotate: false
-  xy: 203, 1273
+  xy: 203, 1274
   size: 92, 208
   orig: 92, 208
   offset: 0, 0
   index: -1
 assistant_manager_d5_f1
   rotate: false
-  xy: 203, 1485
+  xy: 203, 1486
   size: 92, 208
   orig: 92, 208
   offset: 0, 0
   index: -1
 assistant_manager_d5_f2
   rotate: false
-  xy: 203, 1697
+  xy: 203, 1698
   size: 97, 209
   orig: 97, 209
   offset: 0, 0
@@ -24483,49 +24483,49 @@ assistant_manager_d6_f1
   index: -1
 assistant_manager_d6_f2
   rotate: false
-  xy: 102, 427
+  xy: 102, 428
   size: 89, 209
   orig: 89, 209
   offset: 0, 0
   index: -1
 assistant_manager_d6_f3
   rotate: false
-  xy: 102, 640
+  xy: 102, 641
   size: 95, 209
   orig: 95, 209
   offset: 0, 0
   index: -1
 assistant_manager_d6_f4
   rotate: false
-  xy: 102, 853
+  xy: 102, 854
   size: 96, 209
   orig: 96, 209
   offset: 0, 0
   index: -1
 assistant_manager_d6_f5
   rotate: false
-  xy: 102, 1066
+  xy: 102, 1067
   size: 91, 209
   orig: 91, 209
   offset: 0, 0
   index: -1
 assistant_manager_d6_f6
   rotate: false
-  xy: 102, 1279
+  xy: 102, 1280
   size: 89, 209
   orig: 89, 209
   offset: 0, 0
   index: -1
 assistant_manager_d6_f7
   rotate: false
-  xy: 102, 1492
+  xy: 102, 1493
   size: 97, 209
   orig: 97, 209
   offset: 0, 0
   index: -1
 assistant_manager_d7_f0
   rotate: false
-  xy: 102, 1705
+  xy: 102, 1706
   size: 93, 208
   orig: 93, 208
   offset: 0, 0
