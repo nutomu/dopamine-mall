@@ -133,7 +133,9 @@ public class StoryManagerTest {
             StoryManager.Event pre = StoryManager.Event.forBossPreBattle(kind);
             assertNotNull("Pre-battle story event should exist for boss " + kind, pre);
             assertTrue("Pre-battle event should be face-off for " + kind, pre.isFaceOff());
-            assertEquals("Pre-battle event should have 2 lines for " + kind, 2, pre.lineCount());
+            // 44F・74F は状況説明のナレーション行を含む3行、その他は掛け合い2行
+            int expectedPreLines = (floor == 44 || floor == 74) ? 3 : 2;
+            assertEquals("Pre-battle line count for " + kind, expectedPreLines, pre.lineCount());
             assertTrue("Duplicate pre-battle event for floor " + floor, preSeen.add(pre));
 
             StoryManager.Event post = StoryManager.Event.forBoss(kind);
@@ -142,6 +144,23 @@ public class StoryManagerTest {
         }
         assertEquals(bossFloors.length, preSeen.size());
         assertEquals(bossFloors.length, postSeen.size());
+    }
+
+    @Test
+    public void assistantManagerPreBattleStartsWithNarration() {
+        // 44F・74F は話者名・立ち絵なしの状況説明（ナレーション）から始まる
+        for (StoryManager.Event event : new StoryManager.Event[]{
+                StoryManager.Event.PRE_BOSS_ASSISTANT_MANAGER,
+                StoryManager.Event.PRE_BOSS_MAD_ASSISTANT_MANAGER}) {
+            StoryManager.Line first = event.lineAt(0);
+            assertEquals(StoryManager.Speaker.NARRATION, first.speaker);
+            assertTrue(first.isNarration());
+            assertNull(first.speakerKey);
+            assertEquals("", first.speakerName());
+            assertFalse(event.lineAt(1).isNarration());
+        }
+        // ナレーション行はローカライズキー一覧に話者キーを含めない
+        assertFalse(StoryManager.allLocalizedKeys().contains(null));
     }
 
     @Test
@@ -180,10 +199,18 @@ public class StoryManagerTest {
             }
             // 確定稿（ヌトム修正反映分）のピン留め確認
             Localization.setLanguage(Localization.Language.JAPANESE);
-            assertEquals("仕事の責任感で止めに来ただけだろうな。。。ぶちのめしたら、ちょっと楽しくなってきた",
+            assertEquals("ぶちのめしたら、ちょっと楽しくなってきた",
                     StoryManager.Event.BOSS_PART_TIMER.lineAt(0).text());
-            assertEquals("田中がやられた？……お前か、暴れてる客ってのは",
+            assertEquals("お前か、暴れてる客ってのは？",
                     StoryManager.Event.PRE_BOSS_SHIFT_LEADER.lineAt(0).text());
+            assertEquals("だから、暴れてないって。。。あぁ、楽しい",
+                    StoryManager.Event.BOSS_SHIFT_LEADER.lineAt(0).text());
+            assertEquals("金庫が開いている。男が金をバッグに詰めている。",
+                    StoryManager.Event.PRE_BOSS_ASSISTANT_MANAGER.lineAt(0).text());
+            assertEquals("副店長のくせに。。。",
+                    StoryManager.Event.BOSS_ASSISTANT_MANAGER.lineAt(0).text());
+            assertEquals("金庫が開いている。金が散らばっている。",
+                    StoryManager.Event.PRE_BOSS_MAD_ASSISTANT_MANAGER.lineAt(0).text());
             assertEquals("やっば、超広いじゃん。ここには何がいるの？何が起こるの？上がる⤴",
                     StoryManager.Event.BOSS_ARCHANGEL.lineAt(0).text());
         } finally {

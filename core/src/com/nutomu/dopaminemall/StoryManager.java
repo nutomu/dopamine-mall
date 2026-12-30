@@ -12,7 +12,7 @@ import java.util.Set;
  * ストーリー表示（ゲーム開始・ボス戦闘前掛け合い・ボス撃破後）のイベント定義と既読管理を担うクラス（Issue #169 / #238）。
  * - 既定では毎回表示し、設定「既読ストーリーをスキップ」（skipRead）が ON のときのみ既読イベントをスキップする。
  * - 既読状態・スキップ設定は Preferences（"dopamine-mall"）へ3プラットフォーム共通で永続化する。
- * - 複数行の掛け合い（戦闘前 2 行、49F 店長撃破後 2 行）を 1 行ずつ送る状態を管理する。
+ * - 複数行の掛け合い（戦闘前 2〜3 行、49F 店長撃破後 2 行。44F・74F は状況説明のナレーション行を含む）を 1 行ずつ送る状態を管理する。
  * - OpenGL 非依存で単体テスト可能、かつ GWT 互換。
  */
 public final class StoryManager {
@@ -33,10 +33,11 @@ public final class StoryManager {
         POST_BATTLE
     }
 
-    /** 話者側（対峙レイアウトでは BOSS＝左、HERO＝右）。 */
+    /** 話者側（対峙レイアウトでは BOSS＝左、HERO＝右）。NARRATION は話者名・立ち絵なしの状況説明。 */
     public enum Speaker {
         HERO,
-        BOSS
+        BOSS,
+        NARRATION
     }
 
     /** 1 行分のセリフ定義。 */
@@ -52,7 +53,12 @@ public final class StoryManager {
         }
 
         public String speakerName() {
-            return Localization.t(speakerKey);
+            return speakerKey == null ? "" : Localization.t(speakerKey);
+        }
+
+        /** 話者名・立ち絵なしの状況説明行か。 */
+        public boolean isNarration() {
+            return speaker == Speaker.NARRATION;
         }
 
         public String text() {
@@ -66,6 +72,10 @@ public final class StoryManager {
 
     private static Line bossLine(String speakerKey, String textKey) {
         return new Line(Speaker.BOSS, speakerKey, textKey);
+    }
+
+    private static Line narrationLine(String textKey) {
+        return new Line(Speaker.NARRATION, null, textKey);
     }
 
     /** ストーリー表示イベント。文章は Localization で日英管理する。 */
@@ -88,8 +98,9 @@ public final class StoryManager {
                 heroLine("story.pre_boss_employee.line2")),
         PRE_BOSS_ASSISTANT_MANAGER("pre_boss_assistant_manager", Phase.PRE_BATTLE, Enemy.Kind.ASSISTANT_MANAGER,
                 "splash/boss_assistant_manager.png", false,
-                bossLine("story.speaker.assistant_manager", "story.pre_boss_assistant_manager.line1"),
-                heroLine("story.pre_boss_assistant_manager.line2")),
+                narrationLine("story.pre_boss_assistant_manager.line1"),
+                heroLine("story.pre_boss_assistant_manager.line2"),
+                bossLine("story.speaker.assistant_manager", "story.pre_boss_assistant_manager.line3")),
         PRE_BOSS_MANAGER("pre_boss_manager", Phase.PRE_BATTLE, Enemy.Kind.MANAGER,
                 "splash/boss_manager.png", false,
                 bossLine("story.speaker.manager", "story.pre_boss_manager.line1"),
@@ -108,8 +119,9 @@ public final class StoryManager {
                 heroLine("story.pre_boss_mad_employee.line2")),
         PRE_BOSS_MAD_ASSISTANT_MANAGER("pre_boss_mad_assistant_manager", Phase.PRE_BATTLE, Enemy.Kind.MAD_ASSISTANT_MANAGER,
                 "splash/boss_mad_assistant_manager.png", false,
-                bossLine("story.speaker.mad_assistant_manager", "story.pre_boss_mad_assistant_manager.line1"),
-                heroLine("story.pre_boss_mad_assistant_manager.line2")),
+                narrationLine("story.pre_boss_mad_assistant_manager.line1"),
+                bossLine("story.speaker.mad_assistant_manager", "story.pre_boss_mad_assistant_manager.line2"),
+                heroLine("story.pre_boss_mad_assistant_manager.line3")),
         PRE_BOSS_MAD_MANAGER("pre_boss_mad_manager", Phase.PRE_BATTLE, Enemy.Kind.MAD_MANAGER,
                 "splash/boss_mad_manager.png", false,
                 bossLine("story.speaker.mad_manager", "story.pre_boss_mad_manager.line1"),
@@ -172,7 +184,7 @@ public final class StoryManager {
         public final String splashPath;
         /** 89F 撃破後の天界風景背景枠を表示するか。 */
         public final boolean heavenBackdrop;
-        /** 表示するセリフ配列（1行または2行）。 */
+        /** 表示するセリフ配列（1〜3行）。 */
         public final Line[] lines;
 
         Event(String id, Phase phase, Enemy.Kind bossKind, String splashPath,
@@ -579,7 +591,9 @@ public final class StoryManager {
         for (Event e : Event.values()) {
             keys.add(e.titleKey());
             for (Line line : e.lines) {
-                keys.add(line.speakerKey);
+                if (line.speakerKey != null) {
+                    keys.add(line.speakerKey);
+                }
                 keys.add(line.textKey);
             }
         }
