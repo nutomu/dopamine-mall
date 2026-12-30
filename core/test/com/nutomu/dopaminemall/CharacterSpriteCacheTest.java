@@ -106,7 +106,7 @@ public class CharacterSpriteCacheTest {
             }
         }
         assertTrue("Expected at least one chibi enemy", sawChibi);
-        assertTrue("Expected at least one 8-dir non-chibi enemy", sawDir8);
+        // 8方向1フレーム（DIR8）の敵は全てちび歩行へ移行済みのため存在を要求しない
         assertTrue("Expected at least one single-image enemy", sawSingle);
     }
 
