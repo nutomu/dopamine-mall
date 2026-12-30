@@ -112,12 +112,10 @@ class AssetDashboardTest(unittest.TestCase):
         self.assertIn("ESCAPED_BIRD", chars)
         self.assertTrue(chars["ESCAPED_BIRD"]["hasWalk"])
 
-        # 旧絵・仮絵の8方向敵（歩行なし・方向切替のみ）
-        self.assertIn("MAD_ELITE_EMPLOYEE", chars)
-        self.assertFalse(chars["MAD_ELITE_EMPLOYEE"]["hasWalk"])
-        self.assertEqual(len(chars["MAD_ELITE_EMPLOYEE"]["dirs"]), 8)
-
         # WMWS歩行を組み込んだ敵
+        self.assertIn("MAD_ELITE_EMPLOYEE", chars)
+        self.assertTrue(chars["MAD_ELITE_EMPLOYEE"]["hasWalk"])
+        self.assertEqual(len(chars["MAD_ELITE_EMPLOYEE"]["dirs"]), 8)
         self.assertIn("MOUSE_UMA", chars)
         self.assertTrue(chars["MOUSE_UMA"]["hasWalk"])
         self.assertEqual(len(chars["MOUSE_UMA"]["dirs"]), 8)

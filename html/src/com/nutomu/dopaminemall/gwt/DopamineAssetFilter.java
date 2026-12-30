@@ -84,6 +84,7 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "cerberus_",
         "kirin_",
         "elite_employee_",
+        "mad_elite_employee_",
     };
 
     /** sprites2d/characters.atlas に 8 方向＋基本絵が統合済みの従来敵キー。 */

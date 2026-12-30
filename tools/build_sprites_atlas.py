@@ -88,6 +88,7 @@ CHIBI_ENEMY_KEYS = [
     "cerberus",
     "kirin",
     "elite_employee",
+    "mad_elite_employee",
 ]
 
 LEGACY_DIR_ENEMY_KEYS = [
