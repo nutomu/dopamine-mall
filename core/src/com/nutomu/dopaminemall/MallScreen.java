@@ -788,19 +788,32 @@ public class MallScreen implements Screen, InputProcessor {
     /** コナミコマンドの進行位置（次に期待する入力の位置）。 */
     private int konamiIndex = 0;
     /** デバッグメニューで現在選んでいる行。 */
-    private int debugMenuIndex = 0;
+    int debugMenuIndex = 0;
     /** デバッグメニューで指定中の階数（Enter でその階へ移動する）。 */
-    private int debugFloorValue = 1;
+    int debugFloorValue = 1;
     /** デバッグメニューで指定中のアイテム種類（Item.Kind.values() の位置）。 */
-    private int debugItemIndex = 0;
+    int debugItemIndex = 0;
     /** デバッグメニューで指定中の HP（Enter で適用する）。 */
-    private int debugHpValue = PLAYER_BASE_MAX_HP;
+    int debugHpValue = PLAYER_BASE_MAX_HP;
     /** デバッグメニューで指定中のレベル（Enter で適用するまでは反映しない）。 */
-    private int debugLevelValue = 1;
+    int debugLevelValue = 1;
     /** デバッグメニューで指定中の攻撃力（Enter で適用する）。 */
-    private int debugAttackValue = PLAYER_ATTACK;
+    int debugAttackValue = PLAYER_ATTACK;
     /** デバッグメニューで指定中の防御力（Enter で適用する）。 */
-    private int debugDefenseValue = PLAYER_DEFENSE;
+    int debugDefenseValue = PLAYER_DEFENSE;
+    /** デバッグメニュー数値行の長押しリピート開始までの初回ディレイ（秒、Issue #772）。 */
+    static final float DEBUG_HOLD_INITIAL_DELAY = HOLD_WAIT_INITIAL_DELAY;
+    /** デバッグメニュー数値行の長押しリピート間隔（秒、Issue #772）。 */
+    static final float DEBUG_HOLD_REPEAT_INTERVAL = 0.08f;
+    /** デバッグメニュー数値行のリピート効果音の間引き間隔（回数、Issue #772）。 */
+    static final int DEBUG_HOLD_SFX_INTERVAL = 3;
+    /** デバッグメニュー数値行の長押し状態（Issue #772）。 */
+    int debugHoldDir = 0;
+    float debugHoldTimer = 0f;
+    float debugHoldRepeatElapsed = 0f;
+    boolean debugHoldRepeating = false;
+    int debugHoldRepeatTicks = 0;
+    int debugHoldSfxPlayedCount = 0;
     /** デバッグメニューで指定中の図鑑詳細度（0=未発見, 1=目撃, 2=撃破, 3=コンプ、Issue #292）。 */
     private int debugEncyclopediaStage = 0;
     /** デバッグメニューで選択中のストーリー閲覧開始場面インデックス（Issue #323）。 */
@@ -4191,6 +4204,7 @@ public class MallScreen implements Screen, InputProcessor {
         customShop.reset();
         showStairsConfirm = false;
         debugMenu = false;
+        resetDebugMenuHold();
         spriteDebug = false;
     }
 
@@ -9161,21 +9175,35 @@ public class MallScreen implements Screen, InputProcessor {
             if (keycode == Input.Keys.UP || keycode == Input.Keys.W) {
                 debugMenuIndex = (debugMenuIndex + debugMenuRowCount() - 1)
                         % debugMenuRowCount();
+                resetDebugMenuHold();
                 sfx.playSelect();
                 return true;
             }
             if (keycode == Input.Keys.DOWN || keycode == Input.Keys.X || keycode == Input.Keys.S) {
                 debugMenuIndex = (debugMenuIndex + 1) % debugMenuRowCount();
+                resetDebugMenuHold();
                 sfx.playSelect();
                 return true;
             }
             if (keycode == Input.Keys.LEFT || keycode == Input.Keys.A) {
                 adjustDebugRow(-1);
+                if (isDebugNumericRow(debugMenuIndex)) {
+                    resetDebugMenuHold();
+                    debugHoldDir = heldDebugHorizontalDir();
+                } else {
+                    resetDebugMenuHold();
+                }
                 sfx.playSelect();
                 return true;
             }
             if (keycode == Input.Keys.RIGHT || keycode == Input.Keys.D) {
                 adjustDebugRow(1);
+                if (isDebugNumericRow(debugMenuIndex)) {
+                    resetDebugMenuHold();
+                    debugHoldDir = heldDebugHorizontalDir();
+                } else {
+                    resetDebugMenuHold();
+                }
                 sfx.playSelect();
                 return true;
             }
@@ -11495,6 +11523,13 @@ public class MallScreen implements Screen, InputProcessor {
         viewport.apply();
         followCamera();
 
+        // デバッグメニュー数値行の左右長押し・加速増減（タイトル・ゲームオーバー経由でも動作、Issue #772）。
+        if (debugMenu) {
+            updateDebugMenuHold(delta);
+        } else if (debugHoldDir != 0 || debugHoldRepeating || debugHoldTimer != 0f) {
+            resetDebugMenuHold();
+        }
+
         // ゲーム状態のスナップショットを Web 版に公開する（読み取り専用）。
         // 状態変化時は即時公開し、静止中は FPS 指標更新のため一定間隔で間引く（Issue #88）。
         publishStateSnapshot(delta);
@@ -11952,9 +11987,10 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** デバッグメニューを開く。指定値は現在の状態で初期化する。
      * 開閉自体は状態を変えないので lastAction には記録しない。 */
-    private void openDebugMenu() {
+    void openDebugMenu() {
         debugMenu = true;
         debugMenuIndex = 0;
+        resetDebugMenuHold();
         debugFloorValue = floorNumber;
         debugItemIndex = 0;
         debugHpValue = playerHp;
@@ -11967,8 +12003,137 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** デバッグメニューを閉じる。 */
-    private void closeDebugMenu() {
+    void closeDebugMenu() {
         debugMenu = false;
+        resetDebugMenuHold();
+    }
+
+    /** デバッグメニューで左右長押し加速の対象となる数値行か（Issue #772）。
+     * 0=Floor, 2=HP, 3=ATK, 4=DEF, 5=Level。 */
+    static boolean isDebugNumericRow(int rowIndex) {
+        return rowIndex == 0 || rowIndex == 2 || rowIndex == 3
+                || rowIndex == 4 || rowIndex == 5;
+    }
+
+    /**
+     * デバッグメニュー数値行の長押し継続時間と行の値域に応じた1回あたりの増減量を返す（Issue #772）。
+     * Level行や値域の小さい行（低レベル時のHP等）は行き過ぎを防ぐため最大ステップを抑える。
+     */
+    static int debugHoldStepFor(int rowIndex, float repeatElapsed, int rowRange) {
+        int baseStep;
+        if (repeatElapsed < 0.6f) {
+            baseStep = 1;
+        } else if (repeatElapsed < 1.3f) {
+            baseStep = 2;
+        } else if (repeatElapsed < 2.1f) {
+            baseStep = 5;
+        } else {
+            baseStep = 10;
+        }
+        int maxStep = 10;
+        if (rowIndex == 5) {
+            maxStep = 5;
+        }
+        if (rowRange <= 20) {
+            maxStep = Math.min(maxStep, 2);
+        } else if (rowRange <= 60) {
+            maxStep = Math.min(maxStep, 5);
+        }
+        return Math.min(baseStep, maxStep);
+    }
+
+    private int debugNumericRowRange(int rowIndex) {
+        if (rowIndex == 0) {
+            return DebugActions.MAX_FLOOR - DebugActions.MIN_FLOOR;
+        } else if (rowIndex == 2) {
+            return Math.max(0, playerMaxHp());
+        } else if (rowIndex == 3 || rowIndex == 4) {
+            return DebugActions.MAX_STAT;
+        } else if (rowIndex == 5) {
+            return MAX_LEVEL - 1;
+        }
+        return 0;
+    }
+
+    private int currentDebugNumericValue(int rowIndex) {
+        if (rowIndex == 0) {
+            return debugFloorValue;
+        } else if (rowIndex == 2) {
+            return debugHpValue;
+        } else if (rowIndex == 3) {
+            return debugAttackValue;
+        } else if (rowIndex == 4) {
+            return debugDefenseValue;
+        } else if (rowIndex == 5) {
+            return debugLevelValue;
+        }
+        return 0;
+    }
+
+    /** デバッグメニューで押下中の左右方向（-1=左, +1=右, 0=なし／相殺、Issue #772）。
+     * キーボード（左右・A/D）とゲームパッド相当入力（LEFT/RIGHT）の両方を扱う。 */
+    private int heldDebugHorizontalDir() {
+        boolean left = isHeld(Input.Keys.LEFT) || isHeld(Input.Keys.A);
+        boolean right = isHeld(Input.Keys.RIGHT) || isHeld(Input.Keys.D);
+        if (left == right) {
+            return 0;
+        }
+        return left ? -1 : 1;
+    }
+
+    /** デバッグメニュー数値行の長押し・加速状態をリセットする（Issue #772）。 */
+    void resetDebugMenuHold() {
+        debugHoldDir = 0;
+        debugHoldTimer = 0f;
+        debugHoldRepeatElapsed = 0f;
+        debugHoldRepeating = false;
+        debugHoldRepeatTicks = 0;
+    }
+
+    /** デバッグメニュー数値行の左右長押し・加速増減を更新する（Issue #772）。 */
+    void updateDebugMenuHold(float delta) {
+        if (!debugMenu || !isDebugNumericRow(debugMenuIndex)) {
+            resetDebugMenuHold();
+            return;
+        }
+        int dir = heldDebugHorizontalDir();
+        if (dir == 0) {
+            resetDebugMenuHold();
+            return;
+        }
+        if (dir != debugHoldDir) {
+            resetDebugMenuHold();
+            debugHoldDir = dir;
+        }
+        if (delta <= 0f) {
+            return;
+        }
+        debugHoldTimer += delta;
+        float threshold = debugHoldRepeating ? DEBUG_HOLD_REPEAT_INTERVAL : DEBUG_HOLD_INITIAL_DELAY;
+        if (debugHoldTimer < threshold) {
+            if (debugHoldRepeating) {
+                debugHoldRepeatElapsed += delta;
+            }
+            return;
+        }
+        if (!debugHoldRepeating) {
+            debugHoldRepeating = true;
+            debugHoldRepeatElapsed = 0f;
+            debugHoldTimer = 0f;
+        } else {
+            debugHoldRepeatElapsed += delta;
+            debugHoldTimer = Math.min(debugHoldTimer - threshold, DEBUG_HOLD_REPEAT_INTERVAL * 0.99f);
+        }
+        int step = debugHoldStepFor(debugMenuIndex, debugHoldRepeatElapsed,
+                debugNumericRowRange(debugMenuIndex));
+        int before = currentDebugNumericValue(debugMenuIndex);
+        adjustDebugRow(dir * step);
+        int after = currentDebugNumericValue(debugMenuIndex);
+        debugHoldRepeatTicks++;
+        if (after != before && (debugHoldRepeatTicks % DEBUG_HOLD_SFX_INTERVAL == 1)) {
+            sfx.playSelect();
+            debugHoldSfxPlayedCount++;
+        }
     }
 
     /** デバッグメニューの行数。 */
@@ -12191,6 +12356,7 @@ public class MallScreen implements Screen, InputProcessor {
     /** デバッグメニューからストーリー一気通貫閲覧を開始する（Issue #323）。 */
     void startDebugStoryBrowse(int startIndex) {
         debugMenu = false;
+        resetDebugMenuHold();
         returnToDebugMenuAfterStoryBrowse = true;
         storyManager.startBrowseAll(startIndex);
         debugStoryIndex = Math.max(0, storyManager.browseIndex());
@@ -15333,6 +15499,7 @@ public class MallScreen implements Screen, InputProcessor {
         clearPendingCardinalMove();
         resetHoldMove();
         resetHoldWait();
+        resetDebugMenuHold();
     }
 
     /** Issue #351 テスト用：pause() / hide() でクリアすべき入力状態が残っていないか確認する。 */
@@ -15359,7 +15526,10 @@ public class MallScreen implements Screen, InputProcessor {
                 || pendingCardinalDy != 0
                 || holdWaitTimer != 0f
                 || holdWaitRepeating
-                || holdWaitBlocked;
+                || holdWaitBlocked
+                || debugHoldDir != 0
+                || debugHoldTimer != 0f
+                || debugHoldRepeating;
     }
 
     /** Issue #351 テスト用：ホールド系入力の1フレーム更新を呼び出す。 */
