@@ -9,6 +9,10 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
+import java.util.HashSet;
+import java.util.Set;
+import java.util.TreeSet;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -21,6 +25,7 @@ public class CharacterSpriteCacheTest {
 
     private static final String SPRITES_PATH = "core/src/com/nutomu/dopaminemall/Sprites.java";
     private static final String MALL_SCREEN_PATH = "core/src/com/nutomu/dopaminemall/MallScreen.java";
+    private static final String CHARACTERS_ATLAS_PATH = "android/assets/sprites2d/characters.atlas";
 
     private static File resolveRepoRoot() {
         File cwd = new File(System.getProperty("user.dir"));
@@ -68,7 +73,6 @@ public class CharacterSpriteCacheTest {
     @Test
     public void enemySpriteNameCacheMatchesAllKindsBossDirFrameAndReusesInstances() {
         boolean sawChibi = false;
-        boolean sawDir8 = false;
         boolean sawSingle = false;
 
         for (Enemy.Kind kind : Enemy.Kind.values()) {
@@ -95,9 +99,7 @@ public class CharacterSpriteCacheTest {
                     String base0Again = Sprites.enemySpriteNameStatic(kind, 0, 5, isBoss);
                     assertSame("Non-chibi enemy sprite name should ignore frame and reuse instance",
                             base0, base0Again);
-                    if (mode == 2) {
-                        sawDir8 = true;
-                    } else if (mode == 1) {
+                    if (mode == 1) {
                         sawSingle = true;
                     } else {
                         throw new AssertionError("Unexpected enemy sprite mode: " + mode);
@@ -106,8 +108,51 @@ public class CharacterSpriteCacheTest {
             }
         }
         assertTrue("Expected at least one chibi enemy", sawChibi);
-        // 8方向1フレーム（DIR8）の敵は全てちび歩行へ移行済みのため存在を要求しない
         assertTrue("Expected at least one single-image enemy", sawSingle);
+    }
+
+    @Test
+    public void allEnemyKindsResolveToExistingCharactersAtlasRegions() throws IOException {
+        File root = resolveRepoRoot();
+        String atlasText = readUtf8(new File(root, CHARACTERS_ATLAS_PATH));
+        Set<String> regions = new HashSet<String>();
+        for (String raw : atlasText.split("\n")) {
+            String line = raw.replace("\r", "");
+            if (line.isEmpty() || line.charAt(0) == ' ' || line.charAt(0) == '\t') {
+                continue;
+            }
+            if (line.indexOf(':') >= 0) {
+                continue;
+            }
+            String trimmed = line.trim();
+            if (!trimmed.endsWith(".png")) {
+                regions.add(trimmed);
+            }
+        }
+
+        Set<String> missing = new TreeSet<String>();
+        for (Enemy.Kind kind : Enemy.Kind.values()) {
+            for (int b = 0; b < 2; b++) {
+                boolean isBoss = (b == 1);
+                byte mode = Sprites.enemySpriteMode(kind, isBoss);
+                if (mode == 3) {
+                    for (int dir = 0; dir < 8; dir++) {
+                        for (int frame = 0; frame < 8; frame++) {
+                            String name = Sprites.enemySpriteNameStatic(kind, dir, frame, isBoss);
+                            if (!regions.contains(name)) {
+                                missing.add(kind + "(boss=" + isBoss + "):" + name);
+                            }
+                        }
+                    }
+                } else {
+                    String name = Sprites.enemySpriteNameStatic(kind, 0, 0, isBoss);
+                    if (!regions.contains(name)) {
+                        missing.add(kind + "(boss=" + isBoss + "):" + name);
+                    }
+                }
+            }
+        }
+        assertTrue("Enemy sprite regions missing from characters.atlas: " + missing, missing.isEmpty());
     }
 
     @Test

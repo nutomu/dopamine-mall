@@ -309,9 +309,6 @@ def parse_enemies(skills: dict[str, Skill]) -> list[Enemy]:
     sprites = read(CORE / "Sprites.java")
     chibi = switch_string_map(sprites, "static String enemyChibiKeyStatic(")
     legacy = switch_string_map(sprites, "private static String enemySpriteNameStatic(Enemy.Kind kind) {")
-    directional = set(switch_return_map(
-        sprites, "private static boolean hasDirectionSpritesStatic(",
-        r"return (true);").keys())
 
     enemies = []
     for key, raw in enum_entries(source, "public enum Kind {",
@@ -333,8 +330,8 @@ def parse_enemies(skills: dict[str, Skill]) -> list[Enemy]:
         if enemy.boss_floor is not None:
             rank = boss_rank.get(str(enemy.boss_floor), "")
             enemy.boss_rank = {"MID": "中ボス", "MAJOR": "大ボス"}.get(rank, rank)
-        # Sprite assignment: dedicated chibi walk first, then the legacy
-        # directional / single image named by Sprites.enemySpriteName.
+        # Sprite assignment: dedicated chibi walk first, then the single-image
+        # sprite named by Sprites.enemySpriteNameStatic.
         chibi_key = chibi.get(key)
         if isinstance(chibi_key, dict):
             chibi_key = chibi_key["boss"] if enemy.boss_floor else chibi_key["mob"]
@@ -346,10 +343,10 @@ def parse_enemies(skills: dict[str, Skill]) -> list[Enemy]:
                 enemy.sprite_name = f"{chibi_key}_d0_f0"
             enemy.sprite_kind = "専用歩行"
         else:
-            base = str(legacy.get(key, legacy.get("__default__", "customer")))
+            base = str(legacy.get(key, ""))
             enemy.legacy_base = base
-            enemy.has_directions = key in directional
-            enemy.sprite_name = f"{base}_0" if key in directional else base
+            enemy.has_directions = False
+            enemy.sprite_name = base
             enemy.sprite_kind = "仮絵・流用" if base in GENERIC_SPRITES else "旧絵"
         enemy.splash = splash_for(enemy)
         enemies.append(enemy)

@@ -179,7 +179,6 @@ public class Sprites {
     private static final int CHAR_FRAME_COUNT = 8;
     private static final int ENEMY_KIND_COUNT = Enemy.Kind.values().length;
     private static final byte ENEMY_MODE_SINGLE = 1;
-    private static final byte ENEMY_MODE_DIR8 = 2;
     private static final byte ENEMY_MODE_CHIBI = 3;
 
     /** 主人公・敵スプライト名の静的遅延キャッシュ（Issue #593: 毎フレームの文字列生成を排除）。 */
@@ -1120,205 +1119,21 @@ public class Sprites {
         return 8;
     }
 
-    /** 敵の種類と向きに対応するスプライト名（デバッグ表示用）。 */
-    public String enemySpriteName(Enemy.Kind kind, int dir) {
-        return enemySpriteNameDirStatic(kind, dir);
-    }
-
-    private static String enemySpriteNameDirStatic(Enemy.Kind kind, int dir) {
-        switch (kind) {
-            case DOPAKID_MALE:
-            case DOPAKID_FEMALE:
-            case VOYEUR:
-            case GROPER:
-            case PICKPOCKET:
-            case COMPLAINER:
-            case NUISANCE_STREAMER:
-            case SHOPLIFTER:
-            case DISTORTED_CUSTOMER:
-            case DISTORTED_SHOPLIFTER:
-            case DISTORTED_COMPLAINER:
-            case DISTORTED_DOPAKID_RED:
-            case DISTORTED_DOPAKID_BLACK:
-                return "customer_" + dir;
-            case PART_TIME_WORKER:
-            case PART_TIMER:
-            case SHIFT_LEADER:
-            case EMPLOYEE:
-            case ELITE_EMPLOYEE:
-            case CHARISMATIC_CLERK:
-            case DISCOUNT_CLERK:
-            case ARCADE_CLERK:
-            case SLACKING_CLERK:
-            case MEDDLESOME_CLERK:
-            case CLEANER:
-            case DISTORTED_CLEANER:
-            case MAD_PART_TIMER:
-            case MAD_ELITE_EMPLOYEE:
-                return "clerk_" + dir;
-            case GUARD_YOUNG:
-            case GUARD_OLD:
-            case SENTAI_HERO:
-            case DISTORTED_HERO:
-            case DISTORTED_GUARD:
-                return "guard_" + dir;
-            case BEAR_MASCOT:
-            case SENTAI_VILLAIN:
-                return "bear_" + dir;
-            case ESCAPED_DOG:
-            case MOUSE_UMA:
-                return "dog_" + dir;
-            case ANGEL:
-                return "angel_" + dir;
-            default:
-                return enemySpriteNameStatic(kind);
-        }
-    }
-
-    /** 敵の種類に対応するスプライト名（デバッグ表示用）。 */
-    public String enemySpriteName(Enemy.Kind kind) {
-        return enemySpriteNameStatic(kind);
-    }
-
+    /** 単一画像（1枚絵）の敵のスプライト名。
+     * 該当しない種別がちび歩行に未登録のまま到達した場合は例外で検知する。 */
     private static String enemySpriteNameStatic(Enemy.Kind kind) {
         switch (kind) {
-            case DOPAKID_MALE:
-            case DOPAKID_FEMALE:
-            case VOYEUR:
-            case GROPER:
-            case PICKPOCKET:
-            case COMPLAINER:
-            case NUISANCE_STREAMER:
-            case SHOPLIFTER:
-            case DISTORTED_CUSTOMER:
-            case DISTORTED_SHOPLIFTER:
-            case DISTORTED_COMPLAINER:
-            case DISTORTED_DOPAKID_RED:
-            case DISTORTED_DOPAKID_BLACK:
-                return "customer";
-            case PART_TIME_WORKER:
-            case PART_TIMER:
-            case SHIFT_LEADER:
-            case EMPLOYEE:
-            case ELITE_EMPLOYEE:
-            case CHARISMATIC_CLERK:
-            case DISCOUNT_CLERK:
-            case ARCADE_CLERK:
-            case SLACKING_CLERK:
-            case MEDDLESOME_CLERK:
-            case CLEANER:
-            case DISTORTED_CLEANER:
-            case MAD_PART_TIMER:
-            case MAD_ELITE_EMPLOYEE:
-                return "clerk";
-            case GUARD_YOUNG:
-            case GUARD_OLD:
-            case SENTAI_HERO:
-            case DISTORTED_HERO:
-            case DISTORTED_GUARD:
-                return "guard";
-            case BEAR_MASCOT:
-            case SENTAI_VILLAIN:
-                return "bear";
-            case RABBIT_MASCOT:
-            case MOUSE_MASCOT:
-            case ESCAPED_BIRD:
-                return "rabbit";
-            case ESCAPED_DOG:
-            case MOUSE_UMA:
-            case CHUPACABRA:
-            case CERBERUS:
-                return "dog";
-            case ESCAPED_SNAKE:
-            case KAPPA:
-            case BASILISK:
-                return "dog";
-            case REAL_VILLAIN:
-            case BIGFOOT:
-                return "bear";
-            case MOTHMAN:
-            case COCKATRICE:
-            case TENGU:
-                return "rabbit";
-            case JIANGSHI:
-            case ZOMBIE:
-            case VAMPIRE:
-                return "guard";
-            case LESSER_ANGEL:
-            case ANGEL:
-                return "angel";
-            case KIRIN:
             case LION_GOD:
                 return "lion";
-            case MANAGER:
-                return "manager";
             case GIANT_MASCOT:
                 return "giant_bear";
-            case ARCHANGEL:
-                return "archangel";
-            case ASSISTANT_MANAGER:
-            case MAD_SHIFT_LEADER:
-            case MAD_ASSISTANT_MANAGER:
-                return "guard";
-            case MAD_MANAGER:
-                return "manager";
             default:
-                return "customer";
-        }
-    }
-
-    /** 敵の種類に8方向スプライトがあるかどうか。 */
-    public boolean hasDirectionSprites(Enemy.Kind kind) {
-        return hasDirectionSpritesStatic(kind);
-    }
-
-    private static boolean hasDirectionSpritesStatic(Enemy.Kind kind) {
-        switch (kind) {
-            case DOPAKID_MALE:
-            case DOPAKID_FEMALE:
-            case VOYEUR:
-            case GROPER:
-            case PICKPOCKET:
-            case COMPLAINER:
-            case NUISANCE_STREAMER:
-            case SHOPLIFTER:
-            case DISTORTED_CUSTOMER:
-            case DISTORTED_SHOPLIFTER:
-            case DISTORTED_COMPLAINER:
-            case DISTORTED_DOPAKID_RED:
-            case DISTORTED_DOPAKID_BLACK:
-            case PART_TIME_WORKER:
-            case PART_TIMER:
-            case SHIFT_LEADER:
-            case EMPLOYEE:
-            case ELITE_EMPLOYEE:
-            case CHARISMATIC_CLERK:
-            case DISCOUNT_CLERK:
-            case ARCADE_CLERK:
-            case SLACKING_CLERK:
-            case MEDDLESOME_CLERK:
-            case CLEANER:
-            case DISTORTED_CLEANER:
-            case MAD_PART_TIMER:
-            case MAD_ELITE_EMPLOYEE:
-            case GUARD_YOUNG:
-            case GUARD_OLD:
-            case SENTAI_HERO:
-            case DISTORTED_HERO:
-            case DISTORTED_GUARD:
-            case BEAR_MASCOT:
-            case SENTAI_VILLAIN:
-            case ESCAPED_DOG:
-            case MOUSE_UMA:
-            case ANGEL:
-                return true;
-            default:
-                return false;
+                throw new IllegalStateException("No single-image sprite mapped for enemy kind: " + kind);
         }
     }
 
     /** ちび動画歩行法の8フレーム歩行を持つ敵のスプライトキー。
-     * 該当しない種類は null（従来の8方向1フレーム／1枚絵を使う）。
+     * 該当しない種類は null（1枚絵を使う）。
      * アルバイトは通常モブ専用（PART_TIME_WORKER）、田中はボス専用（PART_TIMER）で分離済み。
      * バイトリーダー・副店長・店長はボス専用絵を持つ。社員／エリート社員はそれぞれ専用絵を持つ。
      * 歪みドパガキ赤／黒は専用ちび歩行アセットを割り当てる。 */
@@ -1462,8 +1277,6 @@ public class Sprites {
         if (mode == 0) {
             if (enemyChibiKeyStatic(kind, isBoss) != null) {
                 mode = ENEMY_MODE_CHIBI;
-            } else if (hasDirectionSpritesStatic(kind)) {
-                mode = ENEMY_MODE_DIR8;
             } else {
                 mode = ENEMY_MODE_SINGLE;
             }
@@ -1499,163 +1312,12 @@ public class Sprites {
             }
             return enemyChibiKeyStatic(kind, isBoss) + "_d" + dir + "_f" + (frame % 8);
         }
-        if (mode == ENEMY_MODE_DIR8) {
-            if (dir >= 0 && dir < CHAR_DIR_COUNT) {
-                String cached = ENEMY_SPRITE_NAMES[k][b][dir][0];
-                if (cached == null) {
-                    cached = enemySpriteNameDirStatic(kind, dir);
-                    ENEMY_SPRITE_NAMES[k][b][dir][0] = cached;
-                }
-                return cached;
-            }
-            return enemySpriteNameDirStatic(kind, dir);
-        }
         String cached = ENEMY_SPRITE_NAMES[k][b][0][0];
         if (cached == null) {
             cached = enemySpriteNameStatic(kind);
             ENEMY_SPRITE_NAMES[k][b][0][0] = cached;
         }
         return cached;
-    }
-
-    /** 敵の種類と向きに対応するスプライト。8方向シートがない種類は
-     * 従来の1枚絵をそのまま使う（向きは変わらない）。 */
-    public TextureRegion enemyTexture(Enemy.Kind kind, int dir) {
-        switch (kind) {
-            case DOPAKID_MALE:
-            case DOPAKID_FEMALE:
-            case VOYEUR:
-            case GROPER:
-            case PICKPOCKET:
-            case COMPLAINER:
-            case NUISANCE_STREAMER:
-            case SHOPLIFTER:
-            case DISTORTED_CUSTOMER:
-            case DISTORTED_SHOPLIFTER:
-            case DISTORTED_COMPLAINER:
-            case DISTORTED_DOPAKID_RED:
-            case DISTORTED_DOPAKID_BLACK:
-                return cachedRegion("customer_" + dir);
-            case PART_TIME_WORKER:
-            case PART_TIMER:
-            case SHIFT_LEADER:
-            case EMPLOYEE:
-            case ELITE_EMPLOYEE:
-            case CHARISMATIC_CLERK:
-            case DISCOUNT_CLERK:
-            case ARCADE_CLERK:
-            case SLACKING_CLERK:
-            case MEDDLESOME_CLERK:
-            case CLEANER:
-            case DISTORTED_CLEANER:
-            case MAD_PART_TIMER:
-            case MAD_ELITE_EMPLOYEE:
-                return cachedRegion("clerk_" + dir);
-            case GUARD_YOUNG:
-            case GUARD_OLD:
-            case SENTAI_HERO:
-            case DISTORTED_HERO:
-            case DISTORTED_GUARD:
-                return cachedRegion("guard_" + dir);
-            case BEAR_MASCOT:
-            case SENTAI_VILLAIN:
-                return cachedRegion("bear_" + dir);
-            case ESCAPED_DOG:
-            case MOUSE_UMA:
-                return cachedRegion("dog_" + dir);
-            case ANGEL:
-                return cachedRegion("angel_" + dir);
-            default:
-                return enemyTexture(kind);
-        }
-    }
-
-    /** 敵の種類に対応するスプライト。 */
-    public TextureRegion enemyTexture(Enemy.Kind kind) {
-        switch (kind) {
-            case DOPAKID_MALE:
-            case DOPAKID_FEMALE:
-            case VOYEUR:
-            case GROPER:
-            case PICKPOCKET:
-            case COMPLAINER:
-            case NUISANCE_STREAMER:
-            case SHOPLIFTER:
-            case DISTORTED_CUSTOMER:
-            case DISTORTED_SHOPLIFTER:
-            case DISTORTED_COMPLAINER:
-            case DISTORTED_DOPAKID_RED:
-            case DISTORTED_DOPAKID_BLACK:
-                return cachedRegion("customer");
-            case PART_TIME_WORKER:
-            case PART_TIMER:
-            case SHIFT_LEADER:
-            case EMPLOYEE:
-            case ELITE_EMPLOYEE:
-            case CHARISMATIC_CLERK:
-            case DISCOUNT_CLERK:
-            case ARCADE_CLERK:
-            case SLACKING_CLERK:
-            case MEDDLESOME_CLERK:
-            case CLEANER:
-            case DISTORTED_CLEANER:
-            case MAD_PART_TIMER:
-            case MAD_ELITE_EMPLOYEE:
-                return cachedRegion("clerk");
-            case GUARD_YOUNG:
-            case GUARD_OLD:
-            case SENTAI_HERO:
-            case DISTORTED_HERO:
-            case DISTORTED_GUARD:
-                return cachedRegion("guard");
-            case BEAR_MASCOT:
-            case SENTAI_VILLAIN:
-                return cachedRegion("bear");
-            case RABBIT_MASCOT:
-            case MOUSE_MASCOT:
-            case ESCAPED_BIRD:
-                return cachedRegion("rabbit");
-            case ESCAPED_DOG:
-            case MOUSE_UMA:
-            case CHUPACABRA:
-            case CERBERUS:
-                return cachedRegion("dog");
-            case ESCAPED_SNAKE:
-            case KAPPA:
-            case BASILISK:
-                return cachedRegion("dog");
-            case REAL_VILLAIN:
-            case BIGFOOT:
-                return cachedRegion("bear");
-            case MOTHMAN:
-            case COCKATRICE:
-            case TENGU:
-                return cachedRegion("rabbit");
-            case JIANGSHI:
-            case ZOMBIE:
-            case VAMPIRE:
-                return cachedRegion("guard");
-            case LESSER_ANGEL:
-            case ANGEL:
-                return cachedRegion("angel");
-            case KIRIN:
-            case LION_GOD:
-                return cachedRegion("lion");
-            case MANAGER:
-                return cachedRegion("manager");
-            case GIANT_MASCOT:
-                return cachedRegion("giant_bear");
-            case ARCHANGEL:
-                return cachedRegion("archangel");
-            case ASSISTANT_MANAGER:
-            case MAD_SHIFT_LEADER:
-            case MAD_ASSISTANT_MANAGER:
-                return cachedRegion("guard");
-            case MAD_MANAGER:
-                return cachedRegion("manager");
-            default:
-                return cachedRegion("customer");
-        }
     }
 
     /** アイテムの種類に対応するスプライト。
