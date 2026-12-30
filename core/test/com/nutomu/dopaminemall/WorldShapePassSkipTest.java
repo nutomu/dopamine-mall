@@ -165,9 +165,13 @@ public class WorldShapePassSkipTest {
         screen.enemies.add(giant);
         assertFalse("不可視の巨大ボスはfalse", screen.needsWorldShapePass());
 
-        // 巨大ボスの占有タイルのうち1マスでも可視になれば必要
+        // 巨大ボスの占有タイルのうち1マスでも可視になっても、部位マーカー表示がデフォルト OFF なら不要（Issue #775）
         screen.floor.visited[6][6] = true;
-        assertTrue("可視の巨大ボスがいればtrue", screen.needsWorldShapePass());
+        assertFalse("部位マーカー表示OFF時は可視の巨大ボスがいてもfalse", screen.needsWorldShapePass());
+
+        // デバッグメニューで部位マーカー表示を ON にすると必要になる
+        screen.showGiantPartMarkers = true;
+        assertTrue("部位マーカー表示ONかつ可視の巨大ボスがいればtrue", screen.needsWorldShapePass());
     }
 
     @Test

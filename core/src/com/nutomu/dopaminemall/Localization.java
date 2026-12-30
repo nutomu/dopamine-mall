@@ -777,11 +777,11 @@ public final class Localization {
                 "Fast enemies move 2 tiles/turn with low DEF. They attack only if adjacent at turn start.",
                 "速い敵は1ターンに2歩動くが紙装甲。ターン開始時に隣接していたときだけ攻撃");
         put("help.sys.giant1",
-                "Giant Bosses (2x2): Red = Weapon, Gold = Weak Point, Blue-Gray = Invincible.",
-                "巨大ボスは2×2マス：赤＝武器部位、金＝弱点部位、青灰＝無敵部位");
+                "Giant Bosses (2x2): Weapon, Weak Point, and Invincible parts rotate with facing.",
+                "巨大ボスは2×2マス：武器・弱点・無敵の部位があり、向きに合わせて回転する");
         put("help.sys.giant2",
-                "They attack only when a weapon tile is adjacent. Circle behind them!",
-                "武器部位が隣接したときだけ攻撃してくる。背後に回り込もう");
+                "They attack only from weapon tiles. Circle behind them and watch hit messages!",
+                "武器部位が隣接したときだけ攻撃。背後に回り込み、攻撃メッセージで部位を見極めよう");
         put("help.sys.settings",
                 "Settings tab lets you change gamepad layout, story skip, sound, and language.",
                 "設定タブでパッド配置・既読ストーリースキップ・音・言語を変更できる");

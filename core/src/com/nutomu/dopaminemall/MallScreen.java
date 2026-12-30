@@ -789,6 +789,8 @@ public class MallScreen implements Screen, InputProcessor {
     private int konamiIndex = 0;
     /** デバッグメニューで現在選んでいる行。 */
     int debugMenuIndex = 0;
+    /** 巨大ボスの部位色分けマーカー表示（デバッグ切替・セッション内のみ保持、デフォルト OFF。Issue #775）。 */
+    boolean showGiantPartMarkers = false;
     /** デバッグメニューで指定中の階数（Enter でその階へ移動する）。 */
     int debugFloorValue = 1;
     /** デバッグメニューで指定中のアイテム種類（Item.Kind.values() の位置）。 */
@@ -12145,10 +12147,10 @@ public class MallScreen implements Screen, InputProcessor {
      * 行は英語ラベル（O オーバーレイと同じデバッグ表示の方針）。
      * 0=階、1=アイテムを渡す、2=HP、3=攻撃力、4=防御力、5=レベル、
      * 6=上書き解除、7=スプライト確認、8=ストーリー閲覧（一気通貫、Issue #323）、
-     * 9=図鑑詳細度一律設定（0〜3）、10=音楽、11=閉じる。
+     * 9=図鑑詳細度一律設定（0〜3）、10=音楽、11=巨大ボス部位表示（Issue #775）、12=閉じる。
      * （2026-12-08 キーボード配置変更：音楽のオン／オフを N キーから
      * デバッグメニューへ移した。N は Bボタンになったため） */
-    private java.util.List<String> debugMenuOptions() {
+    java.util.List<String> debugMenuOptions() {
         java.util.List<String> rows = new java.util.ArrayList<String>();
         rows.add("Floor: " + debugFloorValue);
         rows.add("Give item: " + Item.Kind.values()[debugItemIndex].label());
@@ -12169,6 +12171,7 @@ public class MallScreen implements Screen, InputProcessor {
             rows.add("Encyclopedia: " + encLabel);
         }
         rows.add("Music: " + (music.isMuted() ? "OFF" : "ON"));
+        rows.add("Giant part markers: " + (showGiantPartMarkers ? "ON" : "OFF"));
         rows.add("Close");
         return rows;
     }
@@ -12189,6 +12192,13 @@ public class MallScreen implements Screen, InputProcessor {
         saveMutedPreference(music.isMuted());
         setMessage(Localization.t(music.isMuted() ? "hud.music_off" : "hud.music_on"));
         recordLastAction("toggle_music", true);
+    }
+
+    /** 巨大ボス部位色分け表示のオン／オフを切り替える（デバッグメニュー用、Issue #775）。
+     * セッション内のみ保持し、Preferences には保存しない。 */
+    private void toggleGiantPartMarkers() {
+        showGiantPartMarkers = !showGiantPartMarkers;
+        recordLastAction("debug:giant_part_markers_" + (showGiantPartMarkers ? "on" : "off"), true);
     }
 
     /** 前回終了時のミュート設定・ミニマップ表示モードを Preferences から復元する（Issue #55）。 */
@@ -12245,7 +12255,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 選んでいる行の指定値を左右キーで変更する（Enter で適用するまでは反映しない）。
-     * 音楽の行（10）は左右キーでも切り替える。 */
+     * 音楽の行（10）と巨大ボス部位表示の行（11）は左右キーでも切り替える。 */
     private void adjustDebugRow(int delta) {
         if (debugMenuIndex == 0) {
             debugFloorValue = Math.max(DebugActions.MIN_FLOOR,
@@ -12272,6 +12282,8 @@ public class MallScreen implements Screen, InputProcessor {
                     Math.min(DebugActions.MAX_ENCYCLOPEDIA_STAGE, debugEncyclopediaStage + delta));
         } else if (debugMenuIndex == 10) {
             toggleMusic();
+        } else if (debugMenuIndex == 11) {
+            toggleGiantPartMarkers();
         }
     }
 
@@ -12300,6 +12312,8 @@ public class MallScreen implements Screen, InputProcessor {
         } else if (debugMenuIndex == 10) {
             toggleMusic();
         } else if (debugMenuIndex == 11) {
+            toggleGiantPartMarkers();
+        } else if (debugMenuIndex == 12) {
             closeDebugMenu();
         }
     }
@@ -13003,9 +13017,9 @@ public class MallScreen implements Screen, InputProcessor {
         return darkFloorEdgeFade;
     }
 
-    /** 巨大ボス部位マーカーを描画すべき敵か判定する（単一ソース、Issue #432）。 */
+    /** 巨大ボス部位マーカーを描画すべき敵か判定する（単一ソース、Issue #432 / #775）。 */
     boolean isGiantPartMarkerVisible(Enemy e) {
-        return e != null && e.isGiant() && enemyVisible(e);
+        return showGiantPartMarkers && e != null && e.isGiant() && enemyVisible(e);
     }
 
     /** 可視状態の巨大ボスが1体以上いるか判定する（Issue #432）。 */
