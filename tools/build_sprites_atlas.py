@@ -91,22 +91,11 @@ CHIBI_ENEMY_KEYS = [
     "mad_elite_employee",
 ]
 
-LEGACY_DIR_ENEMY_KEYS = [
-    "customer",
-    "clerk",
-    "guard",
-    "bear",
-    "dog",
-    "angel",
-]
-
+# Static 1-frame enemies still drawn in game (Issue #760: unused legacy
+# sprites are no longer packed; source PNGs stay in sprites2d/ for reference).
 STATIC_ENEMY_KEYS = [
-    "rabbit",
-    "monkey",
     "lion",
-    "manager",
     "giant_bear",
-    "archangel",
 ]
 
 WORLD_REGIONS = [
@@ -194,13 +183,7 @@ def build_character_regions() -> list[str]:
             for f in range(8):
                 regions.append(f"{k}_d{d}_f{f}")
 
-    # Legacy 8-dir enemies: 6 kinds x (1 + 8) = 54
-    for k in LEGACY_DIR_ENEMY_KEYS:
-        regions.append(k)
-        for d in range(8):
-            regions.append(f"{k}_{d}")
-
-    # Static 1-frame enemies: 8
+    # Static 1-frame enemies
     regions.extend(STATIC_ENEMY_KEYS)
 
     # NPC sprites (deform-derived, front only, no walk): 3
@@ -250,9 +233,6 @@ def character_group_key(name: str) -> str:
         return "hero"
     m = re.match(r"^(.+?)_d\d+_f\d+$", name)
     if m:
-        return m.group(1)
-    m = re.match(r"^(.+?)_\d+$", name)
-    if m and m.group(1) in LEGACY_DIR_ENEMY_KEYS:
         return m.group(1)
     return name
 

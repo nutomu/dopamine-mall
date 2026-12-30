@@ -5,7 +5,7 @@ Issue #702 / #734 / #741 (dynamic atlas page exclusion + lossless original polic
   - Character atlas pages (`characters_*.png`) are resolved dynamically by
     parsing `android/assets/sprites2d/characters.atlas`:
       * Any page containing an **exact sprite name** in `LOSSLESS_CHAR_SPRITES`
-        (currently `archangel`) is kept lossless RGBA.
+        (currently none; Issue #760) is kept lossless RGBA.
       * Matching is intentionally exact (not prefix-based): walk frames such as
         `archangel_d*_f*` are quantized to PNG8 by default to keep bundle size
         small (Issue #741). Pages that only happen to share a page with the
@@ -48,8 +48,10 @@ SPLASH_DIR = REPO_ROOT / "android" / "assets" / "splash"
 SPLASH_SRC_DIR = REPO_ROOT / "tools" / "splash_src"
 CHARACTERS_ATLAS_NAME = "characters.atlas"
 
-# Exact sprite names kept lossless RGBA (walk frames like `archangel_d*_f*` stay PNG8; Issue #741).
-LOSSLESS_CHAR_SPRITES: frozenset[str] = frozenset({"archangel"})
+# Exact sprite names kept lossless RGBA. Empty since Issue #760 removed the
+# unused still `archangel` from the atlas; dynamic exclusion logic is kept
+# for future use (walk frames like `archangel_d*_f*` stay PNG8; Issue #741).
+LOSSLESS_CHAR_SPRITES: frozenset[str] = frozenset()
 
 STATIC_ATLAS_TARGETS: tuple[str, ...] = ("tiles.png",)
 STATIC_ATLAS_EXCLUDES: tuple[str, ...] = ("world_0.png",)
@@ -292,11 +294,12 @@ def run_check(
     sprites_dir: Path = SPRITES_DIR,
     splash_dir: Path = SPLASH_DIR,
     splash_src_dir: Path = SPLASH_SRC_DIR,
+    lossless_sprites: frozenset[str] = LOSSLESS_CHAR_SPRITES,
 ) -> int:
     errors: list[str] = []
 
     try:
-        atlas_targets, atlas_excludes = resolve_atlas_policy(sprites_dir=sprites_dir)
+        atlas_targets, atlas_excludes = resolve_atlas_policy(sprites_dir=sprites_dir, lossless_sprites=lossless_sprites)
     except (FileNotFoundError, ValueError) as exc:
         print(f"CHECK FAILED:\n  - {exc}", file=sys.stderr)
         return 1

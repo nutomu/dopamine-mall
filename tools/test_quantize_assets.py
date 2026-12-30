@@ -44,13 +44,10 @@ class QuantizeAssetsTest(unittest.TestCase):
         self.assertIn("tiles.png", targets)
         self.assertIn("world_0.png", excludes)
         self.assertEqual(len(qa.SPLASH_EXCLUDES), 1)
-        # Current characters.atlas puts archangel on characters_11.png
+        # Issue #760: no lossless stills remain; exact `archangel` is not packed
+        self.assertEqual(qa.LOSSLESS_CHAR_SPRITES, frozenset())
         pages = dict(qa.parse_atlas_pages(qa.SPRITES_DIR / qa.CHARACTERS_ATLAS_NAME))
-        archangel_pages = {p for p, sprites in pages.items() if "archangel" in sprites}
-        self.assertTrue(archangel_pages, "archangel should appear in characters.atlas")
-        for p in archangel_pages:
-            self.assertIn(p, excludes)
-            self.assertNotIn(p, targets)
+        self.assertFalse(any("archangel" in sprites for sprites in pages.values()))
 
     def test_check_passes_for_delivered_assets_and_originals(self) -> None:
         self.assertEqual(qa.run_check(), 0)
@@ -96,7 +93,7 @@ class QuantizeAssetsTest(unittest.TestCase):
                 ]) + "\n",
                 encoding="utf-8",
             )
-            targets, excludes = qa.resolve_atlas_policy(sprites_dir=root)
+            targets, excludes = qa.resolve_atlas_policy(sprites_dir=root, lossless_sprites=frozenset({"archangel"}))
             self.assertEqual(targets, ("characters_0.png", "characters_2.png", "tiles.png"))
             self.assertEqual(excludes, ("world_0.png", "characters_1.png", "characters_3.png"))
 
@@ -108,7 +105,7 @@ class QuantizeAssetsTest(unittest.TestCase):
                 encoding="utf-8",
             )
             with self.assertRaises(ValueError):
-                qa.resolve_atlas_policy(sprites_dir=root)
+                qa.resolve_atlas_policy(sprites_dir=root, lossless_sprites=frozenset({"archangel"}))
 
     def test_run_check_detects_rgba_regression_and_missing_trns(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -131,14 +128,14 @@ class QuantizeAssetsTest(unittest.TestCase):
             _write_minimal_png(splash / "title_logo.png", color_type=6)
 
             self.assertEqual(
-                qa.run_check(sprites_dir=sprites, splash_dir=splash, splash_src_dir=splash_src),
+                qa.run_check(sprites_dir=sprites, splash_dir=splash, splash_src_dir=splash_src, lossless_sprites=frozenset({"archangel"})),
                 1,
             )
 
             _write_minimal_png(sprites / "characters_0.png", color_type=3, with_trns=True)
             _write_minimal_png(sprites / "tiles.png", color_type=3, with_trns=True)
             self.assertEqual(
-                qa.run_check(sprites_dir=sprites, splash_dir=splash, splash_src_dir=splash_src),
+                qa.run_check(sprites_dir=sprites, splash_dir=splash, splash_src_dir=splash_src, lossless_sprites=frozenset({"archangel"})),
                 0,
             )
 

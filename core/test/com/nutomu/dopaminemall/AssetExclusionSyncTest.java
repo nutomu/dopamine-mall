@@ -223,6 +223,20 @@ public class AssetExclusionSyncTest {
         Set<String> pageStems = new HashSet<String>();
         parseAtlases(spritesDir, regions, pageStems);
 
+        // Issue #760: unused legacy sprites are no longer packed, but their
+        // source PNGs stay in sprites2d/ and must remain delivery-excluded.
+        Set<String> intentionallyExcludedUnused = new HashSet<String>();
+        for (String legacyName : legacy) {
+            intentionallyExcludedUnused.add(legacyName);
+            for (int dir = 0; dir < 8; dir++) {
+                intentionallyExcludedUnused.add(legacyName + "_" + dir);
+            }
+        }
+        intentionallyExcludedUnused.add("rabbit");
+        intentionallyExcludedUnused.add("monkey");
+        intentionallyExcludedUnused.add("manager");
+        intentionallyExcludedUnused.add("archangel");
+
         File[] files = spritesDir.listFiles();
         assertTrue("sprites2d directory missing: " + spritesDir, files != null);
         for (File f : files) {
@@ -230,7 +244,8 @@ public class AssetExclusionSyncTest {
                 continue;
             }
             String stem = f.getName().substring(0, f.getName().length() - 4);
-            if (pageStems.contains(stem) || regions.contains(stem) || stem.endsWith("_idle")) {
+            if (pageStems.contains(stem) || regions.contains(stem) || stem.endsWith("_idle")
+                    || intentionallyExcludedUnused.contains(stem)) {
                 continue;
             }
             assertFalse("Unpacked PNG is unexpectedly excluded: " + f.getName(),
