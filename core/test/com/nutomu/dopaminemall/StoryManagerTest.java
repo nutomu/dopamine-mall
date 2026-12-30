@@ -199,10 +199,18 @@ public class StoryManagerTest {
             }
             // 確定稿（ヌトム修正反映分）のピン留め確認
             Localization.setLanguage(Localization.Language.JAPANESE);
-            assertEquals("仕事の責任感で止めに来ただけだろうな。。。ぶちのめしたら、ちょっと楽しくなってきた",
+            assertEquals("ぶちのめしたら、ちょっと楽しくなってきた",
                     StoryManager.Event.BOSS_PART_TIMER.lineAt(0).text());
-            assertEquals("田中がやられた？……お前か、暴れてる客ってのは",
+            assertEquals("お前か、暴れてる客ってのは？",
                     StoryManager.Event.PRE_BOSS_SHIFT_LEADER.lineAt(0).text());
+            assertEquals("だから、暴れてないって。。。あぁ、楽しい",
+                    StoryManager.Event.BOSS_SHIFT_LEADER.lineAt(0).text());
+            assertEquals("金庫が開いている。男が金をバッグに詰めている。",
+                    StoryManager.Event.PRE_BOSS_ASSISTANT_MANAGER.lineAt(0).text());
+            assertEquals("副店長のくせに。。。",
+                    StoryManager.Event.BOSS_ASSISTANT_MANAGER.lineAt(0).text());
+            assertEquals("金庫が開いている。金が散らばっている。",
+                    StoryManager.Event.PRE_BOSS_MAD_ASSISTANT_MANAGER.lineAt(0).text());
             assertEquals("やっば、超広いじゃん。ここには何がいるの？何が起こるの？上がる⤴",
                     StoryManager.Event.BOSS_ARCHANGEL.lineAt(0).text());
         } finally {
