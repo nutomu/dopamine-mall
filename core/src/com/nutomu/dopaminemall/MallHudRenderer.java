@@ -565,7 +565,13 @@ final class MallHudRenderer {
         out.add(Localization.t("hud.bd_body") + " " + bd.attackBody);
         out.add(Localization.t("hud.bd_weapon") + " " + bd.attackWeapon);
         if (bd.attackUpDelta != 0) {
-            out.add(Localization.t("hud.bd_atk_up") + " " + formatSignedDelta(bd.attackUpDelta));
+            String line = Localization.t("hud.bd_atk_up") + " " + formatSignedDelta(bd.attackUpDelta);
+            if (bd.attackUpPercent > 0) {
+                line += " (+" + bd.attackUpPercent + "%)";
+            }
+            out.add(line);
+        } else if (bd.attackUpPercent > 0) {
+            out.add(Localization.t("hud.bd_atk_up") + " +" + bd.attackUpPercent + "%");
         }
         if (bd.attackDpDelta != 0) {
             out.add(Localization.t("hud.bd_dp") + " " + formatSignedDelta(bd.attackDpDelta));

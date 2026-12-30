@@ -165,6 +165,54 @@ public class HudStatsLayoutTest {
     }
 
     @Test
+    public void attackUpBreakdownShowsPercentAndZeroDelta() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            List<String> atkLines = new ArrayList<String>();
+
+            // 序盤で丸め差分が 0 でも上昇率があれば行を表示（日本語・英語）
+            Item lowWpn = new Item(Item.Kind.FRYING_PAN, 0, 0);
+            lowWpn.effects.clear();
+            lowWpn.effects.add(ItemEffect.attackUp(0)); // +10%
+            int baseAtkForZeroDelta = 4 - lowWpn.effectiveAttackBonus();
+            GameRules.StatusBreakdown bdZero = GameRules.computeStatusBreakdown(
+                    baseAtkForZeroDelta, 2, 1, lowWpn, null, 100f, null, null);
+            assertEquals(10, bdZero.attackUpPercent);
+            assertEquals(0, bdZero.attackUpDelta);
+
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallHudRenderer.formatAttackBreakdownLines(bdZero, atkLines);
+            assertTrue("Expected zero-delta % line, got: " + atkLines,
+                    atkLines.contains("攻撃力強化 +10%"));
+
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            MallHudRenderer.formatAttackBreakdownLines(bdZero, atkLines);
+            assertTrue("Expected zero-delta % line in EN, got: " + atkLines,
+                    atkLines.contains("ATK Up +10%"));
+
+            // 差分が非ゼロの場合は差分と%を併記し、加算内訳の合計整合を保つ
+            GameRules.StatusBreakdown bdPos = GameRules.computeStatusBreakdown(
+                    20, 2, 1, lowWpn, null, 100f, null, null);
+            assertTrue(bdPos.attackUpDelta > 0);
+            assertEquals(bdPos.attackTotalRounded,
+                    bdPos.attackBody + bdPos.attackWeapon + bdPos.attackUpDelta
+                            + bdPos.attackDpDelta + bdPos.attackBuffDelta);
+
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            MallHudRenderer.formatAttackBreakdownLines(bdPos, atkLines);
+            assertTrue("Expected delta+% line, got: " + atkLines,
+                    atkLines.contains("攻撃力強化 +" + bdPos.attackUpDelta + " (+10%)"));
+
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            MallHudRenderer.formatAttackBreakdownLines(bdPos, atkLines);
+            assertTrue("Expected delta+% line in EN, got: " + atkLines,
+                    atkLines.contains("ATK Up +" + bdPos.attackUpDelta + " (+10%)"));
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
+
+    @Test
     public void equipEffectLinesExcludeAttackUpAndCapWithOverflow() {
         Localization.Language prev = Localization.getLanguage();
         try {
