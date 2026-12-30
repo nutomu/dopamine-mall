@@ -1298,7 +1298,8 @@ public class MallScreen implements Screen, InputProcessor {
             music.stop();
             return;
         }
-        if (isBossFloor && bossAlive()) {
+        boolean hasBossRoom = floor != null && floor.hasBossRoom;
+        if (shouldPlayBossMusic(isBossFloor, bossAlive(), hasBossRoom, bossRoomActivated)) {
             music.playBoss();
             return;
         }
@@ -1311,6 +1312,14 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         music.playDungeon();
+    }
+
+    /** ボス戦 BGM を再生すべきか判定する（Issue #753、単体テスト用の純粋ヘルパー）。
+     * ボス部屋があるフロアでは入室（bossRoomActivated=true）後のみボス BGM にし、
+     * ボス部屋が彫れなかったフロア（hasBossRoom=false）は従来どおり入場時点でボス BGM にする。 */
+    static boolean shouldPlayBossMusic(boolean isBossFloor, boolean bossAlive,
+                                       boolean hasBossRoom, boolean bossRoomActivated) {
+        return isBossFloor && bossAlive && (!hasBossRoom || bossRoomActivated);
     }
 
     /** ボスがまだ生きているかどうか。 */
