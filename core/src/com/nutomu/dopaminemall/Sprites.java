@@ -1448,6 +1448,8 @@ public class Sprites {
                 return "cerberus";
             case KIRIN:
                 return "kirin";
+            case MAD_ELITE_EMPLOYEE:
+                return "mad_elite_employee";
             default:
                 return null;
         }
