@@ -133,7 +133,7 @@ public class TitleFoundationTest {
                 withStats.serializeTitleStats(),
                 withStats.serializeUnlockedTitleIds());
         assertEquals(10, restored.titleStats().maxFloorReached());
-        assertTrue(restored.titleStats().hasDefeatedBossFloor(9));
+        assertTrue(restored.titleStats().hasDefeatedBossFloor(10));
         assertEquals(35000L, restored.titleStats().lowerGold());
         assertEquals(5, restored.titleStats().customShopUses());
         assertEquals(5, restored.titleStats().resellerUses());
@@ -716,7 +716,7 @@ public class TitleFoundationTest {
         for (int i = 0; i < killTargets.length; i++) {
             assertFalse(enc.isTitleUnlocked(killTitles[i]));
             while (st.infiniteKills() < killTargets[i]) {
-                st.recordEnemyDefeated(90, false, 100f, false);
+                st.recordEnemyDefeated(91, false, 100f, false);
             }
             assertTrue(enc.isTitleUnlocked(killTitles[i]));
         }
@@ -780,7 +780,7 @@ public class TitleFoundationTest {
             long diff = goldTargets[i] - st.infiniteGold();
             while (diff > 0L) {
                 int chunk = diff > 1_000_000_000L ? 1_000_000_000 : (int) diff;
-                st.recordGoldGained(90, chunk);
+                st.recordGoldGained(91, chunk);
                 diff -= chunk;
             }
             assertTrue(enc.isTitleUnlocked(goldTitles[i]));
@@ -803,7 +803,7 @@ public class TitleFoundationTest {
         for (int i = 0; i < dpTargets.length; i++) {
             assertFalse(enc.isTitleUnlocked(dpTitles[i]));
             while (st.infiniteDp200Count() < dpTargets[i]) {
-                st.recordDp200Reached(90);
+                st.recordDp200Reached(91);
             }
             assertTrue(enc.isTitleUnlocked(dpTitles[i]));
         }
@@ -838,8 +838,8 @@ public class TitleFoundationTest {
             assertFalse(enc.isTitleUnlocked(entryTitles[i]));
             while (st.infiniteNoDamageClears() < ndTargets[i]) {
                 st.onRunStarted();
-                st.onFloorEntered(90, 100f);
-                st.onFloorCleared(90, 100f);
+                st.onFloorEntered(91, 100f);
+                st.onFloorCleared(91, 100f);
             }
             assertTrue(enc.isTitleUnlocked(ndTitles[i]));
             assertTrue(enc.isTitleUnlocked(entryTitles[i]));

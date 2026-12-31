@@ -257,7 +257,7 @@ public class TitleStatsPersistenceTest {
                 prefs.getString(Encyclopedia.KEY_TITLE_STATS, ""),
                 savedUnlocks);
         assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.LOWER_BOSS_9F));
-        assertTrue(restored.titleStats().hasDefeatedBossFloor(9));
+        assertTrue(restored.titleStats().hasDefeatedBossFloor(10));
     }
 
     @Test
