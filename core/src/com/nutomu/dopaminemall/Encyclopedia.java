@@ -444,15 +444,15 @@ public final class Encyclopedia {
                 Metric.MASTERED, 50, 150, 2, 0f),
 
         // 下層30称号（Issue #265 先行実装）
-        LOWER_BOSS_9F("lower_boss_9f", TitleTier.LOWER, "title.lower_boss_9f", "title.lower_boss_9f_cond", "title.buff_hp1",
+        LOWER_BOSS_PART_TIMER("lower_boss_part_timer", TitleTier.LOWER, "title.lower_boss_part_timer", "title.lower_boss_part_timer_cond", "title.buff_hp1",
                 Metric.BOSS_FLOOR, 10, 0, 1, 0f),
-        LOWER_BOSS_19F("lower_boss_19f", TitleTier.LOWER, "title.lower_boss_19f", "title.lower_boss_19f_cond", "title.buff_gold100",
+        LOWER_BOSS_SHIFT_LEADER("lower_boss_shift_leader", TitleTier.LOWER, "title.lower_boss_shift_leader", "title.lower_boss_shift_leader_cond", "title.buff_gold100",
                 Metric.BOSS_FLOOR, 20, 100, 0, 0f),
-        LOWER_BOSS_29F("lower_boss_29f", TitleTier.LOWER, "title.lower_boss_29f", "title.lower_boss_29f_cond", "title.buff_hp2",
+        LOWER_BOSS_ELITE_EMPLOYEE("lower_boss_elite_employee", TitleTier.LOWER, "title.lower_boss_elite_employee", "title.lower_boss_elite_employee_cond", "title.buff_hp2",
                 Metric.BOSS_FLOOR, 30, 0, 2, 0f),
-        LOWER_BOSS_44F("lower_boss_44f", TitleTier.LOWER, "title.lower_boss_44f", "title.lower_boss_44f_cond", "title.buff_dp10",
+        LOWER_BOSS_ASSISTANT_MANAGER("lower_boss_assistant_manager", TitleTier.LOWER, "title.lower_boss_assistant_manager", "title.lower_boss_assistant_manager_cond", "title.buff_dp10",
                 Metric.BOSS_FLOOR, 40, 0, 0, 10f),
-        LOWER_BOSS_49F("lower_boss_49f", TitleTier.LOWER, "title.lower_boss_49f", "title.lower_boss_49f_cond", "title.buff_hp2_gold150",
+        LOWER_BOSS_MANAGER("lower_boss_manager", TitleTier.LOWER, "title.lower_boss_manager", "title.lower_boss_manager_cond", "title.buff_hp2_gold150",
                 Metric.BOSS_FLOOR, 50, 150, 2, 0f),
 
         LOWER_FLOOR_10F("lower_floor_10f", TitleTier.LOWER, "title.lower_floor_10f", "title.lower_floor_10f_cond", "title.buff_gold100",
@@ -514,15 +514,15 @@ public final class Encyclopedia {
                 Metric.LOWER_NO_DAMAGE_CLEAR, 1, 0, 2, 0f),
 
         // 中層20称号（Issue #265 段階有効化）
-        MIDDLE_BOSS_59F("middle_boss_59f", TitleTier.MIDDLE, "title.middle_boss_59f", "title.middle_boss_59f_cond", "title.buff_hp1",
+        MIDDLE_BOSS_MAD_PART_TIMER("middle_boss_mad_part_timer", TitleTier.MIDDLE, "title.middle_boss_mad_part_timer", "title.middle_boss_mad_part_timer_cond", "title.buff_hp1",
                 Metric.BOSS_FLOOR, 60, 0, 1, 0f),
-        MIDDLE_BOSS_64F("middle_boss_64f", TitleTier.MIDDLE, "title.middle_boss_64f", "title.middle_boss_64f_cond", "title.buff_gold100",
+        MIDDLE_BOSS_MAD_SHIFT_LEADER("middle_boss_mad_shift_leader", TitleTier.MIDDLE, "title.middle_boss_mad_shift_leader", "title.middle_boss_mad_shift_leader_cond", "title.buff_gold100",
                 Metric.BOSS_FLOOR, 65, 100, 0, 0f),
-        MIDDLE_BOSS_69F("middle_boss_69f", TitleTier.MIDDLE, "title.middle_boss_69f", "title.middle_boss_69f_cond", "title.buff_hp2",
+        MIDDLE_BOSS_MAD_ELITE_EMPLOYEE("middle_boss_mad_elite_employee", TitleTier.MIDDLE, "title.middle_boss_mad_elite_employee", "title.middle_boss_mad_elite_employee_cond", "title.buff_hp2",
                 Metric.BOSS_FLOOR, 70, 0, 2, 0f),
-        MIDDLE_BOSS_74F("middle_boss_74f", TitleTier.MIDDLE, "title.middle_boss_74f", "title.middle_boss_74f_cond", "title.buff_dp10",
+        MIDDLE_BOSS_MAD_ASSISTANT_MANAGER("middle_boss_mad_assistant_manager", TitleTier.MIDDLE, "title.middle_boss_mad_assistant_manager", "title.middle_boss_mad_assistant_manager_cond", "title.buff_dp10",
                 Metric.BOSS_FLOOR, 75, 0, 0, 10f),
-        MIDDLE_BOSS_79F("middle_boss_79f", TitleTier.MIDDLE, "title.middle_boss_79f", "title.middle_boss_79f_cond", "title.buff_hp2_gold150",
+        MIDDLE_BOSS_MAD_MANAGER("middle_boss_mad_manager", TitleTier.MIDDLE, "title.middle_boss_mad_manager", "title.middle_boss_mad_manager_cond", "title.buff_hp2_gold150",
                 Metric.BOSS_FLOOR, 80, 150, 2, 0f),
         MIDDLE_FLOOR_60F("middle_floor_60f", TitleTier.MIDDLE, "title.middle_floor_60f", "title.middle_floor_60f_cond", "title.buff_gold100",
                 Metric.MAX_FLOOR, 60, 100, 0, 0f),
@@ -556,9 +556,9 @@ public final class Encyclopedia {
                 Metric.MIDDLE_NO_DAMAGE_CLEAR, 1, 0, 2, 0f),
 
         // 上層10称号（Issue #265 段階有効化）
-        UPPER_BOSS_84F("upper_boss_84f", TitleTier.UPPER, "title.upper_boss_84f", "title.upper_boss_84f_cond", "title.buff_hp2",
+        UPPER_BOSS_ANGEL("upper_boss_angel", TitleTier.UPPER, "title.upper_boss_angel", "title.upper_boss_angel_cond", "title.buff_hp2",
                 Metric.BOSS_FLOOR, 85, 0, 2, 0f),
-        UPPER_BOSS_89F("upper_boss_89f", TitleTier.UPPER, "title.upper_boss_89f", "title.upper_boss_89f_cond", "title.buff_hp2_gold150",
+        UPPER_BOSS_ARCHANGEL("upper_boss_archangel", TitleTier.UPPER, "title.upper_boss_archangel", "title.upper_boss_archangel_cond", "title.buff_hp2_gold150",
                 Metric.BOSS_FLOOR, 90, 150, 2, 0f),
         UPPER_FLOOR_85F("upper_floor_85f", TitleTier.UPPER, "title.upper_floor_85f", "title.upper_floor_85f_cond", "title.buff_dp10",
                 Metric.MAX_FLOOR, 85, 0, 0, 10f),

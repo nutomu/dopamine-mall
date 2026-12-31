@@ -105,11 +105,11 @@ public class TitleFoundationTest {
 
         // 2. 安定IDベースの永続化：後から条件数値が変わった場合（現在条件を満たさない状態）でも既解放IDが維持される
         Encyclopedia persisted = new Encyclopedia();
-        persisted.deserialize("", "lower_boss_9f", "", "lower_boss_9f;legacy_explorer;middle_boss_59f;inf_dist_90");
-        assertTrue(persisted.isTitleUnlocked(Encyclopedia.Title.LOWER_BOSS_9F));
+        persisted.deserialize("", "lower_boss_part_timer", "", "lower_boss_part_timer;legacy_explorer;middle_boss_mad_part_timer;inf_dist_90");
+        assertTrue(persisted.isTitleUnlocked(Encyclopedia.Title.LOWER_BOSS_PART_TIMER));
         assertTrue(persisted.isTitleUnlocked(Encyclopedia.Title.MALL_EXPLORER));
-        assertTrue(persisted.isTitleUnlocked(Encyclopedia.Title.MIDDLE_BOSS_59F));
-        assertEquals(Encyclopedia.Title.LOWER_BOSS_9F, persisted.selectedTitle());
+        assertTrue(persisted.isTitleUnlocked(Encyclopedia.Title.MIDDLE_BOSS_MAD_PART_TIMER));
+        assertEquals(Encyclopedia.Title.LOWER_BOSS_PART_TIMER, persisted.selectedTitle());
         // 将来の未有効化IDも壊さず保持される
         assertTrue(persisted.serializeUnlockedTitleIds().contains("inf_dist_90"));
 
@@ -124,7 +124,7 @@ public class TitleFoundationTest {
             st.recordCustomShopUse();
             st.recordResellerUse();
         }
-        assertTrue(withStats.selectTitle(Encyclopedia.Title.LOWER_BOSS_9F));
+        assertTrue(withStats.selectTitle(Encyclopedia.Title.LOWER_BOSS_PART_TIMER));
 
         Encyclopedia restored = new Encyclopedia();
         restored.deserialize(
@@ -137,12 +137,12 @@ public class TitleFoundationTest {
         assertEquals(35000L, restored.titleStats().lowerGold());
         assertEquals(5, restored.titleStats().customShopUses());
         assertEquals(5, restored.titleStats().resellerUses());
-        assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.LOWER_BOSS_9F));
+        assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.LOWER_BOSS_PART_TIMER));
         assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.LOWER_FLOOR_10F));
         assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.LOWER_GOLD_30K));
         assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.LOWER_CUSTOM_5));
         assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.LOWER_RESELLER_5));
-        assertEquals(Encyclopedia.Title.LOWER_BOSS_9F, restored.selectedTitle());
+        assertEquals(Encyclopedia.Title.LOWER_BOSS_PART_TIMER, restored.selectedTitle());
 
         // 壊れた統計文字列でも落ちない
         Encyclopedia broken = new Encyclopedia();
@@ -205,11 +205,11 @@ public class TitleFoundationTest {
         // 1-5. 下層ボス撃破（10/20/30/40/50F。称号IDは安定IDとして旧表記のまま）
         int[] bossFloors = {10, 20, 30, 40, 50};
         Encyclopedia.Title[] bossTitles = {
-                Encyclopedia.Title.LOWER_BOSS_9F,
-                Encyclopedia.Title.LOWER_BOSS_19F,
-                Encyclopedia.Title.LOWER_BOSS_29F,
-                Encyclopedia.Title.LOWER_BOSS_44F,
-                Encyclopedia.Title.LOWER_BOSS_49F
+                Encyclopedia.Title.LOWER_BOSS_PART_TIMER,
+                Encyclopedia.Title.LOWER_BOSS_SHIFT_LEADER,
+                Encyclopedia.Title.LOWER_BOSS_ELITE_EMPLOYEE,
+                Encyclopedia.Title.LOWER_BOSS_ASSISTANT_MANAGER,
+                Encyclopedia.Title.LOWER_BOSS_MANAGER
         };
         for (int i = 0; i < bossFloors.length; i++) {
             assertFalse(enc.isTitleUnlocked(bossTitles[i]));
@@ -357,11 +357,11 @@ public class TitleFoundationTest {
         // --- 中層20 ---
         int[] midBossFloors = {60, 65, 70, 75, 80}; // 称号IDは安定IDとして旧表記のまま
         Encyclopedia.Title[] midBossTitles = {
-                Encyclopedia.Title.MIDDLE_BOSS_59F,
-                Encyclopedia.Title.MIDDLE_BOSS_64F,
-                Encyclopedia.Title.MIDDLE_BOSS_69F,
-                Encyclopedia.Title.MIDDLE_BOSS_74F,
-                Encyclopedia.Title.MIDDLE_BOSS_79F
+                Encyclopedia.Title.MIDDLE_BOSS_MAD_PART_TIMER,
+                Encyclopedia.Title.MIDDLE_BOSS_MAD_SHIFT_LEADER,
+                Encyclopedia.Title.MIDDLE_BOSS_MAD_ELITE_EMPLOYEE,
+                Encyclopedia.Title.MIDDLE_BOSS_MAD_ASSISTANT_MANAGER,
+                Encyclopedia.Title.MIDDLE_BOSS_MAD_MANAGER
         };
         for (int i = 0; i < midBossFloors.length; i++) {
             assertFalse(enc.isTitleUnlocked(midBossTitles[i]));
@@ -452,13 +452,13 @@ public class TitleFoundationTest {
         // --- 上層10（上層敵の全種達成が可能であること） ---
         assertTrue("Upper enemy pool should have at least 5 kinds", enc.upperTotalKinds() >= 5);
 
-        assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_84F));
+        assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_ANGEL));
         st.recordEnemyDefeated(85, true, 100f, false);
-        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_84F));
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_ANGEL));
 
-        assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_89F));
+        assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_ARCHANGEL));
         st.recordEnemyDefeated(90, true, 100f, false);
-        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_89F));
+        assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_ARCHANGEL));
 
         assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_FLOOR_85F));
         st.onFloorEntered(85, 100f);
