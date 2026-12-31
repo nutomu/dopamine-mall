@@ -38,11 +38,11 @@ public class BossStoryEnemyTurnSkipTest {
         }
     }
 
-    /** 9F（バイト田中ボス階）を初期化してボス参照を返す。 */
+    /** 10F（バイト田中ボス階）を初期化してボス参照を返す。 */
     private static Enemy setupBossFloor(EnemyTurnSpyScreen screen) {
-        screen.floorNumber = 9;
+        screen.floorNumber = 10;
         screen.loadFloorWithSeed(20261225L);
-        assertTrue("9Fはボス部屋ありフロアであること", screen.floor.hasBossRoom);
+        assertTrue("10Fはボス部屋ありフロアであること", screen.floor.hasBossRoom);
         assertFalse(screen.bossRoomActivated);
         Enemy boss = null;
         for (Enemy e : screen.enemies) {

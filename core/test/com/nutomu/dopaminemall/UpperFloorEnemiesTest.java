@@ -13,7 +13,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 上層（81–89F）敵13種の本実装を検証するテスト（Issue #387）。
+ * 上層（81–90F）敵13種の本実装を検証するテスト（Issue #387）。
  */
 public class UpperFloorEnemiesTest {
 
@@ -59,8 +59,8 @@ public class UpperFloorEnemiesTest {
     }
 
     @Test
-    public void upperUpper85To88SpawnsAll4() {
-        for (int floor = 85; floor <= 88; floor++) {
+    public void upperUpper86To89SpawnsAll4() {
+        for (int floor = 86; floor <= 89; floor++) {
             Set<Enemy.Kind> seen = sampleKinds(floor, 4000, 38800L + floor);
             for (Enemy.Kind upper : UPPER_UPPER_4) {
                 assertTrue("Upper-upper kind must spawn on " + floor + "F: " + upper,
@@ -72,21 +72,21 @@ public class UpperFloorEnemiesTest {
     }
 
     @Test
-    public void bossFloors84And89PreserveBossesAndAvoidLowerFallback() {
-        assertTrue(Enemy.isBossFloor(84));
-        assertEquals(Enemy.BossRank.MID, Enemy.bossRank(84));
-        assertEquals(Enemy.Kind.ANGEL, Enemy.bossKind(84));
+    public void bossFloors85And90PreserveBossesAndAvoidLowerFallback() {
+        assertTrue(Enemy.isBossFloor(85));
+        assertEquals(Enemy.BossRank.MID, Enemy.bossRank(85));
+        assertEquals(Enemy.Kind.ANGEL, Enemy.bossKind(85));
 
-        assertTrue(Enemy.isBossFloor(89));
-        assertEquals(Enemy.BossRank.MAJOR, Enemy.bossRank(89));
-        assertEquals(Enemy.Kind.ARCHANGEL, Enemy.bossKind(89));
+        assertTrue(Enemy.isBossFloor(90));
+        assertEquals(Enemy.BossRank.MAJOR, Enemy.bossRank(90));
+        assertEquals(Enemy.Kind.ARCHANGEL, Enemy.bossKind(90));
 
-        Set<Enemy.Kind> f84 = sampleKinds(84, 2000, 38984L);
+        Set<Enemy.Kind> f85 = sampleKinds(85, 2000, 38985L);
 
-        assertFalse(f84.contains(Enemy.Kind.DOPAKID_MALE));
+        assertFalse(f85.contains(Enemy.Kind.DOPAKID_MALE));
 
-        Set<Enemy.Kind> f89 = sampleKinds(89, 2000, 38989L);
-        assertEquals("89F mobs must be the 4 upper-upper kinds", UPPER_UPPER_4, f89);
+        Set<Enemy.Kind> f90 = sampleKinds(90, 2000, 38990L);
+        assertEquals("90F mobs must be the 4 upper-upper kinds", UPPER_UPPER_4, f90);
 
     }
 
@@ -124,9 +124,9 @@ public class UpperFloorEnemiesTest {
                 Enemy.Kind.CHUPACABRA.weightKg < Enemy.Kind.VAMPIRE.weightKg);
 
         // 同階比較でバンパイアはチュパカブラより高耐久（格の高い吸血）
-        Enemy chupa = new Enemy(Enemy.Kind.CHUPACABRA, 0, 0, 85);
-        Enemy vamp = new Enemy(Enemy.Kind.VAMPIRE, 0, 0, 85);
-        assertTrue("Vampire maxHp should exceed Chupacabra maxHp on 85F", vamp.maxHp > chupa.maxHp);
+        Enemy chupa = new Enemy(Enemy.Kind.CHUPACABRA, 0, 0, 86);
+        Enemy vamp = new Enemy(Enemy.Kind.VAMPIRE, 0, 0, 86);
+        assertTrue("Vampire maxHp should exceed Chupacabra maxHp on 86F", vamp.maxHp > chupa.maxHp);
         assertNotEquals(Enemy.Kind.CHUPACABRA.category(), Enemy.Kind.VAMPIRE.category());
     }
 }

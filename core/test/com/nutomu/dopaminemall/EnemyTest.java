@@ -131,9 +131,9 @@ public class EnemyTest {
         Set<Enemy.Kind> midMobs = EnumSet.copyOf(earlyMidMobs);
         midMobs.addAll(lateMidMobs);
 
-        assertEquals(70, Enemy.Kind.DISTORTED_CUSTOMER.minFloor);
+        assertEquals(71, Enemy.Kind.DISTORTED_CUSTOMER.minFloor);
         assertEquals(80, Enemy.Kind.DISTORTED_CUSTOMER.maxFloor);
-        assertEquals(70, Enemy.Kind.DISTORTED_SHOPLIFTER.minFloor);
+        assertEquals(71, Enemy.Kind.DISTORTED_SHOPLIFTER.minFloor);
         assertEquals(80, Enemy.Kind.DISTORTED_SHOPLIFTER.maxFloor);
 
         Set<Enemy.Kind> f50 = sampleKinds(50, 2000, 20261225L);
@@ -149,8 +149,8 @@ public class EnemyTest {
         Set<Enemy.Kind> f69 = sampleKinds(69, 3000, 20261228L);
         assertEquals("69F mob pool must exclude DISTORTED_CUSTOMER and DISTORTED_SHOPLIFTER (Issue #784)", earlyMidMobs, f69);
 
-        Set<Enemy.Kind> f70 = sampleKinds(70, 5000, 20261229L);
-        assertEquals("70F mob pool must include all 10 mid-floor mobs including DISTORTED_CUSTOMER and DISTORTED_SHOPLIFTER (Issue #784)", midMobs, f70);
+        Set<Enemy.Kind> f71 = sampleKinds(71, 5000, 20261229L);
+        assertEquals("71F mob pool must include all 10 mid-floor mobs including DISTORTED_CUSTOMER and DISTORTED_SHOPLIFTER (Issue #784)", midMobs, f71);
 
         Set<Enemy.Kind> f80 = sampleKinds(80, 5000, 20261230L);
         assertEquals("80F mob pool must include all 10 mid-floor mobs (Issue #784)", midMobs, f80);
@@ -320,11 +320,11 @@ public class EnemyTest {
         assertEquals(Enemy.Category.STAFF, mobKind.category());
         assertEquals(Item.Kind.HAMBURGER, Item.relatedDropKind(mobKind));
 
-        assertEquals(9, bossKind.minFloor);
-        assertEquals(9, bossKind.maxFloor);
+        assertEquals(10, bossKind.minFloor);
+        assertEquals(10, bossKind.maxFloor);
         assertEquals(0.0, bossKind.spawnWeight, 1e-9);
         assertTrue(bossKind.isBossOnly());
-        assertEquals(bossKind, Enemy.bossKind(9));
+        assertEquals(bossKind, Enemy.bossKind(10));
         assertEquals(Enemy.Category.STAFF, bossKind.category());
         assertEquals(Item.Kind.HAMBURGER, Item.relatedDropKind(bossKind));
 
@@ -337,9 +337,9 @@ public class EnemyTest {
         Set<Enemy.Kind> f1 = sampleKinds(1, 500, 20261228L);
         assertTrue("1F mob pool must include PART_TIME_WORKER", f1.contains(mobKind));
         assertFalse("1F mob pool must not include boss-only PART_TIMER", f1.contains(bossKind));
-        Set<Enemy.Kind> f9 = sampleKinds(9, 1000, 20261229L);
-        assertTrue("9F mob pool must include PART_TIME_WORKER", f9.contains(mobKind));
-        assertFalse("9F mob pool must not include boss-only PART_TIMER", f9.contains(bossKind));
+        Set<Enemy.Kind> f10 = sampleKinds(10, 1000, 20261229L);
+        assertTrue("10F mob pool must include PART_TIME_WORKER", f10.contains(mobKind));
+        assertFalse("10F mob pool must not include boss-only PART_TIMER", f10.contains(bossKind));
 
         // スプライトキーと図鑑スプラッシュ候補の分離
         assertEquals("part_timer", Sprites.enemyChibiKeyStatic(mobKind, false));

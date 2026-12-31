@@ -241,8 +241,8 @@ public class TitleStatsPersistenceTest {
         Encyclopedia enc = new Encyclopedia();
         InMemoryPreferences prefs = new InMemoryPreferences();
 
-        // 9Fボス撃破の統計のみ更新し、newlyUnlockedSinceを呼ばずに直接saveToPreferences
-        enc.titleStats().recordEnemyDefeated(9, true, 100f, false);
+        // 10Fボス撃破の統計のみ更新し、newlyUnlockedSinceを呼ばずに直接saveToPreferences
+        enc.titleStats().recordEnemyDefeated(10, true, 100f, false);
         enc.saveToPreferences(prefs);
 
         String savedUnlocks = prefs.getString(Encyclopedia.KEY_TITLE_UNLOCKS, "");
@@ -257,7 +257,7 @@ public class TitleStatsPersistenceTest {
                 prefs.getString(Encyclopedia.KEY_TITLE_STATS, ""),
                 savedUnlocks);
         assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.LOWER_BOSS_9F));
-        assertTrue(restored.titleStats().hasDefeatedBossFloor(9));
+        assertTrue(restored.titleStats().hasDefeatedBossFloor(10));
     }
 
     @Test
@@ -311,10 +311,10 @@ public class TitleStatsPersistenceTest {
             prefs.clear();
             prefs.flushCount = 0;
 
-            // 9Fボス撃破：saveToPreferences()時点でlower_boss_9fの安定IDが保存されること
-            screen.floorNumber = 9;
+            // 10Fボス撃破：saveToPreferences()時点でlower_boss_9fの安定IDが保存されること
+            screen.floorNumber = 10;
             Enemy boss9 = new Enemy(Enemy.Kind.PART_TIMER, screen.playerX + 1, screen.playerY,
-                    9, Enemy.BossRank.MID, false, 1.0);
+                    10, Enemy.BossRank.MID, false, 1.0);
             screen.enemies.add(boss9);
             screen.onEnemyDefeated(boss9, 999, false);
 

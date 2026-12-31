@@ -339,7 +339,7 @@ public class MallScreen implements Screen, InputProcessor {
     static final int ATK_LEVEL_INTERVAL = 4;
     /** 防御力が1上がるレベル間隔。 */
     static final int DEF_LEVEL_INTERVAL = 10;
-    /** レベルの上限（89FでLv52が目標。余裕を持たせて99）。 */
+    /** レベルの上限（90FでLv52が目標。余裕を持たせて99）。 */
     static final int MAX_LEVEL = 99;
     int playerHp = PLAYER_BASE_MAX_HP;
     /** 主人公の状態異常（バフ・デバフ共通定義。2026-12-13決定）。敵と共通の仕組み。 */
@@ -472,7 +472,7 @@ public class MallScreen implements Screen, InputProcessor {
     private static final double COMPLAINER_SHOUT_CHANCE = 0.35;
     private static final float COMPLAINER_SHOUT_DP_LOSS = 8f;
     private static final double COMPLAINER_SHOUT_CONFUSE_CHANCE = 0.40;
-    /** 上層敵（81–89F）固有スキル定数（Issue #387）。 */
+    /** 上層敵（81–90F）固有スキル定数（Issue #387）。 */
     static final int PETRIFY_GAZE_RANGE = 5;
     private static final double PETRIFY_GAZE_CHANCE = 0.45;
     private static final double CURSE_SLOW_CHANCE = 0.35;
@@ -4327,7 +4327,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (target.isBoss) {
             exp *= 5;
         }
-        // お金ドロップ（Q38・決定71：Phase 1。Issue #196 で10倍＋円表記。Issue #238 で 74F 狂った副店長に金庫ボーナス追加）。
+        // お金ドロップ（Q38・決定71：Phase 1。Issue #196 で10倍＋円表記。Issue #238 で 75F 狂った副店長に金庫ボーナス追加）。
         int gold = calculateEnemyGoldDrop(target.kind, target.isBoss, floorNumber, playRng.nextInt(3));
         playerGold += gold;
         recordTitleGoldGained(gold);
@@ -4340,10 +4340,10 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
-    /** 74F 狂った副店長（金庫イベント）撃破時の追加通貨ボーナス（Issue #238）。 */
+    /** 75F 狂った副店長（金庫イベント）撃破時の追加通貨ボーナス（Issue #238）。 */
     static final int MAD_ASSISTANT_MANAGER_VAULT_BONUS_GOLD = 10000;
 
-    /** 敵撃破時の獲得通貨量を計算する（74F 狂った副店長はセリフに合わせた多額ボーナスを加算）。 */
+    /** 敵撃破時の獲得通貨量を計算する（75F 狂った副店長はセリフに合わせた多額ボーナスを加算）。 */
     static int calculateEnemyGoldDrop(Enemy.Kind kind, boolean isBoss, int floorNumber, int rngRoll0To2) {
         int gold = (2 + floorNumber + rngRoll0To2) * 10;
         if (isBoss) {
@@ -15137,7 +15137,7 @@ public class MallScreen implements Screen, InputProcessor {
             // 中層：やや落ち着いた光
             return THEME_OVERLAY_MID;
         }
-        if (floorNumber <= 89) {
+        if (floorNumber <= 90) {
             // 上層：暗めで霧がかった感じ
             return THEME_OVERLAY_UPPER;
         }

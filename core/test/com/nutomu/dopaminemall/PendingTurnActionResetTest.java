@@ -181,7 +181,7 @@ public class PendingTurnActionResetTest {
     public void slipperyBossRoomStoryInterruptResetsPendingWalkForDpZeroAndRegen() {
         // ケース1: DP 0% での誤歩行ダメージ防止
         TestMallScreen screen = new TestMallScreen();
-        screen.floorNumber = 9;
+        screen.floorNumber = 10;
         screen.loadFloorWithSeed(20261225L);
         assertTrue(screen.floor.hasBossRoom);
         Enemy boss = null;
@@ -222,7 +222,7 @@ public class PendingTurnActionResetTest {
 
         // ケース2: DP > 0% での不正HP自然回復防止
         TestMallScreen screen2 = new TestMallScreen();
-        screen2.floorNumber = 9;
+        screen2.floorNumber = 10;
         screen2.loadFloorWithSeed(20261225L);
         Enemy boss2 = null;
         for (Enemy e : screen2.enemies) {

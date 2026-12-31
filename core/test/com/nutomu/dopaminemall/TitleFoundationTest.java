@@ -118,7 +118,7 @@ public class TitleFoundationTest {
         TitleStats st = withStats.titleStats();
         st.onRunStarted();
         st.onFloorEntered(10, 100f);
-        st.recordEnemyDefeated(9, true, 160f, false);
+        st.recordEnemyDefeated(10, true, 160f, false);
         st.recordGoldGained(10, 35000);
         for (int i = 0; i < 5; i++) {
             st.recordCustomShopUse();
@@ -133,7 +133,7 @@ public class TitleFoundationTest {
                 withStats.serializeTitleStats(),
                 withStats.serializeUnlockedTitleIds());
         assertEquals(10, restored.titleStats().maxFloorReached());
-        assertTrue(restored.titleStats().hasDefeatedBossFloor(9));
+        assertTrue(restored.titleStats().hasDefeatedBossFloor(10));
         assertEquals(35000L, restored.titleStats().lowerGold());
         assertEquals(5, restored.titleStats().customShopUses());
         assertEquals(5, restored.titleStats().resellerUses());
@@ -202,8 +202,8 @@ public class TitleFoundationTest {
         Encyclopedia enc = new Encyclopedia();
         TitleStats st = enc.titleStats();
 
-        // 1-5. 下層ボス撃破（9/19/29/44/49F）
-        int[] bossFloors = {9, 19, 29, 44, 49};
+        // 1-5. 下層ボス撃破（10/20/30/40/50F。称号IDは安定IDとして旧表記のまま）
+        int[] bossFloors = {10, 20, 30, 40, 50};
         Encyclopedia.Title[] bossTitles = {
                 Encyclopedia.Title.LOWER_BOSS_9F,
                 Encyclopedia.Title.LOWER_BOSS_19F,
@@ -355,7 +355,7 @@ public class TitleFoundationTest {
         Random alwaysHit = new FixedRandom(0.0);
 
         // --- 中層20 ---
-        int[] midBossFloors = {59, 64, 69, 74, 79};
+        int[] midBossFloors = {60, 65, 70, 75, 80}; // 称号IDは安定IDとして旧表記のまま
         Encyclopedia.Title[] midBossTitles = {
                 Encyclopedia.Title.MIDDLE_BOSS_59F,
                 Encyclopedia.Title.MIDDLE_BOSS_64F,
@@ -441,7 +441,7 @@ public class TitleFoundationTest {
         assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_DP200));
 
         assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_DP150_BOSS));
-        st.recordEnemyDefeated(59, true, 150f, false);
+        st.recordEnemyDefeated(60, true, 150f, false);
         assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_DP150_BOSS));
 
         assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.MIDDLE_NO_DAMAGE));
@@ -453,11 +453,11 @@ public class TitleFoundationTest {
         assertTrue("Upper enemy pool should have at least 5 kinds", enc.upperTotalKinds() >= 5);
 
         assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_84F));
-        st.recordEnemyDefeated(84, true, 100f, false);
+        st.recordEnemyDefeated(85, true, 100f, false);
         assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_84F));
 
         assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_89F));
-        st.recordEnemyDefeated(89, true, 100f, false);
+        st.recordEnemyDefeated(90, true, 100f, false);
         assertTrue(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_BOSS_89F));
 
         assertFalse(enc.isTitleUnlocked(Encyclopedia.Title.UPPER_FLOOR_85F));
@@ -653,7 +653,7 @@ public class TitleFoundationTest {
         for (int i = 0; i < dp150BossTargets.length; i++) {
             assertFalse(genEnc.isTitleUnlocked(dp150BossTitles[i]));
             while (gst.totalDp150BossKills() < dp150BossTargets[i]) {
-                gst.recordEnemyDefeated(9, true, 150f, false);
+                gst.recordEnemyDefeated(10, true, 150f, false);
             }
             assertTrue(genEnc.isTitleUnlocked(dp150BossTitles[i]));
         }
@@ -699,7 +699,7 @@ public class TitleFoundationTest {
             assertTrue(enc.isTitleUnlocked(distTitles[i]));
         }
 
-        // 2. 90F以遠 累計撃破
+        // 2. 90Fの先 累計撃破
         int[] killTargets = {10, 50, 100, 300, 500, 1000, 3000, 5000, 10000, 30000};
         Encyclopedia.Title[] killTitles = {
                 Encyclopedia.Title.INF_KILLS_10,
@@ -716,7 +716,7 @@ public class TitleFoundationTest {
         for (int i = 0; i < killTargets.length; i++) {
             assertFalse(enc.isTitleUnlocked(killTitles[i]));
             while (st.infiniteKills() < killTargets[i]) {
-                st.recordEnemyDefeated(90, false, 100f, false);
+                st.recordEnemyDefeated(91, false, 100f, false);
             }
             assertTrue(enc.isTitleUnlocked(killTitles[i]));
         }
@@ -758,7 +758,7 @@ public class TitleFoundationTest {
             assertTrue(enc.isTitleUnlocked(same5Titles[i]));
         }
 
-        // 4. 90F以遠 累計獲得金（30億円まで long オーバーフローなし）
+        // 4. 90Fの先 累計獲得金（30億円まで long オーバーフローなし）
         long[] goldTargets = {
                 100000L, 300000L, 1000000L, 3000000L, 10000000L,
                 30000000L, 100000000L, 300000000L, 1000000000L, 3000000000L
@@ -780,13 +780,13 @@ public class TitleFoundationTest {
             long diff = goldTargets[i] - st.infiniteGold();
             while (diff > 0L) {
                 int chunk = diff > 1_000_000_000L ? 1_000_000_000 : (int) diff;
-                st.recordGoldGained(90, chunk);
+                st.recordGoldGained(91, chunk);
                 diff -= chunk;
             }
             assertTrue(enc.isTitleUnlocked(goldTitles[i]));
         }
 
-        // 5. 90F以遠 DP200% / ノーダメージ突破 / 到達回数
+        // 5. 90Fの先 DP200% / ノーダメージ突破 / 到達回数
         int[] dpTargets = {1, 5, 10, 30, 50, 100, 300, 500, 1000, 3000};
         Encyclopedia.Title[] dpTitles = {
                 Encyclopedia.Title.INF_DP200_1,
@@ -803,7 +803,7 @@ public class TitleFoundationTest {
         for (int i = 0; i < dpTargets.length; i++) {
             assertFalse(enc.isTitleUnlocked(dpTitles[i]));
             while (st.infiniteDp200Count() < dpTargets[i]) {
-                st.recordDp200Reached(90);
+                st.recordDp200Reached(91);
             }
             assertTrue(enc.isTitleUnlocked(dpTitles[i]));
         }
@@ -838,8 +838,8 @@ public class TitleFoundationTest {
             assertFalse(enc.isTitleUnlocked(entryTitles[i]));
             while (st.infiniteNoDamageClears() < ndTargets[i]) {
                 st.onRunStarted();
-                st.onFloorEntered(90, 100f);
-                st.onFloorCleared(90, 100f);
+                st.onFloorEntered(91, 100f);
+                st.onFloorCleared(91, 100f);
             }
             assertTrue(enc.isTitleUnlocked(ndTitles[i]));
             assertTrue(enc.isTitleUnlocked(entryTitles[i]));
@@ -852,7 +852,7 @@ public class TitleFoundationTest {
                 java.nio.file.Files.readAllBytes(
                         java.nio.file.Paths.get("src/com/nutomu/dopaminemall/MallScreen.java")),
                 java.nio.charset.StandardCharsets.UTF_8);
-        assertTrue("MallScreen must call recordInfiniteDistance(floorNumber) on 90F+",
+        assertTrue("MallScreen must call recordInfiniteDistance(floorNumber) beyond 90F",
                 source.contains("recordInfiniteDistance(floorNumber)"));
     }
 }

@@ -24,8 +24,8 @@ class AssetDashboardTest(unittest.TestCase):
         self.assertEqual(by_key["EMPLOYEE"].min_floor, 21)
         self.assertEqual(by_key["EMPLOYEE"].max_floor, 60)
         self.assertEqual(by_key["ELITE_EMPLOYEE"].name, "エリート社員")
-        self.assertEqual(by_key["ELITE_EMPLOYEE"].boss_floor, 29)
-        self.assertEqual(by_key["MAD_ELITE_EMPLOYEE"].boss_floor, 69)
+        self.assertEqual(by_key["ELITE_EMPLOYEE"].boss_floor, 30)
+        self.assertEqual(by_key["MAD_ELITE_EMPLOYEE"].boss_floor, 70)
         _, lineup = dashboard.parse_ledger()
         missing = [n for n in lineup if n not in {e.name for e in enemies}]
         # 上層13種は Issue #387 で本実装済みのため、ラインアップ未実装ギャップは0件。
@@ -176,7 +176,7 @@ class AssetDashboardTest(unittest.TestCase):
         # モブ兼ボス（天使など）はモブ時配分・ボス時配分の2本バーと代表値注記を持つ
         self.assertIn("モブ時配分", page)
         self.assertIn("ボス時配分", page)
-        self.assertIn("84F（ボス時配分）：HP", page)
+        self.assertIn("85F（ボス時配分）：HP", page)
         # 正面のみの敵はダイアログトリガーを持たず状態タグで判別できる
         self.assertIn("旧絵・正面のみ", page)
         self.assertNotIn('data-anim="LION_GOD"', page)

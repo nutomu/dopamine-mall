@@ -138,8 +138,8 @@ public class Item {
         RIDERS_JACKET("ライダースジャケット", "RIDERS JKT", ']', Type.ARMOR, 0, 0, 0, 5, 60, 48, 0.15f, 0.15f, 0.18f),
         /** レザーコート：防御+6、濃い茶色、記号 ']'。80Fから出る。 */
         LEATHER_COAT("レザーコート", "LEATHER COAT", ']', Type.ARMOR, 0, 0, 0, 6, 80, 60, 0.35f, 0.22f, 0.15f),
-        /** プロテクター：防御+7、クリーム色、記号 ']'。89Fから出る。 */
-        PROTECTOR("プロテクター", "PROTECTOR", ']', Type.ARMOR, 0, 0, 0, 7, 89, 72, 0.9f, 0.85f, 0.7f),
+        /** プロテクター：防御+7、クリーム色、記号 ']'。90Fから出る。 */
+        PROTECTOR("プロテクター", "PROTECTOR", ']', Type.ARMOR, 0, 0, 0, 7, 90, 72, 0.9f, 0.85f, 0.7f),
         /** ダーツ：投げると向いている方向へ直線に10マス飛ぶ。黄色、記号 '-'。
          * 敵に当たるとプレイヤーの攻撃力でダメージ（シレン式）。当たっても外れても消える。 */
         DARTS("ダーツ", "DARTS", '-', Type.ARROW, 0, 0, 0, 0, 1, 10, 1.0f, 0.85f, 0.2f,
@@ -692,10 +692,10 @@ public class Item {
 
     /**
      * 階層に応じた劣化（値引きシール等）の1回あたり低下幅を返す（Issue #222）。
-     * 基本 -1（1〜60F）、上層 -2（61〜89F）、天界 -3（90F以上）。
+     * 基本 -1（1〜60F）、上層 -2（61〜90F）、90Fの先 -3。
      */
     public static int degradeStepForFloor(int floorNumber) {
-        if (floorNumber >= 90) {
+        if (floorNumber >= 91) {
             return 3;
         }
         if (floorNumber >= 61) {
@@ -797,7 +797,7 @@ public class Item {
     }
 
     /** フロア出現の R 上限 = min(100, 16 + 階数×1.2)。
-     * 1Fで17、10Fで28、29Fで50（打ち上げ花火が29Fボス前に出る）、
+     * 1Fで17、10Fで28、30Fで50（打ち上げ花火が30Fボス前に出る）、
      * 50Fで76、70Fで100。
      * フロアアイテム生成と敵ドロップの両方に適用する。 */
     public static double rarityCapForFloor(int floor) {

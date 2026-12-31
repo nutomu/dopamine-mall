@@ -9235,7 +9235,7 @@ final class MallOverlayRenderer {
      *   本文は #1c1c22。背景暗転は薄く（0.38）。
      * - 透過済みスプラッシュが未配置（またはアルファなし）の相手は、暗い矩形を描かず
      *   既存の正面スプライトへフォールバックする。透過版を配置すれば自動で切り替わる。
-     * - 89F 撃破後の風景プレースホルダは白バーの上側全面に描き、両立させる。
+     * - 90F 撃破後の風景プレースホルダは白バーの上側全面に描き、両立させる。
      * - 話者名は本文と同じ24pxフォント（ビットマップフォントの縮小描画はがくがくするため
      *   スケール変更はしない）。右下の送り表示は文字ヒントではなく点滅する「▼」三角。
      * - フェードは3場面：入場時は全体（白バー＋暗転＋立ち絵＋名前・本文）がフェードイン、
@@ -9333,7 +9333,7 @@ final class MallOverlayRenderer {
         shapes.setColor(0.02f, 0.02f, 0.05f, STORY_DIM_ALPHA * wholeAlpha);
         shapes.rect(viewLeft, viewBottom, MallScreen.VIEW_W, MallScreen.VIEW_H);
 
-        // 89F 撃破後：風景プレースホルダ（白バーの上側全面。アート差し替え前提のグラデーション）
+        // 90F 撃破後：風景プレースホルダ（白バーの上側全面。アート差し替え前提のグラデーション）
         if (event.heavenBackdrop) {
             float skyY = barY + STORY_BAR_H;
             float skyH = MallScreen.VIEW_H - STORY_BAR_H;

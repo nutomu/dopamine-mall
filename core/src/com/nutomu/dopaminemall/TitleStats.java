@@ -18,8 +18,8 @@ public final class TitleStats {
     public static final int MIDDLE_MIN_FLOOR = 51;
     public static final int MIDDLE_MAX_FLOOR = 80;
     public static final int UPPER_MIN_FLOOR = 81;
-    public static final int UPPER_MAX_FLOOR = 89;
-    public static final int INFINITE_MIN_FLOOR = 90;
+    public static final int UPPER_MAX_FLOOR = 90;
+    public static final int INFINITE_MIN_FLOOR = 91;
 
     public static final float DP_HIGH_THRESHOLD = 100f;
     public static final float DP_BOSS_THRESHOLD = 150f;
@@ -259,7 +259,7 @@ public final class TitleStats {
         }
     }
 
-    /** 90F以遠（無限平面）での入口からの到達距離を更新する。 */
+    /** 90Fの先（無限平面）での入口からの到達距離を更新する。 */
     public void recordInfiniteDistance(int distance) {
         if (distance > maxInfiniteDistance) {
             maxInfiniteDistance = distance;

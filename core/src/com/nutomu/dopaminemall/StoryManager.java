@@ -12,7 +12,7 @@ import java.util.Set;
  * ストーリー表示（ゲーム開始・ボス戦闘前掛け合い・ボス撃破後）のイベント定義と既読管理を担うクラス（Issue #169 / #238）。
  * - 既定では毎回表示し、設定「既読ストーリーをスキップ」（skipRead）が ON のときのみ既読イベントをスキップする。
  * - 既読状態・スキップ設定は Preferences（"dopamine-mall"）へ3プラットフォーム共通で永続化する。
- * - 複数行の掛け合い（戦闘前 2〜3 行、49F 店長撃破後 2 行。44F・74F は状況説明のナレーション行を含む）を 1 行ずつ送る状態を管理する。
+ * - 複数行の掛け合い（戦闘前 2〜3 行、50F 店長撃破後 2 行。40F・75F は状況説明のナレーション行を含む）を 1 行ずつ送る状態を管理する。
  * - OpenGL 非依存で単体テスト可能、かつ GWT 互換。
  */
 public final class StoryManager {
@@ -135,7 +135,7 @@ public final class StoryManager {
                 bossLine("story.speaker.archangel", "story.pre_boss_archangel.line1"),
                 heroLine("story.pre_boss_archangel.line2")),
 
-        // ボス撃破後（49F 店長のみ掛け合い 2 行、その他は主人公モノローグ 1 行）
+        // ボス撃破後（50F 店長のみ掛け合い 2 行、その他は主人公モノローグ 1 行）
         BOSS_PART_TIMER("boss_part_timer", Phase.POST_BATTLE, Enemy.Kind.PART_TIMER,
                 "splash/boss_part_timer.png", false,
                 heroLine("story.boss_part_timer.line1")),
@@ -182,7 +182,7 @@ public final class StoryManager {
         public final Enemy.Kind bossKind;
         /** 原案スプラッシュ画像の内部パス（未配置時は描画側で既存スプライトへフォールバック）。 */
         public final String splashPath;
-        /** 89F 撃破後の天界風景背景枠を表示するか。 */
+        /** 90F 撃破後の天界風景背景枠を表示するか。 */
         public final boolean heavenBackdrop;
         /** 表示するセリフ配列（1〜3行）。 */
         public final Line[] lines;
