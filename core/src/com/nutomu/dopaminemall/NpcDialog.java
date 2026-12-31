@@ -9,6 +9,8 @@ public final class NpcDialog {
 
     /** 完了時の一言台詞を完全不透明で保持する秒数（定数で調整可能）。 */
     public static final float DONE_HOLD_SECONDS = 1.6f;
+    /** 情報・取引結果文を完全不透明で保持する秒数（定数で調整可能、Issue #794）。 */
+    public static final float INFO_HOLD_SECONDS = 4.5f;
     /** 完了時の一言台詞がフェードアウトする秒数（定数で調整可能）。 */
     public static final float DONE_FADE_OUT_SECONDS = 0.25f;
 
@@ -72,6 +74,10 @@ public final class NpcDialog {
     private DepositNpc.NpcKind doneKind;
     private boolean doneReceptionist;
     private Stage doneStage;
+    private String doneCustomText;
+    private String[] donePages;
+    private int donePageIndex;
+    private float doneHoldSeconds = DONE_HOLD_SECONDS;
     private float doneElapsed;
 
     /**
@@ -144,6 +150,46 @@ public final class NpcDialog {
         return Localization.t(lineKeyFor(stage));
     }
 
+    /**
+     * 案内嬢のログ用メッセージ先頭にある話者プレフィックス（「受付嬢：」「Receptionist: 」）を
+     * 会話バー表示用に除去する（Issue #794）。話者名は会話バー上部ラベルで表示するため二重表記を防ぐ。
+     */
+    public static String stripReceptionistPrefix(String text) {
+        if (text == null) {
+            return "";
+        }
+        String trimmed = text;
+        if (trimmed.startsWith("受付嬢：")) {
+            return trimmed.substring("受付嬢：".length());
+        }
+        if (trimmed.startsWith("受付嬢:")) {
+            return trimmed.substring("受付嬢:".length()).trim();
+        }
+        if (trimmed.startsWith("Receptionist:")) {
+            return trimmed.substring("Receptionist:".length()).trim();
+        }
+        return trimmed;
+    }
+
+    /** 改行区切りで複数ページに分割する（空行は除外）。 */
+    private static String[] splitPages(String text) {
+        if (text == null || text.isEmpty()) {
+            return new String[]{""};
+        }
+        String[] raw = text.split("\\n");
+        java.util.List<String> list = new java.util.ArrayList<String>(raw.length);
+        for (int i = 0; i < raw.length; i++) {
+            String line = raw[i] != null ? raw[i].trim() : "";
+            if (!line.isEmpty()) {
+                list.add(line);
+            }
+        }
+        if (list.isEmpty()) {
+            return new String[]{text};
+        }
+        return list.toArray(new String[list.size()]);
+    }
+
     /** NPC種別に対応するスプラッシュアートのパスを返す（未定義種別は null）。 */
     public static String splashPathFor(DepositNpc.NpcKind kind) {
         if (kind == DepositNpc.NpcKind.BLACKSMITH) {
@@ -160,18 +206,29 @@ public final class NpcDialog {
         return DONE_HOLD_SECONDS + DONE_FADE_OUT_SECONDS;
     }
 
+    /** 指定した保持時間に対する表示総時間（保持＋フェードアウト）。 */
+    public static float totalDurationFor(float holdSeconds) {
+        return Math.max(0f, holdSeconds) + DONE_FADE_OUT_SECONDS;
+    }
+
     /** 経過時間に対する完了時一言のアルファ値（0..1）を計算する。 */
     public static float doneAlphaFor(float elapsedSeconds) {
+        return doneAlphaFor(elapsedSeconds, DONE_HOLD_SECONDS);
+    }
+
+    /** 経過時間と保持時間に対するアルファ値（0..1）を計算する（Issue #794）。 */
+    public static float doneAlphaFor(float elapsedSeconds, float holdSeconds) {
+        float safeHold = Math.max(0f, holdSeconds);
         if (elapsedSeconds < 0f) {
             return 1f;
         }
-        if (elapsedSeconds <= DONE_HOLD_SECONDS) {
+        if (elapsedSeconds <= safeHold) {
             return 1f;
         }
         if (DONE_FADE_OUT_SECONDS <= 0f) {
             return 0f;
         }
-        float fadeElapsed = elapsedSeconds - DONE_HOLD_SECONDS;
+        float fadeElapsed = elapsedSeconds - safeHold;
         if (fadeElapsed >= DONE_FADE_OUT_SECONDS) {
             return 0f;
         }
@@ -187,6 +244,26 @@ public final class NpcDialog {
         this.doneKind = kind;
         this.doneReceptionist = false;
         this.doneStage = stage;
+        this.doneCustomText = null;
+        this.donePages = null;
+        this.donePageIndex = 0;
+        this.doneHoldSeconds = DONE_HOLD_SECONDS;
+        this.doneElapsed = 0f;
+    }
+
+    /** 対面NPCの取引結果文など、ログ記録対象の本文を会話バーに長め保持で表示する（Issue #794）。 */
+    public void triggerInfo(DepositNpc.NpcKind kind, Stage stage, String text) {
+        if (kind == null || stage == null) {
+            clearDone();
+            return;
+        }
+        this.doneKind = kind;
+        this.doneReceptionist = false;
+        this.doneStage = stage;
+        this.doneCustomText = (text != null && !text.trim().isEmpty()) ? text : null;
+        this.donePages = this.doneCustomText != null ? splitPages(this.doneCustomText) : null;
+        this.donePageIndex = 0;
+        this.doneHoldSeconds = this.doneCustomText != null ? INFO_HOLD_SECONDS : DONE_HOLD_SECONDS;
         this.doneElapsed = 0f;
     }
 
@@ -199,18 +276,56 @@ public final class NpcDialog {
         this.doneKind = null;
         this.doneReceptionist = true;
         this.doneStage = stage;
+        this.doneCustomText = null;
+        this.donePages = null;
+        this.donePageIndex = 0;
+        this.doneHoldSeconds = DONE_HOLD_SECONDS;
         this.doneElapsed = 0f;
     }
 
-    /** 完了時の一言台詞タイマーを進める。 */
+    /** 案内所受付嬢のフロア情報本文を会話バーに長め保持で表示する（Issue #794）。 */
+    public void triggerReceptionistInfo(Stage stage, String text) {
+        if (stage == null) {
+            clearDone();
+            return;
+        }
+        this.doneKind = null;
+        this.doneReceptionist = true;
+        this.doneStage = stage;
+        this.doneCustomText = (text != null && !text.trim().isEmpty()) ? text : null;
+        this.donePages = this.doneCustomText != null ? splitPages(this.doneCustomText) : null;
+        this.donePageIndex = 0;
+        this.doneHoldSeconds = this.doneCustomText != null ? INFO_HOLD_SECONDS : DONE_HOLD_SECONDS;
+        this.doneElapsed = 0f;
+    }
+
+    /** 完了時の一言・情報台詞タイマーを進める。次ページがある間は自動で消さずページ保持する。 */
     public void update(float delta) {
         if ((doneKind == null && !doneReceptionist) || doneStage == null) {
             return;
         }
+        if (hasNextPage()) {
+            return;
+        }
         doneElapsed += Math.max(0f, delta);
-        if (doneElapsed >= doneTotalDuration()) {
+        if (doneElapsed >= totalDurationFor(doneHoldSeconds)) {
             clearDone();
         }
+    }
+
+    /** 複数ページの次ページが残っているか（Issue #794）。 */
+    public boolean hasNextPage() {
+        return donePages != null && donePageIndex + 1 < donePages.length;
+    }
+
+    /** 次ページへ進める（進めたら true）。最終ページなら false を返す。 */
+    public boolean advancePage() {
+        if (!hasNextPage()) {
+            return false;
+        }
+        donePageIndex++;
+        doneElapsed = 0f;
+        return true;
     }
 
     /** 完了時の一言台詞を即時消去する。 */
@@ -218,12 +333,21 @@ public final class NpcDialog {
         doneKind = null;
         doneReceptionist = false;
         doneStage = null;
+        doneCustomText = null;
+        donePages = null;
+        donePageIndex = 0;
+        doneHoldSeconds = DONE_HOLD_SECONDS;
         doneElapsed = 0f;
     }
 
     /** 完了時の一言台詞を表示中かどうか。 */
     public boolean isDoneShowing() {
         return (doneKind != null || doneReceptionist) && doneStage != null && doneAlpha() > 0f;
+    }
+
+    /** 情報・取引結果本文を表示中かどうか（Issue #794）。 */
+    public boolean isInfoShowing() {
+        return isDoneShowing() && doneCustomText != null;
     }
 
     public DepositNpc.NpcKind doneKind() {
@@ -238,10 +362,21 @@ public final class NpcDialog {
         return doneStage;
     }
 
+    /** 表示中の本文（カスタム本文があれば現在ページ、無ければ null で Stage の台詞を使う）。 */
+    public String doneTextOverride() {
+        if (donePages != null && donePageIndex >= 0 && donePageIndex < donePages.length) {
+            return donePages[donePageIndex];
+        }
+        return doneCustomText;
+    }
+
     public float doneAlpha() {
         if ((doneKind == null && !doneReceptionist) || doneStage == null) {
             return 0f;
         }
-        return doneAlphaFor(doneElapsed);
+        if (hasNextPage()) {
+            return 1f;
+        }
+        return doneAlphaFor(doneElapsed, doneHoldSeconds);
     }
 }

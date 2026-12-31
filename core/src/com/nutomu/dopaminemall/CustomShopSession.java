@@ -52,6 +52,7 @@ public final class CustomShopSession {
     private boolean[] effectMask = new boolean[0];
     private int effectCursor = 0;
     private NpcDialog.Stage lastDoneStage = null;
+    private String lastDoneText = null;
 
     private final List<Item> repairableScratch = new ArrayList<Item>();
 
@@ -69,12 +70,19 @@ public final class CustomShopSession {
         effectMask = new boolean[0];
         effectCursor = 0;
         lastDoneStage = null;
+        lastDoneText = null;
     }
 
     /** 魔改造・修理の完了後に入口メニューへ戻り、完了台詞を保持する（Issue #492）。 */
     public void returnToEntry(NpcDialog.Stage doneStage) {
+        returnToEntry(doneStage, null);
+    }
+
+    /** 魔改造・修理の完了後に入口メニューへ戻り、完了結果文を会話バーに保持する（Issue #794）。 */
+    public void returnToEntry(NpcDialog.Stage doneStage, String doneText) {
         reset();
         lastDoneStage = doneStage;
+        lastDoneText = (doneText != null && !doneText.trim().isEmpty()) ? doneText : null;
     }
 
     public Screen screen() {
@@ -89,6 +97,7 @@ public final class CustomShopSession {
         if (index >= 0 && index < ENTRY_OPTION_COUNT) {
             entryCursor = index;
             lastDoneStage = null;
+            lastDoneText = null;
         }
     }
 
@@ -161,8 +170,13 @@ public final class CustomShopSession {
         return lastDoneStage;
     }
 
+    public String lastDoneText() {
+        return lastDoneText;
+    }
+
     public void clearLastDoneStage() {
         lastDoneStage = null;
+        lastDoneText = null;
     }
 
     /** 魔改造4ステップの現在ステップ番号（1..4）。それ以外の画面では 0 を返す。 */
@@ -206,6 +220,7 @@ public final class CustomShopSession {
     /** 入口メニューから「魔改造する」へ遷移する。 */
     public void enterCustomize(List<Item> allItems) {
         lastDoneStage = null;
+        lastDoneText = null;
         screen = Screen.STEP1_BASE;
         baseIndex = -1;
         materialIndex = -1;
@@ -223,6 +238,7 @@ public final class CustomShopSession {
     /** 入口メニューから「修理する」へ遷移する。 */
     public void enterRepair(List<Item> allItems) {
         lastDoneStage = null;
+        lastDoneText = null;
         screen = Screen.REPAIR;
         collectRepairableItems(allItems);
         repairCursor = 0;
@@ -415,6 +431,7 @@ public final class CustomShopSession {
             case ENTRY:
                 entryCursor = (entryCursor + delta + ENTRY_OPTION_COUNT) % ENTRY_OPTION_COUNT;
                 lastDoneStage = null;
+                lastDoneText = null;
                 return true;
             case REPAIR: {
                 List<Item> repairable = collectRepairableItems(allItems);
@@ -506,6 +523,7 @@ public final class CustomShopSession {
             case REPAIR:
                 screen = Screen.ENTRY;
                 lastDoneStage = null;
+                lastDoneText = null;
                 return true;
             case ENTRY:
             default:

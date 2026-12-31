@@ -214,4 +214,73 @@ public class NpcDialogTest {
         assertTrue("Info desk menu top must stay inside top screen edge",
                 geom[1] <= MallScreen.VIEW_H);
     }
+
+    @Test
+    public void infoTextUsesLongerHoldAndStripsReceptionistPrefix() {
+        assertEquals("このフロアにはアイテムが残り3個あるよ。",
+                NpcDialog.stripReceptionistPrefix("受付嬢：このフロアにはアイテムが残り3個あるよ。"));
+        assertEquals("There are 3 items left on this floor.",
+                NpcDialog.stripReceptionistPrefix("Receptionist: There are 3 items left on this floor."));
+        assertEquals("転売ヤーに剣をあずけた。",
+                NpcDialog.stripReceptionistPrefix("転売ヤーに剣をあずけた。"));
+
+        NpcDialog dialog = new NpcDialog();
+        String msg = "このフロアにはアイテムが残り3個あるよ。";
+        dialog.triggerReceptionistInfo(NpcDialog.Stage.RECEPTION_INFO, msg);
+        assertTrue(dialog.isDoneShowing());
+        assertTrue(dialog.isInfoShowing());
+        assertEquals(msg, dialog.doneTextOverride());
+
+        // 一言の保持時間（1.6s）を過ぎても情報文は不透明のまま保持される
+        dialog.update(NpcDialog.DONE_HOLD_SECONDS + 0.5f);
+        assertTrue(dialog.isInfoShowing());
+        assertEquals(1f, dialog.doneAlpha(), 0.0001f);
+
+        // INFO_HOLD_SECONDS + フェード時間経過で自動消去
+        dialog.update(NpcDialog.INFO_HOLD_SECONDS + NpcDialog.DONE_FADE_OUT_SECONDS);
+        assertFalse(dialog.isDoneShowing());
+        assertFalse(dialog.isInfoShowing());
+        assertNull(dialog.doneTextOverride());
+    }
+
+    @Test
+    public void multilineInfoHoldsUntilAdvancedThenFades() {
+        NpcDialog dialog = new NpcDialog();
+        dialog.triggerReceptionistInfo(NpcDialog.Stage.RECEPTION_INFO, "1行目\n2行目");
+        assertTrue(dialog.hasNextPage());
+        assertEquals("1行目", dialog.doneTextOverride());
+
+        // 次ページがある間は時間経過で消えず保持される
+        dialog.update(NpcDialog.INFO_HOLD_SECONDS + 10f);
+        assertTrue(dialog.isInfoShowing());
+        assertEquals(1f, dialog.doneAlpha(), 0.0001f);
+        assertEquals("1行目", dialog.doneTextOverride());
+
+        // 次ページへ進めると2行目が表示され、その後タイマーで消去される
+        assertTrue(dialog.advancePage());
+        assertFalse(dialog.hasNextPage());
+        assertEquals("2行目", dialog.doneTextOverride());
+        assertFalse(dialog.advancePage());
+
+        dialog.update(NpcDialog.totalDurationFor(NpcDialog.INFO_HOLD_SECONDS));
+        assertFalse(dialog.isDoneShowing());
+    }
+
+    @Test
+    public void customShopSessionPreservesAndClearsDoneResultText() {
+        CustomShopSession session = new CustomShopSession();
+        session.returnToEntry(NpcDialog.Stage.CUSTOM_DONE, "カスタム結果全文");
+        assertEquals(NpcDialog.Stage.CUSTOM_DONE, session.lastDoneStage());
+        assertEquals("カスタム結果全文", session.lastDoneText());
+
+        session.setEntryCursor(CustomShopSession.ENTRY_REPAIR);
+        assertNull(session.lastDoneStage());
+        assertNull(session.lastDoneText());
+
+        session.returnToEntry(NpcDialog.Stage.CUSTOM_REPAIR_DONE, "修理結果全文");
+        assertEquals("修理結果全文", session.lastDoneText());
+        session.clearLastDoneStage();
+        assertNull(session.lastDoneStage());
+        assertNull(session.lastDoneText());
+    }
 }
