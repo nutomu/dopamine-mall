@@ -2321,9 +2321,7 @@ public class MallScreen implements Screen, InputProcessor {
     private boolean confirmInfoDeskMenu() {
         showInfoDeskMenu = false;
         if (infoDeskMenuIndex == 0) {
-            boolean ok = executeInfoDeskFloorInfo();
-            npcDialog.triggerReceptionistDone(NpcDialog.Stage.RECEPTION_INFO);
-            return ok;
+            return executeInfoDeskFloorInfo();
         }
         if (infoDeskMenuIndex == 1) {
             boolean ok = executeInfoDeskBroadcast();
@@ -2357,7 +2355,10 @@ public class MallScreen implements Screen, InputProcessor {
         String msg = infoDeskNpc.nextFloorInfoMessage(
                 remainingItems, remainingEnemies, hasTrader, hasCustomShop,
                 compassName(offset[0], offset[1]), dist);
-        setMessage(msg);
+        // Issue #794: 案内嬢のフロア情報は会話バーへ本文を表示し、通常メッセージには重複させずログへ1回だけ残す
+        logNpcInfoOnce(msg);
+        npcDialog.triggerReceptionistInfo(NpcDialog.Stage.RECEPTION_INFO,
+                NpcDialog.stripReceptionistPrefix(msg));
         sfx.playSelect();
         recordEvent("info_desk");
         bufferedMoves.clear();
@@ -2588,18 +2589,18 @@ public class MallScreen implements Screen, InputProcessor {
         String fxSummary = CustomShop.formatEffectList(res.keptEffects);
         String afterEnhStr = Item.formatEnhanceSigned(res.afterEnhance);
         NpcDialog.Stage doneStage = NpcDialog.stageForCustomDone(res.enhanceBonusTier);
-        customShop.returnToEntry(doneStage);
-        if (res.addedComboBonusPercent > 0) {
-            setMessage(Localization.t("custom.done_overflow",
-                    res.customizedBase.kind.label(), res.consumedMaterialName,
-                    Localization.formatCurrency(res.feePaid),
-                    afterEnhStr, res.totalComboBonusPercent, fxSummary));
-        } else {
-            setMessage(Localization.t("custom.done",
-                    res.customizedBase.kind.label(), res.consumedMaterialName,
-                    Localization.formatCurrency(res.feePaid),
-                    afterEnhStr, fxSummary));
-        }
+        String doneMsg = res.addedComboBonusPercent > 0
+                ? Localization.t("custom.done_overflow",
+                        res.customizedBase.kind.label(), res.consumedMaterialName,
+                        Localization.formatCurrency(res.feePaid),
+                        afterEnhStr, res.totalComboBonusPercent, fxSummary)
+                : Localization.t("custom.done",
+                        res.customizedBase.kind.label(), res.consumedMaterialName,
+                        Localization.formatCurrency(res.feePaid),
+                        afterEnhStr, fxSummary);
+        // Issue #794: カスタム屋の結果文は会話バー表示＋ログ1件のみ（通常メッセージへ重複表示しない）
+        customShop.returnToEntry(doneStage, doneMsg);
+        logNpcInfoOnce(doneMsg);
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("custom_shop");
         {
@@ -2633,11 +2634,14 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         playerGold -= res.feePaid;
-        customShop.returnToEntry(NpcDialog.Stage.CUSTOM_REPAIR_DONE);
-        setImportantMessage(Localization.t("custom.repair_done",
+        String repairMsg = Localization.t("custom.repair_done",
                 target.kind.label(),
                 Item.formatEnhanceSigned(res.beforeEnhance),
-                Localization.formatCurrency(res.feePaid)));
+                Localization.formatCurrency(res.feePaid));
+        // Issue #794: 修理結果文は会話バー表示＋重要ログ1件のみ（通常メッセージへ重複表示しない）
+        customShop.returnToEntry(NpcDialog.Stage.CUSTOM_REPAIR_DONE, repairMsg);
+        logNpcInfoOnce(repairMsg, NotificationBanner.IMPORTANT_R,
+                NotificationBanner.IMPORTANT_G, NotificationBanner.IMPORTANT_B);
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("custom_repair");
         return true;
@@ -2840,12 +2844,18 @@ public class MallScreen implements Screen, InputProcessor {
         if (target != null && !DepositNpc.containsIdentity(items, target)) {
             DepositNpc.removeByIdentity(inventory, target);
         }
-        if (npcKind == DepositNpc.NpcKind.TRADER) {
-            npcDialog.triggerDone(npcKind, NpcDialog.Stage.TRADER_DEPOSIT_DONE);
-        }
         String msgKey = npcKind == DepositNpc.NpcKind.BLACKSMITH
                 ? "npc.deposited_blacksmith" : "npc.deposited_trader";
-        setMessage(Localization.t(msgKey, DepositNpc.formatItemName(res.order.depositedItem), Localization.formatCurrency(res.feePaid)));
+        String depositMsg = Localization.t(msgKey,
+                DepositNpc.formatItemName(res.order.depositedItem),
+                Localization.formatCurrency(res.feePaid));
+        if (npcKind == DepositNpc.NpcKind.TRADER) {
+            // Issue #794: 転売ヤーの結果文は会話バー表示＋ログ1件のみ
+            logNpcInfoOnce(depositMsg);
+            npcDialog.triggerInfo(npcKind, NpcDialog.Stage.TRADER_DEPOSIT_DONE, depositMsg);
+        } else {
+            setMessage(depositMsg);
+        }
         sfx.playSelect();
         recordEvent("npc_deposit");
         if (npcKind == DepositNpc.NpcKind.TRADER) {
@@ -2898,16 +2908,16 @@ public class MallScreen implements Screen, InputProcessor {
         }
         recordItemAcquired(res.receivedItem.kind);
         recordRecentActivity(res.receivedItem.kind, "picked");
-        if (npcKind == DepositNpc.NpcKind.TRADER) {
-            npcDialog.triggerDone(npcKind, NpcDialog.Stage.TRADER_CLAIM_DONE);
-        }
         if (npcKind == DepositNpc.NpcKind.BLACKSMITH) {
             setMessage(Localization.t("npc.claimed_blacksmith",
                     DepositNpc.formatItemName(res.receivedItem)));
         } else {
-            setMessage(Localization.t("npc.claimed_trader",
+            // Issue #794: 転売ヤーの受取結果文は会話バー表示＋ログ1件のみ
+            String claimMsg = Localization.t("npc.claimed_trader",
                     DepositNpc.formatItemName(res.receivedItem),
-                    res.order.formatTradeHistory()));
+                    res.order.formatTradeHistory());
+            logNpcInfoOnce(claimMsg);
+            npcDialog.triggerInfo(npcKind, NpcDialog.Stage.TRADER_CLAIM_DONE, claimMsg);
         }
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("npc_claim");
@@ -6349,6 +6359,20 @@ public class MallScreen implements Screen, InputProcessor {
             message = text;
             messageLog.add(floorNumber, text, r, g, b);
         }
+    }
+
+    /** 対面NPCの情報・結果文を通常メッセージバナーへ重複表示せずログへ1回だけ記録する（Issue #794）。 */
+    private void logNpcInfoOnce(String text) {
+        logNpcInfoOnce(text, NotificationBanner.NORMAL_R,
+                NotificationBanner.NORMAL_G, NotificationBanner.NORMAL_B);
+    }
+
+    /** 色指定で対面NPCの情報・結果文をログへ1回だけ記録する（Issue #794）。 */
+    private void logNpcInfoOnce(String text, float r, float g, float b) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        messageLog.add(floorNumber, text, r, g, b);
     }
 
     /** 下部バナー表示中のメッセージのみ消す（階遷移時。ログ履歴は保持する。Issue #177）。 */
@@ -11720,7 +11744,11 @@ public class MallScreen implements Screen, InputProcessor {
             NpcDialog.Stage dialogStage = activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH
                     ? NpcDialog.resolveCustomShopStage(customShop.screen(), customShop.lastDoneStage())
                     : NpcDialog.resolveMenuStage(activeNpc.kind, activeNpc.returning, 0, false);
-            overlayRenderer.drawNpcDialogBar(activeNpc.kind, dialogStage, sprites, true, 1f);
+            String dialogOverride = (activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH
+                    && customShop.screen() == CustomShopSession.Screen.ENTRY)
+                    ? customShop.lastDoneText()
+                    : null;
+            overlayRenderer.drawNpcDialogBar(activeNpc.kind, dialogStage, dialogOverride, sprites, true, 1f);
             FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
             if (activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH) {
                 overlayRenderer.drawCustomShopMenu(inventory, equippedWeapon, equippedArmor,
@@ -11743,10 +11771,11 @@ public class MallScreen implements Screen, InputProcessor {
                 showInventory, showSkills, showHelp, showLog, showStairsConfirm)) {
             if (npcDialog.isDoneReceptionist()) {
                 overlayRenderer.drawReceptionistDialogBar(
-                        npcDialog.doneStage(), sprites, false, npcDialog.doneAlpha());
+                        npcDialog.doneStage(), npcDialog.doneTextOverride(), sprites, false, npcDialog.doneAlpha());
             } else {
                 overlayRenderer.drawNpcDialogBar(
-                        npcDialog.doneKind(), npcDialog.doneStage(), sprites, false, npcDialog.doneAlpha());
+                        npcDialog.doneKind(), npcDialog.doneStage(), npcDialog.doneTextOverride(),
+                        sprites, false, npcDialog.doneAlpha());
             }
         }
         if (showEncyclopedia) {

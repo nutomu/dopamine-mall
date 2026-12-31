@@ -2268,6 +2268,7 @@ final class MallOverlayRenderer {
         private BitmapFont bodyFont;
         private DepositNpc.NpcKind kind;
         private NpcDialog.Stage stage;
+        private String textOverride;
         private float textW;
         String speakerLabel = "";
         final GlyphLayout bodyLayout = new GlyphLayout();
@@ -2275,11 +2276,21 @@ final class MallOverlayRenderer {
         void update(Localization.Language currentLang, BitmapFont currentBodyFont,
                     DepositNpc.NpcKind currentKind, NpcDialog.Stage currentStage,
                     float currentTextW, NpcDialogBodyMeasurer measurer) {
+            update(currentLang, currentBodyFont, currentKind, currentStage, null, currentTextW, measurer);
+        }
+
+        void update(Localization.Language currentLang, BitmapFont currentBodyFont,
+                    DepositNpc.NpcKind currentKind, NpcDialog.Stage currentStage,
+                    String currentTextOverride, float currentTextW, NpcDialogBodyMeasurer measurer) {
+            boolean sameOverride = currentTextOverride == null
+                    ? textOverride == null
+                    : currentTextOverride.equals(textOverride);
             if (valid
                     && currentLang == lang
                     && currentBodyFont == bodyFont
                     && currentKind == kind
                     && currentStage == stage
+                    && sameOverride
                     && Float.compare(currentTextW, textW) == 0) {
                 return;
             }
@@ -2287,11 +2298,15 @@ final class MallOverlayRenderer {
             bodyFont = currentBodyFont;
             kind = currentKind;
             stage = currentStage;
+            textOverride = currentTextOverride;
             textW = currentTextW;
             speakerLabel = currentKind != null
                     ? currentKind.label()
                     : Localization.t("npc.receptionist_name");
-            measurer.measure(bodyLayout, NpcDialog.textFor(currentStage), currentTextW);
+            String bodyText = currentTextOverride != null
+                    ? currentTextOverride
+                    : NpcDialog.textFor(currentStage);
+            measurer.measure(bodyLayout, bodyText, currentTextW);
             valid = true;
         }
     }
@@ -6882,10 +6897,16 @@ final class MallOverlayRenderer {
      */
     void drawNpcDialogBar(DepositNpc.NpcKind kind, NpcDialog.Stage stage,
                           Sprites sprites, boolean dimBackdrop, float alpha) {
+        drawNpcDialogBar(kind, stage, null, sprites, dimBackdrop, alpha);
+    }
+
+    /** 本文上書き付きのNPC会話バー描画（Issue #794）。 */
+    void drawNpcDialogBar(DepositNpc.NpcKind kind, NpcDialog.Stage stage, String textOverride,
+                          Sprites sprites, boolean dimBackdrop, float alpha) {
         if (kind == null || stage == null || alpha <= 0.001f) {
             return;
         }
-        drawNpcDialogBarInternal(kind, NpcDialog.splashPathFor(kind), stage, sprites, dimBackdrop, alpha);
+        drawNpcDialogBarInternal(kind, NpcDialog.splashPathFor(kind), stage, textOverride, sprites, dimBackdrop, alpha);
     }
 
     /**
@@ -6893,14 +6914,20 @@ final class MallOverlayRenderer {
      */
     void drawReceptionistDialogBar(NpcDialog.Stage stage,
                                    Sprites sprites, boolean dimBackdrop, float alpha) {
+        drawReceptionistDialogBar(stage, null, sprites, dimBackdrop, alpha);
+    }
+
+    /** 本文上書き付きの案内所受付嬢会話バー描画（Issue #794）。 */
+    void drawReceptionistDialogBar(NpcDialog.Stage stage, String textOverride,
+                                   Sprites sprites, boolean dimBackdrop, float alpha) {
         if (stage == null || alpha <= 0.001f) {
             return;
         }
-        drawNpcDialogBarInternal(null, NpcDialog.RECEPTIONIST_SPLASH_PATH, stage, sprites, dimBackdrop, alpha);
+        drawNpcDialogBarInternal(null, NpcDialog.RECEPTIONIST_SPLASH_PATH, stage, textOverride, sprites, dimBackdrop, alpha);
     }
 
     private void drawNpcDialogBarInternal(DepositNpc.NpcKind kind, String splashPath,
-                                          NpcDialog.Stage stage, Sprites sprites,
+                                          NpcDialog.Stage stage, String textOverride, Sprites sprites,
                                           boolean dimBackdrop, float alpha) {
         float clampedAlpha = Math.max(0f, Math.min(1f, alpha));
         float viewLeft = camera.position.x - MallScreen.VIEW_W / 2f;
@@ -6946,7 +6973,7 @@ final class MallOverlayRenderer {
         float textW = MallScreen.VIEW_W - NPC_DIALOG_TEXT_X - NPC_DIALOG_TEXT_RIGHT_PAD;
         float speakerY = barY + NPC_DIALOG_BAR_H - NPC_DIALOG_NAME_BASELINE_FROM_BAR_TOP;
         BitmapFont bodyFont = Fonts.hudFont;
-        npcDialogBarCache.update(Localization.getLanguage(), bodyFont, kind, stage, textW,
+        npcDialogBarCache.update(Localization.getLanguage(), bodyFont, kind, stage, textOverride, textW,
                 (target, text, wrapW) -> target.setText(bodyFont, text,
                         NPC_DIALOG_BODY_BASE_COLOR, wrapW,
                         com.badlogic.gdx.utils.Align.left, true));
