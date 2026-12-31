@@ -299,15 +299,18 @@ public final class NpcDialog {
         this.doneElapsed = 0f;
     }
 
-    /** 完了時の一言・情報台詞タイマーを進める。次ページがある間は自動で消さずページ保持する。 */
+    /** 完了時の一言・情報台詞タイマーを進める。次ページがある間は保持時間経過で自動ページ送りする。 */
     public void update(float delta) {
         if ((doneKind == null && !doneReceptionist) || doneStage == null) {
             return;
         }
+        doneElapsed += Math.max(0f, delta);
         if (hasNextPage()) {
+            if (doneElapsed >= doneHoldSeconds) {
+                advancePage();
+            }
             return;
         }
-        doneElapsed += Math.max(0f, delta);
         if (doneElapsed >= totalDurationFor(doneHoldSeconds)) {
             clearDone();
         }

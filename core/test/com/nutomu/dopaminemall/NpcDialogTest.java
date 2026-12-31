@@ -244,24 +244,36 @@ public class NpcDialogTest {
     }
 
     @Test
-    public void multilineInfoHoldsUntilAdvancedThenFades() {
+    public void multilineInfoAutoAdvancesAfterHoldAndSupportsManualAdvance() {
         NpcDialog dialog = new NpcDialog();
         dialog.triggerReceptionistInfo(NpcDialog.Stage.RECEPTION_INFO, "1行目\n2行目");
         assertTrue(dialog.hasNextPage());
         assertEquals("1行目", dialog.doneTextOverride());
 
-        // 次ページがある間は時間経過で消えず保持される
-        dialog.update(NpcDialog.INFO_HOLD_SECONDS + 10f);
+        // 保持時間未満は1ページ目を不透明のまま保持する
+        dialog.update(NpcDialog.INFO_HOLD_SECONDS - 0.1f);
         assertTrue(dialog.isInfoShowing());
         assertEquals(1f, dialog.doneAlpha(), 0.0001f);
         assertEquals("1行目", dialog.doneTextOverride());
+        assertTrue(dialog.hasNextPage());
 
-        // 次ページへ進めると2行目が表示され、その後タイマーで消去される
-        assertTrue(dialog.advancePage());
+        // 保持時間経過で自動的に2ページ目へ進む（大スパイクでも1ページずつ送って読み飛ばしを防ぐ）
+        dialog.update(10f);
+        assertTrue(dialog.isInfoShowing());
+        assertEquals(1f, dialog.doneAlpha(), 0.0001f);
         assertFalse(dialog.hasNextPage());
         assertEquals("2行目", dialog.doneTextOverride());
         assertFalse(dialog.advancePage());
 
+        // 最終ページは保持時間＋フェードアウト経過で消去される
+        dialog.update(NpcDialog.totalDurationFor(NpcDialog.INFO_HOLD_SECONDS));
+        assertFalse(dialog.isDoneShowing());
+
+        // 手動 advancePage() による即送りも動作する
+        dialog.triggerReceptionistInfo(NpcDialog.Stage.RECEPTION_INFO, "A行\nB行");
+        assertTrue(dialog.advancePage());
+        assertFalse(dialog.hasNextPage());
+        assertEquals("B行", dialog.doneTextOverride());
         dialog.update(NpcDialog.totalDurationFor(NpcDialog.INFO_HOLD_SECONDS));
         assertFalse(dialog.isDoneShowing());
     }
