@@ -134,7 +134,7 @@ public class StoryManagerTest {
             assertNotNull("Pre-battle story event should exist for boss " + kind, pre);
             assertTrue("Pre-battle event should be face-off for " + kind, pre.isFaceOff());
             // 40F・75F は状況説明のナレーション行を含む3行、その他は掛け合い2行
-            int expectedPreLines = (floor == 44 || floor == 74) ? 3 : 2;
+            int expectedPreLines = (floor == 40 || floor == 75) ? 3 : 2;
             assertEquals("Pre-battle line count for " + kind, expectedPreLines, pre.lineCount());
             assertTrue("Duplicate pre-battle event for floor " + floor, preSeen.add(pre));
 
@@ -219,11 +219,11 @@ public class StoryManagerTest {
     }
 
     @Test
-    public void madAssistantManager74fDropsGenerousVaultBonusGold() {
-        int normalBossGold = MallScreen.calculateEnemyGoldDrop(Enemy.Kind.MAD_MANAGER, true, 74, 0);
-        int madAsstGold = MallScreen.calculateEnemyGoldDrop(Enemy.Kind.MAD_ASSISTANT_MANAGER, true, 74, 0);
+    public void madAssistantManager75fDropsGenerousVaultBonusGold() {
+        int normalBossGold = MallScreen.calculateEnemyGoldDrop(Enemy.Kind.MAD_MANAGER, true, 75, 0);
+        int madAsstGold = MallScreen.calculateEnemyGoldDrop(Enemy.Kind.MAD_ASSISTANT_MANAGER, true, 75, 0);
         assertEquals(normalBossGold + MallScreen.MAD_ASSISTANT_MANAGER_VAULT_BONUS_GOLD, madAsstGold);
-        assertTrue("74F Mad Assistant Manager should drop >= 10000 bonus gold",
+        assertTrue("75F Mad Assistant Manager should drop >= 10000 bonus gold",
                 MallScreen.MAD_ASSISTANT_MANAGER_VAULT_BONUS_GOLD >= 10000);
     }
 

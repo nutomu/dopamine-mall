@@ -23,7 +23,7 @@ import static org.junit.Assert.assertTrue;
 public class BossFloorExitLockTest {
 
     private static final int[] ALL_BOSS_FLOORS = {
-            9, 19, 29, 44, 49, 59, 64, 69, 74, 79, 84, 89
+            10, 20, 30, 40, 50, 60, 65, 70, 75, 80, 85, 90
     };
 
     @Test

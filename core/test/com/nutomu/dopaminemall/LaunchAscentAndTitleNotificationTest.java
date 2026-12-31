@@ -13,7 +13,7 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * Issue #467 回帰テスト:
- * 1. 跳ね上げ床（{@code LAUNCH}）昇階時に、境界フロア（50F→51F / 80F→81F / 89F→90F）で
+ * 1. 跳ね上げ床（{@code LAUNCH}）昇階時に、境界フロア（50F→51F / 80F→81F / 90F→91F）で
  *    {@code addDopamine(DOPAMINE_PER_FLOOR)} が {@code floorNumber++} より先に実行され、
  *    DP200% 到達が突破前の階層帯へ正しく帰属すること。
  * 2. {@code syncAndSaveTitleProgress()} が {@code setImportantMessage()}（金色強調・重要文保護）を
@@ -59,18 +59,18 @@ public class LaunchAscentAndTitleNotificationTest {
     }
 
     @Test
-    public void launchBoundaryFloor89To90DoesNotMisattributeToInfiniteTier() {
+    public void launchBoundaryFloor90To91DoesNotMisattributeToUpperTier() {
         TitleStats stats = new TitleStats();
         stats.onRunStarted();
         float startDp = 180f;
-        stats.onFloorEntered(89, startDp);
+        stats.onFloorEntered(90, startDp);
 
-        stats.onFloorCleared(89, startDp);
+        stats.onFloorCleared(90, startDp);
         float nextDp = GameRules.clampDopamine(startDp, MallScreen.DOPAMINE_PER_FLOOR);
-        stats.onDopamineChanged(89, nextDp);
-        stats.onFloorEntered(90, nextDp);
+        stats.onDopamineChanged(90, nextDp);
+        stats.onFloorEntered(91, nextDp);
 
-        assertEquals("89F突破時のDP200%は無限階層カウンタへ誤加算されないこと", 0, stats.infiniteDp200Count());
+        assertEquals("90F突破時のDP200%は無限階層カウンタへ誤加算されないこと", 0, stats.infiniteDp200Count());
         assertEquals("累計DP200%カウンタには加算されること", 1, stats.totalDp200Count());
     }
 

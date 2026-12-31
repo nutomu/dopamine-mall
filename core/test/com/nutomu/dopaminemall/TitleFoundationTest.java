@@ -202,7 +202,7 @@ public class TitleFoundationTest {
         Encyclopedia enc = new Encyclopedia();
         TitleStats st = enc.titleStats();
 
-        // 1-5. 下層ボス撃破（9/19/29/44/49F）
+        // 1-5. 下層ボス撃破（10/20/30/40/50F。称号IDは安定IDとして旧表記のまま）
         int[] bossFloors = {10, 20, 30, 40, 50};
         Encyclopedia.Title[] bossTitles = {
                 Encyclopedia.Title.LOWER_BOSS_9F,
@@ -355,7 +355,7 @@ public class TitleFoundationTest {
         Random alwaysHit = new FixedRandom(0.0);
 
         // --- 中層20 ---
-        int[] midBossFloors = {59, 64, 69, 74, 79};
+        int[] midBossFloors = {60, 65, 70, 75, 80}; // 称号IDは安定IDとして旧表記のまま
         Encyclopedia.Title[] midBossTitles = {
                 Encyclopedia.Title.MIDDLE_BOSS_59F,
                 Encyclopedia.Title.MIDDLE_BOSS_64F,

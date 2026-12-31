@@ -43,23 +43,23 @@ public class EnemyBudgetTest {
 
     @Test
     public void historicalBossInversionsAreResolved() {
-        // 44F 副店長（中ボス） < 49F 店長（大ボス）
-        Enemy sub44 = new Enemy(Enemy.Kind.ASSISTANT_MANAGER, 0, 0, 44, Enemy.BossRank.MID);
-        Enemy mgr49 = new Enemy(Enemy.Kind.MANAGER, 0, 0, 49, Enemy.BossRank.MAJOR);
-        assertTrue("49F Manager HP > 44F Assistant Manager HP", mgr49.maxHp > sub44.maxHp);
-        assertTrue("49F Manager ATK > 44F Assistant Manager ATK", mgr49.attack > sub44.attack);
+        // 40F 副店長（中ボス） < 50F 店長（大ボス）
+        Enemy sub40 = new Enemy(Enemy.Kind.ASSISTANT_MANAGER, 0, 0, 40, Enemy.BossRank.MID);
+        Enemy mgr50 = new Enemy(Enemy.Kind.MANAGER, 0, 0, 50, Enemy.BossRank.MAJOR);
+        assertTrue("50F Manager HP > 40F Assistant Manager HP", mgr50.maxHp > sub40.maxHp);
+        assertTrue("50F Manager ATK > 40F Assistant Manager ATK", mgr50.attack > sub40.attack);
 
-        // 74F 狂った副店長（中ボス） < 79F 狂った店長（大ボス）
-        Enemy madSub74 = new Enemy(Enemy.Kind.MAD_ASSISTANT_MANAGER, 0, 0, 74, Enemy.BossRank.MID);
-        Enemy madMgr79 = new Enemy(Enemy.Kind.MAD_MANAGER, 0, 0, 79, Enemy.BossRank.MAJOR);
-        assertTrue("79F Mad Manager HP > 74F Mad Assistant Manager HP", madMgr79.maxHp > madSub74.maxHp);
-        assertTrue("79F Mad Manager ATK > 74F Mad Assistant Manager ATK", madMgr79.attack > madSub74.attack);
+        // 75F 狂った副店長（中ボス） < 80F 狂った店長（大ボス）
+        Enemy madSub75 = new Enemy(Enemy.Kind.MAD_ASSISTANT_MANAGER, 0, 0, 75, Enemy.BossRank.MID);
+        Enemy madMgr80 = new Enemy(Enemy.Kind.MAD_MANAGER, 0, 0, 80, Enemy.BossRank.MAJOR);
+        assertTrue("80F Mad Manager HP > 75F Mad Assistant Manager HP", madMgr80.maxHp > madSub75.maxHp);
+        assertTrue("80F Mad Manager ATK > 75F Mad Assistant Manager ATK", madMgr80.attack > madSub75.attack);
 
-        // 84F 天使（中ボス） < 89F 大天使（大ボス）
-        Enemy angel84 = new Enemy(Enemy.Kind.ANGEL, 0, 0, 84, Enemy.BossRank.MID);
-        Enemy archangel89 = new Enemy(Enemy.Kind.ARCHANGEL, 0, 0, 89, Enemy.BossRank.MAJOR);
-        assertTrue("89F Archangel HP > 84F Angel HP", archangel89.maxHp > angel84.maxHp);
-        assertTrue("89F Archangel ATK > 84F Angel ATK", archangel89.attack > angel84.attack);
+        // 85F 天使（中ボス） < 90F 大天使（大ボス）
+        Enemy angel85 = new Enemy(Enemy.Kind.ANGEL, 0, 0, 85, Enemy.BossRank.MID);
+        Enemy archangel90 = new Enemy(Enemy.Kind.ARCHANGEL, 0, 0, 90, Enemy.BossRank.MAJOR);
+        assertTrue("90F Archangel HP > 85F Angel HP", archangel90.maxHp > angel85.maxHp);
+        assertTrue("90F Archangel ATK > 85F Angel ATK", archangel90.attack > angel85.attack);
     }
 
     @Test
