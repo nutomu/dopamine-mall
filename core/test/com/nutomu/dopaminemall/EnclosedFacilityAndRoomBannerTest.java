@@ -34,7 +34,8 @@ public class EnclosedFacilityAndRoomBannerTest {
             int[][] dist = f.distancesFrom(f.startX, f.startY);
             for (int x = 0; x < f.w; x++) {
                 for (int y = 0; y < f.h; y++) {
-                    if (f.isWalkable(x, y)) {
+                    // ボス階の奥の小部屋は施錠中到達不能が正しい（Issue #800）。
+                    if (f.isWalkable(x, y) && !f.isInBossExitRoom(x, y)) {
                         assertTrue("Walkable tile (" + x + "," + y + ") must be reachable on floor " + floorNum,
                                 dist[x][y] >= 0);
                     }

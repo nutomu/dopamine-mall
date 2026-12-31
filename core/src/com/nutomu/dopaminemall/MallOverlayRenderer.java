@@ -8745,6 +8745,10 @@ final class MallOverlayRenderer {
             // Issue #455: 次階への出口（エスカレーター2か所）は同一色で統一
             return Color.rgba8888(0.2f, 0.9f, 0.35f, markerAlpha);
         }
+        if (floor.isSealedBossDoor(x, y)) {
+            // Issue #800 / #801：封鎖・施錠中のボス部屋の扉は赤系で示す。
+            return Color.rgba8888(0.85f, 0.30f, 0.30f, 0.90f);
+        }
         if (t == Floor.Tile.WALL) {
             return Color.rgba8888(0.45f, 0.42f, 0.58f, wallAlpha);
         }

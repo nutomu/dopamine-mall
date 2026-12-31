@@ -104,11 +104,14 @@ public class ShopInteriorTest {
         for (int floorNum = 1; floorNum <= 25; floorNum++) {
             Floor f = FloorGenerator.generate(floorNum, 45400L + floorNum * 131L);
             int[][] dist = f.distancesFrom(f.startX, f.startY);
-            assertTrue(dist[f.escX][f.escY] >= 0);
-            assertTrue(dist[f.stairX][f.stairY] >= 0);
+            // ボス階の出口は奥の小部屋内（施錠中は到達不能。Issue #800）。
+            if (!f.hasBossExitRoom) {
+                assertTrue(dist[f.escX][f.escY] >= 0);
+                assertTrue(dist[f.stairX][f.stairY] >= 0);
+            }
             for (int x = 0; x < f.w; x++) {
                 for (int y = 0; y < f.h; y++) {
-                    if (f.isWalkable(x, y)) {
+                    if (f.isWalkable(x, y) && !f.isInBossExitRoom(x, y)) {
                         assertTrue("unreachable " + x + "," + y + " floor " + floorNum,
                                 dist[x][y] >= 0);
                     }

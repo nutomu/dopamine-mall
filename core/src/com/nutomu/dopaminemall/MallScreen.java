@@ -608,6 +608,9 @@ public class MallScreen implements Screen, InputProcessor {
     /** ボス部屋（2026-12-13決定）：主人公が入室してボスが動き出したか。
      * 入室前は入口の外が安全な準備空間になるよう、ボスは動かない。 */
     boolean bossRoomActivated = false;
+    /** ボス部屋入口の入室前警告（Issue #801）を今回の接近で表示済みか。
+     * 入口から離れるとリセットされ、再接近でまた1回だけ表示する。 */
+    private boolean bossDoorWarned = false;
     /** 吸着床にハマっている段階（2026-12-13決定）。0=ハマっていない。
      * 1以上は次に抜けようとする回数（Floor.adhesiveEscapeChance）。
      * 移動だけが制限され、攻撃・アイテム使用はできる。 */
@@ -1115,6 +1118,10 @@ public class MallScreen implements Screen, InputProcessor {
         infoDeskNpc.spawnForFloor(floor);
         preloadFloorSprites();
         bossRoomActivated = false;
+        bossDoorWarned = false;
+        // 扉の状態は戦況から導出する（Issue #800 / #801）。生成直後は
+        // 奥の扉だけ施錠され、入口は開いている。
+        syncBossDoors();
         playerStuckStage = 0;
         blockedCartTarget = null;
         blockedCartTurn = -1;
@@ -1236,8 +1243,9 @@ public class MallScreen implements Screen, InputProcessor {
             if (enemyAt(x, y) != null || itemAt(x, y) != null || propAt(x, y) != null) {
                 continue;
             }
-            // 装飾小物はボス部屋の中やギミックの上には置かない。
-            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
+            // 装飾小物はボス部屋の中・奥の小部屋やギミックの上には置かない。
+            if (floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)
+                    || floor.gimmickAt(x, y) != null
                     || floor.cartAt(x, y) != null) {
                 continue;
             }
@@ -1838,6 +1846,8 @@ public class MallScreen implements Screen, InputProcessor {
      * 移動または攻撃できたら true、壁にぶつかるなどで動けなければ false を返す。
      */
     boolean tryMove(int dx, int dy) {
+        // Issue #801: 入口ドアの占有が解けていたら、移動判定の前に封鎖を確定させる。
+        syncBossDoors();
         lastTryMoveGimmickStop = false;
         lastTryMoveSlowSkipped = false;
         lastTryMoveWarped = false;
@@ -2378,7 +2388,7 @@ public class MallScreen implements Screen, InputProcessor {
         int dist = Math.max(Math.abs(offset[0]), Math.abs(offset[1]));
         String msg = infoDeskNpc.nextFloorInfoMessage(
                 remainingItems, remainingEnemies, hasTrader, hasCustomShop,
-                compassName(offset[0], offset[1]), dist);
+                compassName(offset[0], offset[1]), dist, floor.hasBossExitRoom);
         // Issue #794: 案内嬢のフロア情報は会話バーへ本文を表示し、通常メッセージには重複させずログへ1回だけ残す
         logNpcInfoOnce(msg);
         npcDialog.triggerReceptionistInfo(NpcDialog.Stage.RECEPTION_INFO,
@@ -2971,6 +2981,7 @@ public class MallScreen implements Screen, InputProcessor {
         while (canContinueSlipperySlide(gameOver, playerStuckStage,
                 floor.slippery[playerX][playerY],
                 storyManager.isShowing(), playerStatus.incapacitated())) {
+            syncBossDoors();
             int nx = playerX + dx;
             int ny = playerY + dy;
             if (enemyAt(nx, ny) != null || depositNpcs.npcAt(nx, ny) != null
@@ -3093,13 +3104,55 @@ public class MallScreen implements Screen, InputProcessor {
     // 以上のみで、ボス部屋には落とし穴・跳ね上げ床を置かず、ワープは
     // 部屋内限定の2点になる（配置は FloorGenerator）。
 
-    /** ボス部屋への入室チェック。初めて入ったらボスが動き出す。
-     * 入室前は入口の外が安全な準備空間になる。 */
+    /**
+     * ボス部屋の扉（入口封鎖 #801／奥の扉施錠 #800）を現在の戦況へ同期する。
+     * 状態の導出は {@link Floor#syncBossDoors} が行い、ここでは入口が新たに
+     * 封鎖されたときの通知だけを行う。主人公がワープ等で部屋外へ出れば
+     * 封鎖は解けて再入室でき、再入室で再び封鎖される。
+     */
+    private void syncBossDoors() {
+        if (floor == null || !floor.hasBossRoom) {
+            return;
+        }
+        boolean entranceOccupied = enemyAt(floor.bossDoorX, floor.bossDoorY) != null
+                || floor.cartAt(floor.bossDoorX, floor.bossDoorY) != null;
+        int changed = floor.syncBossDoors(bossRoomActivated, bossAlive(),
+                floor.isInBossRoom(playerX, playerY), entranceOccupied);
+        if ((changed & 1) != 0) {
+            setImportantMessage(Localization.t("msg.boss_entrance_sealed_now"));
+            recordEvent("boss_entrance_sealed");
+            sfx.playBump();
+        }
+    }
+
+    /**
+     * ボス部屋への入室チェック。初めて入ったらボスが動き出し、入口が封鎖される
+     * （Issue #801）。入室前は入口の外が安全な準備空間になる。
+     * 入口ドアに近づいた時点（ドア上・隣接）で、入ると出られない旨を
+     * 接近ごとに1回だけ警告する。斜め入室でも警告を踏めるよう隣接で出す。
+     */
     private void checkBossRoomEntry() {
-        if (!floor.hasBossRoom || bossRoomActivated) {
+        if (!floor.hasBossRoom) {
             return;
         }
         if (!floor.isInBossRoom(playerX, playerY)) {
+            // 入室前警告（覚醒前・ボス生存中のみ）。
+            int doorDist = Math.max(Math.abs(playerX - floor.bossDoorX),
+                    Math.abs(playerY - floor.bossDoorY));
+            if (doorDist > 1) {
+                bossDoorWarned = false;
+            } else if (!bossRoomActivated && bossAlive() && !bossDoorWarned) {
+                bossDoorWarned = true;
+                setImportantMessage(Localization.t("msg.boss_room_door_warning"));
+                recordEvent("boss_room_door_warning");
+            }
+            // ワープ等で部屋外へ出た場合は入口封鎖を解き、再入室できるようにする。
+            syncBossDoors();
+            return;
+        }
+        if (bossRoomActivated) {
+            // 再入室（ワープ脱出後など）：入口を再封鎖する。
+            syncBossDoors();
             return;
         }
         bossRoomActivated = true;
@@ -3117,6 +3170,8 @@ public class MallScreen implements Screen, InputProcessor {
         recordEvent("boss_room_enter");
         sfx.play(SoundEffects.Se.BOSS_APPEAR);
         updateMusic();
+        // 覚醒と同時に入口を封鎖する（主人公はドア内側にいるため挟まらない）。
+        syncBossDoors();
     }
 
     /** 主人公の正面アクション再生を開始する（表示だけの演出。
@@ -4299,7 +4354,11 @@ public class MallScreen implements Screen, InputProcessor {
             setMessage(Localization.t("msg.defeated_boss",
                     target.label(), drop.label()));
             if (isBossFloor && !bossAlive()) {
-                setImportantMessage(Localization.t("msg.boss_defeated_exit_unlocked"));
+                // Issue #800 / #801: 撃破で入口の封鎖と奥の扉の施錠を両方解く。
+                syncBossDoors();
+                setImportantMessage(Localization.t(floor.hasBossExitRoom
+                        ? "msg.boss_defeated_doors_open"
+                        : "msg.boss_defeated_exit_unlocked"));
             }
             recordEvent("defeated_boss");
             storyManager.triggerBossDefeated(target.kind);
@@ -5584,6 +5643,7 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** ダッシュで 1 マス進む（障害物・敵があれば進まず false を返す。攻撃はしない）。 */
     boolean tryDashStep(int dx, int dy) {
+        syncBossDoors();
         if (gameOver) {
             return false;
         }
@@ -8047,7 +8107,8 @@ public class MallScreen implements Screen, InputProcessor {
                     || (x == floor.stairX && y == floor.stairY)) {
                 continue;
             }
-            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
+            if (floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)
+                    || floor.gimmickAt(x, y) != null
                     || floor.cartAt(x, y) != null
                     || depositNpcs.npcAt(x, y) != null) {
                 continue;
@@ -12920,6 +12981,11 @@ public class MallScreen implements Screen, InputProcessor {
      * 現在位置から最も近い方への差分 {dx, dy} を返す（Issue #455）。
      */
     static int[] nearestEscalatorOffset(Floor floor, int px, int py) {
+        // Issue #800: ボス部屋の奥に出口がある階では、案内は奥の扉の方向を指す
+        // （エスカレーター自体は扉の先にあるため、扉までの案内が導線になる）。
+        if (floor.hasBossExitRoom) {
+            return new int[]{floor.bossExitDoorX - px, floor.bossExitDoorY - py};
+        }
         int dx1 = floor.escX - px;
         int dy1 = floor.escY - py;
         int cheb1 = Math.max(Math.abs(dx1), Math.abs(dy1));
@@ -13334,7 +13400,11 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // 到達済みエリアは画面内すべて明るく表示する（未踏の廊下も明るい。
         // 敵・アイテム等の表示は visited で別途制御する）。
-        if (t == Floor.Tile.FLOOR && floor.doors[x][y]) {
+        if (t == Floor.Tile.FLOOR && floor.isSealedBossDoor(x, y)) {
+            // Issue #800 / #801：封鎖・施錠中のボス部屋の扉は暗い赤灰色で
+            // 「閉まっている」ことを見た目でも伝える。
+            batch.setColor(0.42f, 0.30f, 0.34f, 1f);
+        } else if (t == Floor.Tile.FLOOR && floor.doors[x][y]) {
             // 下層は場所カテゴリごとに床材・色調を差別化（Issue #454）
             // タスク44／Issue #148：ドアのタイルは金色の敷居色で目立たせる
             // （廊下側にあるため未入室の部屋の暗闇表示とは干渉しない）。
@@ -13361,7 +13431,8 @@ public class MallScreen implements Screen, InputProcessor {
         float diamondHalf = diamondSize / 2f;
         for (int y = y0; y <= y1; y++) {
             for (int x = x0; x <= x1; x++) {
-                if (!floor.isWalkable(x, y) || floor.isInUnenteredRoom(x, y)) {
+                if ((!floor.isWalkable(x, y) && !floor.isSealedBossDoor(x, y))
+                        || floor.isInUnenteredRoom(x, y)) {
                     continue;
                 }
                 float px = tileX(x);
@@ -13408,7 +13479,15 @@ public class MallScreen implements Screen, InputProcessor {
                 }
 
                 // 2. 出入口の目印：金色マット＋敷居バー＋中央ひし形アクセント。
-                if (floor.doors[x][y]) {
+                // 封鎖・施錠中のボス部屋の扉（#800 / #801）は灰色の横バーを
+                // 3本描いてシャッターらしく見せる。
+                if (floor.isSealedBossDoor(x, y)) {
+                    batch.setColor(0.62f, 0.62f, 0.68f, 0.95f);
+                    for (int bar = 0; bar < 3; bar++) {
+                        float barY = bottom + TILE * (0.22f + 0.28f * bar);
+                        batch.draw(white, left + 5f, barY, TILE - 10f, 4f);
+                    }
+                } else if (floor.doors[x][y]) {
                     boolean verticalPassage = isWallOrOutside(x - 1, y) && isWallOrOutside(x + 1, y);
                     batch.setColor(1f, 0.86f, 0.36f, 0.28f);
                     batch.draw(white, left + 4f, bottom + 4f, TILE - 8f, TILE - 8f);
