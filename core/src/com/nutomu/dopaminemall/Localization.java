@@ -258,15 +258,15 @@ public final class Localization {
         put("title.lower_no_damage_cond", "Clear a Lower floor hitless", "下層をノーダメージで1フロア突破");
         // 中層20称号（Issue #265 段階有効化）
         put("title.middle_boss_59f", "First Frenzy", "狂乱の初戦");
-        put("title.middle_boss_59f_cond", "Defeat 60F Boss", "510Fボス撃破");
+        put("title.middle_boss_59f_cond", "Defeat 60F Boss", "60Fボス撃破");
         put("title.middle_boss_64f", "Distorted Leader Bane", "歪みリーダー撃破");
         put("title.middle_boss_64f_cond", "Defeat 65F Boss", "65Fボス撃破");
         put("title.middle_boss_69f", "Rogue Elite Breaker", "暴走エリート撃破");
-        put("title.middle_boss_69f_cond", "Defeat 70F Boss", "610Fボス撃破");
+        put("title.middle_boss_69f_cond", "Defeat 70F Boss", "70Fボス撃破");
         put("title.middle_boss_74f", "Mad Sub-Manager Bane", "狂副店長の天敵");
         put("title.middle_boss_74f_cond", "Defeat 75F Boss", "75Fボス撃破");
         put("title.middle_boss_79f", "Middle Mall Graduate", "中層卒業");
-        put("title.middle_boss_79f_cond", "Defeat 80F Boss", "710Fボス撃破");
+        put("title.middle_boss_79f_cond", "Defeat 80F Boss", "80Fボス撃破");
         put("title.middle_floor_60f", "Middle Mall Stroller", "中層の散歩客");
         put("title.middle_floor_60f_cond", "Reach 60F", "60F到達");
         put("title.middle_floor_70f", "Middle Mall Regular", "中層の常連客");
@@ -301,7 +301,7 @@ public final class Localization {
         put("title.upper_boss_84f", "Upper Gatekeeper Bane", "上層門番突破");
         put("title.upper_boss_84f_cond", "Defeat 85F Boss", "85Fボス撃破");
         put("title.upper_boss_89f", "Upper Mall Graduate", "上層卒業");
-        put("title.upper_boss_89f_cond", "Defeat 90F Boss", "810Fボス撃破");
+        put("title.upper_boss_89f_cond", "Defeat 90F Boss", "90Fボス撃破");
         put("title.upper_floor_85f", "Upper Mall Reacher", "上層の到達者");
         put("title.upper_floor_85f_cond", "Reach 85F", "85F到達");
         put("title.upper_seen_5", "Upper Faces", "上層の顔見知り");
