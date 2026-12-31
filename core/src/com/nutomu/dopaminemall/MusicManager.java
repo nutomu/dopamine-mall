@@ -10,7 +10,8 @@ import com.badlogic.gdx.audio.Music;
  * - lower.ogg：下層（1〜50F）フロアの煽りチップチューン「Hyper Arcade Rush」
  *   （180BPM・32小節ループ。2026-12-16にオープニング候補から下層BGMへ変更）
  * - dungeon.ogg：中層以上のダンジョンの控えめな環境音楽
- * - boss.ogg：ボスフロア／モンスターハウスの緊迫感のある曲
+ * - boss.ogg：ボス戦BGM「Glitch Break Boss」（BGM0313、60.14秒、原曲単純ループ。
+ *   2027-01-01採用、Issue #796）
  * アセットが読めない環境でも例外を握りつぶし、無音でゲームを続ける。
  */
 public class MusicManager {
