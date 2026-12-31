@@ -9,7 +9,10 @@ import com.badlogic.gdx.audio.Music;
  *   ゲーム開始と同時に下層BGMが鳴り出す対比を狙う。旧 title.ogg は未使用で残置）
  * - lower.ogg：下層（1〜50F）フロアの煽りチップチューン「Hyper Arcade Rush」
  *   （180BPM・32小節ループ。2026-12-16にオープニング候補から下層BGMへ変更）
- * - dungeon.ogg：中層以上のダンジョンの控えめな環境音楽
+ * - middle.ogg：中層（51〜80F）フロアBGM「Mall Fog」（BGM0401、60.16秒、
+ *   原曲単純ループ。2027-01-01採用）
+ * - dungeon.ogg：上層（81F〜）のダンジョンの控えめな環境音楽
+ *   （上層BGMは未決定のため当面のフォールバック）
  * - boss.ogg：ボス戦BGM「Glitch Break Boss」（BGM0313、60.14秒、原曲単純ループ。
  *   2027-01-01採用、Issue #796）
  * アセットが読めない環境でも例外を握りつぶし、無音でゲームを続ける。
@@ -19,19 +22,22 @@ public class MusicManager {
     private static final float VOLUME = 0.35f;
 
     private Music lower;
+    private Music middle;
     private Music dungeon;
     private Music boss;
     private Music current;
     private boolean enabled = false;
     private boolean muted = false;
 
-    /** 3曲を読み込む。失敗した場合は無音モードになる。 */
+    /** 4曲を読み込む。失敗した場合は無音モードになる。 */
     public void load() {
         try {
             lower = Gdx.audio.newMusic(Gdx.files.internal("music/lower.ogg"));
+            middle = Gdx.audio.newMusic(Gdx.files.internal("music/middle.ogg"));
             dungeon = Gdx.audio.newMusic(Gdx.files.internal("music/dungeon.ogg"));
             boss = Gdx.audio.newMusic(Gdx.files.internal("music/boss.ogg"));
             lower.setLooping(true);
+            middle.setLooping(true);
             dungeon.setLooping(true);
             boss.setLooping(true);
             enabled = true;
@@ -52,6 +58,11 @@ public class MusicManager {
     /** 下層（1〜50F）フロアBGM。 */
     public void playLower() {
         play(lower);
+    }
+
+    /** 中層（51〜80F）フロアBGM。 */
+    public void playMiddle() {
+        play(middle);
     }
 
     public void playDungeon() {
@@ -92,6 +103,9 @@ public class MusicManager {
     public void dispose() {
         if (lower != null) {
             lower.dispose();
+        }
+        if (middle != null) {
+            middle.dispose();
         }
         if (dungeon != null) {
             dungeon.dispose();

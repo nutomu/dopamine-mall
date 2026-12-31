@@ -326,8 +326,9 @@
 - SE1408 ワープ音8（柔らかい・丸い）
 - SE1508 壁にぶつかる音8（レトロ8bit）
 
-## 完成・採用済み: BGM（3件）
-- BGM0201 BGM：ダンジョン（中層以上・実装中・dungeon.ogg）
+## 完成・採用済み: BGM（4件）
+- BGM0201 BGM：ダンジョン（上層フォールバック・実装中・dungeon.ogg）
 - BGM0313 BGM：Glitch Break Boss（ボス戦・実装中・boss.ogg、60.14秒原曲単純ループ）
 - BGM0101 BGM：Hyper Arcade Rush（下層フロア・実装中・lower.ogg）
+- BGM0401 BGM：Mall Fog（中層フロア51〜80F・実装中・middle.ogg、60.16秒原曲単純ループ）
 

@@ -1322,11 +1322,35 @@ public class MallScreen implements Screen, InputProcessor {
             music.playBoss();
             return;
         }
-        if (floorNumber <= 50) {
-            music.playLower();
-            return;
+        switch (floorMusicTrack(floorNumber)) {
+            case LOWER:
+                music.playLower();
+                break;
+            case MIDDLE:
+                music.playMiddle();
+                break;
+            case DUNGEON:
+            default:
+                music.playDungeon();
+                break;
         }
-        music.playDungeon();
+    }
+
+    /** フロアBGMの種類（単体テスト用の純粋ヘルパー）。 */
+    enum FloorMusicTrack {
+        LOWER, MIDDLE, DUNGEON
+    }
+
+    /** フロア番号から通常フロアBGMを選ぶ。下層1〜50F、中層51〜80F、
+     * 上層81F〜は上層BGM未決定のため従来の dungeon.ogg をフォールバックにする。 */
+    static FloorMusicTrack floorMusicTrack(int floorNumber) {
+        if (floorNumber <= 50) {
+            return FloorMusicTrack.LOWER;
+        }
+        if (floorNumber <= 80) {
+            return FloorMusicTrack.MIDDLE;
+        }
+        return FloorMusicTrack.DUNGEON;
     }
 
     /** ボス戦 BGM を再生すべきか判定する（Issue #753、単体テスト用の純粋ヘルパー）。
