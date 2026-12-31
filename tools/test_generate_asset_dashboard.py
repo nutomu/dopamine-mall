@@ -36,7 +36,7 @@ class AssetDashboardTest(unittest.TestCase):
     def test_audio_master(self):
         ses, bgms, unused = dashboard.parse_audio()
         self.assertEqual(len(ses), 19)
-        self.assertEqual(len(bgms), 3)
+        self.assertEqual(len(bgms), 4)
         self.assertTrue(all(s["exists"] for s in ses + bgms))
         self.assertIn("title.ogg", unused)
 

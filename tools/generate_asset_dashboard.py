@@ -1772,7 +1772,7 @@ def main(argv: list[str] | None = None) -> int:
             problems.append("enemy parse looks incomplete")
         if summary["skills"] < 1:
             problems.append("skill parse looks incomplete")
-        if summary["se"] != 19 or summary["bgm"] != 3:
+        if summary["se"] != 19 or summary["bgm"] != 4:
             problems.append("audio parse looks incomplete")
         ses, bgms, _ = parse_audio()
         missing = [x["file"] for x in ses + bgms if not x["exists"]]
