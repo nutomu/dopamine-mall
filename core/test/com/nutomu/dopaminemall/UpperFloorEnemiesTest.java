@@ -85,8 +85,17 @@ public class UpperFloorEnemiesTest {
 
         assertFalse(f85.contains(Enemy.Kind.DOPAKID_MALE));
 
-        Set<Enemy.Kind> f90 = sampleKinds(90, 2000, 38990L);
-        assertEquals("90F mobs must be the 4 upper-upper kinds", UPPER_UPPER_4, f90);
+        Set<Enemy.Kind> f90 = sampleKinds(90, 4000, 38990L);
+        // Issue #798: モスマン・天狗・ビッグフット・チュパカブラは81-90Fのため90Fにも出現する。
+        Set<Enemy.Kind> expected90 = EnumSet.copyOf(UPPER_UPPER_4);
+        expected90.add(Enemy.Kind.MOTHMAN);
+        expected90.add(Enemy.Kind.TENGU);
+        expected90.add(Enemy.Kind.BIGFOOT);
+        expected90.add(Enemy.Kind.CHUPACABRA);
+        assertTrue("90F mobs must include the 4 upper-upper kinds", f90.containsAll(UPPER_UPPER_4));
+        assertTrue("90F mobs must stay within upper-upper 4 + 81-90F kinds: " + f90,
+                expected90.containsAll(f90));
+        assertFalse(f90.contains(Enemy.Kind.DOPAKID_MALE));
 
     }
 
