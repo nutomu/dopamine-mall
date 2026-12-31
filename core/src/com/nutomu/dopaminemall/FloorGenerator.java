@@ -236,13 +236,18 @@ public class FloorGenerator {
         Collections.shuffle(candidates, random);
         // スタートから遠い順に試す（ボス部屋は目的地らしく奥に置く）。
         // 距離のしきい値を段階的に下げて、置ける場所を探す。
+        // Issue #800: 入口×奥扉の組み合わせ試行が増えるため、全体の試行数に
+        // 上限を設けて生成時間を抑える（通常は上限前に見つかる。
+        // 上限に達したら部屋なしフォールバックになる）。
+        int[] attemptBudget = {600};
         int[] minDists = {20, 15, 10, 0};
         for (int minDist : minDists) {
             for (int[] cand : candidates) {
-                if (cand[2] < minDist) {
+                if (cand[2] < minDist || attemptBudget[0] <= 0) {
                     continue;
                 }
-                if (tryCarveBossRoom(floor, floorNumber, cand[0], cand[1], random)) {
+                if (tryCarveBossRoom(floor, floorNumber, cand[0], cand[1],
+                        random, attemptBudget)) {
                     return;
                 }
             }
@@ -260,7 +265,7 @@ public class FloorGenerator {
      * {@link #placeStairs} の部屋なしフォールバック（1か所）になる。
      */
     private static boolean tryCarveBossRoom(Floor floor, int floorNumber,
-            int x0, int y0, Random random) {
+            int x0, int y0, Random random, int[] attemptBudget) {
         int x1 = x0 + BOSS_ROOM_W - 1;
         int y1 = y0 + BOSS_ROOM_H - 1;
         // スタート地点を部屋（壁込み）で潰さない。
@@ -295,9 +300,14 @@ public class FloorGenerator {
             List<int[]> exitCandidates = bossExitCandidates(
                     floor, x0, y0, x1, y1, dx, dy);
             Collections.shuffle(exitCandidates, random);
-            for (int[] exit : exitCandidates) {
+            // 1つの入口につき奥扉候補は最大3つまで試す（生成時間対策）。
+            int exitTries = Math.min(3, exitCandidates.size());
+            for (int i = 0; i < exitTries; i++) {
+                if (attemptBudget[0]-- <= 0) {
+                    return false;
+                }
                 if (tryCarveBossRoomWithExit(floor, floorNumber, x0, y0, x1, y1,
-                        dx, dy, ox, oy, exit)) {
+                        dx, dy, ox, oy, exitCandidates.get(i))) {
                     return true;
                 }
             }
@@ -348,11 +358,21 @@ public class FloorGenerator {
                         footX0, ey - 2, footX1, ey + 2});
             }
         }
-        // スタート地点を小部屋の外形で潰す候補を除く。
+        // スタート地点を小部屋の外形で潰す候補と、既存の部屋のドアを
+        // 外形で潰す候補（その部屋が到達不能になりやすい）を除く。
         for (int i = candidates.size() - 1; i >= 0; i--) {
             int[] c = candidates.get(i);
-            if (floor.startX >= c[6] && floor.startX <= c[8]
-                    && floor.startY >= c[7] && floor.startY <= c[9]) {
+            boolean bad = floor.startX >= c[6] && floor.startX <= c[8]
+                    && floor.startY >= c[7] && floor.startY <= c[9];
+            for (int x = c[6]; x <= c[8] && !bad; x++) {
+                for (int y = c[7]; y <= c[9]; y++) {
+                    if (floor.doors[x][y]) {
+                        bad = true;
+                        break;
+                    }
+                }
+            }
+            if (bad) {
                 candidates.remove(i);
             }
         }
@@ -365,11 +385,26 @@ public class FloorGenerator {
             int[] exit) {
         int exitDoorX = exit[0];
         int exitDoorY = exit[1];
-        // 彫る前の状態を控えて、ダメなら戻す。
-        Floor.Tile[][] tilesBak = copyTiles(floor.tiles);
-        int[][] roomIdBak = copyInts(floor.roomId);
-        boolean[][] doorsBak = copyBooleans(floor.doors);
-        boolean[][] slipperyBak = copyBooleans(floor.slippery);
+        // 彫る前の状態を控えて、ダメなら戻す。対象はボス部屋と奥の小部屋の
+        // 外形を含む矩形だけに絞る（試行回数が多いため全マップ複製は避ける）。
+        int bakX0 = Math.min(x0, exit[6]);
+        int bakY0 = Math.min(y0, exit[7]);
+        int bakX1 = Math.max(x1, exit[8]);
+        int bakY1 = Math.max(y1, exit[9]);
+        int bakW = bakX1 - bakX0 + 1;
+        int bakH = bakY1 - bakY0 + 1;
+        Floor.Tile[][] tilesBak = new Floor.Tile[bakW][bakH];
+        int[][] roomIdBak = new int[bakW][bakH];
+        boolean[][] doorsBak = new boolean[bakW][bakH];
+        boolean[][] slipperyBak = new boolean[bakW][bakH];
+        for (int x = 0; x < bakW; x++) {
+            for (int y = 0; y < bakH; y++) {
+                tilesBak[x][y] = floor.tiles[bakX0 + x][bakY0 + y];
+                roomIdBak[x][y] = floor.roomId[bakX0 + x][bakY0 + y];
+                doorsBak[x][y] = floor.doors[bakX0 + x][bakY0 + y];
+                slipperyBak[x][y] = floor.slippery[bakX0 + x][bakY0 + y];
+            }
+        }
         boolean[] roomEnteredBak = copyBooleans1d(floor.roomEntered);
         int roomId = floor.addRoom(x0, y0, x1, y1);
         for (int x = x0; x <= x1; x++) {
@@ -428,12 +463,14 @@ public class FloorGenerator {
             }
         }
         if (!ok) {
-            // 配列は final なので中身を書き戻す。
-            for (int x = 0; x < floor.w; x++) {
-                System.arraycopy(tilesBak[x], 0, floor.tiles[x], 0, floor.h);
-                System.arraycopy(roomIdBak[x], 0, floor.roomId[x], 0, floor.h);
-                System.arraycopy(doorsBak[x], 0, floor.doors[x], 0, floor.h);
-                System.arraycopy(slipperyBak[x], 0, floor.slippery[x], 0, floor.h);
+            // 配列は final なので中身を書き戻す（控えた矩形の範囲だけ）。
+            for (int x = 0; x < bakW; x++) {
+                for (int y = 0; y < bakH; y++) {
+                    floor.tiles[bakX0 + x][bakY0 + y] = tilesBak[x][y];
+                    floor.roomId[bakX0 + x][bakY0 + y] = roomIdBak[x][y];
+                    floor.doors[bakX0 + x][bakY0 + y] = doorsBak[x][y];
+                    floor.slippery[bakX0 + x][bakY0 + y] = slipperyBak[x][y];
+                }
             }
             floor.roomEntered = roomEnteredBak;
             floor.hasBossExitRoom = false;
