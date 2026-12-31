@@ -14470,7 +14470,9 @@ public class MallScreen implements Screen, InputProcessor {
         if (southY >= targetFloor.h || targetFloor.tiles[x][southY] == Floor.Tile.WALL) {
             return false;
         }
-        if (targetFloor.roomId[x][southY] < 0 || targetFloor.isInBossRoom(x, southY)) {
+        if (targetFloor.roomId[x][southY] < 0
+                || targetFloor.isInBossRoom(x, southY)
+                || targetFloor.isInBossExitRoom(x, southY)) {
             return false;
         }
         for (FacilityPlacement p : targetFloor.facilities) {
@@ -14565,7 +14567,8 @@ public class MallScreen implements Screen, InputProcessor {
                 Floor.Tile south = targetFloor.tiles[x][y + 1];
                 if (south == Floor.Tile.WALL
                         || isTallWallFrontFurniture(south)
-                        || targetFloor.isInBossRoom(x, y + 1)) {
+                        || targetFloor.isInBossRoom(x, y + 1)
+                        || targetFloor.isInBossExitRoom(x, y + 1)) {
                     continue;
                 }
                 if ((x > 0 && outDecalKind[x - 1][y] >= 0)
@@ -14592,7 +14595,8 @@ public class MallScreen implements Screen, InputProcessor {
                 Floor.Tile south = targetFloor.tiles[x][y + 1];
                 if (south == Floor.Tile.WALL
                         || isTallWallFrontFurniture(south)
-                        || targetFloor.isInBossRoom(x, y + 1)) {
+                        || targetFloor.isInBossRoom(x, y + 1)
+                        || targetFloor.isInBossExitRoom(x, y + 1)) {
                     continue;
                 }
                 if ((x > 0 && outDecalKind[x - 1][y] >= 0)
@@ -14616,7 +14620,8 @@ public class MallScreen implements Screen, InputProcessor {
                 Floor.Tile south = targetFloor.tiles[x][y + 1];
                 if (south == Floor.Tile.WALL
                         || isTallWallFrontFurniture(south)
-                        || targetFloor.isInBossRoom(x, y + 1)) {
+                        || targetFloor.isInBossRoom(x, y + 1)
+                        || targetFloor.isInBossExitRoom(x, y + 1)) {
                     continue;
                 }
                 candidates.add(new int[]{x, y});

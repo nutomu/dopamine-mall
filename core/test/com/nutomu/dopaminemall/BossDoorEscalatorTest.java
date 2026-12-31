@@ -241,4 +241,40 @@ public class BossDoorEscalatorTest {
         assertEquals(com.badlogic.gdx.graphics.Color.rgba8888(0.85f, 0.30f, 0.30f, 0.90f),
                 sealed);
     }
+
+    @Test
+    public void bossExitRoomNorthWallReceivesNoWallDecoOrDecals() {
+        long[] seeds = {1L, 42L, 123L, 999L, 7777L, 314159L, 20270101L};
+        int checkedWalls = 0;
+        for (int floorNum : ALL_BOSS_FLOORS) {
+            for (long masterSeed : seeds) {
+                Floor floor = FloorGenerator.generate(floorNum,
+                        FloorGenerator.floorSeed(masterSeed, floorNum));
+                assertTrue("F" + floorNum + " seed=" + masterSeed + ": exit room must exist",
+                        floor.hasBossExitRoom);
+                int[][] decoKind = new int[floor.w][floor.h];
+                int[][] decoSlice = new int[floor.w][floor.h];
+                int[][] decalKind = new int[floor.w][floor.h];
+                MallScreen.computeWallDeco(floor, decoKind, decoSlice);
+                MallScreen.computeWallDecals(floor, decoKind, decalKind);
+
+                for (int x = 0; x < floor.w; x++) {
+                    for (int y = 0; y < floor.h - 1; y++) {
+                        if (floor.tiles[x][y] == Floor.Tile.WALL
+                                && floor.isInBossExitRoom(x, y + 1)) {
+                            checkedWalls++;
+                            String ctx = "F" + floorNum + " seed=" + masterSeed + " (" + x + "," + y + ")";
+                            assertFalse(ctx + ": boss exit room north wall must not be shop wall",
+                                    MallScreen.isShopRoomInteriorNorthWall(floor, x, y));
+                            assertEquals(ctx + ": boss exit room north wall must have no wall deco",
+                                    -1, decoKind[x][y]);
+                            assertEquals(ctx + ": boss exit room north wall must have no wall decal",
+                                    -1, decalKind[x][y]);
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue("expected to inspect boss exit room north walls", checkedWalls > 0);
+    }
 }
