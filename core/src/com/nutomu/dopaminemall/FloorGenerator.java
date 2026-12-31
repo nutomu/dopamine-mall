@@ -239,13 +239,17 @@ public class FloorGenerator {
         // Issue #800: 入口×奥扉の組み合わせ試行が増えるため、全体の試行数に
         // 上限を設けて生成時間を抑える（通常は上限前に見つかる。
         // 上限に達したら部屋なしフォールバックになる）。
-        int[] attemptBudget = {600};
+        int[] attemptBudget = {2000};
+        boolean[] tried = new boolean[candidates.size()];
         int[] minDists = {20, 15, 10, 0};
         for (int minDist : minDists) {
-            for (int[] cand : candidates) {
-                if (cand[2] < minDist || attemptBudget[0] <= 0) {
+            for (int i = 0; i < candidates.size(); i++) {
+                int[] cand = candidates.get(i);
+                // 同じ位置を段階ごとに再試行せず、新しい位置へ予算を使う。
+                if (tried[i] || cand[2] < minDist || attemptBudget[0] <= 0) {
                     continue;
                 }
+                tried[i] = true;
                 if (tryCarveBossRoom(floor, floorNumber, cand[0], cand[1],
                         random, attemptBudget)) {
                     return;
@@ -300,8 +304,8 @@ public class FloorGenerator {
             List<int[]> exitCandidates = bossExitCandidates(
                     floor, x0, y0, x1, y1, dx, dy);
             Collections.shuffle(exitCandidates, random);
-            // 1つの入口につき奥扉候補は最大3つまで試す（生成時間対策）。
-            int exitTries = Math.min(3, exitCandidates.size());
+            // 1つの入口につき奥扉候補は最大4つまで試す（生成時間対策）。
+            int exitTries = Math.min(4, exitCandidates.size());
             for (int i = 0; i < exitTries; i++) {
                 if (attemptBudget[0]-- <= 0) {
                     return false;
