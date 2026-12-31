@@ -142,7 +142,7 @@ final class GimmickLogic {
                 }
                 int x = playerX + dx;
                 int y = playerY + dy;
-                if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y)) {
+                if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) {
                     continue;
                 }
                 if ((x == floor.escX && y == floor.escY)
@@ -210,7 +210,7 @@ final class GimmickLogic {
         int room = floor.roomId[playerX][playerY];
         for (int x = bounds[0]; x <= bounds[2]; x++) {
             for (int y = bounds[1]; y <= bounds[3]; y++) {
-                if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y)) {
+                if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) {
                     continue;
                 }
                 if (room >= 0 && floor.roomId[x][y] != room) {
@@ -251,7 +251,7 @@ final class GimmickLogic {
         for (int tries = 0; tries < RANDOM_WARP_MAX_TRIES; tries++) {
             int x = 1 + rng.nextInt(floor.w - 2);
             int y = 1 + rng.nextInt(floor.h - 2);
-            if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y)) {
+            if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) {
                 continue;
             }
             if ((x == floor.escX && y == floor.escY)
@@ -320,7 +320,8 @@ final class GimmickLogic {
                 || floor.tiles[nx][ny] != Floor.Tile.FLOOR
                 || floor.isBlockedByObject(nx, ny)
                 || (nx == playerX && ny == playerY)
-                || floor.isInBossRoom(nx, ny)
+                || floor.isInBossRoom(nx, ny) || floor.isInBossExitRoom(nx, ny)
+                || floor.isSealedBossDoor(nx, ny)
                 || (depositNpcs != null && depositNpcs.npcAt(nx, ny) != null)) {
             return false;
         }

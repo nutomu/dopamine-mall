@@ -299,6 +299,10 @@ final class GameStateSerializer {
                                 ? "" : s.floor.bossGimmick.name())
                         .append('"');
                 sb.append(",\"activated\":").append(s.bossRoomActivated);
+                sb.append(",\"entranceSealed\":").append(s.floor.bossEntranceSealed);
+                sb.append(",\"exitDoorX\":").append(s.floor.bossExitDoorX);
+                sb.append(",\"exitDoorY\":").append(s.floor.bossExitDoorY);
+                sb.append(",\"exitDoorLocked\":").append(s.floor.bossExitDoorLocked);
                 sb.append('}');
             } else {
                 sb.append("null");

@@ -32,8 +32,6 @@ public class EscalatorUnificationTest {
                         Floor.Tile.ESCALATOR, floor.tiles[floor.escX][floor.escY]);
                 assertEquals("2nd exit must be ESCALATOR on F" + floorNum,
                         Floor.Tile.ESCALATOR, floor.tiles[floor.stairX][floor.stairY]);
-                assertFalse("two exits must be at distinct tiles on F" + floorNum,
-                        floor.escX == floor.stairX && floor.escY == floor.stairY);
 
                 int escalatorCount = 0;
                 for (int x = 0; x < floor.w; x++) {
@@ -45,19 +43,34 @@ public class EscalatorUnificationTest {
                         }
                     }
                 }
-                assertEquals("Exactly 2 escalators must exist on F" + floorNum, 2, escalatorCount);
 
                 int[][] dist = floor.distancesFrom(floor.startX, floor.startY);
-                assertTrue("1st escalator must be reachable from start on F" + floorNum,
-                        dist[floor.escX][floor.escY] >= 0);
-                assertTrue("2nd escalator must be reachable from start on F" + floorNum,
-                        dist[floor.stairX][floor.stairY] >= 0);
-
-                if (floor.hasBossRoom) {
-                    assertFalse("1st escalator must not be inside boss room on F" + floorNum,
+                if (Enemy.isBossFloor(floorNum)) {
+                    // Issue #800: ボスフロアの出口は1か所だけ（奥の小部屋内）。
+                    assertEquals("Exactly 1 escalator must exist on boss F" + floorNum,
+                            1, escalatorCount);
+                    assertTrue("boss exit coords must alias the single escalator on F" + floorNum,
+                            floor.escX == floor.stairX && floor.escY == floor.stairY);
+                    assertTrue("boss floor must have exit room on F" + floorNum,
+                            floor.hasBossExitRoom);
+                    assertTrue("escalator must be inside boss exit room on F" + floorNum,
+                            floor.isInBossExitRoom(floor.escX, floor.escY));
+                    assertFalse("escalator must not be inside boss room on F" + floorNum,
                             floor.isInBossRoom(floor.escX, floor.escY));
-                    assertFalse("2nd escalator must not be inside boss room on F" + floorNum,
-                            floor.isInBossRoom(floor.stairX, floor.stairY));
+                    assertTrue("exit door must start locked on F" + floorNum,
+                            floor.bossExitDoorLocked);
+                    assertFalse("locked exit door must not be walkable on F" + floorNum,
+                            floor.isWalkable(floor.bossExitDoorX, floor.bossExitDoorY));
+                    assertTrue("escalator behind locked door must be unreachable on F" + floorNum,
+                            dist[floor.escX][floor.escY] < 0);
+                } else {
+                    assertFalse("two exits must be at distinct tiles on F" + floorNum,
+                            floor.escX == floor.stairX && floor.escY == floor.stairY);
+                    assertEquals("Exactly 2 escalators must exist on F" + floorNum, 2, escalatorCount);
+                    assertTrue("1st escalator must be reachable from start on F" + floorNum,
+                            dist[floor.escX][floor.escY] >= 0);
+                    assertTrue("2nd escalator must be reachable from start on F" + floorNum,
+                            dist[floor.stairX][floor.stairY] >= 0);
                 }
             }
         }

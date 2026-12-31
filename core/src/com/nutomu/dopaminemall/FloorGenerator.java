@@ -126,16 +126,40 @@ public class FloorGenerator {
      */
     private static boolean isPlayable(Floor floor) {
         int[][] dist = floor.distancesFrom(floor.startX, floor.startY);
-        if (dist[floor.escX][floor.escY] < 0) {
-            return false;
-        }
-        if (dist[floor.stairX][floor.stairY] < 0) {
-            return false;
+        // Issue #800: 奥の小部屋のエスカレーターは施錠中は到達できないのが正しい形。
+        // その場合は「奥の扉がボス部屋内側に隣接し、エスカレーターが小部屋内にある」
+        // ことを代わりに検証し、小部屋内タイルは到達可能性の対象から除く。
+        if (floor.hasBossExitRoom) {
+            if (!floor.isInBossExitRoom(floor.escX, floor.escY)
+                    || floor.tiles[floor.escX][floor.escY] != Floor.Tile.ESCALATOR) {
+                return false;
+            }
+            boolean doorTouchesBossRoom = false;
+            int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+            for (int[] d : dirs) {
+                if (floor.isInBossRoom(floor.bossExitDoorX + d[0],
+                        floor.bossExitDoorY + d[1])) {
+                    doorTouchesBossRoom = true;
+                }
+            }
+            if (!doorTouchesBossRoom) {
+                return false;
+            }
+        } else {
+            if (dist[floor.escX][floor.escY] < 0) {
+                return false;
+            }
+            if (dist[floor.stairX][floor.stairY] < 0) {
+                return false;
+            }
         }
         int walkable = 0;
         int reachable = 0;
         for (int x = 0; x < floor.w; x++) {
             for (int y = 0; y < floor.h; y++) {
+                if (floor.isInBossExitRoom(x, y)) {
+                    continue;
+                }
                 if (floor.isWalkable(x, y)) {
                     walkable++;
                     if (dist[x][y] >= 0) {
@@ -172,7 +196,7 @@ public class FloorGenerator {
         if (Enemy.isBossFloor(floorNumber)) {
             carveBossRoom(floor, floorNumber, seed);
         }
-        placeStairs(floor, random);
+        placeStairs(floor, floorNumber, random);
         placeFacilities(floor, seed);
         placeGimmicks(floor, floorNumber, seed);
         placeCarts(floor, seed);
@@ -225,7 +249,16 @@ public class FloorGenerator {
         }
     }
 
-    /** 指定位置にボス部屋を彫れるか試す。彫れたら true（floor を変更する）。 */
+    /**
+     * 指定位置にボス部屋を彫れるか試す。彫れたら true（floor を変更する）。
+     * Issue #800 案A：入口の反対側の壁に奥の扉を開け、その先に小部屋
+     * （内側3x2、壁込み5x3）を生成時に確保する。入口は4辺ランダムのため、
+     * doorCandidates の検証時に反対側へ小部屋分の境界マージン
+     * （壁込みで外側3マス）が残っている候補だけを採用する。
+     * 奥の小部屋を確保できない候補は採用せず、別の入口・位置を探す。
+     * どの候補でも確保できなければ部屋なしとなり、出口は
+     * {@link #placeStairs} の部屋なしフォールバック（1か所）になる。
+     */
     private static boolean tryCarveBossRoom(Floor floor, int floorNumber,
             int x0, int y0, Random random) {
         int x1 = x0 + BOSS_ROOM_W - 1;
@@ -257,82 +290,190 @@ public class FloorGenerator {
             if (Math.abs(ox - floor.startX) + Math.abs(oy - floor.startY) <= 3) {
                 continue;
             }
-            // 彫る前の状態を控えて、ダメなら戻す。
-            Floor.Tile[][] tilesBak = copyTiles(floor.tiles);
-            int[][] roomIdBak = copyInts(floor.roomId);
-            boolean[][] doorsBak = copyBooleans(floor.doors);
-            boolean[][] slipperyBak = copyBooleans(floor.slippery);
-            boolean[] roomEnteredBak = copyBooleans1d(floor.roomEntered);
-            int roomId = floor.addRoom(x0, y0, x1, y1);
-            for (int x = x0; x <= x1; x++) {
-                for (int y = y0; y <= y1; y++) {
-                    boolean perimeter = x == x0 || x == x1 || y == y0 || y == y1;
-                    floor.tiles[x][y] = perimeter ? Floor.Tile.WALL : Floor.Tile.FLOOR;
-                    floor.doors[x][y] = false;
-                    floor.slippery[x][y] = false;
+            // 奥の扉＋小部屋の候補（入口の反対側）。境界マージンが
+            // 足りない辺では候補自体が空になる。
+            List<int[]> exitCandidates = bossExitCandidates(
+                    floor, x0, y0, x1, y1, dx, dy);
+            Collections.shuffle(exitCandidates, random);
+            for (int[] exit : exitCandidates) {
+                if (tryCarveBossRoomWithExit(floor, floorNumber, x0, y0, x1, y1,
+                        dx, dy, ox, oy, exit)) {
+                    return true;
                 }
             }
-            floor.tiles[dx][dy] = Floor.Tile.FLOOR;
-            floor.roomId[dx][dy] = -1;
-            floor.doors[dx][dy] = true;
-            // 到達可能性：入口の外・部屋の中・全ての歩行可能タイル。
-            int[][] dist = floor.distancesFrom(floor.startX, floor.startY);
-            boolean ok = dist[ox][oy] >= 0
-                    && dist[x0 + BOSS_ROOM_W / 2][y0 + BOSS_ROOM_H / 2] >= 0;
-            if (ok) {
-                for (int x = 0; x < floor.w && ok; x++) {
-                    for (int y = 0; y < floor.h; y++) {
-                        if (floor.isWalkable(x, y) && dist[x][y] < 0) {
-                            ok = false;
-                            break;
-                        }
-                    }
-                }
-            }
-            if (!ok) {
-                // 配列は final なので中身を書き戻す。
-                for (int x = 0; x < floor.w; x++) {
-                    System.arraycopy(tilesBak[x], 0, floor.tiles[x], 0, floor.h);
-                    System.arraycopy(roomIdBak[x], 0, floor.roomId[x], 0, floor.h);
-                    System.arraycopy(doorsBak[x], 0, floor.doors[x], 0, floor.h);
-                    System.arraycopy(slipperyBak[x], 0, floor.slippery[x], 0, floor.h);
-                }
-                floor.roomEntered = roomEnteredBak;
-                continue;
-            }
-            floor.hasBossRoom = true;
-            floor.bossRoomId = roomId;
-            floor.bossRoomX0 = x0 + 1;
-            floor.bossRoomY0 = y0 + 1;
-            floor.bossRoomX1 = x1 - 1;
-            floor.bossRoomY1 = y1 - 1;
-            floor.bossDoorX = dx;
-            floor.bossDoorY = dy;
-            floor.rooms.add(new RoomInfo(roomId, x0, y0, x1, y1, 1, true));
-            Enemy.Kind spawnKind = Enemy.bossKind(floorNumber);
-            floor.bossSpawnW = spawnKind == null ? 1 : spawnKind.tileWidth();
-            floor.bossSpawnH = spawnKind == null ? 1 : spawnKind.tileHeight();
-            // ボスの初期位置は入口から最も遠い内側タイル（奥で待ち構える）。
-            // 巨大ボス（2026-12-13決定）は2×2全体が部屋の内側に収まる
-            // アンカー（北西マス）の中で、体の中心が入口から最も遠いものを選ぶ。
-            Enemy.Kind bossKind = Enemy.bossKind(floorNumber);
-            int bw = bossKind == null ? 1 : bossKind.tileWidth();
-            int bh = bossKind == null ? 1 : bossKind.tileHeight();
-            int bestDist = -1;
-            for (int x = floor.bossRoomX0; x + bw - 1 <= floor.bossRoomX1; x++) {
-                for (int y = floor.bossRoomY0; y + bh - 1 <= floor.bossRoomY1; y++) {
-                    int d = Math.abs(x + bw - 1 - dx) + Math.abs(y + bh - 1 - dy)
-                            + Math.abs(x - dx) + Math.abs(y - dy);
-                    if (d > bestDist) {
-                        bestDist = d;
-                        floor.bossSpawnX = x;
-                        floor.bossSpawnY = y;
-                    }
-                }
-            }
-            return true;
         }
         return false;
+    }
+
+    /**
+     * 入口の反対側に置ける奥の扉＋小部屋の候補一覧を返す（Issue #800）。
+     * 各候補は {奥扉x, 奥扉y, 小部屋内側x0, y0, x1, y1, 小部屋外形x0, y0, x1, y1}。
+     * 小部屋は内側3x2・壁込み5x3で、ボス部屋の壁の外側3マスを使う。
+     * 外形がマップ内側（外周壁の内側）に収まらず、またはスタート地点を
+     * 潰す候補は除く。
+     */
+    private static List<int[]> bossExitCandidates(Floor floor,
+            int x0, int y0, int x1, int y1, int dx, int dy) {
+        List<int[]> candidates = new ArrayList<int[]>();
+        if (dy == y0 || dy == y1) {
+            // 入口が北辺／南辺：奥の扉は反対側の辺、小部屋はその外側。
+            int exitY = dy == y0 ? y1 : y0;
+            int dir = dy == y0 ? 1 : -1;
+            int innerY0 = Math.min(exitY + dir, exitY + 2 * dir);
+            int innerY1 = Math.max(exitY + dir, exitY + 2 * dir);
+            int footY0 = Math.min(exitY + dir, exitY + 3 * dir);
+            int footY1 = Math.max(exitY + dir, exitY + 3 * dir);
+            if (footY0 < 1 || footY1 > floor.h - 2) {
+                return candidates;
+            }
+            for (int ex = x0 + 2; ex <= x1 - 2; ex++) {
+                candidates.add(new int[]{ex, exitY,
+                        ex - 1, innerY0, ex + 1, innerY1,
+                        ex - 2, footY0, ex + 2, footY1});
+            }
+        } else {
+            // 入口が西辺／東辺：奥の扉は反対側の辺、小部屋はその外側。
+            int exitX = dx == x0 ? x1 : x0;
+            int dir = dx == x0 ? 1 : -1;
+            int innerX0 = Math.min(exitX + dir, exitX + 2 * dir);
+            int innerX1 = Math.max(exitX + dir, exitX + 2 * dir);
+            int footX0 = Math.min(exitX + dir, exitX + 3 * dir);
+            int footX1 = Math.max(exitX + dir, exitX + 3 * dir);
+            if (footX0 < 1 || footX1 > floor.w - 2) {
+                return candidates;
+            }
+            for (int ey = y0 + 2; ey <= y1 - 2; ey++) {
+                candidates.add(new int[]{exitX, ey,
+                        innerX0, ey - 1, innerX1, ey + 1,
+                        footX0, ey - 2, footX1, ey + 2});
+            }
+        }
+        // スタート地点を小部屋の外形で潰す候補を除く。
+        for (int i = candidates.size() - 1; i >= 0; i--) {
+            int[] c = candidates.get(i);
+            if (floor.startX >= c[6] && floor.startX <= c[8]
+                    && floor.startY >= c[7] && floor.startY <= c[9]) {
+                candidates.remove(i);
+            }
+        }
+        return candidates;
+    }
+
+    /** 入口・奥の扉の組み合わせで実際に彫ってみて、到達可能性まで検証する。 */
+    private static boolean tryCarveBossRoomWithExit(Floor floor, int floorNumber,
+            int x0, int y0, int x1, int y1, int dx, int dy, int ox, int oy,
+            int[] exit) {
+        int exitDoorX = exit[0];
+        int exitDoorY = exit[1];
+        // 彫る前の状態を控えて、ダメなら戻す。
+        Floor.Tile[][] tilesBak = copyTiles(floor.tiles);
+        int[][] roomIdBak = copyInts(floor.roomId);
+        boolean[][] doorsBak = copyBooleans(floor.doors);
+        boolean[][] slipperyBak = copyBooleans(floor.slippery);
+        boolean[] roomEnteredBak = copyBooleans1d(floor.roomEntered);
+        int roomId = floor.addRoom(x0, y0, x1, y1);
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                boolean perimeter = x == x0 || x == x1 || y == y0 || y == y1;
+                floor.tiles[x][y] = perimeter ? Floor.Tile.WALL : Floor.Tile.FLOOR;
+                floor.doors[x][y] = false;
+                floor.slippery[x][y] = false;
+            }
+        }
+        floor.tiles[dx][dy] = Floor.Tile.FLOOR;
+        floor.roomId[dx][dy] = -1;
+        floor.doors[dx][dy] = true;
+        // 奥の小部屋：外形（壁込み5x3）を彫り、内側3x2を床にする。
+        // 部屋IDはボス部屋と共通にし、入室するまで暗く、入室後は
+        // 奥の扉とその先が見えるようにする。
+        for (int x = exit[6]; x <= exit[8]; x++) {
+            for (int y = exit[7]; y <= exit[9]; y++) {
+                boolean inner = x >= exit[2] && x <= exit[4]
+                        && y >= exit[3] && y <= exit[5];
+                floor.tiles[x][y] = inner ? Floor.Tile.FLOOR : Floor.Tile.WALL;
+                floor.roomId[x][y] = roomId;
+                floor.doors[x][y] = false;
+                floor.slippery[x][y] = false;
+            }
+        }
+        floor.tiles[exitDoorX][exitDoorY] = Floor.Tile.FLOOR;
+        floor.roomId[exitDoorX][exitDoorY] = roomId;
+        floor.doors[exitDoorX][exitDoorY] = true;
+        floor.slippery[exitDoorX][exitDoorY] = false;
+        // 検証中から施錠状態にしておく（奥の扉は通行不可、小部屋内は到達対象外）。
+        floor.hasBossExitRoom = true;
+        floor.bossExitDoorX = exitDoorX;
+        floor.bossExitDoorY = exitDoorY;
+        floor.bossExitX0 = exit[2];
+        floor.bossExitY0 = exit[3];
+        floor.bossExitX1 = exit[4];
+        floor.bossExitY1 = exit[5];
+        floor.bossExitDoorLocked = true;
+        floor.bossEntranceSealed = false;
+        // 到達可能性：入口の外・部屋の中・奥の小部屋以外の全ての歩行可能タイル。
+        int[][] dist = floor.distancesFrom(floor.startX, floor.startY);
+        boolean ok = dist[ox][oy] >= 0
+                && dist[x0 + BOSS_ROOM_W / 2][y0 + BOSS_ROOM_H / 2] >= 0;
+        if (ok) {
+            for (int x = 0; x < floor.w && ok; x++) {
+                for (int y = 0; y < floor.h; y++) {
+                    if (floor.isInBossExitRoom(x, y)) {
+                        continue;
+                    }
+                    if (floor.isWalkable(x, y) && dist[x][y] < 0) {
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!ok) {
+            // 配列は final なので中身を書き戻す。
+            for (int x = 0; x < floor.w; x++) {
+                System.arraycopy(tilesBak[x], 0, floor.tiles[x], 0, floor.h);
+                System.arraycopy(roomIdBak[x], 0, floor.roomId[x], 0, floor.h);
+                System.arraycopy(doorsBak[x], 0, floor.doors[x], 0, floor.h);
+                System.arraycopy(slipperyBak[x], 0, floor.slippery[x], 0, floor.h);
+            }
+            floor.roomEntered = roomEnteredBak;
+            floor.hasBossExitRoom = false;
+            floor.bossExitDoorX = -1;
+            floor.bossExitDoorY = -1;
+            floor.bossExitDoorLocked = false;
+            floor.bossEntranceSealed = false;
+            return false;
+        }
+        floor.hasBossRoom = true;
+        floor.bossRoomId = roomId;
+        floor.bossRoomX0 = x0 + 1;
+        floor.bossRoomY0 = y0 + 1;
+        floor.bossRoomX1 = x1 - 1;
+        floor.bossRoomY1 = y1 - 1;
+        floor.bossDoorX = dx;
+        floor.bossDoorY = dy;
+        floor.rooms.add(new RoomInfo(roomId, x0, y0, x1, y1, 1, true));
+        Enemy.Kind spawnKind = Enemy.bossKind(floorNumber);
+        floor.bossSpawnW = spawnKind == null ? 1 : spawnKind.tileWidth();
+        floor.bossSpawnH = spawnKind == null ? 1 : spawnKind.tileHeight();
+        // ボスの初期位置は入口から最も遠い内側タイル（奥で待ち構える）。
+        // 巨大ボス（2026-12-13決定）は2×2全体が部屋の内側に収まる
+        // アンカー（北西マス）の中で、体の中心が入口から最も遠いものを選ぶ。
+        Enemy.Kind bossKind = Enemy.bossKind(floorNumber);
+        int bw = bossKind == null ? 1 : bossKind.tileWidth();
+        int bh = bossKind == null ? 1 : bossKind.tileHeight();
+        int bestDist = -1;
+        for (int x = floor.bossRoomX0; x + bw - 1 <= floor.bossRoomX1; x++) {
+            for (int y = floor.bossRoomY0; y + bh - 1 <= floor.bossRoomY1; y++) {
+                int d = Math.abs(x + bw - 1 - dx) + Math.abs(y + bh - 1 - dy)
+                        + Math.abs(x - dx) + Math.abs(y - dy);
+                if (d > bestDist) {
+                    bestDist = d;
+                    floor.bossSpawnX = x;
+                    floor.bossSpawnY = y;
+                }
+            }
+        }
+        return true;
     }
 
     // 配列コピーは手動ループで書く（GWT は配列の clone() に対応していない）。
@@ -445,8 +586,9 @@ public class FloorGenerator {
                         || floor.tiles[nx][ny] != Floor.Tile.FLOOR
                         || floor.isBlockedByObject(nx, ny)
                         || floor.doors[nx][ny]
-                        || floor.isInBossRoom(nx, ny)
+                        || floor.isInBossRoom(nx, ny) || floor.isInBossExitRoom(nx, ny)
                         || (nx == floor.bossDoorX && ny == floor.bossDoorY)
+                        || (nx == floor.bossExitDoorX && ny == floor.bossExitDoorY)
                         || floor.cartAt(nx, ny) != null) {
                     return false;
                 }
@@ -507,6 +649,12 @@ public class FloorGenerator {
                 }
                 if (Math.max(Math.abs(x - floor.bossDoorX),
                         Math.abs(y - floor.bossDoorY)) <= 1) {
+                    continue;
+                }
+                // 奥の扉のすぐ内側も除く（撃破後に扉へ向かう導線で踏まないため）。
+                if (floor.hasBossExitRoom
+                        && Math.max(Math.abs(x - floor.bossExitDoorX),
+                                Math.abs(y - floor.bossExitDoorY)) <= 1) {
                     continue;
                 }
                 tiles.add(new int[]{x, y});
@@ -581,8 +729,9 @@ public class FloorGenerator {
                 || (x == floor.stairX && y == floor.stairY)) {
             return false;
         }
-        if (floor.isInBossRoom(x, y)
-                || (x == floor.bossDoorX && y == floor.bossDoorY)) {
+        if (floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)
+                || (x == floor.bossDoorX && y == floor.bossDoorY)
+                || (x == floor.bossExitDoorX && y == floor.bossExitDoorY)) {
             return false;
         }
         if (floor.gimmickAt(x, y) != null) {
@@ -875,7 +1024,7 @@ public class FloorGenerator {
                 }
             }
             // 通常敵はボス部屋の中やギミックの上には配置しない（2026-12-13決定）。
-            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
+            if ((floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) || floor.gimmickAt(x, y) != null
                     || floor.cartAt(x, y) != null) {
                 continue;
             }
@@ -926,7 +1075,7 @@ public class FloorGenerator {
                     int tx = x + dx;
                     int ty = y + dy;
                     if (!floor.isWalkable(tx, ty)
-                            || floor.isInBossRoom(tx, ty)
+                            || floor.isInBossRoom(tx, ty) || floor.isInBossExitRoom(tx, ty)
                             || floor.gimmickAt(tx, ty) != null
                             || floor.cartAt(tx, ty) != null
                             || Math.abs(tx - floor.startX)
@@ -989,7 +1138,7 @@ public class FloorGenerator {
                     if ((x == floor.escX && y == floor.escY) || (x == floor.stairX && y == floor.stairY)) {
                         continue;
                     }
-                    if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
+                    if ((floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) || floor.gimmickAt(x, y) != null
                             || floor.cartAt(x, y) != null) {
                         continue;
                     }
@@ -1059,7 +1208,7 @@ public class FloorGenerator {
                 continue;
             }
             // アイテムはボス部屋の中やギミックの上には配置しない。
-            if (floor.isInBossRoom(x, y) || floor.gimmickAt(x, y) != null
+            if ((floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) || floor.gimmickAt(x, y) != null
                     || floor.cartAt(x, y) != null) {
                 continue;
             }
@@ -1087,7 +1236,37 @@ public class FloorGenerator {
         return items;
     }
 
-    private static void placeStairs(Floor f, Random random) {
+    /**
+     * 次階への出口を置く。通常フロアはエスカレーター2か所（Issue #455）。
+     * ボスフロアは1か所に集約する（Issue #800）：ボス部屋がある階では
+     * 奥の小部屋の中（奥の扉の正面奥）に置き、部屋が彫れなかった階では
+     * フォールバックとしてスタートから遠い到達可能タイル1か所に置く
+     * （未撃破ガード #487 はそのまま効く）。1か所の階では互換のため
+     * stairX/stairY にも同じ座標を入れる（出口は1タイルだけ）。
+     */
+    private static void placeStairs(Floor f, int floorNumber, Random random) {
+        if (Enemy.isBossFloor(floorNumber) && f.hasBossExitRoom) {
+            // 奥の扉から最も遠い小部屋内タイル＝扉の正面奥に置く。
+            int bestX = f.bossExitX0;
+            int bestY = f.bossExitY0;
+            int bestDist = -1;
+            for (int x = f.bossExitX0; x <= f.bossExitX1; x++) {
+                for (int y = f.bossExitY0; y <= f.bossExitY1; y++) {
+                    int d = Math.abs(x - f.bossExitDoorX) + Math.abs(y - f.bossExitDoorY);
+                    if (d > bestDist) {
+                        bestDist = d;
+                        bestX = x;
+                        bestY = y;
+                    }
+                }
+            }
+            f.escX = bestX;
+            f.escY = bestY;
+            f.stairX = bestX;
+            f.stairY = bestY;
+            f.tiles[bestX][bestY] = Floor.Tile.ESCALATOR;
+            return;
+        }
         int[][] dist = f.distancesFrom(f.startX, f.startY);
         int maxDist = 0;
         for (int x = 0; x < f.w; x++) {
@@ -1101,6 +1280,12 @@ public class FloorGenerator {
         f.escX = esc[0];
         f.escY = esc[1];
         f.tiles[esc[0]][esc[1]] = Floor.Tile.ESCALATOR;
+        if (Enemy.isBossFloor(floorNumber)) {
+            // 部屋なしボスフロアのフォールバック：出口はこの1か所だけ。
+            f.stairX = esc[0];
+            f.stairY = esc[1];
+            return;
+        }
         int[] st = farthestTile(f, dist, maxDist, esc[0], esc[1], random);
         f.stairX = st[0];
         f.stairY = st[1];
@@ -1128,8 +1313,9 @@ public class FloorGenerator {
                 }
                 // 階段・エスカレーターはボス部屋の中や入口ドアには置かない
                 // （ボス部屋は決着の場で、入口は準備空間。2026-12-13決定）。
-                if (f.isInBossRoom(x, y)
-                        || (x == f.bossDoorX && y == f.bossDoorY)) {
+                if (f.isInBossRoom(x, y) || f.isInBossExitRoom(x, y)
+                        || (x == f.bossDoorX && y == f.bossDoorY)
+                        || (x == f.bossExitDoorX && y == f.bossExitDoorY)) {
                     continue;
                 }
                 int dAvoid = (avoidX < 0) ? 0 : Math.abs(x - avoidX) + Math.abs(y - avoidY);
@@ -1218,7 +1404,8 @@ public class FloorGenerator {
                         return false;
                     }
                 } else {
-                    if (floor.roomId[x][y] != room.roomId || floor.isInBossRoom(x, y)) {
+                    if (floor.roomId[x][y] != room.roomId || floor.isInBossRoom(x, y)
+                            || floor.isInBossExitRoom(x, y)) {
                         return false;
                     }
                 }
@@ -1234,7 +1421,7 @@ public class FloorGenerator {
                 if ((x == floor.startX && y == floor.startY)
                         || (x == floor.escX && y == floor.escY)
                         || (x == floor.stairX && y == floor.stairY)
-                        || floor.isInBossRoom(x, y)) {
+                        || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) {
                     return true;
                 }
             }
@@ -1305,8 +1492,9 @@ public class FloorGenerator {
                     if (floor.tiles[x][y] != Floor.Tile.FLOOR
                             || floor.doors[x][y]
                             || floor.roomId[x][y] >= 0
-                            || floor.isInBossRoom(x, y)
-                            || (x == floor.bossDoorX && y == floor.bossDoorY)) {
+                            || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)
+                            || (x == floor.bossDoorX && y == floor.bossDoorY)
+                            || (x == floor.bossExitDoorX && y == floor.bossExitDoorY)) {
                         ok = false;
                     }
                     if (x >= ox0 && x <= ox1 && y >= oy0 && y <= oy1) {

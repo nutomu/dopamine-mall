@@ -562,7 +562,7 @@ public final class DepositNpc {
                 if ((requireRoom && floor.roomId[x][y] < 0) || !floor.isWalkable(x, y)) {
                     continue;
                 }
-                if (floor.hasBossRoom && floor.isInBossRoom(x, y)) {
+                if (floor.hasBossRoom && (floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y))) {
                     continue;
                 }
                 if (x == floor.startX && y == floor.startY) {
@@ -597,6 +597,9 @@ public final class DepositNpc {
         for (int x = 1; x < floor.w - 1; x++) {
             for (int y = 1; y < floor.h - 1; y++) {
                 if ((!requireRoom || floor.roomId[x][y] >= 0) && floor.isWalkable(x, y)
+                        && !floor.isInBossRoom(x, y) && !floor.isInBossExitRoom(x, y)
+                        && floor.tiles[x][y] != Floor.Tile.ESCALATOR
+                        && floor.tiles[x][y] != Floor.Tile.STAIRS
                         && (x != floor.startX || y != floor.startY)
                         && npcAt(x, y) == null) {
                     return new int[]{x, y};

@@ -204,16 +204,37 @@ public final class InfoDeskNpc {
     public String nextFloorInfoMessage(int remainingItems, int remainingEnemies,
             boolean hasTrader, boolean hasCustomShop,
             String escalatorCompass, int escalatorDist) {
+        return nextFloorInfoMessage(remainingItems, remainingEnemies,
+                hasTrader, hasCustomShop, escalatorCompass, escalatorDist, false);
+    }
+
+    /**
+     * {@link #nextFloorInfoMessage(int, int, boolean, boolean, String, int)} の
+     * ボス部屋奥扉対応版（Issue #800）。{@code bossExitDoor} が true の階では
+     * エスカレーター案内が「ボス部屋の奥の扉の先」を指す文言になる
+     * （方角・距離は奥の扉までのもの）。
+     */
+    public String nextFloorInfoMessage(int remainingItems, int remainingEnemies,
+            boolean hasTrader, boolean hasCustomShop,
+            String escalatorCompass, int escalatorDist, boolean bossExitDoor) {
         InfoTopic topic = TOPICS[nextTopicIndex];
         nextTopicIndex = (nextTopicIndex + 1) % TOPICS.length;
         return formatTopicMessage(topic, remainingItems, remainingEnemies,
-                hasTrader, hasCustomShop, escalatorCompass, escalatorDist);
+                hasTrader, hasCustomShop, escalatorCompass, escalatorDist, bossExitDoor);
     }
 
     /** 指定トピックの案内メッセージを生成する。 */
     public static String formatTopicMessage(InfoTopic topic, int remainingItems, int remainingEnemies,
             boolean hasTrader, boolean hasCustomShop,
             String escalatorCompass, int escalatorDist) {
+        return formatTopicMessage(topic, remainingItems, remainingEnemies,
+                hasTrader, hasCustomShop, escalatorCompass, escalatorDist, false);
+    }
+
+    /** 指定トピックの案内メッセージを生成する（Issue #800：奥扉案内対応）。 */
+    public static String formatTopicMessage(InfoTopic topic, int remainingItems, int remainingEnemies,
+            boolean hasTrader, boolean hasCustomShop,
+            String escalatorCompass, int escalatorDist, boolean bossExitDoor) {
         int safeItems = Math.max(0, remainingItems);
         int safeEnemies = Math.max(0, remainingEnemies);
         int safeDist = Math.max(0, escalatorDist);
@@ -242,7 +263,9 @@ public final class InfoDeskNpc {
                 return Localization.t("msg.info_desk_npcs_none");
             case ESCALATOR:
             default:
-                return Localization.t("msg.info_desk", safeCompass, safeDist);
+                return Localization.t(bossExitDoor
+                        ? "msg.info_desk_boss_exit_door" : "msg.info_desk",
+                        safeCompass, safeDist);
         }
     }
 }

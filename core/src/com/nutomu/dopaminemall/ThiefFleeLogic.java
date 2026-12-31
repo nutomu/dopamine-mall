@@ -132,7 +132,7 @@ final class ThiefFleeLogic {
                 if (!floor.isWalkable(x, y)) {
                     continue;
                 }
-                if (floor.isInBossRoom(x, y)) {
+                if (floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) {
                     continue;
                 }
                 if ((x == floor.escX && y == floor.escY)

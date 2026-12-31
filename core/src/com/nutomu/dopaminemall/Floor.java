@@ -47,6 +47,12 @@ public class Floor {
         if (x < 0 || x >= w || y < 0 || y >= h) {
             return "msg.wall_bump";
         }
+        if (isBossExitDoorLockedAt(x, y)) {
+            return "msg.boss_exit_door_locked";
+        }
+        if (isBossEntranceSealedAt(x, y)) {
+            return "msg.boss_entrance_sealed";
+        }
         if (blockedByObject[x][y]) {
             return "msg.bump_object";
         }
@@ -248,6 +254,18 @@ public class Floor {
     public int bossRoomX0, bossRoomY0, bossRoomX1, bossRoomY1;
     /** ボス部屋の入口ドアのタイル。 */
     public int bossDoorX = -1, bossDoorY = -1;
+    /** ボス部屋の奥の小部屋（Issue #800 案A）があるか。入口の反対側の壁の先に
+     * 生成時に確保し、エスカレーター1か所だけを置く。部屋なしボスフロアでは false。 */
+    public boolean hasBossExitRoom = false;
+    /** 奥の扉のタイル（入口の反対側の壁。撃破まで通行不可）。 */
+    public int bossExitDoorX = -1, bossExitDoorY = -1;
+    /** 奥の小部屋の内側（歩ける範囲）の矩形。 */
+    public int bossExitX0, bossExitY0, bossExitX1, bossExitY1;
+    /** 入口が封鎖中か（Issue #801）。覚醒済み・ボス生存・主人公が部屋内にいる間だけ
+     * true になるよう MallScreen が {@link #syncBossDoors} で導出する。 */
+    public boolean bossEntranceSealed = false;
+    /** 奥の扉が施錠中か（Issue #800）。ボス生存中は true、撃破で開く。 */
+    public boolean bossExitDoorLocked = false;
     /** ボスの初期位置（部屋の奥寄り。巨大ボスは2×2のアンカー＝北西マス）。 */
     public int bossSpawnX = -1, bossSpawnY = -1;
     /** ボスの体の大きさ（巨大ボスは2×2、通常は1×1。2026-12-13決定）。 */
@@ -307,6 +325,62 @@ public class Floor {
     public boolean isInBossRoom(int x, int y) {
         return hasBossRoom && x >= bossRoomX0 && x <= bossRoomX1
                 && y >= bossRoomY0 && y <= bossRoomY1;
+    }
+
+    /** そのタイルがボス部屋の奥の小部屋の内側かどうか（Issue #800、奥の扉は含まない）。 */
+    public boolean isInBossExitRoom(int x, int y) {
+        return hasBossExitRoom && x >= bossExitX0 && x <= bossExitX1
+                && y >= bossExitY0 && y <= bossExitY1;
+    }
+
+    /** そのタイルが封鎖中のボス部屋入口ドアかどうか（Issue #801）。 */
+    public boolean isBossEntranceSealedAt(int x, int y) {
+        return bossEntranceSealed && x == bossDoorX && y == bossDoorY;
+    }
+
+    /** そのタイルが施錠中の奥の扉かどうか（Issue #800）。 */
+    public boolean isBossExitDoorLockedAt(int x, int y) {
+        return bossExitDoorLocked && x == bossExitDoorX && y == bossExitDoorY;
+    }
+
+    /** そのタイルが通行不可のボス部屋の扉（封鎖入口／施錠奥扉）かどうか。 */
+    public boolean isSealedBossDoor(int x, int y) {
+        return isBossEntranceSealedAt(x, y) || isBossExitDoorLockedAt(x, y);
+    }
+
+    /**
+     * ボス部屋の扉2枚の状態を現在の戦況から導出して同期する（Issue #800 / #801）。
+     * <ul>
+     *   <li>奥の扉：ボス生存中は施錠、撃破で開く。</li>
+     *   <li>入口：覚醒済み（bossRoomActivated）・ボス生存・主人公が部屋内にいる間だけ封鎖する。
+     *       主人公がワープ等で部屋外へ出た場合は封鎖を解いて再入室でき、再び入室すれば
+     *       再封鎖される（ワープ脱出で詰まないための扱い）。</li>
+     *   <li>入口ドアタイルが敵・カート等で占有されている間は封鎖を遅らせる
+     *       （ドア上での挟まり回避。占有が解けた次の同期で封鎖する）。</li>
+     * </ul>
+     * 封鎖状態そのものは保存せず、この導出で復元できる（覚醒状態とボス生存・
+     * 主人公位置が分かれば一意に決まる）ため、中断・再開でも抜け道にならない。
+     *
+     * @return 入口が新たに封鎖されたら 1、奥の扉が新たに開いたら 2、その両方なら 3、それ以外は 0
+     */
+    public int syncBossDoors(boolean bossRoomActivated, boolean bossAlive,
+            boolean playerInBossRoom, boolean entranceDoorOccupied) {
+        boolean newExitLocked = hasBossExitRoom && bossAlive;
+        boolean newEntranceSealed = hasBossRoom && bossRoomActivated && bossAlive
+                && playerInBossRoom && !entranceDoorOccupied;
+        int result = 0;
+        if (newEntranceSealed && !bossEntranceSealed) {
+            result |= 1;
+        }
+        if (!newExitLocked && bossExitDoorLocked) {
+            result |= 2;
+        }
+        if (newExitLocked != bossExitDoorLocked || newEntranceSealed != bossEntranceSealed) {
+            bossExitDoorLocked = newExitLocked;
+            bossEntranceSealed = newEntranceSealed;
+            markMinimapDirty();
+        }
+        return result;
     }
     public int startX;
     public int startY;
@@ -470,7 +544,8 @@ public class Floor {
     }
 
     public boolean isWalkable(int x, int y) {
-        return inBounds(x, y) && tiles[x][y].isWalkable() && !blockedByObject[x][y];
+        return inBounds(x, y) && tiles[x][y].isWalkable() && !blockedByObject[x][y]
+                && !isSealedBossDoor(x, y);
     }
 
     /** 指定タイルが通行不可の複数マス画像により塞がれているか（Issue #534）。 */
@@ -499,6 +574,10 @@ public class Floor {
                     return false;
                 }
                 if (hasBossRoom && tx == bossDoorX && ty == bossDoorY) {
+                    return false;
+                }
+                if (isInBossExitRoom(tx, ty)
+                        || (tx == bossExitDoorX && ty == bossExitDoorY)) {
                     return false;
                 }
                 if ((stairX > 0 || stairY > 0) && tx == stairX && ty == stairY) {

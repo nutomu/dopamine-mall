@@ -1017,6 +1017,22 @@ public final class Localization {
         put("msg.boss_defeated_exit_unlocked",
                 "The escalator started moving!",
                 "エスカレーターが動き出した！");
+        // ボス部屋の奥の扉と入口封鎖（Issue #800 / #801）。
+        put("msg.boss_defeated_doors_open",
+                "The entrance and the far door opened! The escalator started moving!",
+                "入口と奥の扉が開いた！エスカレーターが動き出した！");
+        put("msg.boss_room_door_warning",
+                "The boss room is ahead. Once you enter, you can't leave until it's settled!",
+                "この先はボス部屋だ。入ると決着がつくまで出られない！");
+        put("msg.boss_entrance_sealed_now",
+                "The entrance has been sealed! You can't leave until it's settled!",
+                "入口が閉ざされた！決着がつくまで出られない！");
+        put("msg.boss_entrance_sealed",
+                "The entrance is sealed!",
+                "入口は閉ざされている！");
+        put("msg.boss_exit_door_locked",
+                "The far door is shut. Defeating the boss should open it.",
+                "奥の扉は閉ざされている。ボスを倒せば開くはずだ。");
         put("stairs.confirm",
                 "Go to the next floor?",
                 "次の階へ進みますか?");
@@ -1242,6 +1258,9 @@ public final class Localization {
         put("npc.receptionist_name", "RECEPTIONIST", "受付嬢");
         put("msg.info_desk", "Receptionist: An escalator is %s, about %d tiles away.",
                 "受付嬢：エスカレーターは%sの方、約%dマス先にあるよ。");
+        put("msg.info_desk_boss_exit_door",
+                "Receptionist: The escalator is beyond the far door of the boss room, %s, about %d tiles away.",
+                "受付嬢：エスカレーターはボス部屋の奥の扉の先、%sの方、約%dマス先だよ。");
         put("msg.info_desk_items", "Receptionist: There are %d items left on this floor.",
                 "受付嬢：このフロアにはアイテムが残り%d個あるよ。");
         put("msg.info_desk_items_none", "Receptionist: Looks like you've picked up all items on this floor.",
