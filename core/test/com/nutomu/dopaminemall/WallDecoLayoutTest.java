@@ -207,4 +207,37 @@ public class WallDecoLayoutTest {
                     MallScreen.shouldDrawWallDeco(style, MallScreen.DECO_GAME_CENTER));
         }
     }
+
+    @Test
+    public void bossExitRoomNorthWallNeverReceivesShelfDecoOrDecal() {
+        // Issue #805: 奥の小部屋の内側タイルにも roomId が入るため、
+        // isInBossExitRoom 除外がないと北側内壁に商品棚デカールが付いてしまう。
+        int exitRooms = 0;
+        int[] bossFloors = {10, 20, 30, 40, 50, 60, 65, 70, 75, 80, 85, 90};
+        for (int floorNum : bossFloors) {
+            for (long seed = 1; seed <= 4; seed++) {
+                Floor f = FloorGenerator.generate(floorNum, seed * 7919L + floorNum);
+                if (!f.hasBossExitRoom) {
+                    continue;
+                }
+                exitRooms++;
+                int[][] kind = new int[f.w][f.h];
+                int[][] slice = new int[f.w][f.h];
+                int[][] decalKind = new int[f.w][f.h];
+                MallScreen.computeWallDeco(f, kind, slice);
+                MallScreen.computeWallDecals(f, kind, decalKind);
+                for (int x = 0; x < f.w; x++) {
+                    for (int y = 0; y + 1 < f.h; y++) {
+                        if (f.isInBossExitRoom(x, y + 1)) {
+                            assertEquals("Boss exit room north wall must not have shelf deco at ("
+                                    + x + "," + y + ") floor " + floorNum, -1, kind[x][y]);
+                            assertEquals("Boss exit room north wall must not have wall decal at ("
+                                    + x + "," + y + ") floor " + floorNum, -1, decalKind[x][y]);
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue("Expected at least one boss exit room across boss floors", exitRooms > 0);
+    }
 }
