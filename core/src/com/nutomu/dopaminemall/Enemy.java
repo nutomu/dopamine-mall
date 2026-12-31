@@ -229,11 +229,11 @@ public class Enemy {
         DISTORTED_DOPAKID_RED("歪みドパガキ（赤）", "Distorted Dopakid (Red)", 'k', 0.38, 0.62, 0.00, 51, 80, 6.0, 0.92f, 0.22f, 0.30f, 50, EnemySkill.DOUBLE_SPEED),
         /** 歪みドパガキ（黒）：黒紫色、記号 'K'（51〜80階、Issue #340 / 原案再生成3版v2）。髪逆立ち（紙装甲・高火力・倍速、スキルコスト25%）。 */
         DISTORTED_DOPAKID_BLACK("歪みドパガキ（黒）", "Distorted Dopakid (Black)", 'K', 0.38, 0.62, 0.00, 51, 80, 6.0, 0.24f, 0.22f, 0.30f, 50, EnemySkill.DOUBLE_SPEED),
-        // ---- 上層下 81–85F中心（9種、一部81–89F：UMA・怪異中心、Issue #387） ----
+        // ---- 上層下 81–85F中心（9種、一部81–90F：UMA・怪異中心、Issue #387） ----
         /** 河童：深緑色、記号 'w'（81–85F）。水辺の滑る床生成（スキルコスト10%）。 */
         KAPPA("河童", "Kappa", 'w', 0.48, 0.48, 0.04, 81, 85, 11.0, 0.25f, 0.72f, 0.42f, 45, EnemySkill.SLIPPERY_TRAIL),
-        /** モスマン：暗紫色、記号 'O'（81–89F）。霧の奥からの超広範囲索敵＋倍速2歩（スキルコスト35%）。 */
-        MOTHMAN("モスマン", "Mothman", 'O', 0.42, 0.56, 0.02, 81, 89, 6.0, 0.38f, 0.25f, 0.48f, 55, EnemySkill.SUPER_WIDE_CHASE, EnemySkill.DOUBLE_SPEED),
+        /** モスマン：暗紫色、記号 'O'（81–90F）。霧の奥からの超広範囲索敵＋倍速2歩（スキルコスト35%）。 */
+        MOTHMAN("モスマン", "Mothman", 'O', 0.42, 0.56, 0.02, 81, 90, 6.0, 0.38f, 0.25f, 0.48f, 55, EnemySkill.SUPER_WIDE_CHASE, EnemySkill.DOUBLE_SPEED),
         /** キョンシー：青緑色、記号 'j'（81–85F）。呪符で鈍足付与（スキルコスト10%）。 */
         JIANGSHI("キョンシー", "Jiangshi", 'j', 0.50, 0.46, 0.04, 81, 85, 11.0, 0.30f, 0.52f, 0.58f, 65, EnemySkill.CURSE_SLOW),
         /** ゾンビ：くすんだ緑色、記号 'y'（81–85F）。高HP耐久＋毒付与（スキルコスト10%）。 */
@@ -242,12 +242,12 @@ public class Enemy {
         BASILISK("バジリスク", "Basilisk", 'R', 0.47, 0.49, 0.04, 81, 85, 10.0, 0.32f, 0.62f, 0.28f, 90, EnemySkill.PETRIFY_GAZE),
         /** コカトリス：橙褐色、記号 'T'（81–85F）。近接での麻痺・毒付与（スキルコスト10%）。 */
         COCKATRICE("コカトリス", "Cockatrice", 'T', 0.45, 0.53, 0.02, 81, 85, 10.0, 0.85f, 0.55f, 0.22f, 35, EnemySkill.POISON_OR_PARALYSIS),
-        /** 天狗：鮮赤色、記号 'N'（81–89F）。威圧の叫びでDP減少・混乱（スキルコスト15%）。 */
-        TENGU("天狗", "Tengu", 'N', 0.45, 0.52, 0.03, 81, 89, 6.0, 0.88f, 0.22f, 0.22f, 75, EnemySkill.DP_DRAIN_SHOUT),
-        /** ビッグフット：濃茶色、記号 'U'（81–89F）。純粋な高耐久・超重量級タンク（180kg・スキルコスト0%）。 */
-        BIGFOOT("ビッグフット", "Bigfoot", 'U', 0.54, 0.39, 0.07, 81, 89, 6.0, 0.48f, 0.34f, 0.22f, 180),
-        /** チュパカブラ：紅紫色、記号 'P'（81–89F）。速く小さい吸血＋ヒット＆アウェイ（スキルコスト45%）。 */
-        CHUPACABRA("チュパカブラ", "Chupacabra", 'P', 0.42, 0.58, 0.00, 81, 89, 5.0, 0.65f, 0.25f, 0.38f, 25, EnemySkill.DOUBLE_SPEED, EnemySkill.LIFE_DRAIN, EnemySkill.HIT_AND_RUN),
+        /** 天狗：鮮赤色、記号 'N'（81–90F）。威圧の叫びでDP減少・混乱（スキルコスト15%）。 */
+        TENGU("天狗", "Tengu", 'N', 0.45, 0.52, 0.03, 81, 90, 6.0, 0.88f, 0.22f, 0.22f, 75, EnemySkill.DP_DRAIN_SHOUT),
+        /** ビッグフット：濃茶色、記号 'U'（81–90F）。純粋な高耐久・超重量級タンク（180kg・スキルコスト0%）。 */
+        BIGFOOT("ビッグフット", "Bigfoot", 'U', 0.54, 0.39, 0.07, 81, 90, 6.0, 0.48f, 0.34f, 0.22f, 180),
+        /** チュパカブラ：紅紫色、記号 'P'（81–90F）。速く小さい吸血＋ヒット＆アウェイ（スキルコスト45%）。 */
+        CHUPACABRA("チュパカブラ", "Chupacabra", 'P', 0.42, 0.58, 0.00, 81, 90, 5.0, 0.65f, 0.25f, 0.38f, 25, EnemySkill.DOUBLE_SPEED, EnemySkill.LIFE_DRAIN, EnemySkill.HIT_AND_RUN),
         // ---- 上層上 86–90F（4種：天界の住人・高格存在、Issue #387） ----
         /** 下級天使：淡金色、記号 'l'（86–90F）。広範囲索敵＋威光の叫び（スキルコスト20%）。 */
         LESSER_ANGEL("下級天使", "Lesser Angel", 'l', 0.47, 0.50, 0.03, 86, 90, 20.0, 0.95f, 0.92f, 0.68f, 60, EnemySkill.WIDE_CHASE, EnemySkill.DP_DRAIN_SHOUT),

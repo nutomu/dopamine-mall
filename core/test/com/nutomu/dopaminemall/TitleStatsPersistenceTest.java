@@ -246,8 +246,8 @@ public class TitleStatsPersistenceTest {
         enc.saveToPreferences(prefs);
 
         String savedUnlocks = prefs.getString(Encyclopedia.KEY_TITLE_UNLOCKS, "");
-        assertTrue("保存時点でlower_boss_9fの安定IDが書き出されていること: " + savedUnlocks,
-                savedUnlocks.contains(Encyclopedia.Title.LOWER_BOSS_9F.id));
+        assertTrue("保存時点でlower_boss_part_timerの安定IDが書き出されていること: " + savedUnlocks,
+                savedUnlocks.contains(Encyclopedia.Title.LOWER_BOSS_PART_TIMER.id));
 
         // 別インスタンスへ復元して解放状態が維持されること
         Encyclopedia restored = new Encyclopedia();
@@ -256,7 +256,7 @@ public class TitleStatsPersistenceTest {
                 prefs.getString(Encyclopedia.KEY_TITLE, ""),
                 prefs.getString(Encyclopedia.KEY_TITLE_STATS, ""),
                 savedUnlocks);
-        assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.LOWER_BOSS_9F));
+        assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.LOWER_BOSS_PART_TIMER));
         assertTrue(restored.titleStats().hasDefeatedBossFloor(10));
     }
 
@@ -311,7 +311,7 @@ public class TitleStatsPersistenceTest {
             prefs.clear();
             prefs.flushCount = 0;
 
-            // 10Fボス撃破：saveToPreferences()時点でlower_boss_9fの安定IDが保存されること
+            // 10Fボス撃破：saveToPreferences()時点でlower_boss_part_timerの安定IDが保存されること
             screen.floorNumber = 10;
             Enemy boss9 = new Enemy(Enemy.Kind.PART_TIMER, screen.playerX + 1, screen.playerY,
                     10, Enemy.BossRank.MID, false, 1.0);
@@ -319,8 +319,8 @@ public class TitleStatsPersistenceTest {
             screen.onEnemyDefeated(boss9, 999, false);
 
             String savedUnlocks = prefs.getString(Encyclopedia.KEY_TITLE_UNLOCKS, "");
-            assertTrue("ボス撃破直後の保存にlower_boss_9fが含まれること: " + savedUnlocks,
-                    savedUnlocks.contains(Encyclopedia.Title.LOWER_BOSS_9F.id));
+            assertTrue("ボス撃破直後の保存にlower_boss_part_timerが含まれること: " + savedUnlocks,
+                    savedUnlocks.contains(Encyclopedia.Title.LOWER_BOSS_PART_TIMER.id));
             assertEquals(0, screen.encyclopedia.titleStats().throwKills());
 
             // 投擲撃破：isThrowKill=trueでthrowKillsが加算・保存されること
@@ -334,7 +334,7 @@ public class TitleStatsPersistenceTest {
             Encyclopedia restored = new Encyclopedia();
             restored.loadFromPreferences();
             assertEquals(1, restored.titleStats().throwKills());
-            assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.LOWER_BOSS_9F));
+            assertTrue(restored.isTitleUnlocked(Encyclopedia.Title.LOWER_BOSS_PART_TIMER));
         } finally {
             Gdx.app = prevApp;
         }
