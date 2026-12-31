@@ -81,8 +81,8 @@ public class ItemTest {
         assertEquals(1, Item.degradeStepForFloor(1));
         assertEquals(1, Item.degradeStepForFloor(60));
         assertEquals(2, Item.degradeStepForFloor(61));
-        assertEquals(2, Item.degradeStepForFloor(89));
-        assertEquals(3, Item.degradeStepForFloor(90));
+        assertEquals(2, Item.degradeStepForFloor(90));
+        assertEquals(3, Item.degradeStepForFloor(91));
         assertEquals(3, Item.degradeStepForFloor(100));
 
         // 未装備なら -1（何も起きない）

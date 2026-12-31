@@ -197,15 +197,15 @@ public final class Localization {
         put("title.buff_hp1_gold100", "Max HP +1 / Gold +100 yen", "最大HP+1・初期所持金+100円");
         put("title.buff_hp2_gold150", "Max HP +2 / Gold +150 yen", "最大HP+2・初期所持金+150円");
         put("title.lower_boss_9f", "First Commotion", "初めての騒ぎ");
-        put("title.lower_boss_9f_cond", "Defeat 9F Boss", "9Fボス撃破");
+        put("title.lower_boss_9f_cond", "Defeat 10F Boss", "10Fボス撃破");
         put("title.lower_boss_19f", "Leader's Subordinate", "リーダーの部下");
-        put("title.lower_boss_19f_cond", "Defeat 19F Boss", "19Fボス撃破");
+        put("title.lower_boss_19f_cond", "Defeat 20F Boss", "20Fボス撃破");
         put("title.lower_boss_29f", "Mid-Floor Regular", "中堅フロアの顔");
-        put("title.lower_boss_29f_cond", "Defeat 29F Boss", "29Fボス撃破");
+        put("title.lower_boss_29f_cond", "Defeat 30F Boss", "30Fボス撃破");
         put("title.lower_boss_44f", "Sub-Manager's Bane", "副店長の天敵");
-        put("title.lower_boss_44f_cond", "Defeat 44F Boss", "44Fボス撃破");
+        put("title.lower_boss_44f_cond", "Defeat 40F Boss", "40Fボス撃破");
         put("title.lower_boss_49f", "Lower Mall Graduate", "下層卒業");
-        put("title.lower_boss_49f_cond", "Defeat 49F Boss", "49Fボス撃破");
+        put("title.lower_boss_49f_cond", "Defeat 50F Boss", "50Fボス撃破");
         put("title.lower_floor_10f", "Mall Stroller", "モール散歩客");
         put("title.lower_floor_10f_cond", "Reach 10F", "10F到達");
         put("title.lower_floor_20f", "Mall Frequent Visitor", "モール常連客");
@@ -258,15 +258,15 @@ public final class Localization {
         put("title.lower_no_damage_cond", "Clear a Lower floor hitless", "下層をノーダメージで1フロア突破");
         // 中層20称号（Issue #265 段階有効化）
         put("title.middle_boss_59f", "First Frenzy", "狂乱の初戦");
-        put("title.middle_boss_59f_cond", "Defeat 59F Boss", "59Fボス撃破");
+        put("title.middle_boss_59f_cond", "Defeat 60F Boss", "510Fボス撃破");
         put("title.middle_boss_64f", "Distorted Leader Bane", "歪みリーダー撃破");
-        put("title.middle_boss_64f_cond", "Defeat 64F Boss", "64Fボス撃破");
+        put("title.middle_boss_64f_cond", "Defeat 65F Boss", "65Fボス撃破");
         put("title.middle_boss_69f", "Rogue Elite Breaker", "暴走エリート撃破");
-        put("title.middle_boss_69f_cond", "Defeat 69F Boss", "69Fボス撃破");
+        put("title.middle_boss_69f_cond", "Defeat 70F Boss", "610Fボス撃破");
         put("title.middle_boss_74f", "Mad Sub-Manager Bane", "狂副店長の天敵");
-        put("title.middle_boss_74f_cond", "Defeat 74F Boss", "74Fボス撃破");
+        put("title.middle_boss_74f_cond", "Defeat 75F Boss", "75Fボス撃破");
         put("title.middle_boss_79f", "Middle Mall Graduate", "中層卒業");
-        put("title.middle_boss_79f_cond", "Defeat 79F Boss", "79Fボス撃破");
+        put("title.middle_boss_79f_cond", "Defeat 80F Boss", "710Fボス撃破");
         put("title.middle_floor_60f", "Middle Mall Stroller", "中層の散歩客");
         put("title.middle_floor_60f_cond", "Reach 60F", "60F到達");
         put("title.middle_floor_70f", "Middle Mall Regular", "中層の常連客");
@@ -299,9 +299,9 @@ public final class Localization {
         put("title.middle_no_damage_cond", "Clear a Middle floor hitless", "中層をノーダメージで1フロア突破");
         // 上層10称号（Issue #265 段階有効化）
         put("title.upper_boss_84f", "Upper Gatekeeper Bane", "上層門番突破");
-        put("title.upper_boss_84f_cond", "Defeat 84F Boss", "84Fボス撃破");
+        put("title.upper_boss_84f_cond", "Defeat 85F Boss", "85Fボス撃破");
         put("title.upper_boss_89f", "Upper Mall Graduate", "上層卒業");
-        put("title.upper_boss_89f_cond", "Defeat 89F Boss", "89Fボス撃破");
+        put("title.upper_boss_89f_cond", "Defeat 90F Boss", "810Fボス撃破");
         put("title.upper_floor_85f", "Upper Mall Reacher", "上層の到達者");
         put("title.upper_floor_85f_cond", "Reach 85F", "85F到達");
         put("title.upper_seen_5", "Upper Faces", "上層の顔見知り");
@@ -399,106 +399,106 @@ public final class Localization {
         put("title.gen_dp100_streak_20_cond", "Clear 20 floors in a row at 100%+ DP", "DP100%以上を維持して連続20フロア突破");
         put("title.gen_dp100_streak_30", "30-Floor Hype Streak", "高揚の30連突破");
         put("title.gen_dp100_streak_30_cond", "Clear 30 floors in a row at 100%+ DP", "DP100%以上を維持して連続30フロア突破");
-        put("title.inf_dist_90", "Infinite Dist 90", "90F以遠距離90");
-        put("title.inf_dist_90_cond", "Reach 90 distance in 90F+", "90F以遠で到達距離90達成");
-        put("title.inf_dist_95", "Infinite Dist 95", "90F以遠距離95");
-        put("title.inf_dist_95_cond", "Reach 95 distance in 90F+", "90F以遠で到達距離95達成");
-        put("title.inf_dist_100", "Infinite Dist 100", "90F以遠距離100");
-        put("title.inf_dist_100_cond", "Reach 100 distance in 90F+", "90F以遠で到達距離100達成");
-        put("title.inf_dist_110", "Infinite Dist 110", "90F以遠距離110");
-        put("title.inf_dist_110_cond", "Reach 110 distance in 90F+", "90F以遠で到達距離110達成");
-        put("title.inf_dist_120", "Infinite Dist 120", "90F以遠距離120");
-        put("title.inf_dist_120_cond", "Reach 120 distance in 90F+", "90F以遠で到達距離120達成");
-        put("title.inf_dist_150", "Infinite Dist 150", "90F以遠距離150");
-        put("title.inf_dist_150_cond", "Reach 150 distance in 90F+", "90F以遠で到達距離150達成");
-        put("title.inf_dist_200", "Infinite Dist 200", "90F以遠距離200");
-        put("title.inf_dist_200_cond", "Reach 200 distance in 90F+", "90F以遠で到達距離200達成");
-        put("title.inf_dist_300", "Infinite Dist 300", "90F以遠距離300");
-        put("title.inf_dist_300_cond", "Reach 300 distance in 90F+", "90F以遠で到達距離300達成");
-        put("title.inf_dist_500", "Infinite Dist 500", "90F以遠距離500");
-        put("title.inf_dist_500_cond", "Reach 500 distance in 90F+", "90F以遠で到達距離500達成");
-        put("title.inf_dist_1000", "Infinite Dist 1000", "90F以遠距離1000");
-        put("title.inf_dist_1000_cond", "Reach 1000 distance in 90F+", "90F以遠で到達距離1000達成");
-        put("title.inf_seen_1", "Infinite Seen 1", "90F以遠目撃1種");
-        put("title.inf_seen_1_cond", "See 1 90F+ enemies", "90F以遠の敵を1種目撃");
-        put("title.inf_seen_3", "Infinite Seen 3", "90F以遠目撃3種");
-        put("title.inf_seen_3_cond", "See 3 90F+ enemies", "90F以遠の敵を3種目撃");
-        put("title.inf_seen_5", "Infinite Seen 5", "90F以遠目撃5種");
-        put("title.inf_seen_5_cond", "See 5 90F+ enemies", "90F以遠の敵を5種目撃");
-        put("title.inf_seen_10", "Infinite Seen 10", "90F以遠目撃10種");
-        put("title.inf_seen_10_cond", "See 10 90F+ enemies", "90F以遠の敵を10種目撃");
-        put("title.inf_seen_15", "Infinite Seen 15", "90F以遠目撃15種");
-        put("title.inf_seen_15_cond", "See 15 90F+ enemies", "90F以遠の敵を15種目撃");
-        put("title.inf_seen_20", "Infinite Seen 20", "90F以遠目撃20種");
-        put("title.inf_seen_20_cond", "See 20 90F+ enemies", "90F以遠の敵を20種目撃");
-        put("title.inf_seen_30", "Infinite Seen 30", "90F以遠目撃30種");
-        put("title.inf_seen_30_cond", "See 30 90F+ enemies", "90F以遠の敵を30種目撃");
-        put("title.inf_seen_40", "Infinite Seen 40", "90F以遠目撃40種");
-        put("title.inf_seen_40_cond", "See 40 90F+ enemies", "90F以遠の敵を40種目撃");
-        put("title.inf_seen_50", "Infinite Seen 50", "90F以遠目撃50種");
-        put("title.inf_seen_50_cond", "See 50 90F+ enemies", "90F以遠の敵を50種目撃");
-        put("title.inf_seen_all", "Infinite Witness", "90F以遠目撃者");
-        put("title.inf_seen_all_cond", "See all 90F+ enemies", "90F以遠の敵を全種目撃");
-        put("title.inf_defeated_1", "Infinite Slay 1", "90F以遠撃破1種");
-        put("title.inf_defeated_1_cond", "Defeat 1 90F+ enemies", "90F以遠の敵を1種撃破");
-        put("title.inf_defeated_3", "Infinite Slay 3", "90F以遠撃破3種");
-        put("title.inf_defeated_3_cond", "Defeat 3 90F+ enemies", "90F以遠の敵を3種撃破");
-        put("title.inf_defeated_5", "Infinite Slay 5", "90F以遠撃破5種");
-        put("title.inf_defeated_5_cond", "Defeat 5 90F+ enemies", "90F以遠の敵を5種撃破");
-        put("title.inf_defeated_10", "Infinite Slay 10", "90F以遠撃破10種");
-        put("title.inf_defeated_10_cond", "Defeat 10 90F+ enemies", "90F以遠の敵を10種撃破");
-        put("title.inf_defeated_15", "Infinite Slay 15", "90F以遠撃破15種");
-        put("title.inf_defeated_15_cond", "Defeat 15 90F+ enemies", "90F以遠の敵を15種撃破");
-        put("title.inf_defeated_20", "Infinite Slay 20", "90F以遠撃破20種");
-        put("title.inf_defeated_20_cond", "Defeat 20 90F+ enemies", "90F以遠の敵を20種撃破");
-        put("title.inf_defeated_30", "Infinite Slay 30", "90F以遠撃破30種");
-        put("title.inf_defeated_30_cond", "Defeat 30 90F+ enemies", "90F以遠の敵を30種撃破");
-        put("title.inf_defeated_40", "Infinite Slay 40", "90F以遠撃破40種");
-        put("title.inf_defeated_40_cond", "Defeat 40 90F+ enemies", "90F以遠の敵を40種撃破");
-        put("title.inf_defeated_50", "Infinite Slay 50", "90F以遠撃破50種");
-        put("title.inf_defeated_50_cond", "Defeat 50 90F+ enemies", "90F以遠の敵を50種撃破");
-        put("title.inf_defeated_all", "Infinite Conqueror", "90F以遠制覇者");
-        put("title.inf_defeated_all_cond", "Defeat all 90F+ enemies", "90F以遠の敵を全種撃破");
-        put("title.inf_mastered_1", "Infinite Study 1", "90F以遠図鑑1種");
-        put("title.inf_mastered_1_cond", "Master 1 90F+ enemies", "90F以遠の敵の詳細を1種登録");
-        put("title.inf_mastered_3", "Infinite Study 3", "90F以遠図鑑3種");
-        put("title.inf_mastered_3_cond", "Master 3 90F+ enemies", "90F以遠の敵の詳細を3種登録");
-        put("title.inf_mastered_5", "Infinite Study 5", "90F以遠図鑑5種");
-        put("title.inf_mastered_5_cond", "Master 5 90F+ enemies", "90F以遠の敵の詳細を5種登録");
-        put("title.inf_mastered_10", "Infinite Study 10", "90F以遠図鑑10種");
-        put("title.inf_mastered_10_cond", "Master 10 90F+ enemies", "90F以遠の敵の詳細を10種登録");
-        put("title.inf_mastered_15", "Infinite Study 15", "90F以遠図鑑15種");
-        put("title.inf_mastered_15_cond", "Master 15 90F+ enemies", "90F以遠の敵の詳細を15種登録");
-        put("title.inf_mastered_20", "Infinite Study 20", "90F以遠図鑑20種");
-        put("title.inf_mastered_20_cond", "Master 20 90F+ enemies", "90F以遠の敵の詳細を20種登録");
-        put("title.inf_mastered_30", "Infinite Study 30", "90F以遠図鑑30種");
-        put("title.inf_mastered_30_cond", "Master 30 90F+ enemies", "90F以遠の敵の詳細を30種登録");
-        put("title.inf_mastered_40", "Infinite Study 40", "90F以遠図鑑40種");
-        put("title.inf_mastered_40_cond", "Master 40 90F+ enemies", "90F以遠の敵の詳細を40種登録");
-        put("title.inf_mastered_50", "Infinite Study 50", "90F以遠図鑑50種");
-        put("title.inf_mastered_50_cond", "Master 50 90F+ enemies", "90F以遠の敵の詳細を50種登録");
-        put("title.inf_mastered_all", "Infinite Archivist", "90F以遠図鑑編纂者");
-        put("title.inf_mastered_all_cond", "Master all 90F+ enemies", "90F以遠の敵の詳細を全種登録");
-        put("title.inf_kills_10", "90F+ 10 Defeats", "90F以遠撃破10体");
-        put("title.inf_kills_10_cond", "Defeat 10 enemies in 90F+", "90F以遠で累計撃破10体");
-        put("title.inf_kills_50", "90F+ 50 Defeats", "90F以遠撃破50体");
-        put("title.inf_kills_50_cond", "Defeat 50 enemies in 90F+", "90F以遠で累計撃破50体");
-        put("title.inf_kills_100", "90F+ 100 Defeats", "90F以遠撃破100体");
-        put("title.inf_kills_100_cond", "Defeat 100 enemies in 90F+", "90F以遠で累計撃破100体");
-        put("title.inf_kills_300", "90F+ 300 Defeats", "90F以遠撃破300体");
-        put("title.inf_kills_300_cond", "Defeat 300 enemies in 90F+", "90F以遠で累計撃破300体");
-        put("title.inf_kills_500", "90F+ 500 Defeats", "90F以遠撃破500体");
-        put("title.inf_kills_500_cond", "Defeat 500 enemies in 90F+", "90F以遠で累計撃破500体");
-        put("title.inf_kills_1000", "90F+ 1,000 Defeats", "90F以遠撃破1,000体");
-        put("title.inf_kills_1000_cond", "Defeat 1,000 enemies in 90F+", "90F以遠で累計撃破1,000体");
-        put("title.inf_kills_3000", "90F+ 3,000 Defeats", "90F以遠撃破3,000体");
-        put("title.inf_kills_3000_cond", "Defeat 3,000 enemies in 90F+", "90F以遠で累計撃破3,000体");
-        put("title.inf_kills_5000", "90F+ 5,000 Defeats", "90F以遠撃破5,000体");
-        put("title.inf_kills_5000_cond", "Defeat 5,000 enemies in 90F+", "90F以遠で累計撃破5,000体");
-        put("title.inf_kills_10000", "90F+ 10,000 Defeats", "90F以遠撃破10,000体");
-        put("title.inf_kills_10000_cond", "Defeat 10,000 enemies in 90F+", "90F以遠で累計撃破10,000体");
-        put("title.inf_kills_30000", "90F+ 30,000 Defeats", "90F以遠撃破30,000体");
-        put("title.inf_kills_30000_cond", "Defeat 30,000 enemies in 90F+", "90F以遠で累計撃破30,000体");
+        put("title.inf_dist_90", "Infinite Dist 90", "90Fの先距離90");
+        put("title.inf_dist_90_cond", "Reach 90 distance in Beyond 90F", "90Fの先で到達距離90達成");
+        put("title.inf_dist_95", "Infinite Dist 95", "90Fの先距離95");
+        put("title.inf_dist_95_cond", "Reach 95 distance in Beyond 90F", "90Fの先で到達距離95達成");
+        put("title.inf_dist_100", "Infinite Dist 100", "90Fの先距離100");
+        put("title.inf_dist_100_cond", "Reach 100 distance in Beyond 90F", "90Fの先で到達距離100達成");
+        put("title.inf_dist_110", "Infinite Dist 110", "90Fの先距離110");
+        put("title.inf_dist_110_cond", "Reach 110 distance in Beyond 90F", "90Fの先で到達距離110達成");
+        put("title.inf_dist_120", "Infinite Dist 120", "90Fの先距離120");
+        put("title.inf_dist_120_cond", "Reach 120 distance in Beyond 90F", "90Fの先で到達距離120達成");
+        put("title.inf_dist_150", "Infinite Dist 150", "90Fの先距離150");
+        put("title.inf_dist_150_cond", "Reach 150 distance in Beyond 90F", "90Fの先で到達距離150達成");
+        put("title.inf_dist_200", "Infinite Dist 200", "90Fの先距離200");
+        put("title.inf_dist_200_cond", "Reach 200 distance in Beyond 90F", "90Fの先で到達距離200達成");
+        put("title.inf_dist_300", "Infinite Dist 300", "90Fの先距離300");
+        put("title.inf_dist_300_cond", "Reach 300 distance in Beyond 90F", "90Fの先で到達距離300達成");
+        put("title.inf_dist_500", "Infinite Dist 500", "90Fの先距離500");
+        put("title.inf_dist_500_cond", "Reach 500 distance in Beyond 90F", "90Fの先で到達距離500達成");
+        put("title.inf_dist_1000", "Infinite Dist 1000", "90Fの先距離1000");
+        put("title.inf_dist_1000_cond", "Reach 1000 distance in Beyond 90F", "90Fの先で到達距離1000達成");
+        put("title.inf_seen_1", "Infinite Seen 1", "90Fの先目撃1種");
+        put("title.inf_seen_1_cond", "See 1 Beyond 90F enemies", "90Fの先の敵を1種目撃");
+        put("title.inf_seen_3", "Infinite Seen 3", "90Fの先目撃3種");
+        put("title.inf_seen_3_cond", "See 3 Beyond 90F enemies", "90Fの先の敵を3種目撃");
+        put("title.inf_seen_5", "Infinite Seen 5", "90Fの先目撃5種");
+        put("title.inf_seen_5_cond", "See 5 Beyond 90F enemies", "90Fの先の敵を5種目撃");
+        put("title.inf_seen_10", "Infinite Seen 10", "90Fの先目撃10種");
+        put("title.inf_seen_10_cond", "See 10 Beyond 90F enemies", "90Fの先の敵を10種目撃");
+        put("title.inf_seen_15", "Infinite Seen 15", "90Fの先目撃15種");
+        put("title.inf_seen_15_cond", "See 15 Beyond 90F enemies", "90Fの先の敵を15種目撃");
+        put("title.inf_seen_20", "Infinite Seen 20", "90Fの先目撃20種");
+        put("title.inf_seen_20_cond", "See 20 Beyond 90F enemies", "90Fの先の敵を20種目撃");
+        put("title.inf_seen_30", "Infinite Seen 30", "90Fの先目撃30種");
+        put("title.inf_seen_30_cond", "See 30 Beyond 90F enemies", "90Fの先の敵を30種目撃");
+        put("title.inf_seen_40", "Infinite Seen 40", "90Fの先目撃40種");
+        put("title.inf_seen_40_cond", "See 40 Beyond 90F enemies", "90Fの先の敵を40種目撃");
+        put("title.inf_seen_50", "Infinite Seen 50", "90Fの先目撃50種");
+        put("title.inf_seen_50_cond", "See 50 Beyond 90F enemies", "90Fの先の敵を50種目撃");
+        put("title.inf_seen_all", "Infinite Witness", "90Fの先目撃者");
+        put("title.inf_seen_all_cond", "See all Beyond 90F enemies", "90Fの先の敵を全種目撃");
+        put("title.inf_defeated_1", "Infinite Slay 1", "90Fの先撃破1種");
+        put("title.inf_defeated_1_cond", "Defeat 1 Beyond 90F enemies", "90Fの先の敵を1種撃破");
+        put("title.inf_defeated_3", "Infinite Slay 3", "90Fの先撃破3種");
+        put("title.inf_defeated_3_cond", "Defeat 3 Beyond 90F enemies", "90Fの先の敵を3種撃破");
+        put("title.inf_defeated_5", "Infinite Slay 5", "90Fの先撃破5種");
+        put("title.inf_defeated_5_cond", "Defeat 5 Beyond 90F enemies", "90Fの先の敵を5種撃破");
+        put("title.inf_defeated_10", "Infinite Slay 10", "90Fの先撃破10種");
+        put("title.inf_defeated_10_cond", "Defeat 10 Beyond 90F enemies", "90Fの先の敵を10種撃破");
+        put("title.inf_defeated_15", "Infinite Slay 15", "90Fの先撃破15種");
+        put("title.inf_defeated_15_cond", "Defeat 15 Beyond 90F enemies", "90Fの先の敵を15種撃破");
+        put("title.inf_defeated_20", "Infinite Slay 20", "90Fの先撃破20種");
+        put("title.inf_defeated_20_cond", "Defeat 20 Beyond 90F enemies", "90Fの先の敵を20種撃破");
+        put("title.inf_defeated_30", "Infinite Slay 30", "90Fの先撃破30種");
+        put("title.inf_defeated_30_cond", "Defeat 30 Beyond 90F enemies", "90Fの先の敵を30種撃破");
+        put("title.inf_defeated_40", "Infinite Slay 40", "90Fの先撃破40種");
+        put("title.inf_defeated_40_cond", "Defeat 40 Beyond 90F enemies", "90Fの先の敵を40種撃破");
+        put("title.inf_defeated_50", "Infinite Slay 50", "90Fの先撃破50種");
+        put("title.inf_defeated_50_cond", "Defeat 50 Beyond 90F enemies", "90Fの先の敵を50種撃破");
+        put("title.inf_defeated_all", "Infinite Conqueror", "90Fの先制覇者");
+        put("title.inf_defeated_all_cond", "Defeat all Beyond 90F enemies", "90Fの先の敵を全種撃破");
+        put("title.inf_mastered_1", "Infinite Study 1", "90Fの先図鑑1種");
+        put("title.inf_mastered_1_cond", "Master 1 Beyond 90F enemies", "90Fの先の敵の詳細を1種登録");
+        put("title.inf_mastered_3", "Infinite Study 3", "90Fの先図鑑3種");
+        put("title.inf_mastered_3_cond", "Master 3 Beyond 90F enemies", "90Fの先の敵の詳細を3種登録");
+        put("title.inf_mastered_5", "Infinite Study 5", "90Fの先図鑑5種");
+        put("title.inf_mastered_5_cond", "Master 5 Beyond 90F enemies", "90Fの先の敵の詳細を5種登録");
+        put("title.inf_mastered_10", "Infinite Study 10", "90Fの先図鑑10種");
+        put("title.inf_mastered_10_cond", "Master 10 Beyond 90F enemies", "90Fの先の敵の詳細を10種登録");
+        put("title.inf_mastered_15", "Infinite Study 15", "90Fの先図鑑15種");
+        put("title.inf_mastered_15_cond", "Master 15 Beyond 90F enemies", "90Fの先の敵の詳細を15種登録");
+        put("title.inf_mastered_20", "Infinite Study 20", "90Fの先図鑑20種");
+        put("title.inf_mastered_20_cond", "Master 20 Beyond 90F enemies", "90Fの先の敵の詳細を20種登録");
+        put("title.inf_mastered_30", "Infinite Study 30", "90Fの先図鑑30種");
+        put("title.inf_mastered_30_cond", "Master 30 Beyond 90F enemies", "90Fの先の敵の詳細を30種登録");
+        put("title.inf_mastered_40", "Infinite Study 40", "90Fの先図鑑40種");
+        put("title.inf_mastered_40_cond", "Master 40 Beyond 90F enemies", "90Fの先の敵の詳細を40種登録");
+        put("title.inf_mastered_50", "Infinite Study 50", "90Fの先図鑑50種");
+        put("title.inf_mastered_50_cond", "Master 50 Beyond 90F enemies", "90Fの先の敵の詳細を50種登録");
+        put("title.inf_mastered_all", "Infinite Archivist", "90Fの先図鑑編纂者");
+        put("title.inf_mastered_all_cond", "Master all Beyond 90F enemies", "90Fの先の敵の詳細を全種登録");
+        put("title.inf_kills_10", "Beyond 90F 10 Defeats", "90Fの先撃破10体");
+        put("title.inf_kills_10_cond", "Defeat 10 enemies in Beyond 90F", "90Fの先で累計撃破10体");
+        put("title.inf_kills_50", "Beyond 90F 50 Defeats", "90Fの先撃破50体");
+        put("title.inf_kills_50_cond", "Defeat 50 enemies in Beyond 90F", "90Fの先で累計撃破50体");
+        put("title.inf_kills_100", "Beyond 90F 100 Defeats", "90Fの先撃破100体");
+        put("title.inf_kills_100_cond", "Defeat 100 enemies in Beyond 90F", "90Fの先で累計撃破100体");
+        put("title.inf_kills_300", "Beyond 90F 300 Defeats", "90Fの先撃破300体");
+        put("title.inf_kills_300_cond", "Defeat 300 enemies in Beyond 90F", "90Fの先で累計撃破300体");
+        put("title.inf_kills_500", "Beyond 90F 500 Defeats", "90Fの先撃破500体");
+        put("title.inf_kills_500_cond", "Defeat 500 enemies in Beyond 90F", "90Fの先で累計撃破500体");
+        put("title.inf_kills_1000", "Beyond 90F 1,000 Defeats", "90Fの先撃破1,000体");
+        put("title.inf_kills_1000_cond", "Defeat 1,000 enemies in Beyond 90F", "90Fの先で累計撃破1,000体");
+        put("title.inf_kills_3000", "Beyond 90F 3,000 Defeats", "90Fの先撃破3,000体");
+        put("title.inf_kills_3000_cond", "Defeat 3,000 enemies in Beyond 90F", "90Fの先で累計撃破3,000体");
+        put("title.inf_kills_5000", "Beyond 90F 5,000 Defeats", "90Fの先撃破5,000体");
+        put("title.inf_kills_5000_cond", "Defeat 5,000 enemies in Beyond 90F", "90Fの先で累計撃破5,000体");
+        put("title.inf_kills_10000", "Beyond 90F 10,000 Defeats", "90Fの先撃破10,000体");
+        put("title.inf_kills_10000_cond", "Defeat 10,000 enemies in Beyond 90F", "90Fの先で累計撃破10,000体");
+        put("title.inf_kills_30000", "Beyond 90F 30,000 Defeats", "90Fの先撃破30,000体");
+        put("title.inf_kills_30000_cond", "Defeat 30,000 enemies in Beyond 90F", "90Fの先で累計撃破30,000体");
         put("title.inf_same1_10", "Single Kind 10", "同一種撃破10体");
         put("title.inf_same1_10_cond", "Defeat 10 of 1 enemy kind", "同じ敵を1種10体撃破");
         put("title.inf_same1_30", "Single Kind 30", "同一種撃破30体");
@@ -519,86 +519,86 @@ public final class Localization {
         put("title.inf_same5_300_cond", "Defeat 300 of 5 enemy kinds", "同じ敵を5種各300体撃破");
         put("title.inf_same5_1000", "Five Kinds 1,000", "5種同一撃破1,000体");
         put("title.inf_same5_1000_cond", "Defeat 1,000 of 5 enemy kinds", "同じ敵を5種各1,000体撃破");
-        put("title.inf_gold_100000", "90F+ 100K Yen", "90F以遠獲得10万円");
-        put("title.inf_gold_100000_cond", "Earn 100,000 yen in 90F+", "90F以遠で累計獲得金10万円");
-        put("title.inf_gold_300000", "90F+ 300K Yen", "90F以遠獲得30万円");
-        put("title.inf_gold_300000_cond", "Earn 300,000 yen in 90F+", "90F以遠で累計獲得金30万円");
-        put("title.inf_gold_1000000", "90F+ 1M Yen", "90F以遠獲得100万円");
-        put("title.inf_gold_1000000_cond", "Earn 1,000,000 yen in 90F+", "90F以遠で累計獲得金100万円");
-        put("title.inf_gold_3000000", "90F+ 3M Yen", "90F以遠獲得300万円");
-        put("title.inf_gold_3000000_cond", "Earn 3,000,000 yen in 90F+", "90F以遠で累計獲得金300万円");
-        put("title.inf_gold_10000000", "90F+ 10M Yen", "90F以遠獲得1,000万円");
-        put("title.inf_gold_10000000_cond", "Earn 10,000,000 yen in 90F+", "90F以遠で累計獲得金1,000万円");
-        put("title.inf_gold_30000000", "90F+ 30M Yen", "90F以遠獲得3,000万円");
-        put("title.inf_gold_30000000_cond", "Earn 30,000,000 yen in 90F+", "90F以遠で累計獲得金3,000万円");
-        put("title.inf_gold_100000000", "90F+ 100M Yen", "90F以遠獲得10,000万円");
-        put("title.inf_gold_100000000_cond", "Earn 100,000,000 yen in 90F+", "90F以遠で累計獲得金10,000万円");
-        put("title.inf_gold_300000000", "90F+ 300M Yen", "90F以遠獲得30,000万円");
-        put("title.inf_gold_300000000_cond", "Earn 300,000,000 yen in 90F+", "90F以遠で累計獲得金30,000万円");
-        put("title.inf_gold_1000000000", "90F+ 1B Yen", "90F以遠獲得100,000万円");
-        put("title.inf_gold_1000000000_cond", "Earn 1,000,000,000 yen in 90F+", "90F以遠で累計獲得金100,000万円");
-        put("title.inf_gold_3000000000", "90F+ 3B Yen", "90F以遠獲得300,000万円");
-        put("title.inf_gold_3000000000_cond", "Earn 3,000,000,000 yen in 90F+", "90F以遠で累計獲得金300,000万円");
-        put("title.inf_dp200_1", "90F+ Max Hype 1", "90F以遠DP200 1回");
-        put("title.inf_dp200_1_cond", "Reach 200% DP 1 times in 90F+", "90F以遠でDP200%到達1回");
-        put("title.inf_dp200_5", "90F+ Max Hype 5", "90F以遠DP200 5回");
-        put("title.inf_dp200_5_cond", "Reach 200% DP 5 times in 90F+", "90F以遠でDP200%到達5回");
-        put("title.inf_dp200_10", "90F+ Max Hype 10", "90F以遠DP200 10回");
-        put("title.inf_dp200_10_cond", "Reach 200% DP 10 times in 90F+", "90F以遠でDP200%到達10回");
-        put("title.inf_dp200_30", "90F+ Max Hype 30", "90F以遠DP200 30回");
-        put("title.inf_dp200_30_cond", "Reach 200% DP 30 times in 90F+", "90F以遠でDP200%到達30回");
-        put("title.inf_dp200_50", "90F+ Max Hype 50", "90F以遠DP200 50回");
-        put("title.inf_dp200_50_cond", "Reach 200% DP 50 times in 90F+", "90F以遠でDP200%到達50回");
-        put("title.inf_dp200_100", "90F+ Max Hype 100", "90F以遠DP200 100回");
-        put("title.inf_dp200_100_cond", "Reach 200% DP 100 times in 90F+", "90F以遠でDP200%到達100回");
-        put("title.inf_dp200_300", "90F+ Max Hype 300", "90F以遠DP200 300回");
-        put("title.inf_dp200_300_cond", "Reach 200% DP 300 times in 90F+", "90F以遠でDP200%到達300回");
-        put("title.inf_dp200_500", "90F+ Max Hype 500", "90F以遠DP200 500回");
-        put("title.inf_dp200_500_cond", "Reach 200% DP 500 times in 90F+", "90F以遠でDP200%到達500回");
-        put("title.inf_dp200_1000", "90F+ Max Hype 1,000", "90F以遠DP200 1,000回");
-        put("title.inf_dp200_1000_cond", "Reach 200% DP 1,000 times in 90F+", "90F以遠でDP200%到達1,000回");
-        put("title.inf_dp200_3000", "90F+ Max Hype 3,000", "90F以遠DP200 3,000回");
-        put("title.inf_dp200_3000_cond", "Reach 200% DP 3,000 times in 90F+", "90F以遠でDP200%到達3,000回");
-        put("title.inf_nodmg_1", "90F+ Unscathed 1", "90F以遠無傷1回");
-        put("title.inf_nodmg_1_cond", "Clear 1 90F+ floors unscathed", "90F以遠を無傷で1フロア突破");
-        put("title.inf_nodmg_3", "90F+ Unscathed 3", "90F以遠無傷3回");
-        put("title.inf_nodmg_3_cond", "Clear 3 90F+ floors unscathed", "90F以遠を無傷で3フロア突破");
-        put("title.inf_nodmg_5", "90F+ Unscathed 5", "90F以遠無傷5回");
-        put("title.inf_nodmg_5_cond", "Clear 5 90F+ floors unscathed", "90F以遠を無傷で5フロア突破");
-        put("title.inf_nodmg_10", "90F+ Unscathed 10", "90F以遠無傷10回");
-        put("title.inf_nodmg_10_cond", "Clear 10 90F+ floors unscathed", "90F以遠を無傷で10フロア突破");
-        put("title.inf_nodmg_20", "90F+ Unscathed 20", "90F以遠無傷20回");
-        put("title.inf_nodmg_20_cond", "Clear 20 90F+ floors unscathed", "90F以遠を無傷で20フロア突破");
-        put("title.inf_nodmg_30", "90F+ Unscathed 30", "90F以遠無傷30回");
-        put("title.inf_nodmg_30_cond", "Clear 30 90F+ floors unscathed", "90F以遠を無傷で30フロア突破");
-        put("title.inf_nodmg_50", "90F+ Unscathed 50", "90F以遠無傷50回");
-        put("title.inf_nodmg_50_cond", "Clear 50 90F+ floors unscathed", "90F以遠を無傷で50フロア突破");
-        put("title.inf_nodmg_100", "90F+ Unscathed 100", "90F以遠無傷100回");
-        put("title.inf_nodmg_100_cond", "Clear 100 90F+ floors unscathed", "90F以遠を無傷で100フロア突破");
-        put("title.inf_nodmg_200", "90F+ Unscathed 200", "90F以遠無傷200回");
-        put("title.inf_nodmg_200_cond", "Clear 200 90F+ floors unscathed", "90F以遠を無傷で200フロア突破");
-        put("title.inf_nodmg_500", "90F+ Unscathed 500", "90F以遠無傷500回");
-        put("title.inf_nodmg_500_cond", "Clear 500 90F+ floors unscathed", "90F以遠を無傷で500フロア突破");
-        put("title.inf_entries_1", "90F+ Visits 1", "90F以遠到達1回");
-        put("title.inf_entries_1_cond", "Enter 90F+ 1 times", "90F以遠へ累計1回到達");
-        put("title.inf_entries_3", "90F+ Visits 3", "90F以遠到達3回");
-        put("title.inf_entries_3_cond", "Enter 90F+ 3 times", "90F以遠へ累計3回到達");
-        put("title.inf_entries_5", "90F+ Visits 5", "90F以遠到達5回");
-        put("title.inf_entries_5_cond", "Enter 90F+ 5 times", "90F以遠へ累計5回到達");
-        put("title.inf_entries_10", "90F+ Visits 10", "90F以遠到達10回");
-        put("title.inf_entries_10_cond", "Enter 90F+ 10 times", "90F以遠へ累計10回到達");
-        put("title.inf_entries_20", "90F+ Visits 20", "90F以遠到達20回");
-        put("title.inf_entries_20_cond", "Enter 90F+ 20 times", "90F以遠へ累計20回到達");
-        put("title.inf_entries_30", "90F+ Visits 30", "90F以遠到達30回");
-        put("title.inf_entries_30_cond", "Enter 90F+ 30 times", "90F以遠へ累計30回到達");
-        put("title.inf_entries_50", "90F+ Visits 50", "90F以遠到達50回");
-        put("title.inf_entries_50_cond", "Enter 90F+ 50 times", "90F以遠へ累計50回到達");
-        put("title.inf_entries_100", "90F+ Visits 100", "90F以遠到達100回");
-        put("title.inf_entries_100_cond", "Enter 90F+ 100 times", "90F以遠へ累計100回到達");
-        put("title.inf_entries_200", "90F+ Visits 200", "90F以遠到達200回");
-        put("title.inf_entries_200_cond", "Enter 90F+ 200 times", "90F以遠へ累計200回到達");
-        put("title.inf_entries_500", "90F+ Visits 500", "90F以遠到達500回");
-        put("title.inf_entries_500_cond", "Enter 90F+ 500 times", "90F以遠へ累計500回到達");
+        put("title.inf_gold_100000", "Beyond 90F 100K Yen", "90Fの先獲得10万円");
+        put("title.inf_gold_100000_cond", "Earn 100,000 yen in Beyond 90F", "90Fの先で累計獲得金10万円");
+        put("title.inf_gold_300000", "Beyond 90F 300K Yen", "90Fの先獲得30万円");
+        put("title.inf_gold_300000_cond", "Earn 300,000 yen in Beyond 90F", "90Fの先で累計獲得金30万円");
+        put("title.inf_gold_1000000", "Beyond 90F 1M Yen", "90Fの先獲得100万円");
+        put("title.inf_gold_1000000_cond", "Earn 1,000,000 yen in Beyond 90F", "90Fの先で累計獲得金100万円");
+        put("title.inf_gold_3000000", "Beyond 90F 3M Yen", "90Fの先獲得300万円");
+        put("title.inf_gold_3000000_cond", "Earn 3,000,000 yen in Beyond 90F", "90Fの先で累計獲得金300万円");
+        put("title.inf_gold_10000000", "Beyond 90F 10M Yen", "90Fの先獲得1,000万円");
+        put("title.inf_gold_10000000_cond", "Earn 10,000,000 yen in Beyond 90F", "90Fの先で累計獲得金1,000万円");
+        put("title.inf_gold_30000000", "Beyond 90F 30M Yen", "90Fの先獲得3,000万円");
+        put("title.inf_gold_30000000_cond", "Earn 30,000,000 yen in Beyond 90F", "90Fの先で累計獲得金3,000万円");
+        put("title.inf_gold_100000000", "Beyond 90F 100M Yen", "90Fの先獲得10,000万円");
+        put("title.inf_gold_100000000_cond", "Earn 100,000,000 yen in Beyond 90F", "90Fの先で累計獲得金10,000万円");
+        put("title.inf_gold_300000000", "Beyond 90F 300M Yen", "90Fの先獲得30,000万円");
+        put("title.inf_gold_300000000_cond", "Earn 300,000,000 yen in Beyond 90F", "90Fの先で累計獲得金30,000万円");
+        put("title.inf_gold_1000000000", "Beyond 90F 1B Yen", "90Fの先獲得100,000万円");
+        put("title.inf_gold_1000000000_cond", "Earn 1,000,000,000 yen in Beyond 90F", "90Fの先で累計獲得金100,000万円");
+        put("title.inf_gold_3000000000", "Beyond 90F 3B Yen", "90Fの先獲得300,000万円");
+        put("title.inf_gold_3000000000_cond", "Earn 3,000,000,000 yen in Beyond 90F", "90Fの先で累計獲得金300,000万円");
+        put("title.inf_dp200_1", "Beyond 90F Max Hype 1", "90Fの先DP200 1回");
+        put("title.inf_dp200_1_cond", "Reach 200% DP 1 times in Beyond 90F", "90Fの先でDP200%到達1回");
+        put("title.inf_dp200_5", "Beyond 90F Max Hype 5", "90Fの先DP200 5回");
+        put("title.inf_dp200_5_cond", "Reach 200% DP 5 times in Beyond 90F", "90Fの先でDP200%到達5回");
+        put("title.inf_dp200_10", "Beyond 90F Max Hype 10", "90Fの先DP200 10回");
+        put("title.inf_dp200_10_cond", "Reach 200% DP 10 times in Beyond 90F", "90Fの先でDP200%到達10回");
+        put("title.inf_dp200_30", "Beyond 90F Max Hype 30", "90Fの先DP200 30回");
+        put("title.inf_dp200_30_cond", "Reach 200% DP 30 times in Beyond 90F", "90Fの先でDP200%到達30回");
+        put("title.inf_dp200_50", "Beyond 90F Max Hype 50", "90Fの先DP200 50回");
+        put("title.inf_dp200_50_cond", "Reach 200% DP 50 times in Beyond 90F", "90Fの先でDP200%到達50回");
+        put("title.inf_dp200_100", "Beyond 90F Max Hype 100", "90Fの先DP200 100回");
+        put("title.inf_dp200_100_cond", "Reach 200% DP 100 times in Beyond 90F", "90Fの先でDP200%到達100回");
+        put("title.inf_dp200_300", "Beyond 90F Max Hype 300", "90Fの先DP200 300回");
+        put("title.inf_dp200_300_cond", "Reach 200% DP 300 times in Beyond 90F", "90Fの先でDP200%到達300回");
+        put("title.inf_dp200_500", "Beyond 90F Max Hype 500", "90Fの先DP200 500回");
+        put("title.inf_dp200_500_cond", "Reach 200% DP 500 times in Beyond 90F", "90Fの先でDP200%到達500回");
+        put("title.inf_dp200_1000", "Beyond 90F Max Hype 1,000", "90Fの先DP200 1,000回");
+        put("title.inf_dp200_1000_cond", "Reach 200% DP 1,000 times in Beyond 90F", "90Fの先でDP200%到達1,000回");
+        put("title.inf_dp200_3000", "Beyond 90F Max Hype 3,000", "90Fの先DP200 3,000回");
+        put("title.inf_dp200_3000_cond", "Reach 200% DP 3,000 times in Beyond 90F", "90Fの先でDP200%到達3,000回");
+        put("title.inf_nodmg_1", "Beyond 90F Unscathed 1", "90Fの先無傷1回");
+        put("title.inf_nodmg_1_cond", "Clear 1 Beyond 90F floors unscathed", "90Fの先を無傷で1フロア突破");
+        put("title.inf_nodmg_3", "Beyond 90F Unscathed 3", "90Fの先無傷3回");
+        put("title.inf_nodmg_3_cond", "Clear 3 Beyond 90F floors unscathed", "90Fの先を無傷で3フロア突破");
+        put("title.inf_nodmg_5", "Beyond 90F Unscathed 5", "90Fの先無傷5回");
+        put("title.inf_nodmg_5_cond", "Clear 5 Beyond 90F floors unscathed", "90Fの先を無傷で5フロア突破");
+        put("title.inf_nodmg_10", "Beyond 90F Unscathed 10", "90Fの先無傷10回");
+        put("title.inf_nodmg_10_cond", "Clear 10 Beyond 90F floors unscathed", "90Fの先を無傷で10フロア突破");
+        put("title.inf_nodmg_20", "Beyond 90F Unscathed 20", "90Fの先無傷20回");
+        put("title.inf_nodmg_20_cond", "Clear 20 Beyond 90F floors unscathed", "90Fの先を無傷で20フロア突破");
+        put("title.inf_nodmg_30", "Beyond 90F Unscathed 30", "90Fの先無傷30回");
+        put("title.inf_nodmg_30_cond", "Clear 30 Beyond 90F floors unscathed", "90Fの先を無傷で30フロア突破");
+        put("title.inf_nodmg_50", "Beyond 90F Unscathed 50", "90Fの先無傷50回");
+        put("title.inf_nodmg_50_cond", "Clear 50 Beyond 90F floors unscathed", "90Fの先を無傷で50フロア突破");
+        put("title.inf_nodmg_100", "Beyond 90F Unscathed 100", "90Fの先無傷100回");
+        put("title.inf_nodmg_100_cond", "Clear 100 Beyond 90F floors unscathed", "90Fの先を無傷で100フロア突破");
+        put("title.inf_nodmg_200", "Beyond 90F Unscathed 200", "90Fの先無傷200回");
+        put("title.inf_nodmg_200_cond", "Clear 200 Beyond 90F floors unscathed", "90Fの先を無傷で200フロア突破");
+        put("title.inf_nodmg_500", "Beyond 90F Unscathed 500", "90Fの先無傷500回");
+        put("title.inf_nodmg_500_cond", "Clear 500 Beyond 90F floors unscathed", "90Fの先を無傷で500フロア突破");
+        put("title.inf_entries_1", "Beyond 90F Visits 1", "90Fの先到達1回");
+        put("title.inf_entries_1_cond", "Enter Beyond 90F 1 times", "90Fの先へ累計1回到達");
+        put("title.inf_entries_3", "Beyond 90F Visits 3", "90Fの先到達3回");
+        put("title.inf_entries_3_cond", "Enter Beyond 90F 3 times", "90Fの先へ累計3回到達");
+        put("title.inf_entries_5", "Beyond 90F Visits 5", "90Fの先到達5回");
+        put("title.inf_entries_5_cond", "Enter Beyond 90F 5 times", "90Fの先へ累計5回到達");
+        put("title.inf_entries_10", "Beyond 90F Visits 10", "90Fの先到達10回");
+        put("title.inf_entries_10_cond", "Enter Beyond 90F 10 times", "90Fの先へ累計10回到達");
+        put("title.inf_entries_20", "Beyond 90F Visits 20", "90Fの先到達20回");
+        put("title.inf_entries_20_cond", "Enter Beyond 90F 20 times", "90Fの先へ累計20回到達");
+        put("title.inf_entries_30", "Beyond 90F Visits 30", "90Fの先到達30回");
+        put("title.inf_entries_30_cond", "Enter Beyond 90F 30 times", "90Fの先へ累計30回到達");
+        put("title.inf_entries_50", "Beyond 90F Visits 50", "90Fの先到達50回");
+        put("title.inf_entries_50_cond", "Enter Beyond 90F 50 times", "90Fの先へ累計50回到達");
+        put("title.inf_entries_100", "Beyond 90F Visits 100", "90Fの先到達100回");
+        put("title.inf_entries_100_cond", "Enter Beyond 90F 100 times", "90Fの先へ累計100回到達");
+        put("title.inf_entries_200", "Beyond 90F Visits 200", "90Fの先到達200回");
+        put("title.inf_entries_200_cond", "Enter Beyond 90F 200 times", "90Fの先へ累計200回到達");
+        put("title.inf_entries_500", "Beyond 90F Visits 500", "90Fの先到達500回");
+        put("title.inf_entries_500_cond", "Enter Beyond 90F 500 times", "90Fの先へ累計500回到達");
         put("title.menu_hint",
                 "[A]: Confirm  [B]: Cancel",
                 "[A]：決定  [B]：キャンセル");
@@ -917,7 +917,7 @@ public final class Localization {
                 "%sの叫び声で混乱した！ ドーパミン-%d");
         put("msg.bird_retreat", "%s fluttered away!",
                 "%sは距離を取った！");
-        // 上層（81–89F）敵の固有スキル（Issue #387）。
+        // 上層（81–90F）敵の固有スキル（Issue #387）。
         put("msg.petrify_gaze", "%s's petrifying gaze paralyzed you!",
                 "%sの石化視線で麻痺した！");
         put("msg.enemy_life_drain", "%s drained %d HP!",
@@ -1542,9 +1542,9 @@ public final class Localization {
                 "Bored... Oh, a huge mall. Might as well look around.",
                 "暇だ。。。でかいモールがあったな。適当に回ってみよう");
 
-        // 9F バイト田中
-        put("story.pre_boss_part_timer.title", "9F BOSS: PART-TIMER TANAKA",
-                "9F ボス：バイト田中");
+        // 10F バイト田中
+        put("story.pre_boss_part_timer.title", "10F BOSS: PART-TIMER TANAKA",
+                "10F ボス：バイト田中");
         put("story.pre_boss_part_timer.line1",
                 "Hey, quit rampaging!",
                 "おい、お前たち暴れるな！");
@@ -1557,9 +1557,9 @@ public final class Localization {
                 "Beating him up was kind of fun.",
                 "ぶちのめしたら、ちょっと楽しくなってきた");
 
-        // 19F バイトリーダー
-        put("story.pre_boss_shift_leader.title", "19F BOSS: SHIFT LEADER",
-                "19F ボス：バイトリーダー");
+        // 20F バイトリーダー
+        put("story.pre_boss_shift_leader.title", "20F BOSS: SHIFT LEADER",
+                "20F ボス：バイトリーダー");
         put("story.pre_boss_shift_leader.line1",
                 "You're the rampaging customer?",
                 "お前か、暴れてる客ってのは？");
@@ -1572,9 +1572,9 @@ public final class Localization {
                 "I told you, I'm not rampaging... Ahh, this is fun.",
                 "だから、暴れてないって。。。あぁ、楽しい");
 
-        // 29F エリート社員
-        put("story.pre_boss_employee.title", "29F BOSS: ELITE EMPLOYEE",
-                "29F ボス：エリート社員");
+        // 30F エリート社員
+        put("story.pre_boss_employee.title", "30F BOSS: ELITE EMPLOYEE",
+                "30F ボス：エリート社員");
         put("story.pre_boss_employee.line1",
                 "Are you the one inciting this commotion? Cease this foolishness at once.",
                 "君がこの騒ぎを扇動しているのか？直ちに馬鹿げたことをやめたまえ");
@@ -1587,9 +1587,9 @@ public final class Localization {
                 "Yeehawww, that felt good.",
                 "ひゃっはーーー、気持ちいい");
 
-        // 44F 副店長
-        put("story.pre_boss_assistant_manager.title", "44F BOSS: ASSISTANT MANAGER",
-                "44F ボス：副店長");
+        // 40F 副店長
+        put("story.pre_boss_assistant_manager.title", "40F BOSS: ASSISTANT MANAGER",
+                "40F ボス：副店長");
         put("story.pre_boss_assistant_manager.line1",
                 "The safe is open. A man is stuffing money into a bag.",
                 "金庫が開いている。男が金をバッグに詰めている。");
@@ -1605,9 +1605,9 @@ public final class Localization {
                 "Some assistant manager...",
                 "副店長のくせに。。。");
 
-        // 49F 店長
-        put("story.pre_boss_manager.title", "49F BOSS: MANAGER",
-                "49F ボス：店長");
+        // 50F 店長
+        put("story.pre_boss_manager.title", "50F BOSS: MANAGER",
+                "50F ボス：店長");
         put("story.pre_boss_manager.line1",
                 "No one goes past here. Go home.",
                 "ここから先は通せない。帰ってくれ");
@@ -1623,9 +1623,9 @@ public final class Localization {
                 "Huh? What's that mean? Whatever, let's go.",
                 "は？どういう意味？まぁ、いいや、レッツゴー");
 
-        // 59F 狂ったバイト田中
-        put("story.pre_boss_mad_part_timer.title", "59F BOSS: MAD PART-TIMER TANAKA",
-                "59F ボス：狂ったバイト田中");
+        // 60F 狂ったバイト田中
+        put("story.pre_boss_mad_part_timer.title", "60F BOSS: MAD PART-TIMER TANAKA",
+                "60F ボス：狂ったバイト田中");
         put("story.pre_boss_mad_part_timer.line1",
                 "Welcome. Welcome. ...Customers who rampage in the store will be asked to leave.",
                 "いらっしゃいませ。いらっしゃいませ。……店内で暴れるお客様は、退店していただきます");
@@ -1638,9 +1638,9 @@ public final class Localization {
                 "That part-timer I beat up before? He's politer than last time, but something's off.",
                 "前にぶちのめしたバイトか？この前より丁寧だけど、なんだか様子がおかしいな");
 
-        // 64F 狂ったバイトリーダー
-        put("story.pre_boss_mad_shift_leader.title", "64F BOSS: MAD SHIFT LEADER",
-                "64F ボス：狂ったバイトリーダー");
+        // 65F 狂ったバイトリーダー
+        put("story.pre_boss_mad_shift_leader.title", "65F BOSS: MAD SHIFT LEADER",
+                "65F ボス：狂ったバイトリーダー");
         put("story.pre_boss_mad_shift_leader.line1",
                 "You're the one who got Tanaka. ...A leader avenges his own.",
                 "田中をやったのはお前か。……部下の仇は、リーダーが取る");
@@ -1653,9 +1653,9 @@ public final class Localization {
                 "Something's definitely wrong here. It's like another world. Now we're getting somewhere!",
                 "やっぱりおかしい。異世界みたいじゃん。盛り上がってきたね！");
 
-        // 69F 狂ったエリート社員
-        put("story.pre_boss_mad_employee.title", "69F BOSS: MAD ELITE EMPLOYEE",
-                "69F ボス：狂ったエリート社員");
+        // 70F 狂ったエリート社員
+        put("story.pre_boss_mad_employee.title", "70F BOSS: MAD ELITE EMPLOYEE",
+                "70F ボス：狂ったエリート社員");
         put("story.pre_boss_mad_employee.line1",
                 "Don't look down on me, commoner. ...I'll have to teach you your place.",
                 "私を見下すな、凡人。……わからせてやらないといけないな");
@@ -1668,9 +1668,9 @@ public final class Localization {
                 "Things are getting pretty inhuman around here. Can't wait to see what's next.",
                 "だいぶん人間離れしてきたな。この先が楽しみだ");
 
-        // 74F 狂った副店長
-        put("story.pre_boss_mad_assistant_manager.title", "74F BOSS: MAD ASSISTANT MANAGER",
-                "74F ボス：狂った副店長");
+        // 75F 狂った副店長
+        put("story.pre_boss_mad_assistant_manager.title", "75F BOSS: MAD ASSISTANT MANAGER",
+                "75F ボス：狂った副店長");
         put("story.pre_boss_mad_assistant_manager.line1",
                 "The safe is open. Money is scattered everywhere.",
                 "金庫が開いている。金が散らばっている。");
@@ -1686,9 +1686,9 @@ public final class Localization {
                 "That's a lot. What should I buy...",
                 "結構あるね。何買おうかな。。。");
 
-        // 79F 狂った店長
-        put("story.pre_boss_mad_manager.title", "79F BOSS: MAD MANAGER",
-                "79F ボス：狂った店長");
+        // 80F 狂った店長
+        put("story.pre_boss_mad_manager.title", "80F BOSS: MAD MANAGER",
+                "80F ボス：狂った店長");
         put("story.pre_boss_mad_manager.line1",
                 "NO ONE... SHALL... PASS...",
                 "ナンピトモ、ココヲ、トオシテハ、ナラン");
@@ -1701,9 +1701,9 @@ public final class Localization {
                 "The manager was trying to keep me away from all this madness. Well, I'm going anyway.",
                 "店長は、この狂った状況から遠ざけようとしてくれたんだね。まぁ、言われても行くけど");
 
-        // 84F 天使
-        put("story.pre_boss_angel.title", "84F BOSS: ANGEL",
-                "84F ボス：天使");
+        // 85F 天使
+        put("story.pre_boss_angel.title", "85F BOSS: ANGEL",
+                "85F ボス：天使");
         put("story.pre_boss_angel.line1",
                 "You are the child from below? Ohh, how ugly... (Shall I hit it? Carve it up?)",
                 "おまえが、下界の子か？おぉ、醜い。。。（叩いてみようか？刻んでみようか？）");
@@ -1716,9 +1716,9 @@ public final class Localization {
                 "Whoa, that thing was out for blood. Too bad for it.",
                 "あぶねぇ、殺る気満々じゃん。返り討ちだよ、馬鹿が");
 
-        // 89F 大天使
-        put("story.pre_boss_archangel.title", "89F BOSS: ARCHANGEL",
-                "89F ボス：大天使");
+        // 90F 大天使
+        put("story.pre_boss_archangel.title", "90F BOSS: ARCHANGEL",
+                "90F ボス：大天使");
         put("story.pre_boss_archangel.line1",
                 "Welcome, child from below. ...One day, you will be one of us.",
                 "よく来た、下界の子。……おまえは、いずれ我々の仲間になるだろう");

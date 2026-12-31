@@ -31,7 +31,7 @@ import java.util.Random;
  * 下層モブ（2026-12-07決定）：モブの店員（CLERK）は廃止し、モブのアルバイト・
  * 社員に分割（社員の方が少し強い）。客系・店員系のモブを大幅に追加した。
  * 巨大ボス（2026-12-13決定）：全ボスではなく大型ボスだけが複数マスを占める。
- * 試作として巨大着ぐるみと大天使（89F）を長方形2×2=4マスにする。
+ * 試作として巨大着ぐるみと大天使（90F）を長方形2×2=4マスにする。
  * 部位は武器部位（主人公に隣接すると攻撃できるマス）・弱点部位
  * （ダメージ倍率）・無敵部位（ダメージ0）で、向きに連動して回転する。
  * 部位破壊は改善案として保留（未実装）。
@@ -215,10 +215,10 @@ public class Enemy {
         REAL_VILLAIN("本物の怪人", "True Villain", 'X', 0.52, 0.41, 0.07, 51, 80, 11.0, 0.35f, 0.15f, 0.45f, 130, EnemySkill.POISON_OR_PARALYSIS),
         /** 歪んだ戦隊ヒーロー：鮮赤色、記号 'Z'（51〜80階、Issue #243）。他の通常敵も「悪」として裁く（スキルコスト5%）。 */
         DISTORTED_HERO("歪んだ戦隊ヒーロー", "Distorted Sentai Hero", 'Z', 0.45, 0.53, 0.02, 51, 80, 11.0, 0.85f, 0.1f, 0.2f, 85, EnemySkill.INDISCRIMINATE_JUSTICE),
-        /** 歪み客：濁青色、記号 'c'（70〜80階、Issue #243 / #784）。擬態廃止、最初から歪んだ姿の通常敵。 */
-        DISTORTED_CUSTOMER("歪み客", "Distorted Customer", 'c', 0.49, 0.49, 0.02, 70, 80, 14.0, 0.45f, 0.5f, 0.7f, 65),
-        /** 歪み万引き犯：暗緑色、記号 'h'（70〜80階、Issue #243 / #784）。手が増殖（盗み＋逃走強化、スキルコスト20%）。 */
-        DISTORTED_SHOPLIFTER("歪み万引き犯", "Distorted Shoplifter", 'h', 0.47, 0.53, 0.00, 70, 80, 9.0, 0.25f, 0.45f, 0.25f, 65, EnemySkill.STEAL_AND_FLEE_ENHANCED),
+        /** 歪み客：濁青色、記号 'c'（71〜80階、Issue #243 / #784）。擬態廃止、最初から歪んだ姿の通常敵。 */
+        DISTORTED_CUSTOMER("歪み客", "Distorted Customer", 'c', 0.49, 0.49, 0.02, 71, 80, 14.0, 0.45f, 0.5f, 0.7f, 65),
+        /** 歪み万引き犯：暗緑色、記号 'h'（71〜80階、Issue #243 / #784）。手が増殖（盗み＋逃走強化、スキルコスト20%）。 */
+        DISTORTED_SHOPLIFTER("歪み万引き犯", "Distorted Shoplifter", 'h', 0.47, 0.53, 0.00, 71, 80, 9.0, 0.25f, 0.45f, 0.25f, 65, EnemySkill.STEAL_AND_FLEE_ENHANCED),
         /** 歪み警備員：暗赤色、記号 'E'（51〜80階、Issue #243）。目が増殖（索敵範囲拡大、スキルコスト10%）。 */
         DISTORTED_GUARD("歪み警備員", "Distorted Guard", 'E', 0.47, 0.48, 0.05, 51, 80, 11.0, 0.75f, 0.1f, 0.15f, 85, EnemySkill.SUPER_WIDE_CHASE),
         /** 歪み清掃員：青緑色、記号 'W'（51〜80階、Issue #243）。モップ一体化（滑る床を広げて突進、スキルコスト15%）。 */
@@ -229,66 +229,66 @@ public class Enemy {
         DISTORTED_DOPAKID_RED("歪みドパガキ（赤）", "Distorted Dopakid (Red)", 'k', 0.38, 0.62, 0.00, 51, 80, 6.0, 0.92f, 0.22f, 0.30f, 50, EnemySkill.DOUBLE_SPEED),
         /** 歪みドパガキ（黒）：黒紫色、記号 'K'（51〜80階、Issue #340 / 原案再生成3版v2）。髪逆立ち（紙装甲・高火力・倍速、スキルコスト25%）。 */
         DISTORTED_DOPAKID_BLACK("歪みドパガキ（黒）", "Distorted Dopakid (Black)", 'K', 0.38, 0.62, 0.00, 51, 80, 6.0, 0.24f, 0.22f, 0.30f, 50, EnemySkill.DOUBLE_SPEED),
-        // ---- 上層下 81–83F（9種：UMA・怪異中心、Issue #387） ----
-        /** 河童：深緑色、記号 'w'（81–84F）。水辺の滑る床生成（スキルコスト10%）。 */
-        KAPPA("河童", "Kappa", 'w', 0.48, 0.48, 0.04, 81, 84, 11.0, 0.25f, 0.72f, 0.42f, 45, EnemySkill.SLIPPERY_TRAIL),
-        /** モスマン：暗紫色、記号 'O'（81–88F）。霧の奥からの超広範囲索敵＋倍速2歩（スキルコスト35%）。 */
-        MOTHMAN("モスマン", "Mothman", 'O', 0.42, 0.56, 0.02, 81, 88, 6.0, 0.38f, 0.25f, 0.48f, 55, EnemySkill.SUPER_WIDE_CHASE, EnemySkill.DOUBLE_SPEED),
-        /** キョンシー：青緑色、記号 'j'（81–84F）。呪符で鈍足付与（スキルコスト10%）。 */
-        JIANGSHI("キョンシー", "Jiangshi", 'j', 0.50, 0.46, 0.04, 81, 84, 11.0, 0.30f, 0.52f, 0.58f, 65, EnemySkill.CURSE_SLOW),
-        /** ゾンビ：くすんだ緑色、記号 'y'（81–84F）。高HP耐久＋毒付与（スキルコスト10%）。 */
-        ZOMBIE("ゾンビ", "Zombie", 'y', 0.56, 0.40, 0.04, 81, 84, 12.0, 0.48f, 0.58f, 0.35f, 70, EnemySkill.POISON_BITE),
-        /** バジリスク：苔緑色、記号 'R'（81–84F）。直線上の石化視線（スキルコスト15%）。 */
-        BASILISK("バジリスク", "Basilisk", 'R', 0.47, 0.49, 0.04, 81, 84, 10.0, 0.32f, 0.62f, 0.28f, 90, EnemySkill.PETRIFY_GAZE),
-        /** コカトリス：橙褐色、記号 'T'（81–84F）。近接での麻痺・毒付与（スキルコスト10%）。 */
-        COCKATRICE("コカトリス", "Cockatrice", 'T', 0.45, 0.53, 0.02, 81, 84, 10.0, 0.85f, 0.55f, 0.22f, 35, EnemySkill.POISON_OR_PARALYSIS),
-        /** 天狗：鮮赤色、記号 'N'（81–88F）。威圧の叫びでDP減少・混乱（スキルコスト15%）。 */
-        TENGU("天狗", "Tengu", 'N', 0.45, 0.52, 0.03, 81, 88, 6.0, 0.88f, 0.22f, 0.22f, 75, EnemySkill.DP_DRAIN_SHOUT),
-        /** ビッグフット：濃茶色、記号 'U'（81–88F）。純粋な高耐久・超重量級タンク（180kg・スキルコスト0%）。 */
-        BIGFOOT("ビッグフット", "Bigfoot", 'U', 0.54, 0.39, 0.07, 81, 88, 6.0, 0.48f, 0.34f, 0.22f, 180),
-        /** チュパカブラ：紅紫色、記号 'P'（81–88F）。速く小さい吸血＋ヒット＆アウェイ（スキルコスト45%）。 */
-        CHUPACABRA("チュパカブラ", "Chupacabra", 'P', 0.42, 0.58, 0.00, 81, 88, 5.0, 0.65f, 0.25f, 0.38f, 25, EnemySkill.DOUBLE_SPEED, EnemySkill.LIFE_DRAIN, EnemySkill.HIT_AND_RUN),
-        // ---- 上層上 85–88F（4種：天界の住人・高格存在、89Fにも出現、Issue #387） ----
-        /** 下級天使：淡金色、記号 'l'（85–89F）。広範囲索敵＋威光の叫び（スキルコスト20%）。 */
-        LESSER_ANGEL("下級天使", "Lesser Angel", 'l', 0.47, 0.50, 0.03, 85, 89, 20.0, 0.95f, 0.92f, 0.68f, 60, EnemySkill.WIDE_CHASE, EnemySkill.DP_DRAIN_SHOUT),
-        /** バンパイア：深紅色、記号 'I'（85–89F）。格の高い吸血＋魅了・蝙蝠化（スキルコスト25%）。 */
-        VAMPIRE("バンパイア", "Vampire", 'I', 0.48, 0.49, 0.03, 85, 89, 18.0, 0.58f, 0.12f, 0.28f, 65, EnemySkill.LIFE_DRAIN, EnemySkill.CHARM_BAT),
-        /** ケルベロス：暗緋色、記号 'e'（85–89F）。重量級・高火力の倍速番犬（スキルコスト25%）。 */
-        CERBERUS("ケルベロス", "Cerberus", 'e', 0.44, 0.54, 0.02, 85, 89, 18.0, 0.72f, 0.22f, 0.15f, 120, EnemySkill.DOUBLE_SPEED),
-        /** 麒麟：黄金色、記号 'q'（85–89F）。高耐久神獣＋直線雷撃（スキルコスト15%）。 */
-        KIRIN("麒麟", "Kirin", 'q', 0.50, 0.44, 0.06, 85, 89, 16.0, 0.95f, 0.80f, 0.25f, 140, EnemySkill.LIGHTNING_BOLT),
-        /** 天使：金色、記号 'A'（90階以上モブ／84F中ボス）。 */
-        ANGEL("天使", "Angel", 'A', 0.46, 0.51, 0.03, 90, 9999, 55.0, 1.0f, 0.9f, 0.5f, 70),
-        /** 獅子の神：濃い金色、記号 'L'（90階以上）。 */
-        LION_GOD("獅子の神", "Lion God", 'L', 0.46, 0.50, 0.04, 90, 9999, 45.0, 0.9f, 0.7f, 0.2f, 200),
-        /** 店長：49Fの大ボス（HP寄り配分）、記号 'B'、紫色。 */
-        MANAGER("店長", "Manager", 'B', 0.66, 0.32, 0.02, 49, 49, 0.0, 0.7f, 0.3f, 0.8f, 85),
+        // ---- 上層下 81–84F（9種：UMA・怪異中心、Issue #387） ----
+        /** 河童：深緑色、記号 'w'（81–85F）。水辺の滑る床生成（スキルコスト10%）。 */
+        KAPPA("河童", "Kappa", 'w', 0.48, 0.48, 0.04, 81, 85, 11.0, 0.25f, 0.72f, 0.42f, 45, EnemySkill.SLIPPERY_TRAIL),
+        /** モスマン：暗紫色、記号 'O'（81–89F）。霧の奥からの超広範囲索敵＋倍速2歩（スキルコスト35%）。 */
+        MOTHMAN("モスマン", "Mothman", 'O', 0.42, 0.56, 0.02, 81, 89, 6.0, 0.38f, 0.25f, 0.48f, 55, EnemySkill.SUPER_WIDE_CHASE, EnemySkill.DOUBLE_SPEED),
+        /** キョンシー：青緑色、記号 'j'（81–85F）。呪符で鈍足付与（スキルコスト10%）。 */
+        JIANGSHI("キョンシー", "Jiangshi", 'j', 0.50, 0.46, 0.04, 81, 85, 11.0, 0.30f, 0.52f, 0.58f, 65, EnemySkill.CURSE_SLOW),
+        /** ゾンビ：くすんだ緑色、記号 'y'（81–85F）。高HP耐久＋毒付与（スキルコスト10%）。 */
+        ZOMBIE("ゾンビ", "Zombie", 'y', 0.56, 0.40, 0.04, 81, 85, 12.0, 0.48f, 0.58f, 0.35f, 70, EnemySkill.POISON_BITE),
+        /** バジリスク：苔緑色、記号 'R'（81–85F）。直線上の石化視線（スキルコスト15%）。 */
+        BASILISK("バジリスク", "Basilisk", 'R', 0.47, 0.49, 0.04, 81, 85, 10.0, 0.32f, 0.62f, 0.28f, 90, EnemySkill.PETRIFY_GAZE),
+        /** コカトリス：橙褐色、記号 'T'（81–85F）。近接での麻痺・毒付与（スキルコスト10%）。 */
+        COCKATRICE("コカトリス", "Cockatrice", 'T', 0.45, 0.53, 0.02, 81, 85, 10.0, 0.85f, 0.55f, 0.22f, 35, EnemySkill.POISON_OR_PARALYSIS),
+        /** 天狗：鮮赤色、記号 'N'（81–89F）。威圧の叫びでDP減少・混乱（スキルコスト15%）。 */
+        TENGU("天狗", "Tengu", 'N', 0.45, 0.52, 0.03, 81, 89, 6.0, 0.88f, 0.22f, 0.22f, 75, EnemySkill.DP_DRAIN_SHOUT),
+        /** ビッグフット：濃茶色、記号 'U'（81–89F）。純粋な高耐久・超重量級タンク（180kg・スキルコスト0%）。 */
+        BIGFOOT("ビッグフット", "Bigfoot", 'U', 0.54, 0.39, 0.07, 81, 89, 6.0, 0.48f, 0.34f, 0.22f, 180),
+        /** チュパカブラ：紅紫色、記号 'P'（81–89F）。速く小さい吸血＋ヒット＆アウェイ（スキルコスト45%）。 */
+        CHUPACABRA("チュパカブラ", "Chupacabra", 'P', 0.42, 0.58, 0.00, 81, 89, 5.0, 0.65f, 0.25f, 0.38f, 25, EnemySkill.DOUBLE_SPEED, EnemySkill.LIFE_DRAIN, EnemySkill.HIT_AND_RUN),
+        // ---- 上層上 86–89F（4種：天界の住人・高格存在、90Fにも出現、Issue #387） ----
+        /** 下級天使：淡金色、記号 'l'（86–90F）。広範囲索敵＋威光の叫び（スキルコスト20%）。 */
+        LESSER_ANGEL("下級天使", "Lesser Angel", 'l', 0.47, 0.50, 0.03, 86, 90, 20.0, 0.95f, 0.92f, 0.68f, 60, EnemySkill.WIDE_CHASE, EnemySkill.DP_DRAIN_SHOUT),
+        /** バンパイア：深紅色、記号 'I'（86–90F）。格の高い吸血＋魅了・蝙蝠化（スキルコスト25%）。 */
+        VAMPIRE("バンパイア", "Vampire", 'I', 0.48, 0.49, 0.03, 86, 90, 18.0, 0.58f, 0.12f, 0.28f, 65, EnemySkill.LIFE_DRAIN, EnemySkill.CHARM_BAT),
+        /** ケルベロス：暗緋色、記号 'e'（86–90F）。重量級・高火力の倍速番犬（スキルコスト25%）。 */
+        CERBERUS("ケルベロス", "Cerberus", 'e', 0.44, 0.54, 0.02, 86, 90, 18.0, 0.72f, 0.22f, 0.15f, 120, EnemySkill.DOUBLE_SPEED),
+        /** 麒麟：黄金色、記号 'q'（86–90F）。高耐久神獣＋直線雷撃（スキルコスト15%）。 */
+        KIRIN("麒麟", "Kirin", 'q', 0.50, 0.44, 0.06, 86, 90, 16.0, 0.95f, 0.80f, 0.25f, 140, EnemySkill.LIGHTNING_BOLT),
+        /** 天使：金色、記号 'A'（90Fの先のモブ／85F中ボス）。 */
+        ANGEL("天使", "Angel", 'A', 0.46, 0.51, 0.03, 91, 9999, 55.0, 1.0f, 0.9f, 0.5f, 70),
+        /** 獅子の神：濃い金色、記号 'L'（90Fの先）。 */
+        LION_GOD("獅子の神", "Lion God", 'L', 0.46, 0.50, 0.04, 91, 9999, 45.0, 0.9f, 0.7f, 0.2f, 200),
+        /** 店長：50Fの大ボス（HP寄り配分）、記号 'B'、紫色。 */
+        MANAGER("店長", "Manager", 'B', 0.66, 0.32, 0.02, 50, 50, 0.0, 0.7f, 0.3f, 0.8f, 85),
         /** 巨大着ぐるみ：試作巨大ボス（HP寄り配分）、記号 'B'、橙色。 */
         GIANT_MASCOT("巨大着ぐるみ", "Giant Mascot", 'B', 0.64, 0.33, 0.03, 51, 80, 0.0, 0.9f, 0.5f, 0.1f, 150),
-        /** 大天使：89Fの大ボス（HP寄り配分・2×2巨大ボス）、記号 'B'、明るい金色。 */
-        ARCHANGEL("大天使", "Archangel", 'B', 0.66, 0.32, 0.02, 89, 89, 0.0, 1.0f, 0.95f, 0.3f, 90),
+        /** 大天使：90Fの大ボス（HP寄り配分・2×2巨大ボス）、記号 'B'、明るい金色。 */
+        ARCHANGEL("大天使", "Archangel", 'B', 0.66, 0.32, 0.02, 90, 90, 0.0, 1.0f, 0.95f, 0.3f, 90),
         /** アルバイト：下層モブ（無名の一般店員）、記号 'B'、水色。 */
         PART_TIME_WORKER("アルバイト", "Part-Timer", 'B', 0.47, 0.53, 0.00, 1, 50, 12.0, 0.6f, 0.8f, 1.0f, 60),
-        /** バイト田中：9Fの中ボス専用（ステータス配分は据え置き）、記号 'B'、水色。 */
-        PART_TIMER("バイト田中", "Part-Timer Tanaka", 'B', 0.47, 0.53, 0.00, 9, 9, 0.0, 0.6f, 0.8f, 1.0f, 60),
-        /** バイトリーダー：19Fの中ボス（HP寄り配分）、記号 'B'、青緑色。 */
-        SHIFT_LEADER("バイトリーダー", "Shift Leader", 'B', 0.64, 0.35, 0.01, 19, 19, 0.0, 0.3f, 0.8f, 0.8f, 70),
+        /** バイト田中：10Fの中ボス専用（ステータス配分は据え置き）、記号 'B'、水色。 */
+        PART_TIMER("バイト田中", "Part-Timer Tanaka", 'B', 0.47, 0.53, 0.00, 10, 10, 0.0, 0.6f, 0.8f, 1.0f, 60),
+        /** バイトリーダー：20Fの中ボス（HP寄り配分）、記号 'B'、青緑色。 */
+        SHIFT_LEADER("バイトリーダー", "Shift Leader", 'B', 0.64, 0.35, 0.01, 20, 20, 0.0, 0.3f, 0.8f, 0.8f, 70),
         /** 社員：下層〜中層前半モブ（21-60F、21-40F中心。Issue #749）、記号 'B'、灰青色。 */
         EMPLOYEE("社員", "Employee", 'B', 0.48, 0.50, 0.02, 21, 60, 8.0, 0.6f, 0.6f, 0.8f, 75),
-        /** エリート社員：29Fの中ボス専用（HP寄り配分。Issue #748）、記号 'B'、灰青色。 */
-        ELITE_EMPLOYEE("エリート社員", "Elite Employee", 'B', 0.63, 0.35, 0.02, 29, 29, 0.0, 0.6f, 0.6f, 0.8f, 75),
-        /** 副店長：44Fの中ボス（HP寄り配分）、記号 'B'、濃い紫色。 */
-        ASSISTANT_MANAGER("副店長", "Assistant Manager", 'B', 0.63, 0.35, 0.02, 44, 44, 0.0, 0.5f, 0.3f, 0.7f, 85),
-        /** 狂ったバイト田中：59Fの中ボス（HP寄り配分）、記号 'B'、病的な緑色。 */
-        MAD_PART_TIMER("狂ったバイト田中", "Mad Part-Timer Tanaka", 'B', 0.63, 0.35, 0.02, 59, 59, 0.0, 0.5f, 0.9f, 0.3f, 60),
-        /** 狂ったバイトリーダー：64Fの中ボス（HP寄り配分）、記号 'B'、暗い赤色。 */
-        MAD_SHIFT_LEADER("狂ったバイトリーダー", "Mad Shift Leader", 'B', 0.62, 0.36, 0.02, 64, 64, 0.0, 0.8f, 0.2f, 0.2f, 70),
-        /** 狂ったエリート社員：69Fの中ボス（HP寄り配分）、記号 'B'、濁った金色。 */
-        MAD_ELITE_EMPLOYEE("狂ったエリート社員", "Mad Elite Employee", 'B', 0.63, 0.35, 0.02, 69, 69, 0.0, 0.8f, 0.7f, 0.2f, 75),
-        /** 狂った副店長：74Fの中ボス（HP寄り配分）、記号 'B'、暗いマゼンタ。 */
-        MAD_ASSISTANT_MANAGER("狂った副店長", "Mad Assistant Manager", 'B', 0.62, 0.36, 0.02, 74, 74, 0.0, 0.7f, 0.2f, 0.6f, 85),
-        /** 狂った店長：79Fの大ボス（HP寄り配分）、記号 'B'、黒ずんだ金色。 */
-        MAD_MANAGER("狂った店長", "Mad Manager", 'B', 0.66, 0.32, 0.02, 79, 79, 0.0, 0.6f, 0.5f, 0.1f, 85);
+        /** エリート社員：30Fの中ボス専用（HP寄り配分。Issue #748）、記号 'B'、灰青色。 */
+        ELITE_EMPLOYEE("エリート社員", "Elite Employee", 'B', 0.63, 0.35, 0.02, 30, 30, 0.0, 0.6f, 0.6f, 0.8f, 75),
+        /** 副店長：40Fの中ボス（HP寄り配分）、記号 'B'、濃い紫色。 */
+        ASSISTANT_MANAGER("副店長", "Assistant Manager", 'B', 0.63, 0.35, 0.02, 40, 40, 0.0, 0.5f, 0.3f, 0.7f, 85),
+        /** 狂ったバイト田中：60Fの中ボス（HP寄り配分）、記号 'B'、病的な緑色。 */
+        MAD_PART_TIMER("狂ったバイト田中", "Mad Part-Timer Tanaka", 'B', 0.63, 0.35, 0.02, 60, 60, 0.0, 0.5f, 0.9f, 0.3f, 60),
+        /** 狂ったバイトリーダー：65Fの中ボス（HP寄り配分）、記号 'B'、暗い赤色。 */
+        MAD_SHIFT_LEADER("狂ったバイトリーダー", "Mad Shift Leader", 'B', 0.62, 0.36, 0.02, 65, 65, 0.0, 0.8f, 0.2f, 0.2f, 70),
+        /** 狂ったエリート社員：70Fの中ボス（HP寄り配分）、記号 'B'、濁った金色。 */
+        MAD_ELITE_EMPLOYEE("狂ったエリート社員", "Mad Elite Employee", 'B', 0.63, 0.35, 0.02, 70, 70, 0.0, 0.8f, 0.7f, 0.2f, 75),
+        /** 狂った副店長：75Fの中ボス（HP寄り配分）、記号 'B'、暗いマゼンタ。 */
+        MAD_ASSISTANT_MANAGER("狂った副店長", "Mad Assistant Manager", 'B', 0.62, 0.36, 0.02, 75, 75, 0.0, 0.7f, 0.2f, 0.6f, 85),
+        /** 狂った店長：80Fの大ボス（HP寄り配分）、記号 'B'、黒ずんだ金色。 */
+        MAD_MANAGER("狂った店長", "Mad Manager", 'B', 0.66, 0.32, 0.02, 80, 80, 0.0, 0.6f, 0.5f, 0.1f, 85);
 
         /** 日本語名（仕様上の名称）。 */
         public final String japaneseName;
@@ -578,7 +578,7 @@ public class Enemy {
         }
 
         /** 巨大ボスか（2026-12-13決定）。試作対象は巨大着ぐるみと
-         * 大天使（89F）。うまくいったら他の大型ボスや2マスモブへ展開する。 */
+         * 大天使（90F）。うまくいったら他の大型ボスや2マスモブへ展開する。 */
         public boolean isGiant() {
             return this == GIANT_MASCOT || this == ARCHANGEL;
         }
@@ -1051,7 +1051,7 @@ public class Enemy {
             if (floorNumber <= 80) {
                 return "着ぐるみ・動物";
             }
-            if (floorNumber <= 89) {
+            if (floorNumber <= 90) {
                 return "UMA";
             }
             return "天界";
@@ -1062,7 +1062,7 @@ public class Enemy {
         if (floorNumber <= 80) {
             return "MASCOT & ANIMALS";
         }
-        if (floorNumber <= 89) {
+        if (floorNumber <= 90) {
             return "UMA";
         }
         return "CELESTIAL";
@@ -1121,18 +1121,18 @@ public class Enemy {
     /** ボスが出る階かどうか。 */
     public static boolean isBossFloor(int floorNumber) {
         switch (floorNumber) {
-            case 9:
-            case 19:
-            case 29:
-            case 44:
-            case 49:
-            case 59:
-            case 64:
-            case 69:
-            case 74:
-            case 79:
-            case 84:
-            case 89:
+            case 10:
+            case 20:
+            case 30:
+            case 40:
+            case 50:
+            case 60:
+            case 65:
+            case 70:
+            case 75:
+            case 80:
+            case 85:
+            case 90:
                 return true;
             default:
                 return false;
@@ -1142,19 +1142,19 @@ public class Enemy {
     /** ボスフロアのボスの格（中ボス／大ボス）。ボスフロア以外では NONE。 */
     public static BossRank bossRank(int floorNumber) {
         switch (floorNumber) {
-            case 49:
-            case 79:
-            case 89:
+            case 50:
+            case 80:
+            case 90:
                 return BossRank.MAJOR;
-            case 9:
-            case 19:
-            case 29:
-            case 44:
-            case 59:
-            case 64:
-            case 69:
-            case 74:
-            case 84:
+            case 10:
+            case 20:
+            case 30:
+            case 40:
+            case 60:
+            case 65:
+            case 70:
+            case 75:
+            case 85:
                 return BossRank.MID;
             default:
                 return BossRank.NONE;
@@ -1164,29 +1164,29 @@ public class Enemy {
     /** ボスフロアのボスの種類を決める。ボスフロア以外では null。 */
     public static Kind bossKind(int floorNumber) {
         switch (floorNumber) {
-            case 9:
+            case 10:
                 return Kind.PART_TIMER;
-            case 19:
+            case 20:
                 return Kind.SHIFT_LEADER;
-            case 29:
+            case 30:
                 return Kind.ELITE_EMPLOYEE;
-            case 44:
+            case 40:
                 return Kind.ASSISTANT_MANAGER;
-            case 49:
+            case 50:
                 return Kind.MANAGER;
-            case 59:
+            case 60:
                 return Kind.MAD_PART_TIMER;
-            case 64:
+            case 65:
                 return Kind.MAD_SHIFT_LEADER;
-            case 69:
+            case 70:
                 return Kind.MAD_ELITE_EMPLOYEE;
-            case 74:
+            case 75:
                 return Kind.MAD_ASSISTANT_MANAGER;
-            case 79:
+            case 80:
                 return Kind.MAD_MANAGER;
-            case 84:
+            case 85:
                 return Kind.ANGEL;
-            case 89:
+            case 90:
                 return Kind.ARCHANGEL;
             default:
                 return null;

@@ -267,19 +267,19 @@ public final class Encyclopedia {
                 && kind.minFloor <= TitleStats.MIDDLE_MAX_FLOOR;
     }
 
-    /** 敵種が上層（81〜89F）の称号母数に含まれるかを返す。 */
+    /** 敵種が上層（81〜90F）の称号母数に含まれるかを返す。 */
     public static boolean isUpperFloorEnemy(Enemy.Kind kind) {
         return isCountableForTitles(kind)
                 && kind.minFloor >= TitleStats.UPPER_MIN_FLOOR
                 && kind.minFloor <= TitleStats.UPPER_MAX_FLOOR;
     }
 
-    /** 敵種が90F以遠（無限階層）の称号母数に含まれるかを返す。 */
+    /** 敵種が90Fの先（無限階層）の称号母数に含まれるかを返す。 */
     public static boolean isInfiniteFloorEnemy(Enemy.Kind kind) {
         return isCountableForTitles(kind) && kind.minFloor >= TitleStats.INFINITE_MIN_FLOOR;
     }
 
-    /** 称号の階層帯カテゴリ（Issue #265：下層30・中層20・上層10・90F以遠100・階層無関係40＋既存6）。 */
+    /** 称号の階層帯カテゴリ（Issue #265：下層30・中層20・上層10・90Fの先100・階層無関係40＋既存6）。 */
     public enum TitleTier {
         NONE,
         LEGACY,
@@ -314,7 +314,7 @@ public final class Encyclopedia {
         LOWER_DP200,
         LOWER_DP0_RECOVERY,
         LOWER_NO_DAMAGE_CLEAR,
-        // 中層・上層・90F以遠・階層無関係（段階制200個基盤用）
+        // 中層・上層・90Fの先・階層無関係（段階制200個基盤用）
         MIDDLE_SEEN_KINDS,
         MIDDLE_SEEN_ALL,
         MIDDLE_DEFEATED_KINDS,
@@ -358,7 +358,7 @@ public final class Encyclopedia {
 
     /**
      * 段階制200個称号の定義エントリ（Issue #265）。
-     * 下層30個は現在有効（Title enum と紐づく）。中層20・上層10・90F以遠100・階層無関係40は
+     * 下層30個は現在有効（Title enum と紐づく）。中層20・上層10・90Fの先100・階層無関係40は
      * 条件定義を基盤に登録しておき、仮称・バランス調整後に段階的に有効化する。
      */
     public static final class TitleSpec {
@@ -380,7 +380,7 @@ public final class Encyclopedia {
     private static final Title[] TITLES = Title.values();
     private static final List<TitleSpec> PLANNED_200_CATALOG = buildPlanned200Catalog();
 
-    /** Issue #265 の合計200個ロードマップ定義一覧（下層30・中層20・上層10・90F以遠100・階層無関係40）を返す。 */
+    /** Issue #265 の合計200個ロードマップ定義一覧（下層30・中層20・上層10・90Fの先100・階層無関係40）を返す。 */
     public static List<TitleSpec> plannedTitleCatalog() {
         return PLANNED_200_CATALOG;
     }
@@ -406,7 +406,7 @@ public final class Encyclopedia {
             }
         }
 
-        // 4. 90F以遠100（有効化済み・入口からの到達距離読み替え対応）
+        // 4. 90Fの先100（有効化済み・入口からの到達距離読み替え対応）
         for (Title t : TITLES) {
             if (t.tier == TitleTier.INFINITE) {
                 list.add(new TitleSpec(t.id, t.tier, t.metric, t.requiredValue, true));
@@ -445,15 +445,15 @@ public final class Encyclopedia {
 
         // 下層30称号（Issue #265 先行実装）
         LOWER_BOSS_9F("lower_boss_9f", TitleTier.LOWER, "title.lower_boss_9f", "title.lower_boss_9f_cond", "title.buff_hp1",
-                Metric.BOSS_FLOOR, 9, 0, 1, 0f),
+                Metric.BOSS_FLOOR, 10, 0, 1, 0f),
         LOWER_BOSS_19F("lower_boss_19f", TitleTier.LOWER, "title.lower_boss_19f", "title.lower_boss_19f_cond", "title.buff_gold100",
-                Metric.BOSS_FLOOR, 19, 100, 0, 0f),
+                Metric.BOSS_FLOOR, 20, 100, 0, 0f),
         LOWER_BOSS_29F("lower_boss_29f", TitleTier.LOWER, "title.lower_boss_29f", "title.lower_boss_29f_cond", "title.buff_hp2",
-                Metric.BOSS_FLOOR, 29, 0, 2, 0f),
+                Metric.BOSS_FLOOR, 30, 0, 2, 0f),
         LOWER_BOSS_44F("lower_boss_44f", TitleTier.LOWER, "title.lower_boss_44f", "title.lower_boss_44f_cond", "title.buff_dp10",
-                Metric.BOSS_FLOOR, 44, 0, 0, 10f),
+                Metric.BOSS_FLOOR, 40, 0, 0, 10f),
         LOWER_BOSS_49F("lower_boss_49f", TitleTier.LOWER, "title.lower_boss_49f", "title.lower_boss_49f_cond", "title.buff_hp2_gold150",
-                Metric.BOSS_FLOOR, 49, 150, 2, 0f),
+                Metric.BOSS_FLOOR, 50, 150, 2, 0f),
 
         LOWER_FLOOR_10F("lower_floor_10f", TitleTier.LOWER, "title.lower_floor_10f", "title.lower_floor_10f_cond", "title.buff_gold100",
                 Metric.MAX_FLOOR, 10, 100, 0, 0f),
@@ -515,15 +515,15 @@ public final class Encyclopedia {
 
         // 中層20称号（Issue #265 段階有効化）
         MIDDLE_BOSS_59F("middle_boss_59f", TitleTier.MIDDLE, "title.middle_boss_59f", "title.middle_boss_59f_cond", "title.buff_hp1",
-                Metric.BOSS_FLOOR, 59, 0, 1, 0f),
+                Metric.BOSS_FLOOR, 60, 0, 1, 0f),
         MIDDLE_BOSS_64F("middle_boss_64f", TitleTier.MIDDLE, "title.middle_boss_64f", "title.middle_boss_64f_cond", "title.buff_gold100",
-                Metric.BOSS_FLOOR, 64, 100, 0, 0f),
+                Metric.BOSS_FLOOR, 65, 100, 0, 0f),
         MIDDLE_BOSS_69F("middle_boss_69f", TitleTier.MIDDLE, "title.middle_boss_69f", "title.middle_boss_69f_cond", "title.buff_hp2",
-                Metric.BOSS_FLOOR, 69, 0, 2, 0f),
+                Metric.BOSS_FLOOR, 70, 0, 2, 0f),
         MIDDLE_BOSS_74F("middle_boss_74f", TitleTier.MIDDLE, "title.middle_boss_74f", "title.middle_boss_74f_cond", "title.buff_dp10",
-                Metric.BOSS_FLOOR, 74, 0, 0, 10f),
+                Metric.BOSS_FLOOR, 75, 0, 0, 10f),
         MIDDLE_BOSS_79F("middle_boss_79f", TitleTier.MIDDLE, "title.middle_boss_79f", "title.middle_boss_79f_cond", "title.buff_hp2_gold150",
-                Metric.BOSS_FLOOR, 79, 150, 2, 0f),
+                Metric.BOSS_FLOOR, 80, 150, 2, 0f),
         MIDDLE_FLOOR_60F("middle_floor_60f", TitleTier.MIDDLE, "title.middle_floor_60f", "title.middle_floor_60f_cond", "title.buff_gold100",
                 Metric.MAX_FLOOR, 60, 100, 0, 0f),
         MIDDLE_FLOOR_70F("middle_floor_70f", TitleTier.MIDDLE, "title.middle_floor_70f", "title.middle_floor_70f_cond", "title.buff_dp5",
@@ -557,9 +557,9 @@ public final class Encyclopedia {
 
         // 上層10称号（Issue #265 段階有効化）
         UPPER_BOSS_84F("upper_boss_84f", TitleTier.UPPER, "title.upper_boss_84f", "title.upper_boss_84f_cond", "title.buff_hp2",
-                Metric.BOSS_FLOOR, 84, 0, 2, 0f),
+                Metric.BOSS_FLOOR, 85, 0, 2, 0f),
         UPPER_BOSS_89F("upper_boss_89f", TitleTier.UPPER, "title.upper_boss_89f", "title.upper_boss_89f_cond", "title.buff_hp2_gold150",
-                Metric.BOSS_FLOOR, 89, 150, 2, 0f),
+                Metric.BOSS_FLOOR, 90, 150, 2, 0f),
         UPPER_FLOOR_85F("upper_floor_85f", TitleTier.UPPER, "title.upper_floor_85f", "title.upper_floor_85f_cond", "title.buff_dp10",
                 Metric.MAX_FLOOR, 85, 0, 0, 10f),
         UPPER_SEEN_5("upper_seen_5", TitleTier.UPPER, "title.upper_seen_5", "title.upper_seen_5_cond", "title.buff_gold150",
@@ -659,7 +659,7 @@ public final class Encyclopedia {
         GEN_DP100_STREAK_30("gen_dp100_streak_30", TitleTier.GENERAL, "title.gen_dp100_streak_30", "title.gen_dp100_streak_30_cond", "title.buff_hp2_gold150",
                 Metric.DP100_CLEAR_STREAK, 30, 150, 2, 0f),
 
-        // 90F以遠100称号（Issue #265 最終段階有効化・入口からの到達距離読み替え対応）
+        // 90Fの先100称号（Issue #265 最終段階有効化・入口からの到達距離読み替え対応）
         INF_DIST_90("inf_dist_90", TitleTier.INFINITE, "title.inf_dist_90", "title.inf_dist_90_cond", "title.buff_gold100",
                 Metric.INFINITE_DISTANCE, 90, 100, 0, 0f),
         INF_DIST_95("inf_dist_95", TitleTier.INFINITE, "title.inf_dist_95", "title.inf_dist_95_cond", "title.buff_gold100",
@@ -1211,7 +1211,7 @@ public final class Encyclopedia {
         return c;
     }
 
-    /** 上層（81〜89F・出現対象、出現除外種は含まない）の敵種総数を返す。 */
+    /** 上層（81〜90F・出現対象、出現除外種は含まない）の敵種総数を返す。 */
     public int upperTotalKinds() {
         int c = 0;
         for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
@@ -1258,7 +1258,7 @@ public final class Encyclopedia {
         return c;
     }
 
-    /** 90F以遠（出現対象）の敵種総数を返す。 */
+    /** 90Fの先（出現対象）の敵種総数を返す。 */
     public int infiniteTotalKinds() {
         int c = 0;
         for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
@@ -1269,7 +1269,7 @@ public final class Encyclopedia {
         return c;
     }
 
-    /** 90F以遠の敵の目撃種数を返す。 */
+    /** 90Fの先の敵の目撃種数を返す。 */
     public int infiniteSeenCount() {
         int c = 0;
         for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
@@ -1281,7 +1281,7 @@ public final class Encyclopedia {
         return c;
     }
 
-    /** 90F以遠の敵の撃破種数を返す。 */
+    /** 90Fの先の敵の撃破種数を返す。 */
     public int infiniteDefeatedCount() {
         int c = 0;
         for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {
@@ -1293,7 +1293,7 @@ public final class Encyclopedia {
         return c;
     }
 
-    /** 90F以遠の敵の詳細解明種数を返す。 */
+    /** 90Fの先の敵の詳細解明種数を返す。 */
     public int infiniteMasteredCount() {
         int c = 0;
         for (int i = 0; i < ACTIVE_ENEMY_KINDS.length; i++) {

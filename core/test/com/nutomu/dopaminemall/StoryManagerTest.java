@@ -13,7 +13,7 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * StoryManager（Issue #169 / #238：導入・戦闘前掛け合い・ボス撃破後の表示制御、
- * 1行送り、既読スキップ設定、74F 狂った副店長通貨ボーナス）の単体テスト。
+ * 1行送り、既読スキップ設定、75F 狂った副店長通貨ボーナス）の単体テスト。
  */
 public class StoryManagerTest {
 
@@ -96,7 +96,7 @@ public class StoryManagerTest {
         assertFalse(sm.triggerBossDefeated(Enemy.Kind.DOPAKID_MALE));
         assertFalse(sm.triggerBossDefeated(null));
 
-        // 9F 撃破後は1行モノローグ
+        // 10F 撃破後は1行モノローグ
         assertTrue(sm.triggerBossDefeated(Enemy.Kind.PART_TIMER));
         assertEquals(StoryManager.Event.BOSS_PART_TIMER, sm.activeEvent());
         assertFalse(sm.activeEvent().isFaceOff());
@@ -105,7 +105,7 @@ public class StoryManagerTest {
         // skipRead=true なので2回目はスキップ
         assertFalse(sm.triggerBossDefeated(Enemy.Kind.PART_TIMER));
 
-        // 49F 店長撃破後は掛け合い2行（対峙レイアウト）
+        // 50F 店長撃破後は掛け合い2行（対峙レイアウト）
         assertTrue(sm.triggerBossDefeated(Enemy.Kind.MANAGER));
         assertEquals(StoryManager.Event.BOSS_MANAGER, sm.activeEvent());
         assertTrue(sm.activeEvent().isFaceOff());
@@ -115,7 +115,7 @@ public class StoryManagerTest {
         assertEquals(StoryManager.Speaker.HERO, sm.currentLine().speaker);
         assertFalse(sm.advance());
 
-        // 89F 大天使撃破後は天界背景枠フラグが立つ
+        // 90F 大天使撃破後は天界背景枠フラグが立つ
         assertTrue(sm.triggerBossDefeated(Enemy.Kind.ARCHANGEL));
         assertTrue(sm.activeEvent().heavenBackdrop);
         assertEquals(3, sm.readCount());
@@ -123,7 +123,7 @@ public class StoryManagerTest {
 
     @Test
     public void allBossFloorsHaveDistinctPreAndPostStoryEvents() {
-        int[] bossFloors = {9, 19, 29, 44, 49, 59, 64, 69, 74, 79, 84, 89};
+        int[] bossFloors = {10, 20, 30, 40, 50, 60, 65, 70, 75, 80, 85, 90};
         Set<StoryManager.Event> preSeen = new HashSet<StoryManager.Event>();
         Set<StoryManager.Event> postSeen = new HashSet<StoryManager.Event>();
         for (int floor : bossFloors) {
@@ -133,7 +133,7 @@ public class StoryManagerTest {
             StoryManager.Event pre = StoryManager.Event.forBossPreBattle(kind);
             assertNotNull("Pre-battle story event should exist for boss " + kind, pre);
             assertTrue("Pre-battle event should be face-off for " + kind, pre.isFaceOff());
-            // 44F・74F は状況説明のナレーション行を含む3行、その他は掛け合い2行
+            // 40F・75F は状況説明のナレーション行を含む3行、その他は掛け合い2行
             int expectedPreLines = (floor == 44 || floor == 74) ? 3 : 2;
             assertEquals("Pre-battle line count for " + kind, expectedPreLines, pre.lineCount());
             assertTrue("Duplicate pre-battle event for floor " + floor, preSeen.add(pre));
@@ -148,7 +148,7 @@ public class StoryManagerTest {
 
     @Test
     public void assistantManagerPreBattleStartsWithNarration() {
-        // 44F・74F は話者名・立ち絵なしの状況説明（ナレーション）から始まる
+        // 40F・75F は話者名・立ち絵なしの状況説明（ナレーション）から始まる
         for (StoryManager.Event event : new StoryManager.Event[]{
                 StoryManager.Event.PRE_BOSS_ASSISTANT_MANAGER,
                 StoryManager.Event.PRE_BOSS_MAD_ASSISTANT_MANAGER}) {
