@@ -349,4 +349,35 @@ public class GameCenterLayoutTest {
         assertTrue("expected large game center rooms across 45 floors", largeRooms > 0);
         assertTrue("expected game centers with cabinets across 45 floors", withCabinets > 0);
     }
+
+    @Test
+    public void northWallKeepsMinOpenPosterGapsWhenGapPhaseOverlapsDoor() {
+        // Issue #853 再現ケース: 15F/4515090 と 20F/719961 で
+        // dx == gapPhase と isNearDoor が重なり、北壁空きマスが minOpenNorth(2) を割っていた。
+        int[] floors = {15, 20};
+        long[] seeds = {4515090L, 719961L};
+        for (int i = 0; i < floors.length; i++) {
+            Floor f = FloorGenerator.generate(floors[i], seeds[i]);
+            boolean found = false;
+            for (FacilityPlacement p : f.facilities) {
+                if (p.kind != Facility.GAME_CENTER) {
+                    continue;
+                }
+                found = true;
+                int w = p.x1 - p.x0 + 1;
+                int minOpenNorth = (w >= 5) ? 2 : (w >= 3 ? 1 : 0);
+                int openNorth = 0;
+                for (int x = p.x0; x <= p.x1; x++) {
+                    if (f.tiles[x][p.y0] == Floor.Tile.FLOOR && !f.isBlockedByObject(x, p.y0)) {
+                        openNorth++;
+                    }
+                }
+                assertTrue("north wall open tiles must be >= " + minOpenNorth
+                        + " on " + floors[i] + "F seed=" + seeds[i]
+                        + " (actual=" + openNorth + ", w=" + w + ")",
+                        openNorth >= minOpenNorth);
+            }
+            assertTrue("expected GAME_CENTER on " + floors[i] + "F seed=" + seeds[i], found);
+        }
+    }
 }

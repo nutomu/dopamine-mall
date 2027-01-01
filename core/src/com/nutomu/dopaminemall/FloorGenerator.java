@@ -2522,7 +2522,7 @@ public class FloorGenerator {
         int minOpenNorth = (w >= 5) ? 2 : (w >= 3 ? 1 : 0);
         for (int x = x0; x <= x1; x++) {
             if ((x - x0) % 3 == gapPhase && w >= 3) {
-                if (isOpenNorthTile(floor, x, y0)) {
+                if (isOpenNorthTile(floor, x, y0) && !isNearDoor(floor, x, y0)) {
                     openNorth++;
                 }
                 continue;
