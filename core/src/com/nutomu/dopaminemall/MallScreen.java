@@ -154,25 +154,23 @@ public class MallScreen implements Screen, InputProcessor {
     /** 壁装飾の種類（Sprites.wallDeco の添字）。 */
     static final int DECO_SUPERMARKET = 0;
     static final int DECO_GAME_CENTER = 1;
-    /** 壁デカールの種類（Sprites.wallDecal の添字）。 */
+    /** 壁デカールの種類（Sprites.wallDecal / shopDecal の添字）。 */
     static final int DECAL_POSTER = 0;
-    static final int DECAL_DOOR = 1;
-    static final int DECAL_SHUTTER = 2;
-    static final int DECAL_SIGN = 3;
-    static final int DECAL_WINDOW = 4;
-    // 店種別デカール（ハナ、下層現代モール）。5〜7=ショーウィンドウ、8〜11=サイン看板。
-    static final int DECAL_WINDOW_BOUTIQUE = 5;
-    static final int DECAL_WINDOW_CAFE = 6;
-    static final int DECAL_WINDOW_BOOKSTORE = 7;
-    static final int DECAL_SIGN_BOUTIQUE = 8;
-    static final int DECAL_SIGN_GENERAL = 9;
-    static final int DECAL_SIGN_CAFE = 10;
-    static final int DECAL_SIGN_BOOKSTORE = 11;
+    static final int DECAL_SIGN = 1;
+    static final int DECAL_WINDOW = 2;
+    // 店種別デカール（ハナ、下層現代モール）。3〜5=ショーウィンドウ、6〜9=サイン看板。
+    static final int DECAL_WINDOW_BOUTIQUE = 3;
+    static final int DECAL_WINDOW_CAFE = 4;
+    static final int DECAL_WINDOW_BOOKSTORE = 5;
+    static final int DECAL_SIGN_BOUTIQUE = 6;
+    static final int DECAL_SIGN_GENERAL = 7;
+    static final int DECAL_SIGN_CAFE = 8;
+    static final int DECAL_SIGN_BOOKSTORE = 9;
     /** 店種専用ポスター（ハナ、Issue #454）。店構えのポスター枠でのみ使う。 */
-    static final int DECAL_POSTER_BOUTIQUE = 12;
-    static final int DECAL_POSTER_GENERAL = 13;
-    static final int DECAL_POSTER_CAFE = 14;
-    static final int DECAL_POSTER_BOOKSTORE = 15;
+    static final int DECAL_POSTER_BOUTIQUE = 10;
+    static final int DECAL_POSTER_GENERAL = 11;
+    static final int DECAL_POSTER_CAFE = 12;
+    static final int DECAL_POSTER_BOOKSTORE = 13;
     /** 店舗看板デカールの描画スケール（現行の半分サイズ、Issue #477）。 */
     static final float SHOP_SIGN_DECAL_SCALE = 0.5f;
     static final int VIEW_W = 1280;
@@ -14345,7 +14343,7 @@ public class MallScreen implements Screen, InputProcessor {
      * wallDecoSlice: セット絵のスライス番号0〜3（長さ調整は循環）。 */
     private int[][] wallDecoKind;
     private int[][] wallDecoSlice;
-    /** 壁デカールの配置。-1=なし、0〜4=DECAL_*。 */
+    /** 壁デカールの配置。-1=なし、0〜13=DECAL_*。 */
     private int[][] wallDecalKind;
     private Floor wallDecoFloor;
     private final LowerMallStyleCache lowerMallStyleCache = new LowerMallStyleCache();

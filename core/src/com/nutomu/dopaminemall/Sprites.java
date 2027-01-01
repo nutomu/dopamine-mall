@@ -261,10 +261,10 @@ public class Sprites {
      * 壁帯76px（前面48＋上面約28）にスライスしたもの。 */
     public final TextureRegion[][] wallDeco = new TextureRegion[2][4];
     /** 壁デカール（シオリ、2026-12-14）。[0=現代版（下層）/1=旧版（中層以上）]
-     * [種類0=ポスター、1=ドア、2=シャッター、3=看板、4=窓]。
+     * [種類0=ポスター、1=看板、2=窓]。
      * 壁帯102x76px（前面48＋上面28）に位置込みで配置した204x152画像。 */
-    public final TextureRegion[][] wallDecal = new TextureRegion[2][5];
-    /** 店種別デカール（ハナ）。添字は MallScreen.DECAL_* の5〜15に対応。 */
+    public final TextureRegion[][] wallDecal = new TextureRegion[2][3];
+    /** 店種別デカール（ハナ）。添字は MallScreen.DECAL_* の3〜13に対応。 */
     public final TextureRegion[] shopDecal = new TextureRegion[11];
     /** 床ギミックのタイル画像（tilesAtlas から取得）。 */
     private final TextureRegion gimmickSlippery;
@@ -348,7 +348,7 @@ public class Sprites {
             wallDeco[0][i] = atlasRegion("wall_deco/supermarket_" + i);
             wallDeco[1][i] = atlasRegion("wall_deco/gamecenter_" + i);
         }
-        String[] decalKinds = {"poster", "door", "shutter", "sign", "window"};
+        String[] decalKinds = {"poster", "sign", "window"};
         for (int i = 0; i < decalKinds.length; i++) {
             wallDecal[0][i] = atlasRegion("wall_decal/" + decalKinds[i] + "_modern");
             wallDecal[1][i] = atlasRegion("wall_decal/" + decalKinds[i] + "_old");
@@ -949,11 +949,10 @@ public class Sprites {
         return wallDeco[kind][slice & 3];
     }
 
-    /** 壁デカール（modern=下層の現代版、kind 0=ポスター、1=ドア、
-     * 2=シャッター、3=看板、4=窓）。 */
+    /** 壁デカール（modern=下層の現代版、kind 0=ポスター、1=看板、2=窓）。 */
     public TextureRegion wallDecalTexture(boolean modern, int kind) {
-        if (kind >= 5) {
-            return shopDecal[kind - 5];
+        if (kind >= 3) {
+            return shopDecal[kind - 3];
         }
         return wallDecal[modern ? 0 : 1][kind];
     }

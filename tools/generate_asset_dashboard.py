@@ -1455,12 +1455,10 @@ def dungeon_cards(asset_base: str) -> str:
                [(f"スーパー壁装飾 {i + 1}/4", f"wall_deco/supermarket_{i}") for i in range(4)] +
                [(f"ゲームセンター壁装飾 {i + 1}/4", f"wall_deco/gamecenter_{i}") for i in range(4)] +
                [(f"{label}（現代版）", f"wall_decal/{key}_modern")
-                for key, label in (("poster", "ポスター"), ("door", "ドア"),
-                                   ("shutter", "シャッター"), ("sign", "看板"),
+                for key, label in (("poster", "ポスター"), ("sign", "看板"),
                                    ("window", "窓"))] +
                [(f"{label}（旧版）", f"wall_decal/{key}_old")
-                for key, label in (("poster", "ポスター"), ("door", "ドア"),
-                                   ("shutter", "シャッター"), ("sign", "看板"),
+                for key, label in (("poster", "ポスター"), ("sign", "看板"),
                                    ("window", "窓"))]),
         ("床ギミック", [(label, f"gimmick_{key}") for key, label in (
             ("slippery", "滑る床"), ("adhesive", "吸着床"), ("mine", "地雷"),
