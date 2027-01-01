@@ -287,5 +287,49 @@ class AssetDashboardTest(unittest.TestCase):
             f"Dashboard references assets excluded by gradle/asset-excludes.gradle: {excluded_hits}",
         )
 
+    def test_item_categories_and_effects_are_complete(self):
+        items = dashboard.parse_items()
+        self.assertGreaterEqual(len(items), 38)
+        by_key = {i.key: i for i in items}
+
+        # 全アイテムが具体的な効果説明を持ち、「特殊効果」フォールバックに残らない
+        for item in items:
+            eff = dashboard.format_item_effect(item)
+            self.assertTrue(eff, f"{item.key} has empty effect text")
+            self.assertNotIn("特殊効果", eff, f"{item.key} fell back to generic text")
+            self.assertIn(item.category, {"武器", "遠距離", "消耗品", "ガジェット", "防具"})
+
+        # Item.Category への追従（ガジェットが「投擲」表記にならない）
+        self.assertEqual(by_key["BUZZER"].category, "ガジェット")
+        self.assertEqual(by_key["CAFFEINE"].category, "ガジェット")
+        self.assertEqual(by_key["SPARKLER"].category, "ガジェット")
+        self.assertEqual(by_key["CRACKER"].category, "ガジェット")
+        self.assertEqual(by_key["DARTS"].category, "遠距離")
+        self.assertEqual(by_key["BOWLING_BALL"].category, "遠距離")
+        self.assertEqual(by_key["STUN_GUN"].category, "武器")
+        self.assertEqual(by_key["APRON"].category, "防具")
+        self.assertEqual(by_key["ENERGY_DRINK"].category, "消耗品")
+
+        # 個別の重要効果表示チェック
+        energy_eff = dashboard.format_item_effect(by_key["ENERGY_DRINK"])
+        self.assertEqual(energy_eff, "DP+60")
+        self.assertNotIn("HP+", energy_eff)
+
+        stun_eff = dashboard.format_item_effect(by_key["STUN_GUN"])
+        self.assertIn("攻撃+8", stun_eff)
+        self.assertIn("追加固定17ダメ", stun_eff)
+
+        polish_eff = dashboard.format_item_effect(by_key["POLISHING_AGENT"])
+        self.assertIn("廃止", polish_eff)
+
+        bowling_eff = dashboard.format_item_effect(by_key["BOWLING_BALL"])
+        self.assertIn("貫通", bowling_eff)
+        self.assertIn("転がり", bowling_eff)
+
+        page, _ = dashboard.build_html("../assets/", "test", "test")
+        self.assertIn("廃止・互換維持", page)
+        self.assertNotIn("<dd>特殊効果</dd>", page)
+
+
 if __name__ == "__main__":
     unittest.main()

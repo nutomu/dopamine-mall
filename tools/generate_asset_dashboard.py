@@ -261,6 +261,7 @@ class Item:
     key: str
     name: str
     type: str
+    category: str
     heal: float
     dopamine: float
     attack: float
@@ -269,6 +270,19 @@ class Item:
     rarity: float
     icon: str
     icon_fallback: bool
+    status_kind: str | None = None
+    status_duration: int = 0
+    status_self: bool = False
+    percent_damage: bool = False
+    fixed_damage: bool = False
+    special_weapon: bool = False
+    throw_power: float = 1.0
+    throw_range: int = 10
+    piercing: bool = False
+    rolling: bool = False
+    max_carry: int = 0
+    max_stack: int = 1
+    deprecated: bool = False
 
 
 CATEGORY_LABELS = {
@@ -278,6 +292,22 @@ CATEGORY_LABELS = {
 ITEM_TYPE_LABELS = {
     "CONSUMABLE": "消耗品", "WEAPON": "武器", "ARMOR": "防具", "ARROW": "投擲",
 }
+ITEM_CATEGORY_LABELS = {
+    "WEAPON": "武器",
+    "RANGED": "遠距離",
+    "CONSUMABLE": "消耗品",
+    "GADGET": "ガジェット",
+    "ARMOR": "防具",
+}
+STATUS_KIND_LABELS = {
+    "PARALYSIS": "麻痺",
+    "CONFUSION": "混乱",
+    "POISON": "毒",
+    "SLEEP": "睡眠",
+    "SLOW": "鈍足",
+    "HASTE": "倍速",
+}
+DEPRECATED_ITEMS = {"POLISHING_AGENT"}
 GENERIC_SPRITES = {"customer", "clerk", "guard"}
 
 
@@ -445,6 +475,69 @@ def tier_of(enemy: Enemy) -> str:
     return "下層"
 
 
+def _java_round(value: float) -> int:
+    return math.floor(value + 0.5)
+
+
+def item_category_of(raw_type: str, status_kind: str | None,
+                     percent_damage: bool, fixed_damage: bool) -> str:
+    """Mirror Item.Kind#category() priority order."""
+    if raw_type == "WEAPON":
+        return "WEAPON"
+    if raw_type == "ARMOR":
+        return "ARMOR"
+    if status_kind is not None or percent_damage or fixed_damage:
+        return "GADGET"
+    if raw_type == "ARROW":
+        return "RANGED"
+    return "CONSUMABLE"
+
+
+def format_item_effect(item: Item) -> str:
+    """Build a human-readable effect summary with no generic fallback."""
+    if item.deprecated:
+        return "廃止・互換維持（ドロップ・自販機販売廃止）"
+
+    facts: list[str] = []
+    if item.heal > 0:
+        facts.append(f"HP+{item.heal:g}")
+    if item.dopamine > 0:
+        facts.append(f"DP+{item.dopamine:g}")
+    if item.attack > 0:
+        facts.append(f"攻撃+{item.attack:g}")
+    if item.defense > 0:
+        facts.append(f"防御+{item.defense:g}")
+
+    if item.special_weapon:
+        chance = 10.0 + item.rarity * 0.3
+        fixed = _java_round(5.0 + item.rarity * 0.25)
+        facts.append(f"確率{chance:g}%で追加固定{fixed}ダメ")
+
+    if item.status_kind:
+        label = STATUS_KIND_LABELS.get(item.status_kind, item.status_kind)
+        target = "自分" if item.status_self else "投擲"
+        facts.append(f"{target}・{label}{item.status_duration}T")
+    elif item.percent_damage:
+        pct = 10.0 + item.rarity * 0.4
+        facts.append(f"投擲・最大HP{pct:g}%ダメ（防御無視）")
+    elif item.fixed_damage:
+        dmg = _java_round(10.0 + item.rarity * 0.4)
+        facts.append(f"投擲・固定{dmg}ダメ（防御無視）")
+    elif item.type == "ARROW":
+        parts = [f"投擲・攻撃×{item.throw_power:g}", f"射程{item.throw_range}"]
+        if item.piercing:
+            parts.append("貫通")
+        if item.rolling:
+            parts.append("転がり")
+        if item.max_carry > 0:
+            parts.append(f"最大所持{item.max_carry}")
+        elif item.max_stack > 1:
+            parts.append(f"最大束{item.max_stack}")
+        facts.append("・".join(parts))
+
+    return " / ".join(facts)
+
+
 def parse_items() -> list[Item]:
     source = read(CORE / "Item.java")
     constants = numeric_constants(source)
@@ -454,10 +547,43 @@ def parse_items() -> list[Item]:
     for key, raw in enum_entries(source, "public enum Kind {",
                                  "\n        /** 日本語名（仕様上の名称）。 */"):
         args = split_args(raw)
+        raw_type = args[3].replace("Type.", "").strip()
+        status_kind: str | None = None
+        status_duration = 0
+        status_self = False
+        percent_damage = False
+        fixed_damage = False
+        special_weapon = False
+        throw_power = 1.0
+        throw_range = 10
+        piercing = False
+        rolling = False
+        max_carry = 0
+        max_stack = 1
+
+        if len(args) == 16:
+            if args[13].strip() in ("true", "false"):
+                percent_damage = args[13].strip() == "true"
+                fixed_damage = args[14].strip() == "true"
+                special_weapon = args[15].strip() == "true"
+            else:
+                status_kind = args[13].replace("StatusEffect.Kind.", "").strip()
+                status_duration = int(java_number(args[14], constants))
+                status_self = args[15].strip() == "true"
+        elif len(args) == 19:
+            throw_power = java_number(args[13], constants)
+            throw_range = int(java_number(args[14], constants))
+            piercing = args[15].strip() == "true"
+            rolling = args[16].strip() == "true"
+            max_carry = int(java_number(args[17], constants))
+            max_stack = int(java_number(args[18], constants))
+
+        cat_key = item_category_of(raw_type, status_kind, percent_damage, fixed_damage)
         icon = icons.get(key)
         items.append(Item(
             key=key, name=java_string(args[0]),
-            type=ITEM_TYPE_LABELS.get(args[3].replace("Type.", ""), args[3]),
+            type=raw_type,
+            category=ITEM_CATEGORY_LABELS.get(cat_key, cat_key),
             heal=java_number(args[4], constants),
             dopamine=java_number(args[5], constants),
             attack=java_number(args[6], constants),
@@ -466,6 +592,19 @@ def parse_items() -> list[Item]:
             rarity=java_number(args[9], constants),
             icon=str(icon or icons.get("__default__", "drink")),
             icon_fallback=icon is None,
+            status_kind=status_kind,
+            status_duration=status_duration,
+            status_self=status_self,
+            percent_damage=percent_damage,
+            fixed_damage=fixed_damage,
+            special_weapon=special_weapon,
+            throw_power=throw_power,
+            throw_range=throw_range,
+            piercing=piercing,
+            rolling=rolling,
+            max_carry=max_carry,
+            max_stack=max_stack,
+            deprecated=key in DEPRECATED_ITEMS,
         ))
     return items
 
@@ -1574,21 +1713,14 @@ def build_html(asset_base: str, commit: str, generated_at: str) -> tuple[str, di
         for e in enemies)
     item_cards = ""
     for item in items:
-        facts = []
-        if item.heal:
-            facts.append(f"HP+{item.heal:g}")
-        if item.dopamine:
-            facts.append(f"DP+{item.dopamine:g}")
-        if item.attack:
-            facts.append(f"攻撃+{item.attack:g}")
-        if item.defense:
-            facts.append(f"防御+{item.defense:g}")
-        item_cards += f"""<article class="card">
+        effect_text = format_item_effect(item)
+        extra_tags = tag('廃止・互換維持', 'warn') if item.deprecated else ""
+        item_cards += f"""<article class="card" id="item-{esc(item.key)}">
  <div class="thumb">{sprite_html(item.icon, asset_base, 96, 96, item.name)}</div>
  <h3>{esc(item.name)}</h3><div class="en">{esc(item.key)}</div>
- <div class="tags">{tag(item.type)}
+ <div class="tags">{tag(item.category)}{extra_tags}
  {tag('アイコン流用（ドリンク絵）', 'warn') if item.icon_fallback else tag('専用アイコン', 'ok')}</div>
- <dl><dt>効果</dt><dd>{esc(' / '.join(facts) or '特殊効果')}</dd>
+ <dl><dt>効果</dt><dd>{esc(effect_text)}</dd>
  <dt>出現</dt><dd>{item.min_floor}F〜</dd><dt>内部R</dt><dd>{item.rarity:g}</dd></dl></article>"""
 
     se_rows = "".join(
