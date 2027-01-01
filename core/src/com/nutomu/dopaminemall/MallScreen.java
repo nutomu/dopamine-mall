@@ -6618,6 +6618,17 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
+     * 遠距離直線スキル（メダル投げ・石化視線・雷撃）が発動可能な条件か判定する（Issue #857）。
+     * 視界内（{@code enemyVisible == true}）かつ8方向直線上で射程内・遮蔽なしの場合のみ {@code true}。
+     */
+    static boolean canUseRangedStraightSkill(Floor floor, Enemy e,
+            int targetX, int targetY, int maxRange,
+            List<Enemy> enemies, boolean enemyVisible) {
+        return enemyVisible && ProjectileAndCartLogic.canThrowStraightTo(
+                floor, e.x, e.y, targetX, targetY, 2, maxRange, enemies, e);
+    }
+
+    /**
      * ヒットアンドアウェイ（2マス先攻撃）の射程・遮蔽・ボス部屋境界条件の共通判定（Issue #363 / #382）。
      * 1マス先が歩行可能かつ敵・カート・預かりNPCで遮蔽されておらず、
      * ボス部屋外から部屋内への境界跨ぎでなく、2マス先に敵がいる場合のみ {@code true}。
@@ -7487,17 +7498,17 @@ public class MallScreen implements Screen, InputProcessor {
             }
             return false;
         }
-        // ゲームセンター店員：主人公が8方向直線上・メダル射程内で壁や他敵に遮られないときだけ投げる（Issue #284 / #311）。
+        // ゲームセンター店員：視界内かつ主人公が8方向直線上・メダル射程内で壁や他敵に遮られないときだけ投げる（Issue #284 / #311 / #857）。
         if (allowAttack && e.hasSkill(EnemySkill.MEDAL_THROW)
-                && ProjectileAndCartLogic.canThrowStraightTo(
-                        floor, e.x, e.y, playerX, playerY, 2, Item.Kind.MEDAL.throwRange, enemies, e)) {
+                && canUseRangedStraightSkill(
+                        floor, e, playerX, playerY, Item.Kind.MEDAL.throwRange, enemies, enemyVisible(e))) {
             throwMedal(e);
             return false;
         }
-        // バジリスク：8方向直線上・射程5マス内で遮蔽がないとき石化視線で麻痺を付与する（Issue #387）。
+        // バジリスク：視界内かつ8方向直線上・射程5マス内で遮蔽がないとき石化視線で麻痺を付与する（Issue #387 / #857）。
         if (allowAttack && e.hasSkill(EnemySkill.PETRIFY_GAZE)
-                && ProjectileAndCartLogic.canThrowStraightTo(
-                        floor, e.x, e.y, playerX, playerY, 2, PETRIFY_GAZE_RANGE, enemies, e)
+                && canUseRangedStraightSkill(
+                        floor, e, playerX, playerY, PETRIFY_GAZE_RANGE, enemies, enemyVisible(e))
                 && playRng.nextDouble() < PETRIFY_GAZE_CHANCE) {
             e.facing = directionOf(playerX - e.x, playerY - e.y);
             triggerGazeBeamEffect(EnemySkill.PETRIFY_GAZE, combatEffects, sfx,
@@ -7509,10 +7520,10 @@ public class MallScreen implements Screen, InputProcessor {
             recordEvent("petrify_gaze");
             return false;
         }
-        // 麒麟：8方向直線上・射程5マス内で遮蔽がないとき遠距離雷撃＋低確率麻痺（Issue #387）。
+        // 麒麟：視界内かつ8方向直線上・射程5マス内で遮蔽がないとき遠距離雷撃＋低確率麻痺（Issue #387 / #857）。
         if (allowAttack && e.hasSkill(EnemySkill.LIGHTNING_BOLT)
-                && ProjectileAndCartLogic.canThrowStraightTo(
-                        floor, e.x, e.y, playerX, playerY, 2, LIGHTNING_BOLT_RANGE, enemies, e)
+                && canUseRangedStraightSkill(
+                        floor, e, playerX, playerY, LIGHTNING_BOLT_RANGE, enemies, enemyVisible(e))
                 && playRng.nextDouble() < LIGHTNING_BOLT_CHANCE) {
             e.facing = directionOf(playerX - e.x, playerY - e.y);
             triggerGazeBeamEffect(EnemySkill.LIGHTNING_BOLT, combatEffects, sfx,
