@@ -1257,26 +1257,26 @@ public final class Localization {
         put("npc.dialog.reception_close", "Feel free to ask anytime.", "またお気軽にお声がけください");
         put("npc.receptionist_name", "RECEPTIONIST", "受付嬢");
         put("msg.info_desk", "Receptionist: An escalator is %s, about %d tiles away.",
-                "受付嬢：エスカレーターは%sの方、約%dマス先にあるよ。");
+                "受付嬢：エスカレーターは%sの方、約%dマス先にあります。");
         put("msg.info_desk_boss_exit_door",
                 "Receptionist: The escalator is beyond the far door of the boss room, %s, about %d tiles away.",
-                "受付嬢：エスカレーターはボス部屋の奥の扉の先、%sの方、約%dマス先だよ。");
+                "受付嬢：エスカレーターはボス部屋の奥の扉の先、%sの方、約%dマス先にあります。");
         put("msg.info_desk_items", "Receptionist: There are %d items left on this floor.",
-                "受付嬢：このフロアにはアイテムが残り%d個あるよ。");
+                "受付嬢：このフロアにはアイテムが残り%d個あります。");
         put("msg.info_desk_items_none", "Receptionist: Looks like you've picked up all items on this floor.",
-                "受付嬢：このフロアのアイテムは全部拾ったみたいだよ。");
+                "受付嬢：このフロアのアイテムはすべて拾われたようです。");
         put("msg.info_desk_enemies", "Receptionist: There are %d enemies left on this floor.",
-                "受付嬢：このフロアには敵が残り%d体いるよ。");
+                "受付嬢：このフロアには敵が残り%d体います。");
         put("msg.info_desk_enemies_none", "Receptionist: Looks like there are no enemies left on this floor.",
-                "受付嬢：このフロアに敵はもういないみたいだよ。");
+                "受付嬢：このフロアに敵はもういないようです。");
         put("msg.info_desk_npcs_both", "Receptionist: Both the Reseller and Custom Shop are on this floor.",
-                "受付嬢：このフロアには転売ヤーもカスタム屋も来ているよ。");
+                "受付嬢：このフロアには転売ヤーもカスタム屋も来ています。");
         put("msg.info_desk_npcs_trader", "Receptionist: The Reseller is on this floor.",
-                "受付嬢：このフロアには転売ヤーが来ているよ。");
+                "受付嬢：このフロアには転売ヤーが来ています。");
         put("msg.info_desk_npcs_custom", "Receptionist: The Custom Shop is on this floor.",
-                "受付嬢：このフロアにはカスタム屋が来ているよ。");
+                "受付嬢：このフロアにはカスタム屋が来ています。");
         put("msg.info_desk_npcs_none", "Receptionist: Neither the Reseller nor Custom Shop is on this floor.",
-                "受付嬢：このフロアに転売ヤーもカスタム屋もいないみたいだよ。");
+                "受付嬢：このフロアに転売ヤーもカスタム屋もいないようです。");
         put("info_desk.menu_title", "INFO DESK", "案内所");
         put("info_desk.menu_info", "Ask floor info", "フロアの様子を聞く");
         put("info_desk.menu_broadcast", "PA broadcast", "館内放送を流す");
