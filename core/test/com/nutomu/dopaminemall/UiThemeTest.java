@@ -240,7 +240,7 @@ public class UiThemeTest {
                 claimMethod.contains("drawCustomShopButtonShape("));
 
         int customStart = src.indexOf("void drawCustomShopMenu(");
-        int customEnd = src.indexOf("private static String shopEntryDescription(", customStart);
+        int customEnd = src.indexOf("static String shopEntryDescription(", customStart);
         assertTrue("drawCustomShopMenu found", customStart >= 0 && customEnd > customStart);
         String customMethod = src.substring(customStart, customEnd);
         assertTrue("drawCustomShopMenu uses UiTheme.drawPanel", customMethod.contains("UiTheme.drawPanel("));
