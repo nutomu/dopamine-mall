@@ -12018,6 +12018,9 @@ public class MallScreen implements Screen, InputProcessor {
         for (int i = 0; i < renderables.size(); i++) {
             drawRenderable(renderables.get(i), bob);
         }
+        // (b2) 店舗の袖看板上層オーバーレイパス（Issue #481）：
+        // 入口脇の壁から入口開口の上部へ横突出させ、壁・キャラより後に描く。
+        drawProjectingShopSigns();
         drawPickupEffects();
         // 斬撃エフェクト（白い弧）とヒット時の星（攻撃したタイルに描く）。
         // 直前のオブジェクトパスと同一のワールド座標 SpriteBatch に統合し、不要なフラッシュを省く（Issue #219）。
@@ -14579,7 +14582,7 @@ public class MallScreen implements Screen, InputProcessor {
         // 壁デカール（ポスター等）。下層は現代版、中層以上は旧版。
         // 壁は未入室の部屋でも明るいため、デカールも暗闇に追従して明るい。
         int decal = wallDecalKind[x][y];
-        if (decal >= 0) {
+        if (decal >= 0 && !shouldDrawShopSignAsOverlay(floor, x, y, decal)) {
             computeWallDecalBounds(decal, px, py, tmpWallDecalRect);
             batch.draw(sprites.wallDecalTexture(floorNumber <= 50, decal),
                     tmpWallDecalRect[0], tmpWallDecalRect[1],
@@ -14623,6 +14626,102 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 描画ループ内で使い回す壁デカール矩形バッファ（GC削減）。 */
     private final float[] tmpWallDecalRect = new float[4];
+
+    /**
+     * 袖看板のブラケット（足）を壁端へ食い込ませる取付マージン（px, Issue #481）。
+     * アセットの透明余白（左右約2〜4%）を吸収し、壁面と足が離れて浮かないようにする。
+     */
+    static final float SHOP_SIGN_BRACKET_INSET = 4f;
+
+    /**
+     * 店舗看板の突出方向を返す（Issue #481）。
+     * <ul>
+     *   <li>{@code +1}: 東隣（{@code x + 1}）が入口ドア → 壁右端から右方向へ突出（元絵そのまま）</li>
+     *   <li>{@code -1}: 西隣（{@code x - 1}）が入口ドア → 壁左端から左方向へ突出（左右反転）</li>
+     *   <li>{@code 0}: 隣接ドアなし（フォールバックで壁面貼り描画）</li>
+     * </ul>
+     * <p>アセットレギュレーション（Issue #481 合意）:
+     * 店舗の袖看板アセット（{@code wall_decal/sign_*_modern}）はすべて「左足（右突出）」で統一する。</p>
+     */
+    static int shopSignProjectDirection(Floor targetFloor, int x, int y) {
+        if (targetFloor == null || !targetFloor.inBounds(x, y)) {
+            return 0;
+        }
+        if (x + 1 < targetFloor.w && targetFloor.doors[x + 1][y]) {
+            return 1;
+        }
+        if (x > 0 && targetFloor.doors[x - 1][y]) {
+            return -1;
+        }
+        return 0;
+    }
+
+    /**
+     * 指定壁タイルのデカールを袖看板の上層オーバーレイパスで描くべきか返す（Issue #481）。
+     */
+    static boolean shouldDrawShopSignAsOverlay(Floor targetFloor, int x, int y, int decalKind) {
+        return LowerMallStyle.isShopSignDecal(decalKind)
+                && shopSignProjectDirection(targetFloor, x, y) != 0;
+    }
+
+    /**
+     * 入口開口の上部へ横突出する袖看板の描画矩形（{@code {x, y, width, height}}）を計算する（Issue #481）。
+     * 壁前面の上半分（{@code baseY + WALL_DECO_H - h}）の高さで、壁の開口側エッジに足（ブラケット）を
+     * {@link #SHOP_SIGN_BRACKET_INSET} 分だけ食い込ませ、入口開口側へ本体を突き出す。
+     * {@code projectDir < 0}（左突出）の場合は描画側で左右反転（{@code flipX}）して描く。
+     */
+    static void computeProjectingShopSignBounds(float px, float py, int projectDir, float[] outRect) {
+        float w = TILE * SHOP_SIGN_DECAL_SCALE;
+        float h = WALL_DECO_H * SHOP_SIGN_DECAL_SCALE;
+        float baseY = py - TILE / 2f;
+        float y = baseY + WALL_DECO_H - h;
+        float x;
+        if (projectDir < 0) {
+            x = (px - TILE / 2f) - w + SHOP_SIGN_BRACKET_INSET;
+        } else {
+            x = (px + TILE / 2f) - SHOP_SIGN_BRACKET_INSET;
+        }
+        outRect[0] = x;
+        outRect[1] = y;
+        outRect[2] = w;
+        outRect[3] = h;
+    }
+
+    /**
+     * (b2) 店舗袖看板の上層オーバーレイパス（Issue #481）：
+     * {@code renderables} に収集済みの可視壁タイルから店種別看板のみを抽出し、
+     * 入口開口の上部へ横突出させた状態で壁・キャラクターより前面に描画する（フレーム内GCなし）。
+     */
+    void drawProjectingShopSigns() {
+        ensureWallDeco();
+        batch.setColor(1f, 1f, 1f, 1f);
+        for (int i = 0; i < renderables.size(); i++) {
+            Renderable r = renderables.get(i);
+            if (r.kind != Renderable.KIND_WALL) {
+                continue;
+            }
+            int decal = wallDecalKind[r.x][r.y];
+            if (decal < 0 || !LowerMallStyle.isShopSignDecal(decal)) {
+                continue;
+            }
+            int dir = shopSignProjectDirection(floor, r.x, r.y);
+            if (dir == 0) {
+                continue;
+            }
+            computeProjectingShopSignBounds(tileX(r.x), tileY(r.y), dir, tmpWallDecalRect);
+            TextureRegion tex = sprites.wallDecalTexture(floorNumber <= 50, decal);
+            if (dir < 0) {
+                batch.draw(tex,
+                        tmpWallDecalRect[0] + tmpWallDecalRect[2], tmpWallDecalRect[1],
+                        -tmpWallDecalRect[2], tmpWallDecalRect[3]);
+            } else {
+                batch.draw(tex,
+                        tmpWallDecalRect[0], tmpWallDecalRect[1],
+                        tmpWallDecalRect[2], tmpWallDecalRect[3]);
+            }
+        }
+        batch.setColor(1f, 1f, 1f, 1f);
+    }
 
     /** 壁装飾の配置（フロアごとに1回計算してキャッシュ）。
      * wallDecoKind: -1=なし、0=スーパー。
