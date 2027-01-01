@@ -1257,7 +1257,8 @@ public class MallScreen implements Screen, InputProcessor {
                 int roll = (int) (random.nextDouble() * 100);
                 props.add(new Prop(x, y, LowerMallStyle.chooseLowerPropKind(floor, x, y, roll)));
             } else {
-                props.add(new Prop(x, y, kinds[(int) (random.nextDouble() * kinds.length)]));
+                int roll = (int) (random.nextDouble() * kinds.length);
+                props.add(new Prop(x, y, LowerMallStyle.chooseUpperPropKind(floor, x, y, kinds, roll)));
             }
         }
         // ショップPhase1（Issue #149）：フードコート部屋には食券機（VENDING表現）を1台配置し、
