@@ -4873,7 +4873,9 @@ public class MallScreen implements Screen, InputProcessor {
             inventory.remove(index);
             recordRecentActivity(it.kind, "used");
             if (it.effectiveDopamine() > 0) {
-                setRecoveryMessage(Localization.t("msg.used_dopamine", it.kind.label(),
+                setRecoveryMessage(formatConsumableUsedMessage(
+                        it.kind.label(),
+                        it.effectiveHeal(),
                         playerHp - before,
                         (int) Math.round(dopamine - dopamineBefore)));
             } else {
@@ -8121,6 +8123,14 @@ public class MallScreen implements Screen, InputProcessor {
      * 主人公側の状態異常ターン経過（2026-12-13決定・Issue #388分離）。
      * 毒はターンごとに最大HPの2%（最低1）ダメージ。倍速解除時は playerHasteToggle もリセットする。
      */
+    static String formatConsumableUsedMessage(String label, int effectiveHeal,
+                                              int hpRecovered, int dopamineRecovered) {
+        if (effectiveHeal == 0) {
+            return Localization.t("msg.used_dopamine_only", label, dopamineRecovered);
+        }
+        return Localization.t("msg.used_dopamine", label, hpRecovered, dopamineRecovered);
+    }
+
     private void tickPlayerStatusEffects() {
         PlayerStatusTickResult result = tickPlayerStatusOnce(
                 playerStatus, playerHp, playerMaxHp(), playerHasteToggle,
