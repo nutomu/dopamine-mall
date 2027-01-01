@@ -7492,6 +7492,9 @@ public class MallScreen implements Screen, InputProcessor {
                         floor, e.x, e.y, playerX, playerY, 2, PETRIFY_GAZE_RANGE, enemies, e)
                 && playRng.nextDouble() < PETRIFY_GAZE_CHANCE) {
             e.facing = directionOf(playerX - e.x, playerY - e.y);
+            triggerGazeBeamEffect(EnemySkill.PETRIFY_GAZE, combatEffects, sfx,
+                    e.centerX(), e.centerY(), playerX, playerY);
+            flash(0.55f, 0.85f, 0.45f);
             applyStatusToPlayer(StatusEffect.Kind.PARALYSIS,
                     StatusEffect.Kind.PARALYSIS.defaultDuration,
                     Localization.t("msg.petrify_gaze", e.label()));
@@ -7504,6 +7507,8 @@ public class MallScreen implements Screen, InputProcessor {
                         floor, e.x, e.y, playerX, playerY, 2, LIGHTNING_BOLT_RANGE, enemies, e)
                 && playRng.nextDouble() < LIGHTNING_BOLT_CHANCE) {
             e.facing = directionOf(playerX - e.x, playerY - e.y);
+            triggerGazeBeamEffect(EnemySkill.LIGHTNING_BOLT, combatEffects, sfx,
+                    e.centerX(), e.centerY(), playerX, playerY);
             int dmg = Enemy.calcDamage(e.attack * LIGHTNING_BOLT_ATK_SCALE,
                     playerDefenseEffective(), playRng);
             playerHp -= dmg;
@@ -8747,6 +8752,37 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (sfx != null && plan != null && plan.playSound) {
             sfx.playStatusApplied(kind);
+        }
+        return plan;
+    }
+
+    /**
+     * Issue #821（第4段階）：視線・光線系スキル（{@link SkillEffectCatalog.TriggerCategory#GAZE_BEAM}）の
+     * 視覚効果（直線型：{@link EnemySkill#PETRIFY_GAZE}／落下・柱型：{@link EnemySkill#LIGHTNING_BOLT}）と
+     * SEを {@link SkillEffectCatalog} の計画に従って再生する。
+     */
+    static SkillEffectCatalog.EffectPlan triggerGazeBeamEffect(
+            EnemySkill skill, CombatEffectSystem effects, SoundEffects sfx,
+            float sx, float sy, float tx, float ty) {
+        SkillEffectCatalog.Profile profile = SkillEffectCatalog.profileOf(skill);
+        if (profile == null || profile.trigger != SkillEffectCatalog.TriggerCategory.GAZE_BEAM) {
+            return null;
+        }
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, effects);
+        boolean isPillarDrop = profile.variant == SkillEffectCatalog.TriggerVariant.PILLAR_DROP;
+        if (effects != null) {
+            if (isPillarDrop) {
+                effects.spawnLightningPillarEffect(sx, sy, tx, ty, plan);
+            } else {
+                effects.spawnGazeBeamEffect(sx, sy, tx, ty, plan);
+            }
+        }
+        if (sfx != null && plan != null && plan.playSound) {
+            if (isPillarDrop) {
+                sfx.playSkillLightning();
+            } else {
+                sfx.playSkillGaze();
+            }
         }
         return plan;
     }
