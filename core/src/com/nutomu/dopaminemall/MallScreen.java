@@ -4097,6 +4097,9 @@ public class MallScreen implements Screen, InputProcessor {
         }
         addDopamine(-DOPAMINE_COST_HIT_AND_AWAY);
         recordEvent("hit_and_away");
+        triggerMovementEffect(combatEffects, sfx, null,
+                SkillEffectCatalog.PlayerAction.DP_HIT_AND_AWAY,
+                playerX, playerY, nx, ny, true);
         attackEnemyAt(nx, ny, target);
         return true;
     }
@@ -4151,6 +4154,8 @@ public class MallScreen implements Screen, InputProcessor {
         recordEvent("tackle");
         attackEnemyAt(nx, ny, target, false);
         if (target.isAlive() && enemies.contains(target)) {
+            float knockOriginX = target.centerX();
+            float knockOriginY = target.centerY();
             int moved = 0;
             // 巨大ボスも全体が1マス移動する（knockbackTiles はボス1マス）。
             int tiles = target.knockbackTiles();
@@ -4180,6 +4185,9 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             }
             if (moved > 0 && target.isAlive() && enemies.contains(target)) {
+                triggerMovementEffect(combatEffects, sfx, null,
+                        SkillEffectCatalog.PlayerAction.DP_TACKLE,
+                        knockOriginX, knockOriginY, target.centerX(), target.centerY(), false);
                 if (!gimmickTriggered) {
                     setMessage(Localization.t("msg.knocked_back", target.label(), moved));
                 }
@@ -7068,7 +7076,6 @@ public class MallScreen implements Screen, InputProcessor {
             encyclopedia.titleStats().recordGadgetUse();
             syncAndSaveTitleProgress(titlesBefore);
         }
-        sfx.play(SoundEffects.Se.ITEM_THROW);
         // 混乱中は遠隔投擲もランダム方向へ逸らし、実際に投げた方向へ向きを更新する（Issue #133）。
         boolean confused = playerStatus.has(StatusEffect.Kind.CONFUSION);
         int[] dir = ProjectileAndCartLogic.resolveThrowDirection(
@@ -7077,6 +7084,7 @@ public class MallScreen implements Screen, InputProcessor {
             playerFacing = directionOf(dir[0], dir[1]);
             setMessage(Localization.t("msg.status_confused"));
         }
+        triggerThrowEffect(combatEffects, sfx, false, playerX, playerY, dir[0], dir[1]);
         final Item.Kind throwKind = it.kind;
         ProjectileAndCartLogic.ThrowResult res = ProjectileAndCartLogic.simulateThrow(
                 floor, throwKind, playerX, playerY, dir[0], dir[1], enemies, playRng,
@@ -7645,6 +7653,8 @@ public class MallScreen implements Screen, InputProcessor {
                             StatusEffect.Kind.CONFUSION.defaultDuration,
                             Localization.t("msg.vampire_charm", e.label()));
                     if (e.stuckStage == 0) {
+                        float shiftFromX = e.centerX();
+                        float shiftFromY = e.centerY();
                         boolean shifted = false;
                         for (int step = 0; step < 2; step++) {
                             if (stepFleeingThief(e)) {
@@ -7654,13 +7664,19 @@ public class MallScreen implements Screen, InputProcessor {
                             }
                         }
                         if (shifted && enemyVisible(e)) {
+                            triggerMovementEffect(combatEffects, sfx, EnemySkill.CHARM_BAT, null,
+                                    shiftFromX, shiftFromY, e.centerX(), e.centerY(), true);
                             setMessage(Localization.t("msg.vampire_bat_shift", e.label()));
                         }
                     }
                     recordEvent("vampire_charm_bat");
                 } else if (e.hasSkill(EnemySkill.HIT_AND_RUN) && e.stuckStage == 0) {
                     // 逃げ出した鳥・チュパカブラ：攻撃後に1歩離脱する逃走寄り行動（Issue #243 / #387）。
+                    float retreatFromX = e.centerX();
+                    float retreatFromY = e.centerY();
                     if (stepFleeingThief(e) && enemyVisible(e)) {
+                        triggerMovementEffect(combatEffects, sfx, EnemySkill.HIT_AND_RUN, null,
+                                retreatFromX, retreatFromY, e.centerX(), e.centerY(), true);
                         setMessage(Localization.t("msg.bird_retreat", e.label()));
                     }
                 }
@@ -8172,7 +8188,8 @@ public class MallScreen implements Screen, InputProcessor {
             return;
         }
         clerk.facing = directionOf(dir[0], dir[1]);
-        sfx.play(SoundEffects.Se.ITEM_THROW);
+        triggerThrowEffect(combatEffects, sfx, true,
+                clerk.centerX(), clerk.centerY(), dir[0], dir[1]);
         ProjectileAndCartLogic.ThrowResult res = ProjectileAndCartLogic.simulateEnemyThrow(
                 floor, Item.Kind.MEDAL, clerk, playerX, playerY,
                 dir[0], dir[1], enemies, playRng);
@@ -8903,6 +8920,53 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (sfx != null && plan != null && plan.playSound) {
             sfx.playSkillSticker();
+        }
+        return plan;
+    }
+
+    /**
+     * Issue #821（第8段階）：投擲系（{@link EnemySkill#MEDAL_THROW}／
+     * {@link SkillEffectCatalog.PlayerAction#THROW}）の発射時補完演出とSEを
+     * {@link SkillEffectCatalog} の計画に従って共通再生する。
+     */
+    static SkillEffectCatalog.EffectPlan triggerThrowEffect(
+            CombatEffectSystem effects, SoundEffects sfx, boolean enemyThrow,
+            float sx, float sy, float dx, float dy) {
+        SkillEffectCatalog.Profile profile = enemyThrow
+                ? SkillEffectCatalog.profileOf(EnemySkill.MEDAL_THROW)
+                : SkillEffectCatalog.profileOf(SkillEffectCatalog.PlayerAction.THROW);
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, effects);
+        if (effects != null) {
+            effects.spawnThrowLaunchEffect(sx, sy, dx, dy, enemyThrow, plan);
+        }
+        if (sfx != null && plan != null && plan.playSound) {
+            sfx.playSkillThrow(enemyThrow);
+        }
+        return plan;
+    }
+
+    /**
+     * Issue #821（第8段階）：移動・離脱系（{@link EnemySkill#HIT_AND_RUN}／
+     * {@link EnemySkill#CHARM_BAT}／{@link SkillEffectCatalog.PlayerAction#DP_HIT_AND_AWAY}／
+     * {@link SkillEffectCatalog.PlayerAction#DP_TACKLE} 等）の残像・風切り軌跡とSEを
+     * {@link SkillEffectCatalog} の計画に従って共通再生する。
+     */
+    static SkillEffectCatalog.EffectPlan triggerMovementEffect(
+            CombatEffectSystem effects, SoundEffects sfx,
+            EnemySkill enemySkill, SkillEffectCatalog.PlayerAction playerAction,
+            float sx, float sy, float tx, float ty, boolean playSound) {
+        SkillEffectCatalog.Profile profile = enemySkill != null
+                ? SkillEffectCatalog.profileOf(enemySkill)
+                : SkillEffectCatalog.profileOf(playerAction != null
+                        ? playerAction
+                        : SkillEffectCatalog.PlayerAction.DP_HIT_AND_AWAY);
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, effects);
+        boolean batShift = enemySkill == EnemySkill.CHARM_BAT;
+        if (effects != null) {
+            effects.spawnMovementTrailEffect(sx, sy, tx, ty, batShift, plan);
+        }
+        if (playSound && sfx != null && plan != null && plan.playSound) {
+            sfx.playSkillMovement(batShift);
         }
         return plan;
     }

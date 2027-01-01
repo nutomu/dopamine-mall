@@ -159,6 +159,34 @@ public class SoundEffects {
     }
 
     /**
+     * 投擲系（{@link EnemySkill#MEDAL_THROW}／{@link SkillEffectCatalog.PlayerAction#THROW}）用の
+     * 効果音を鳴らす（Issue #821 第8段階）。
+     * 主人公投擲は既存の {@link Se#ITEM_THROW} をそのまま鳴らし、敵のメダル投げは高めピッチで
+     * 聴き分けられるようにしつつ、後から単一箇所で専用SEへ差し替え可能にする。
+     */
+    public void playSkillThrow(boolean enemyThrow) {
+        if (enemyThrow) {
+            play(Se.ITEM_THROW, 0.92f, 1.18f);
+        } else {
+            play(Se.ITEM_THROW);
+        }
+    }
+
+    /**
+     * 移動・離脱系（{@link EnemySkill#HIT_AND_RUN}／{@link EnemySkill#CHARM_BAT}／
+     * {@link SkillEffectCatalog.PlayerAction#DP_HIT_AND_AWAY} 等）用の効果音を鳴らす（Issue #821 第8段階）。
+     * 攻撃・被弾SEの邪魔にならない控えめ音量で、蝙蝠化離脱と通常離脱・疾走を音色で区別しつつ、
+     * 後から単一箇所で専用SEへ差し替え可能にする。
+     */
+    public void playSkillMovement(boolean batShift) {
+        if (batShift) {
+            play(Se.WARP, 0.55f, 1.42f);
+        } else {
+            play(Se.ITEM_THROW, 0.50f, 1.32f);
+        }
+    }
+
+    /**
      * 状態異常付与の結果演出用SEを鳴らす（Issue #821 第3段階）。
      * 専用の状態異常SEが追加されるまでは、既存SEの音色・ピッチ違いで状態種別を聴き分けられるようにし、
      * 後から単一箇所で差し替え可能にする。
