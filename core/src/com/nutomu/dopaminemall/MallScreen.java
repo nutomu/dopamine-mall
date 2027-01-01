@@ -14633,13 +14633,14 @@ public class MallScreen implements Screen, InputProcessor {
         Random random = new Random(targetFloor.seed + 7);
         // 外周壁はモール外壁らしくポスター・案内表示のみ（Issue #258）。
         int[] outerWeighted = {DECAL_POSTER, DECAL_SIGN};
-        // 通路側外壁はポスター・案内表示を厚めにしつつ、窓・シャッター・ドアを少し混ぜる。
+        // 通路側外壁はポスター・案内表示を厚めにしつつ、窓を少し混ぜる。
+        // 実際の出入口（floor.doors）と無関係な扉・シャッターは貼らない（Issue #814）。
         int[] corridorWeighted = {DECAL_POSTER, DECAL_POSTER, DECAL_POSTER,
                 DECAL_SIGN, DECAL_SIGN, DECAL_SIGN,
-                DECAL_WINDOW, DECAL_SHUTTER, DECAL_DOOR};
-        // 部屋内壁（手前家具などで商品棚が付かない箇所）は従来どおりのバランス。
+                DECAL_WINDOW};
+        // 部屋内壁（手前家具などで商品棚が付かない箇所）も扉・シャッターを除外する（Issue #814）。
         int[] roomWeighted = {DECAL_POSTER, DECAL_POSTER, DECAL_SIGN, DECAL_SIGN,
-                DECAL_WINDOW, DECAL_WINDOW, DECAL_DOOR, DECAL_SHUTTER};
+                DECAL_WINDOW, DECAL_WINDOW};
         int target = 6 + random.nextInt(5);
         int placed = 0;
         while (placed < target && !candidates.isEmpty()) {
