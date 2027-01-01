@@ -153,7 +153,6 @@ public class MallScreen implements Screen, InputProcessor {
     static final int WALL_DECO_H = 76;
     /** 壁装飾の種類（Sprites.wallDeco の添字）。 */
     static final int DECO_SUPERMARKET = 0;
-    static final int DECO_GAME_CENTER = 1;
     /** 壁デカールの種類（Sprites.wallDecal の添字）。 */
     static final int DECAL_POSTER = 0;
     static final int DECAL_DOOR = 1;
@@ -14304,7 +14303,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * 壁装飾（商品棚・ゲーム機）を描画するか判定する（Issue #583）。
+     * 壁装飾（商品棚）を描画するか判定する（Issue #583）。
      * 下層テナント店舗の店種別壁紙が描かれる北側内壁では、全面を覆ってしまう
      * DECO_SUPERMARKET（商品棚セット絵）のみ描画をスキップする。
      * 配置データ自体は残すため computeWallDecals() の汎用デカール流入も防げる。
@@ -14341,7 +14340,7 @@ public class MallScreen implements Screen, InputProcessor {
     private final float[] tmpWallDecalRect = new float[4];
 
     /** 壁装飾の配置（フロアごとに1回計算してキャッシュ）。
-     * wallDecoKind: -1=なし、0=スーパー、1=ゲームセンター。
+     * wallDecoKind: -1=なし、0=スーパー。
      * wallDecoSlice: セット絵のスライス番号0〜3（長さ調整は循環）。 */
     private int[][] wallDecoKind;
     private int[][] wallDecoSlice;
@@ -14517,17 +14516,6 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             }
         }
-        // ゲームセンター施設：部屋の北側に接する壁を優先し、なければ南側。
-        // 壁がない開けた区画（島配置）では Tile.MACHINE オブジェクトのみで表現し、
-        // 壁装飾デカールは描かない（Issue #244）。
-        for (FacilityPlacement p : targetFloor.facilities) {
-            if (p.kind != Facility.GAME_CENTER) {
-                continue;
-            }
-            if (!decorateFacilityWall(targetFloor, outKind, outSlice, p, p.y0 - 1)) {
-                decorateFacilityWall(targetFloor, outKind, outSlice, p, p.y1 + 1);
-            }
-        }
     }
 
     private void ensureWallDeco() {
@@ -14611,6 +14599,37 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             }
         }
+        // Issue #813 Phase 1: ゲームセンターの北壁には通常壁紙＋ポスターデカールを配置する。
+        for (FacilityPlacement p : targetFloor.facilities) {
+            if (p.kind != Facility.GAME_CENTER) {
+                continue;
+            }
+            int wallY = p.y0 - 1;
+            if (wallY < 0 || wallY >= targetFloor.h - 1) {
+                continue;
+            }
+            for (int x = p.x0; x <= p.x1; x++) {
+                if (!targetFloor.inBounds(x, wallY)
+                        || targetFloor.tiles[x][wallY] != Floor.Tile.WALL
+                        || decoKind[x][wallY] >= 0
+                        || outDecalKind[x][wallY] >= 0
+                        || LowerMallStyle.isShopFacadeWall(targetFloor, x, wallY)) {
+                    continue;
+                }
+                Floor.Tile south = targetFloor.tiles[x][wallY + 1];
+                if (south == Floor.Tile.WALL
+                        || isTallWallFrontFurniture(south)
+                        || targetFloor.isInBossRoom(x, wallY + 1)
+                        || targetFloor.isInBossExitRoom(x, wallY + 1)) {
+                    continue;
+                }
+                if ((x > 0 && outDecalKind[x - 1][wallY] >= 0)
+                        || (x < targetFloor.w - 1 && outDecalKind[x + 1][wallY] >= 0)) {
+                    continue;
+                }
+                outDecalKind[x][wallY] = DECAL_POSTER;
+            }
+        }
         List<int[]> candidates = new ArrayList<int[]>();
         for (int x = 0; x < targetFloor.w; x++) {
             for (int y = 0; y < targetFloor.h - 1; y++) {
@@ -14675,30 +14694,6 @@ public class MallScreen implements Screen, InputProcessor {
         }
         outKind[x][y] = kind;
         outSlice[x][y] = slice;
-    }
-
-    /** 施設の範囲 x0〜x1 の真上（または真下）の行にある壁を装飾する。
-     * 2タイル以上の壁の並びがなければ false（装飾しない）。 */
-    private static boolean decorateFacilityWall(Floor targetFloor, int[][] outKind, int[][] outSlice,
-            FacilityPlacement p, int y) {
-        if (!FloorGenerator.hasFacilityWallRun(targetFloor, p.x0, p.x1, y)) {
-            return false;
-        }
-        int run = 0;
-        for (int x = p.x0; x <= p.x1; x++) {
-            if (targetFloor.inBounds(x, y) && targetFloor.tiles[x][y] == Floor.Tile.WALL) {
-                run++;
-            }
-        }
-        int offset = run < 4 ? (4 - run) / 2 : 0;
-        int i = 0;
-        for (int x = p.x0; x <= p.x1; x++) {
-            if (targetFloor.inBounds(x, y) && targetFloor.tiles[x][y] == Floor.Tile.WALL) {
-                decorateWall(targetFloor, outKind, outSlice, x, y, DECO_GAME_CENTER, (offset + i) % 4);
-                i++;
-            }
-        }
-        return true;
     }
 
     /** 装飾小物を描く。表示高さは物理スケール（主人公105px=200cm、
