@@ -73,16 +73,19 @@ public final class LowerMallStyle {
         Sprites.Prop.SIGN, Sprites.Prop.VENDING
     };
     private static final Sprites.Prop[] PROPS_SHOP = {
-        Sprites.Prop.PLANT, Sprites.Prop.SIGN
+        Sprites.Prop.PLANT
     };
     private static final Sprites.Prop[] PROPS_FOOD_COURT = {
         Sprites.Prop.TRASH, Sprites.Prop.VENDING, Sprites.Prop.PLANT
     };
     private static final Sprites.Prop[] PROPS_FUNCTIONAL = {
-        Sprites.Prop.TRASH, Sprites.Prop.SIGN
+        Sprites.Prop.TRASH
     };
-    private static final Sprites.Prop[] PROPS_PLAZA_OR_SUPER = {
+    private static final Sprites.Prop[] PROPS_EVENT_PLAZA = {
         Sprites.Prop.PLANT, Sprites.Prop.SIGN, Sprites.Prop.TRASH, Sprites.Prop.VENDING
+    };
+    private static final Sprites.Prop[] PROPS_SUPER_OR_ARCADE = {
+        Sprites.Prop.PLANT, Sprites.Prop.TRASH, Sprites.Prop.VENDING
     };
 
     private LowerMallStyle() {
@@ -466,10 +469,12 @@ public final class LowerMallStyle {
             case FUNCTIONAL:
                 pool = PROPS_FUNCTIONAL;
                 break;
-            case SUPERMARKET:
             case EVENT_PLAZA:
+                pool = PROPS_EVENT_PLAZA;
+                break;
+            case SUPERMARKET:
             case GAME_CENTER:
-                pool = PROPS_PLAZA_OR_SUPER;
+                pool = PROPS_SUPER_OR_ARCADE;
                 break;
             case CORRIDOR:
             default:
@@ -478,6 +483,21 @@ public final class LowerMallStyle {
         }
         int idx = ((roll % pool.length) + pool.length) % pool.length;
         return pool[idx];
+    }
+
+    /** 中層以降のランダム配置で、部屋内（店舗・施設等）にはバリケード(SIGN)を出さない（Issue #811）。 */
+    public static Sprites.Prop chooseUpperPropKind(Floor floor, int x, int y, Sprites.Prop[] kinds, int roll) {
+        int idx = ((roll % kinds.length) + kinds.length) % kinds.length;
+        Sprites.Prop chosen = kinds[idx];
+        if (chosen == Sprites.Prop.SIGN && floor != null && floor.inBounds(x, y) && floor.roomId[x][y] >= 0) {
+            for (int step = 1; step < kinds.length; step++) {
+                Sprites.Prop alt = kinds[(idx + step) % kinds.length];
+                if (alt != Sprites.Prop.SIGN) {
+                    return alt;
+                }
+            }
+        }
+        return chosen;
     }
 
     private static boolean isAdjacentToDoor(Floor floor, int x, int y) {

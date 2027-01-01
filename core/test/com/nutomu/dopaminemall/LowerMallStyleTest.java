@@ -163,17 +163,57 @@ public class LowerMallStyleTest {
         assertTrue("Corridor tile next to outer wall is suitable",
                 LowerMallStyle.isSuitableLowerPropTile(f, 1, 5, true));
 
-        // 店舗内小物にベンチや自販機が紛れないこと
+        // 店舗内小物にベンチや自販機・工事用バリケード(SIGN)が紛れないこと
         int shopId = f.addRoom(7, 1, 10, 4);
         RoomInfo shop = new RoomInfo(shopId, 7, 1, 10, 4, 1, false);
-        shop.shopType = TenantShopType.BOOKSTORE;
         f.rooms.add(shop);
-        for (int r = 0; r < 10; r++) {
-            Sprites.Prop p = LowerMallStyle.chooseLowerPropKind(f, 8, 2, r);
-            assertNotNull(p);
-            assertNotEquals(Sprites.Prop.BENCH, p);
-            assertNotEquals(Sprites.Prop.VENDING, p);
+        for (TenantShopType shopType : TenantShopType.values()) {
+            shop.shopType = shopType;
+            for (int r = 0; r < 10; r++) {
+                Sprites.Prop p = LowerMallStyle.chooseLowerPropKind(f, 8, 2, r);
+                assertNotNull(p);
+                assertNotEquals(Sprites.Prop.BENCH, p);
+                assertNotEquals(Sprites.Prop.VENDING, p);
+                assertNotEquals("Barricade must not spawn inside shop " + shopType,
+                        Sprites.Prop.SIGN, p);
+            }
         }
+        // 機能施設・ゲームセンターにもバリケードが出ないこと
+        shop.shopType = null;
+        for (Facility fac : new Facility[]{Facility.INFO_DESK, Facility.TOILET, Facility.WAREHOUSE, Facility.SECURITY_ROOM, Facility.GAME_CENTER}) {
+            shop.facility = fac;
+            for (int r = 0; r < 10; r++) {
+                assertNotEquals("Barricade must not spawn inside facility " + fac,
+                        Sprites.Prop.SIGN, LowerMallStyle.chooseLowerPropKind(f, 8, 2, r));
+            }
+        }
+        // スーパーフロアにもバリケードが出ないこと
+        Floor superFloor = new Floor(FloorType.SUPERMARKET, 10, 10);
+        for (int r = 0; r < 10; r++) {
+            assertNotEquals("Barricade must not spawn in supermarket floor",
+                    Sprites.Prop.SIGN, LowerMallStyle.chooseLowerPropKind(superFloor, 5, 5, r));
+        }
+        // イベント広場と通路にはバリケードが候補として残ること
+        Floor eventFloor = new Floor(FloorType.EVENT, 10, 10);
+        boolean plazaHasSign = false;
+        boolean corridorHasSign = false;
+        for (int r = 0; r < 10; r++) {
+            if (LowerMallStyle.chooseLowerPropKind(eventFloor, 5, 5, r) == Sprites.Prop.SIGN) {
+                plazaHasSign = true;
+            }
+            if (LowerMallStyle.chooseLowerPropKind(f, 1, 5, r) == Sprites.Prop.SIGN) {
+                corridorHasSign = true;
+            }
+        }
+        assertTrue("Event plaza should keep SIGN as a candidate", plazaHasSign);
+        assertTrue("Corridor should keep SIGN as a candidate", corridorHasSign);
+
+        // 中層以降のランダム配置でも部屋内にはバリケードが出ないこと
+        Sprites.Prop[] upperKinds = {Sprites.Prop.LANTERN, Sprites.Prop.SIGN};
+        assertNotEquals("Upper floor room must not spawn SIGN",
+                Sprites.Prop.SIGN, LowerMallStyle.chooseUpperPropKind(f, 8, 2, upperKinds, 1));
+        assertEquals("Upper floor corridor keeps SIGN",
+                Sprites.Prop.SIGN, LowerMallStyle.chooseUpperPropKind(f, 1, 5, upperKinds, 1));
     }
 
     @Test
