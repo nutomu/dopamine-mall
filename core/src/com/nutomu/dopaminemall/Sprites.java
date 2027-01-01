@@ -391,13 +391,15 @@ public class Sprites {
         shopInteriorFloorAtlas = makeShopInteriorFloorAtlas();
         shopInteriorWallAtlas = makeShopInteriorWallAtlas();
         int sSize = LowerMallStyle.SHOP_FLOOR_TEX_SIZE;
+        int sPad = SHOP_FLOOR_ATLAS_PAD;
+        int sStride = sSize + sPad * 2;
         int wTex = LowerMallStyle.SHOP_WALL_TEX_W;
         int hFront = LowerMallStyle.SHOP_WALL_FRONT_H;
         LowerMallStyle.ShopInteriorStyle[] shopStyles = LowerMallStyle.allShopInteriorStyles();
         for (int i = 0; i < shopStyles.length; i++) {
             int ord = shopStyles[i].shopType.ordinal();
-            shopInteriorFloors[ord][0] = new TextureRegion(shopInteriorFloorAtlas, i * sSize, 0, sSize, sSize);
-            shopInteriorFloors[ord][1] = new TextureRegion(shopInteriorFloorAtlas, i * sSize, sSize, sSize, sSize);
+            shopInteriorFloors[ord][0] = new TextureRegion(shopInteriorFloorAtlas, i * sStride + sPad, sPad, sSize, sSize);
+            shopInteriorFloors[ord][1] = new TextureRegion(shopInteriorFloorAtlas, i * sStride + sPad, sStride + sPad, sSize, sSize);
             shopInteriorWalls[ord] = new TextureRegion(shopInteriorWallAtlas, i * wTex, 0, wTex, hFront);
         }
         titleBackground = loadPath("splash/title.jpg");
@@ -677,12 +679,23 @@ public class Sprites {
         return t;
     }
 
-    /** 4店種の店内床アトラス（256x128）の managed TextureData を生成する（Issue #454 第2段階）。 */
+    /**
+     * 店内床アトラスの各セル周囲に付加するラップパディング幅（px、Issue #812）。
+     * Linearフィルタで描画した際に隣接セル（別店種・別バリアント）の色がタイル端へにじむのを防ぐ。
+     */
+    static final int SHOP_FLOOR_ATLAS_PAD = 2;
+
+    /**
+     * 4店種の店内床アトラス（各セル64x64＋周囲2pxラップパディング → 272x136）の
+     * managed TextureData を生成する（Issue #454 第2段階 / Issue #812）。
+     */
     static TextureData createShopInteriorFloorAtlasTextureData() {
         final LowerMallStyle.ShopInteriorStyle[] styles = LowerMallStyle.allShopInteriorStyles();
         final int cell = LowerMallStyle.SHOP_FLOOR_TEX_SIZE;
-        final int w = cell * styles.length;
-        final int h = cell * 2;
+        final int pad = SHOP_FLOOR_ATLAS_PAD;
+        final int stride = cell + pad * 2;
+        final int w = stride * styles.length;
+        final int h = stride * 2;
         return new ManagedProceduralTextureData(w, h, Pixmap.Format.RGBA8888, new PixmapSupplier() {
             @Override
             public Pixmap create() {
@@ -691,13 +704,13 @@ public class Sprites {
                 float[] rgb = new float[3];
                 for (int i = 0; i < styles.length; i++) {
                     LowerMallStyle.ShopInteriorStyle st = styles[i];
-                    int ox = i * cell;
+                    int ox = i * stride;
                     for (int variant = 0; variant < 2; variant++) {
-                        int oy = variant * cell;
-                        for (int py = 0; py < cell; py++) {
-                            for (int px = 0; px < cell; px++) {
-                                LowerMallStyle.computeShopFloorPixelRgb(st, px, py, variant, rgb);
-                                pm.drawPixel(ox + px, oy + py,
+                        int oy = variant * stride;
+                        for (int dy = -pad; dy < cell + pad; dy++) {
+                            for (int dx = -pad; dx < cell + pad; dx++) {
+                                LowerMallStyle.computeShopFloorPixelRgb(st, dx, dy, variant, rgb);
+                                pm.drawPixel(ox + pad + dx, oy + pad + dy,
                                         com.badlogic.gdx.graphics.Color.rgba8888(rgb[0], rgb[1], rgb[2], 1f));
                             }
                         }

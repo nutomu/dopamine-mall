@@ -566,4 +566,60 @@ public class LowerMallStyleTest {
         assertArrayEquals(LowerMallStyle.wallTint(51, LowerMallStyle.WallZone.SHOP_FACADE), upperTop, 0.0001f);
         assertArrayEquals(LowerMallStyle.wallTint(51, LowerMallStyle.WallZone.FUNCTIONAL_WALL), upperTop, 0.0001f);
     }
+
+    @Test
+    public void shopFloorPatternsKeepPhaseAcrossVariantsAndWrapSeamlessly() {
+        // Issue #812: 4店種すべての店内床で、variant 0/1 間の位相が反転せず微細なゆらぎのみに収まり、
+        // かつタイル境界をまたいだ座標（負数・SHOP_FLOOR_TEX_SIZE以上）がモジュロラップで連続すること
+        int n = LowerMallStyle.SHOP_FLOOR_TEX_SIZE;
+        float[] rgb0 = new float[3];
+        float[] rgb1 = new float[3];
+        float[] rgbWrap = new float[3];
+
+        for (LowerMallStyle.ShopInteriorStyle st : LowerMallStyle.allShopInteriorStyles()) {
+            // パターン間隔がタイルサイズを偶数個で割り切れること（市松・縞・板目が境界で反転しない前提）
+            assertEquals("Pattern spacing must divide tile size evenly for " + st.shopType,
+                    0, n % st.floorPatternSpacing);
+            assertEquals("Tile must contain an even number of pattern cells for " + st.shopType,
+                    0, (n / st.floorPatternSpacing) % 2);
+
+            for (int py = 0; py < n; py++) {
+                for (int px = 0; px < n; px++) {
+                    LowerMallStyle.computeShopFloorPixelRgb(st, px, py, 0, rgb0);
+                    LowerMallStyle.computeShopFloorPixelRgb(st, px, py, 1, rgb1);
+                    for (int c = 0; c < 3; c++) {
+                        // grain最大差(0.03) + vShift(0.010) = 0.040 以内であること（位相が反転すればもっと大きくずれる）
+                        float diff = Math.abs(rgb0[c] - rgb1[c]);
+                        assertTrue("Variant phase mismatch at (" + px + "," + py + ") for " + st.shopType
+                                + " channel " + c + " diff=" + diff, diff <= 0.045f);
+                    }
+                }
+            }
+
+            // 境界外座標のモジュロラップ検証（パディング描画・隣接タイル連続性）
+            int[][] wrapChecks = {
+                {-1, 0, n - 1, 0},
+                {n, 0, 0, 0},
+                {0, -1, 0, n - 1},
+                {0, n, 0, 0},
+                {-2, n + 1, n - 2, 1}
+            };
+            for (int[] w : wrapChecks) {
+                LowerMallStyle.computeShopFloorPixelRgb(st, w[0], w[1], 0, rgbWrap);
+                LowerMallStyle.computeShopFloorPixelRgb(st, w[2], w[3], 0, rgb0);
+                assertArrayEquals("Out-of-range coordinates must wrap modulo tile size for " + st.shopType,
+                        rgb0, rgbWrap, 0.0001f);
+            }
+        }
+    }
+
+    @Test
+    public void shopInteriorFloorAtlasIncludesWrapPadding() {
+        // Issue #812: 店内床アトラスはLinearフィルタのにじみを防ぐため各セル周囲にパディングを持つこと
+        com.badlogic.gdx.graphics.TextureData td = Sprites.createShopInteriorFloorAtlasTextureData();
+        int stride = LowerMallStyle.SHOP_FLOOR_TEX_SIZE + Sprites.SHOP_FLOOR_ATLAS_PAD * 2;
+        assertTrue("Atlas pad must be positive", Sprites.SHOP_FLOOR_ATLAS_PAD >= 1);
+        assertEquals(stride * LowerMallStyle.allShopInteriorStyles().length, td.getWidth());
+        assertEquals(stride * 2, td.getHeight());
+    }
 }

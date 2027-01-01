@@ -719,72 +719,80 @@ public final class LowerMallStyle {
 
     /**
      * 店内床タイルの1ピクセル分の RGB（0〜1）を決定的に計算する（純粋関数・GWT互換）。
-     * {@code variant} は 0/1 で微細な明暗ゆらぎを加え、単調な繰り返しを抑える。
+     * Issue #812: すべてのパターン周期を {@link #SHOP_FLOOR_TEX_SIZE} の約数かつ {@code variant} 非依存に統一し、
+     * 隣接タイル境界で市松・縦縞・板目・斜め模様の位相がシームレスにつながることを保証する。
+     * {@code px}/{@code py} はタイル幅でモジュロラップされるため、アトラスの境界パディング生成にもそのまま利用できる。
+     * {@code variant} は 0/1 で微細な明暗ゆらぎ・粒状ノイズのみを変え、パターン位相は変更しない。
      */
     public static void computeShopFloorPixelRgb(ShopInteriorStyle style, int px, int py, int variant, float[] outRgb) {
+        int n = SHOP_FLOOR_TEX_SIZE;
+        int wx = ((px % n) + n) % n;
+        int wy = ((py % n) + n) % n;
         int s = style.floorPatternSpacing;
         float t = 0f;
-        int hash = ((px * 37 + py * 17 + variant * 101) ^ (px * 13 - py * 29)) & 255;
-        float grain = ((hash / 255f) - 0.5f) * 0.03f;
+        int patternHash = ((wx * 37 + wy * 17) ^ (wx * 13 - wy * 29)) & 255;
+        int grainHash = ((wx * 37 + wy * 17 + (variant & 1) * 101) ^ (wx * 13 - wy * 29)) & 255;
+        float grain = ((grainHash / 255f) - 0.5f) * 0.03f;
         switch (style.floorPattern) {
             case MARBLE_CHECK: {
-                int cx = px / s;
-                int cy = py / s;
-                int lx = px % s;
-                int ly = py % s;
-                if (((cx + cy + variant) & 1) == 1) {
+                int cx = wx / s;
+                int cy = wy / s;
+                int lx = wx % s;
+                int ly = wy % s;
+                if (((cx + cy) & 1) == 1) {
                     t = 0.55f;
                 }
                 if (lx == 0 || ly == 0) {
                     t = Math.max(t, 0.85f);
                 }
-                // 微細な斜め石目ベイン
-                if (((px + py * 2 + variant * 7) % 29) == 0 && (hash & 3) == 0) {
+                // 微細な斜め石目ベイン（32は64の約数のため上下左右の境界で連続）
+                if (((wx + wy * 2) % 32) == 0 && (patternHash & 3) == 0) {
                     t = Math.max(t, 0.50f);
                 }
                 break;
             }
             case MOSAIC_TILE: {
-                int lx = px % s;
-                int ly = py % s;
+                int lx = wx % s;
+                int ly = wy % s;
                 if (lx == 0 || ly == 0) {
                     t = 0.90f;
                 } else if (lx == s / 2 && ly == s / 2) {
                     t = 0.35f;
-                } else if ((((px / s) + (py / s) + variant) & 1) == 0) {
+                } else if ((((wx / s) + (wy / s)) & 1) == 0) {
                     t = 0.18f;
                 }
                 break;
             }
             case WARM_PLANK: {
-                int row = py / s;
-                int ly = py % s;
+                int row = wy / s;
+                int ly = wy % s;
                 int offset = (row & 1) * 16;
-                int lx = (px + offset) % 32;
+                int lx = (wx + offset) % 32;
                 if (ly == 0 || lx == 0) {
                     t = 0.92f;
-                } else if (((row + variant) & 1) == 1) {
+                } else if ((row & 1) == 1) {
                     t = 0.24f;
                 }
-                if (((py + variant * 3) % 5 == 0) && (hash & 1) == 0) {
+                // 木目ライン（板幅s=8周期のため上下左右の境界で連続）
+                if ((ly == 3 || ly == 6) && (patternHash & 1) == 0) {
                     t = Math.max(t, 0.38f);
                 }
                 break;
             }
             case DARK_WOOD_RUG:
             default: {
-                int stripe = (px / s + variant) & 1;
+                int stripe = (wx / s) & 1;
                 t = stripe == 0 ? 0.18f : 0.42f;
-                if ((py % 4) == 0) {
+                if ((wy % 4) == 0) {
                     t = Math.min(1f, t + 0.14f);
                 }
-                if (((px + py) % 16) == 0) {
+                if (((wx + wy) % 16) == 0) {
                     t = Math.max(t, 0.65f);
                 }
                 break;
             }
         }
-        float vShift = (variant & 1) == 1 ? -0.015f : 0f;
+        float vShift = (variant & 1) == 1 ? -0.010f : 0f;
         for (int c = 0; c < 3; c++) {
             float base = style.floorBaseRgb[c];
             float acc = style.floorAccentRgb[c];
