@@ -94,7 +94,6 @@ CHIBI_ENEMY_KEYS = [
 # Static 1-frame enemies still drawn in game (Issue #760: unused legacy
 # sprites are no longer packed; source PNGs stay in sprites2d/ for reference).
 STATIC_ENEMY_KEYS = [
-    "lion",
     "giant_bear",
 ]
 

@@ -112,10 +112,9 @@ def packedSingleSprites = [
     'gimmick_pitfall',
     'gimmick_launch',
     'gimmick_warp',
-    // characters.atlas: 従来 1 枚絵敵（6）
+    // characters.atlas: 従来 1 枚絵敵（5）
     'rabbit',
     'monkey',
-    'lion',
     'manager',
     'giant_bear',
     'archangel',

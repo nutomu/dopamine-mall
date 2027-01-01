@@ -22,7 +22,7 @@
   内容が大きい。静止フレームの倍率には方向の倍率に加えて
   （その方向の歩行フレームの内容の高さの中央値／静止フレームの内容の高さ）
   を掛け、静止と歩行で見た目の大きさが変わらないようにする。
-- 1枚絵しかない種類（ウサギ・サル・獅子の神・ボス3種）は
+- 1枚絵しかない種類（ウサギ・サル・ボス3種）は
   方向によるばらつきがないため倍率は 1.0。
 
 norm.json はゲーム本体（Sprites.java）が読み、キャラクター描画時に
@@ -42,7 +42,7 @@ OUT = os.path.join(SPRITES, "norm.json")
 HERO_DIRS = 8
 HERO_FRAMES = 4
 DIR8_KINDS = ["customer", "clerk", "guard", "bear", "dog", "angel"]
-SINGLE_KINDS = ["rabbit", "monkey", "lion",
+SINGLE_KINDS = ["rabbit", "monkey",
                 "manager", "giant_bear", "archangel"]
 
 

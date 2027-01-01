@@ -1132,13 +1132,11 @@ public class Sprites {
     }
 
     /** ちび歩行を持たない敵（単一絵）のスプライト名。
-     * 現在は LION_GOD / GIANT_MASCOT のみ。未登録種は黙って別キャラに
+     * 現在は GIANT_MASCOT のみ。未登録種は黙って別キャラに
      * フォールバックせず例外で落とし、全 Enemy.Kind の返却名が
      * characters.atlas に実在することはテストで検証する（Issue #764）。 */
     private static String enemySpriteNameStatic(Enemy.Kind kind) {
         switch (kind) {
-            case LION_GOD:
-                return "lion";
             case GIANT_MASCOT:
                 return "giant_bear";
             default:
