@@ -1991,8 +1991,8 @@ public class FloorGenerator {
         return false;
     }
 
-    /** 施設部屋の内側 (x0..x1, y0..y1) に施設種別に応じた家具を配置する（ドア前と棚横連続を避ける）。 */
-    private static void decorateFacilityInterior(Floor floor, int x0, int y0, int x1, int y1,
+    /** 施設部屋の内側 (x0..x1, y0..y1) に施設種別に応じた家具を配置する（ドア前・棚横連続・4方向分断を避ける）。 */
+    static void decorateFacilityInterior(Floor floor, int x0, int y0, int x1, int y1,
             Facility kind, Random random) {
         // トイレは家具タイルではなく専用オブジェクト（便器・洗面台）を置く。
         if (kind == Facility.TOILET) {
@@ -2038,8 +2038,13 @@ public class FloorGenerator {
                 continue;
             }
             floor.tiles[fx][fy] = kind.furnitureTile;
+            if (countWalkableInterior(floor, x0, y0, x1, y1) < 2
+                    || !interiorWalkableConnected(floor, x0, y0, x1, y1)) {
+                floor.tiles[fx][fy] = Floor.Tile.FLOOR;
+                continue;
+            }
             placedCount++;
-            // フードコート：テーブルの北側に椅子を置く。
+            // フードコート：テーブルの北側に椅子を置く。椅子で4方向連結性が分断される場合は椅子のみ取り消す（Issue #880）。
             if (kind == Facility.FOOD_COURT) {
                 int sx = fx;
                 int sy = fy - 1;
@@ -2049,6 +2054,10 @@ public class FloorGenerator {
                         && (sx != floor.escX || sy != floor.escY)
                         && (sx != floor.stairX || sy != floor.stairY)) {
                     floor.tiles[sx][sy] = Floor.Tile.SEAT;
+                    if (countWalkableInterior(floor, x0, y0, x1, y1) < 2
+                            || !interiorWalkableConnected(floor, x0, y0, x1, y1)) {
+                        floor.tiles[sx][sy] = Floor.Tile.FLOOR;
+                    }
                 }
             }
         }
@@ -2063,6 +2072,11 @@ public class FloorGenerator {
                             && (fx != floor.escX || fy != floor.escY)
                             && (fx != floor.stairX || fy != floor.stairY)) {
                         floor.tiles[fx][fy] = Floor.Tile.COUNTER;
+                        if (countWalkableInterior(floor, x0, y0, x1, y1) < 2
+                                || !interiorWalkableConnected(floor, x0, y0, x1, y1)) {
+                            floor.tiles[fx][fy] = Floor.Tile.FLOOR;
+                            continue;
+                        }
                         break outer;
                     }
                 }
