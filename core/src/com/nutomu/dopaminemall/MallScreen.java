@@ -1901,6 +1901,12 @@ public class MallScreen implements Screen, InputProcessor {
                 } else {
                     blockedCartTarget = null;
                 }
+            } else if (isBlockedByBossRoomBoundary(floor, playerX, playerY, preNx, preNy)) {
+                // Issue #864: ボス部屋外（入口ドア含む）から部屋内の敵への通常近接攻撃は遮断（ターン消費なし・移動に落とさない）。
+                blockedCartTarget = null;
+                playerFacing = directionOf(dx, dy);
+                setMessage(Localization.t("msg.hit_and_away_boss_room_boundary"));
+                return false;
             } else {
                 blockedCartTarget = null;
             }
@@ -1926,6 +1932,14 @@ public class MallScreen implements Screen, InputProcessor {
         playerFacing = directionOf(dx, dy);
         Enemy target = enemyAt(nx, ny);
         if (target != null) {
+            if (isBlockedByBossRoomBoundary(floor, playerX, playerY, nx, ny)) {
+                // Issue #864: 混乱時の境界跨ぎは空振りで1ターン消費（敵のいるマスへ移動に落とさない）。
+                sfx.playBump();
+                turn++;
+                pendingTurnAction = TURN_ACTION_WAIT;
+                enemyTurn();
+                return true;
+            }
             attackEnemyAt(nx, ny, target);
             return true;
         }
@@ -4120,8 +4134,11 @@ public class MallScreen implements Screen, InputProcessor {
         int ny = playerY + dy;
         Enemy target = enemyAt(nx, ny);
         if (!playerStatus.incapacitated()) {
-            if (!confused && target == null) {
-                setMessage(Localization.t("msg.no_enemy_ahead"));
+            boolean blockedByBossBoundary = isBlockedByBossRoomBoundary(
+                    floor, playerX, playerY, nx, ny);
+            if (!confused && !canMeleeOrTackleTarget(blockedByBossBoundary, target != null)) {
+                setMessage(Localization.t(resolveMeleeOrTackleBlockedMessageKey(
+                        blockedByBossBoundary, target != null)));
                 return false;
             }
             if (dopamine < DOPAMINE_COST_TACKLE) {
@@ -4132,7 +4149,7 @@ public class MallScreen implements Screen, InputProcessor {
         if (!beginPlayerAction()) {
             return true;
         }
-        // 混乱中はランダム方向へ攻撃を試み、成立時のみDP消費、対象なし時は空振り＋1ターン消費（Issue #133）。
+        // 混乱中はランダム方向へ攻撃を試み、成立時のみDP消費、対象なし／ボス部屋境界時は空振り＋1ターン消費（Issue #133 / #864）。
         if (confused) {
             int[] d = DIR_DXY[playRng.nextInt(DIR_DXY.length)];
             dx = d[0];
@@ -4142,7 +4159,9 @@ public class MallScreen implements Screen, InputProcessor {
             ny = playerY + dy;
             target = enemyAt(nx, ny);
             setMessage(Localization.t("msg.status_confused"));
-            if (target == null) {
+            if (!canMeleeOrTackleTarget(
+                    isBlockedByBossRoomBoundary(floor, playerX, playerY, nx, ny),
+                    target != null)) {
                 sfx.playBump();
                 turn++;
                 pendingTurnAction = TURN_ACTION_WAIT;
@@ -5598,9 +5617,14 @@ public class MallScreen implements Screen, InputProcessor {
         int ny = playerY + dy;
         Enemy target = enemyAt(nx, ny);
         Floor.Cart cart = floor.cartAt(nx, ny);
-        if (!playerStatus.incapacitated() && !confused && target == null && cart == null) {
-            setMessage(Localization.t("msg.no_enemy_ahead"));
-            return false;
+        if (!playerStatus.incapacitated() && !confused) {
+            boolean blockedByBossBoundary = isBlockedByBossRoomBoundary(
+                    floor, playerX, playerY, nx, ny);
+            if (!canMeleeOrTackleTarget(blockedByBossBoundary, target != null) && cart == null) {
+                setMessage(Localization.t(resolveMeleeOrTackleBlockedMessageKey(
+                        blockedByBossBoundary, target != null)));
+                return false;
+            }
         }
         if (!beginPlayerAction()) {
             blockedCartTarget = null;
@@ -5620,6 +5644,13 @@ public class MallScreen implements Screen, InputProcessor {
             setMessage(Localization.t("msg.status_confused"));
         }
         if (target != null) {
+            if (isBlockedByBossRoomBoundary(floor, playerX, playerY, nx, ny)) {
+                sfx.playBump();
+                turn++;
+                pendingTurnAction = TURN_ACTION_WAIT;
+                enemyTurn();
+                return true;
+            }
             attackEnemyAt(nx, ny, target);
             return true;
         }
@@ -6677,11 +6708,34 @@ public class MallScreen implements Screen, InputProcessor {
                 playerStatus.incapacitated());
     }
 
-    /** 体当たりの射程（隣接1マス先）に敵がいるか（Issue #261 / #398）。 */
+    /**
+     * 近接攻撃・体当たりのボス部屋境界チェックを含む対象成立判定（Issue #864）。
+     * ボス部屋外（入口ドアタイル含む）から部屋内への攻撃は遮断する。
+     */
+    static boolean canMeleeOrTackleTarget(boolean blockedByBossRoomBoundary,
+            boolean targetHasEnemy) {
+        return !blockedByBossRoomBoundary && targetHasEnemy;
+    }
+
+    /**
+     * 近接攻撃・体当たりの事前チェックで弾かれた際の表示メッセージキーを返す（Issue #864）。
+     * ボス部屋境界で遮断された場合はヒットアンドアウェイと揃えて専用文言を返す。
+     */
+    static String resolveMeleeOrTackleBlockedMessageKey(boolean blockedByBossRoomBoundary,
+            boolean targetHasEnemy) {
+        if (blockedByBossRoomBoundary && targetHasEnemy) {
+            return "msg.hit_and_away_boss_room_boundary";
+        }
+        return "msg.no_enemy_ahead";
+    }
+
+    /** 体当たりの射程（隣接1マス先・ボス部屋境界跨ぎなし）に敵がいるか（Issue #261 / #398 / #864）。 */
     private boolean hasTackleTarget() {
         int nx = playerX + DIR_DXY[playerFacing][0];
         int ny = playerY + DIR_DXY[playerFacing][1];
-        boolean hasTarget = enemyAt(nx, ny) != null;
+        boolean hasTarget = canMeleeOrTackleTarget(
+                isBlockedByBossRoomBoundary(floor, playerX, playerY, nx, ny),
+                enemyAt(nx, ny) != null);
         return resolveTargetAvailabilityForAction(
                 hasTarget,
                 playerStatus.has(StatusEffect.Kind.CONFUSION),
@@ -6872,14 +6926,25 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
-    /** 装備中武器を変えずに、指定武器でその場1回攻撃する（Issue #261 / #359 / #364）。 */
+    /** 装備中武器を変えずに、指定武器でその場1回攻撃する（Issue #261 / #359 / #364 / #864）。 */
     private boolean attackFacingWithTemporaryWeapon(final Item tempWeapon) {
-        boolean confused = playerStatus.has(StatusEffect.Kind.CONFUSION);
+        final boolean confused = playerStatus.has(StatusEffect.Kind.CONFUSION);
         return executeTemporaryWeaponAttack(tempWeapon, gameOver, playerFacing, confused,
                 new TemporaryWeaponActionCallbacks() {
                     @Override
                     public boolean hasEnemyAt(int dx, int dy) {
-                        return enemyAt(playerX + dx, playerY + dy) != null;
+                        int nx = playerX + dx;
+                        int ny = playerY + dy;
+                        boolean hasEnemy = enemyAt(nx, ny) != null;
+                        boolean blocked = isBlockedByBossRoomBoundary(
+                                floor, playerX, playerY, nx, ny);
+                        if (!canMeleeOrTackleTarget(blocked, hasEnemy)) {
+                            if (!confused && hasEnemy && blocked) {
+                                setMessage(Localization.t("msg.hit_and_away_boss_room_boundary"));
+                            }
+                            return false;
+                        }
+                        return true;
                     }
 
                     @Override
@@ -6914,6 +6979,10 @@ public class MallScreen implements Screen, InputProcessor {
                         final int attackNy = playerY + dy;
                         final Enemy attackTarget = enemyAt(attackNx, attackNy);
                         if (attackTarget == null) {
+                            return;
+                        }
+                        if (isBlockedByBossRoomBoundary(floor, playerX, playerY, attackNx, attackNy)) {
+                            setMessage(Localization.t("msg.hit_and_away_boss_room_boundary"));
                             return;
                         }
                         runTemporaryWeaponAttack(weapon, new TemporaryWeaponContext() {
