@@ -914,6 +914,181 @@ public class CombatEffectSystem {
     }
 
     /**
+     * 吸収・回復系スキル（Issue #821 第5段階：{@link EnemySkill#LIFE_DRAIN}）の
+     * 視覚効果（対象から発動者へ流れる吸収粒＋発動者のHP回復演出）を発生させる。
+     * 既存のパーティクルプールのみを再利用し、ヒットストップや画面シェイクは入れない。
+     */
+    public void spawnDrainEffect(float sx, float sy, float tx, float ty) {
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(
+                SkillEffectCatalog.profileOf(EnemySkill.LIFE_DRAIN), this);
+        spawnDrainEffect(sx, sy, tx, ty, plan);
+    }
+
+    /**
+     * {@link SkillEffectCatalog.EffectPlan} に従って吸収・回復系スキルの視覚効果を発生させる。
+     *
+     * @param sx 発動者（吸収して回復する側）の中心タイルX座標
+     * @param sy 発動者（吸収して回復する側）の中心タイルY座標
+     * @param tx 対象（吸収される側）のタイルX座標
+     * @param ty 対象（吸収される側）のタイルY座標
+     * @param plan 演出軽減設定を反映済みの実行方針（{@code null} 時は本インスタンスの軽減設定を参照）
+     */
+    public void spawnDrainEffect(float sx, float sy, float tx, float ty,
+                                 SkillEffectCatalog.EffectPlan plan) {
+        boolean reduced = plan != null ? plan.reducedEffects : reducedEffects;
+        float intensityScale = plan != null ? plan.intensityScale : (reduced ? 0.45f : 1.0f);
+        float durationScale = plan != null ? plan.durationScale : (reduced ? 0.75f : 1.0f);
+        boolean showResult = plan == null || plan.showResultIcon;
+
+        // 1. 対象側の吸引フラッシュ（どこから生命力を吸われたかを即座に示す深紅グロー）
+        PooledParticle targetGlow = acquire();
+        if (targetGlow != null) {
+            targetGlow.kind = Kind.GLOW;
+            targetGlow.statusKind = null;
+            targetGlow.additive = true;
+            targetGlow.x = tx;
+            targetGlow.y = ty;
+            targetGlow.vx = 0f;
+            targetGlow.vy = 0f;
+            targetGlow.gravity = 0f;
+            targetGlow.drag = 0f;
+            targetGlow.maxLife = targetGlow.life = 0.22f * durationScale;
+            targetGlow.sizeStart = 20f;
+            targetGlow.sizeEnd = reduced ? 40f : 54f;
+            targetGlow.angleDeg = 45f;
+            targetGlow.angularVelDeg = -65f;
+            targetGlow.r0 = 1.0f;
+            targetGlow.g0 = 0.28f;
+            targetGlow.b0 = 0.40f;
+            targetGlow.r1 = 0.68f;
+            targetGlow.g1 = 0.06f;
+            targetGlow.b1 = 0.18f;
+            targetGlow.alpha = reduced ? 0.30f : 0.48f;
+        }
+
+        // 2. 対象から発動者へ吸い込まれる光の粒（通常8個・演出軽減時は4個）
+        int streamCount = Math.max(4, Math.round(8f * intensityScale));
+        for (int i = 0; i < streamCount; i++) {
+            PooledParticle p = acquire();
+            if (p == null) {
+                break;
+            }
+            p.kind = Kind.SPARK;
+            p.statusKind = null;
+            p.additive = true;
+            double spreadAng = (2.0 * Math.PI * i / streamCount) + (rng.nextFloat() - 0.5f) * 0.40;
+            float offsetR = 0.14f + rng.nextFloat() * 0.18f;
+            float startX = tx + (float) Math.cos(spreadAng) * offsetR;
+            float startY = ty + (float) Math.sin(spreadAng) * offsetR;
+            float travelLife = (0.24f + rng.nextFloat() * 0.12f) * durationScale;
+            float safeLife = Math.max(0.08f, travelLife);
+            p.x = startX;
+            p.y = startY;
+            p.vx = (sx - startX) / safeLife;
+            p.vy = (sy - startY) / safeLife;
+            p.gravity = 0f;
+            p.drag = 0f;
+            p.maxLife = p.life = travelLife;
+            p.sizeStart = reduced ? 8f : 11f;
+            p.sizeEnd = 3f;
+            p.angleDeg = 0f;
+            p.angularVelDeg = 0f;
+            p.r0 = 1.0f;
+            p.g0 = 0.24f;
+            p.b0 = 0.38f;
+            p.r1 = 1.0f;
+            p.g1 = 0.78f;
+            p.b1 = 0.86f;
+            p.alpha = reduced ? 0.62f : 0.90f;
+        }
+
+        // 3. 結果演出（HP_RECOVERED）：発動者側の回復グロー・リング・上昇光粒
+        if (showResult) {
+            PooledParticle healGlow = acquire();
+            if (healGlow != null) {
+                healGlow.kind = Kind.GLOW;
+                healGlow.statusKind = null;
+                healGlow.additive = true;
+                healGlow.x = sx;
+                healGlow.y = sy;
+                healGlow.vx = 0f;
+                healGlow.vy = 0f;
+                healGlow.gravity = 0f;
+                healGlow.drag = 0f;
+                healGlow.maxLife = healGlow.life = 0.30f * durationScale;
+                healGlow.sizeStart = 18f;
+                healGlow.sizeEnd = reduced ? 44f : 60f;
+                healGlow.angleDeg = 45f;
+                healGlow.angularVelDeg = 55f;
+                healGlow.r0 = 0.45f;
+                healGlow.g0 = 1.0f;
+                healGlow.b0 = 0.65f;
+                healGlow.r1 = 0.16f;
+                healGlow.g1 = 0.78f;
+                healGlow.b1 = 0.42f;
+                healGlow.alpha = reduced ? 0.32f : 0.52f;
+            }
+
+            if (!reduced) {
+                PooledParticle healRing = acquire();
+                if (healRing != null) {
+                    healRing.kind = Kind.RING;
+                    healRing.statusKind = null;
+                    healRing.additive = true;
+                    healRing.x = sx;
+                    healRing.y = sy;
+                    healRing.vx = 0f;
+                    healRing.vy = 0f;
+                    healRing.gravity = 0f;
+                    healRing.drag = 0f;
+                    healRing.maxLife = healRing.life = 0.34f * durationScale;
+                    healRing.sizeStart = 18f;
+                    healRing.sizeEnd = 96f;
+                    healRing.angleDeg = 0f;
+                    healRing.angularVelDeg = 0f;
+                    healRing.r0 = 0.42f;
+                    healRing.g0 = 1.0f;
+                    healRing.b0 = 0.62f;
+                    healRing.r1 = 0.15f;
+                    healRing.g1 = 0.76f;
+                    healRing.b1 = 0.40f;
+                    healRing.alpha = 0.48f;
+                }
+            }
+
+            int healMotes = reduced ? 2 : 3;
+            for (int i = 0; i < healMotes; i++) {
+                PooledParticle mote = acquire();
+                if (mote == null) {
+                    break;
+                }
+                mote.kind = Kind.GLOW;
+                mote.statusKind = null;
+                mote.additive = true;
+                float xSpread = (i - (healMotes - 1) * 0.5f) * 0.24f;
+                mote.x = sx + xSpread;
+                mote.y = sy + 0.10f + (rng.nextFloat() - 0.5f) * 0.12f;
+                mote.vx = (rng.nextFloat() - 0.5f) * 0.25f;
+                mote.vy = -(0.85f + rng.nextFloat() * 0.45f);
+                mote.gravity = -0.8f;
+                mote.drag = 1.2f;
+                mote.maxLife = mote.life = (0.34f + i * 0.05f) * durationScale;
+                mote.sizeStart = reduced ? 7f : 9f;
+                mote.sizeEnd = 2f;
+                mote.angleDeg = 45f;
+                mote.angularVelDeg = 90f;
+                mote.r0 = 0.68f;
+                mote.g0 = 1.0f;
+                mote.b0 = 0.78f;
+                mote.r1 = 0.22f;
+                mote.g1 = 0.88f;
+                mote.b1 = 0.48f;
+                mote.alpha = reduced ? 0.58f : 0.86f;
+            }
+        }
+    }
+
+    /**
      * アクティブな全パーティクルを {@code whitePixel} を用いて既存 {@link SpriteBatch} 内で一括描画する。
      * 通常アルファパス → 加算ブレンドパスの最大2パスにまとめ、終了時に標準ブレンドへ復元する。
      */
