@@ -1838,6 +1838,220 @@ public class CombatEffectSystem {
     }
 
     /**
+     * Issue #821（第8段階）：投擲系スキル（{@link EnemySkill#MEDAL_THROW}／
+     * {@link SkillEffectCatalog.PlayerAction#THROW}）の発射時補完演出を発生させる。
+     * 既存の {@code ThrowAnim}／{@code ThrowImpactEffect} を活かしたまま、
+     * 発射元の短い閃光と方向性スパークのみを非同期オーバーレイで補う（ヒットストップ・シェイクなし）。
+     */
+    public void spawnThrowLaunchEffect(float sx, float sy, float dx, float dy, boolean enemyThrow) {
+        SkillEffectCatalog.Profile profile = enemyThrow
+                ? SkillEffectCatalog.profileOf(EnemySkill.MEDAL_THROW)
+                : SkillEffectCatalog.profileOf(SkillEffectCatalog.PlayerAction.THROW);
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, this);
+        spawnThrowLaunchEffect(sx, sy, dx, dy, enemyThrow, plan);
+    }
+
+    /**
+     * {@link SkillEffectCatalog.EffectPlan} に従って投擲発射時の補完演出を発生させる。
+     *
+     * @param sx 投擲元のタイルX座標
+     * @param sy 投擲元のタイルY座標
+     * @param dx 投擲方向X
+     * @param dy 投擲方向Y
+     * @param enemyThrow 敵の投擲（メダル投げ等）なら {@code true}、主人公の投擲なら {@code false}
+     * @param plan 演出軽減設定を反映済みの実行方針（{@code null} 時は本インスタンスの軽減設定を参照）
+     */
+    public void spawnThrowLaunchEffect(float sx, float sy, float dx, float dy,
+                                       boolean enemyThrow, SkillEffectCatalog.EffectPlan plan) {
+        boolean reduced = plan != null ? plan.reducedEffects : reducedEffects;
+        float durationScale = plan != null ? plan.durationScale : (reduced ? 0.75f : 1.0f);
+        double baseAngle = (dx == 0f && dy == 0f) ? 0.0 : Math.atan2(dy, dx);
+
+        // 1. 発射元の瞬間グロー（敵メダル投げは金橙、主人公投擲は白シアン）
+        PooledParticle glow = acquire();
+        if (glow != null) {
+            glow.kind = Kind.GLOW;
+            glow.additive = true;
+            glow.x = sx + (float) Math.cos(baseAngle) * 0.16f;
+            glow.y = sy + (float) Math.sin(baseAngle) * 0.16f;
+            glow.vx = 0f;
+            glow.vy = 0f;
+            glow.gravity = 0f;
+            glow.drag = 0f;
+            glow.maxLife = glow.life = 0.16f * durationScale;
+            glow.sizeStart = 18f;
+            glow.sizeEnd = reduced ? 32f : 44f;
+            glow.angleDeg = 0f;
+            glow.angularVelDeg = 90f;
+            if (enemyThrow) {
+                glow.r0 = 1.00f; glow.g0 = 0.86f; glow.b0 = 0.34f;
+                glow.r1 = 0.96f; glow.g1 = 0.46f; glow.b1 = 0.16f;
+            } else {
+                glow.r0 = 0.92f; glow.g0 = 0.98f; glow.b0 = 1.00f;
+                glow.r1 = 0.45f; glow.g1 = 0.84f; glow.b1 = 1.00f;
+            }
+            glow.alpha = reduced ? 0.32f : 0.52f;
+        }
+
+        // 2. 投擲方向への推進スパーク（通常3 / 軽減1）
+        int sparkCount = reduced ? 1 : 3;
+        for (int i = 0; i < sparkCount; i++) {
+            PooledParticle sp = acquire();
+            if (sp == null) {
+                break;
+            }
+            float frac = sparkCount > 1 ? ((float) i / (sparkCount - 1) - 0.5f) : 0f;
+            double ang = baseAngle + frac * Math.toRadians(34.0);
+            float speed = 3.4f + rng.nextFloat() * 1.4f;
+            sp.kind = Kind.SPARK;
+            sp.additive = true;
+            sp.x = sx + (float) Math.cos(baseAngle) * 0.14f;
+            sp.y = sy + (float) Math.sin(baseAngle) * 0.14f;
+            sp.vx = (float) Math.cos(ang) * speed;
+            sp.vy = (float) Math.sin(ang) * speed;
+            sp.gravity = 0f;
+            sp.drag = 4.2f;
+            sp.maxLife = sp.life = (0.14f + rng.nextFloat() * 0.06f) * durationScale;
+            sp.sizeStart = 6.5f;
+            sp.sizeEnd = 1.5f;
+            sp.angleDeg = 0f;
+            sp.angularVelDeg = 0f;
+            if (enemyThrow) {
+                sp.r0 = 1.00f; sp.g0 = 0.90f; sp.b0 = 0.44f;
+                sp.r1 = 0.95f; sp.g1 = 0.48f; sp.b1 = 0.14f;
+            } else {
+                sp.r0 = 0.90f; sp.g0 = 0.98f; sp.b0 = 1.00f;
+                sp.r1 = 0.36f; sp.g1 = 0.78f; sp.b1 = 1.00f;
+            }
+            sp.alpha = reduced ? 0.50f : 0.82f;
+        }
+    }
+
+    /**
+     * Issue #821（第8段階）：移動・離脱系スキル（{@link EnemySkill#HIT_AND_RUN}／
+     * {@link EnemySkill#CHARM_BAT}／{@link SkillEffectCatalog.PlayerAction#DP_HIT_AND_AWAY}／
+     * {@link SkillEffectCatalog.PlayerAction#DP_TACKLE} 等）の残像・風切り軌跡を発生させる。
+     * 既存の移動・吹っ飛びアニメーションを活かしたまま、始点→終点の残像と風粒を非同期で補う
+     * （ヒットストップ・シェイクなし）。
+     */
+    public void spawnMovementTrailEffect(float sx, float sy, float tx, float ty, boolean batShift) {
+        SkillEffectCatalog.Profile profile = batShift
+                ? SkillEffectCatalog.profileOf(EnemySkill.CHARM_BAT)
+                : SkillEffectCatalog.profileOf(EnemySkill.HIT_AND_RUN);
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, this);
+        spawnMovementTrailEffect(sx, sy, tx, ty, batShift, plan);
+    }
+
+    /**
+     * {@link SkillEffectCatalog.EffectPlan} に従って移動・離脱の残像・軌跡演出を発生させる。
+     *
+     * @param sx 移動元のタイルX座標
+     * @param sy 移動元のタイルY座標
+     * @param tx 移動先（または到達点）のタイルX座標
+     * @param ty 移動先（または到達点）のタイルY座標
+     * @param batShift 蝙蝠化離脱（{@link EnemySkill#CHARM_BAT}）なら紫紅系、通常疾走・離脱なら白青系
+     * @param plan 演出軽減設定を反映済みの実行方針（{@code null} 時は本インスタンスの軽減設定を参照）
+     */
+    public void spawnMovementTrailEffect(float sx, float sy, float tx, float ty,
+                                         boolean batShift, SkillEffectCatalog.EffectPlan plan) {
+        boolean reduced = plan != null ? plan.reducedEffects : reducedEffects;
+        float durationScale = plan != null ? plan.durationScale : (reduced ? 0.75f : 1.0f);
+        float vx = tx - sx;
+        float vy = ty - sy;
+        double baseAngle = (vx == 0f && vy == 0f) ? 0.0 : Math.atan2(vy, vx);
+
+        // 1. 始点の残像グロー（1粒子）
+        PooledParticle glow = acquire();
+        if (glow != null) {
+            glow.kind = Kind.GLOW;
+            glow.additive = true;
+            glow.x = sx;
+            glow.y = sy;
+            glow.vx = 0f;
+            glow.vy = 0f;
+            glow.gravity = 0f;
+            glow.drag = 0f;
+            glow.maxLife = glow.life = 0.24f * durationScale;
+            glow.sizeStart = 24f;
+            glow.sizeEnd = reduced ? 36f : 48f;
+            glow.angleDeg = 0f;
+            glow.angularVelDeg = batShift ? 95f : 45f;
+            if (batShift) {
+                glow.r0 = 0.86f; glow.g0 = 0.36f; glow.b0 = 0.96f;
+                glow.r1 = 0.45f; glow.g1 = 0.10f; glow.b1 = 0.52f;
+            } else {
+                glow.r0 = 0.78f; glow.g0 = 0.94f; glow.b0 = 1.00f;
+                glow.r1 = 0.34f; glow.g1 = 0.72f; glow.b1 = 0.96f;
+            }
+            glow.alpha = reduced ? 0.28f : 0.46f;
+        }
+
+        // 2. 始点→終点の中間残像煙（通常2 / 軽減1）
+        int trailCount = reduced ? 1 : 2;
+        for (int i = 0; i < trailCount; i++) {
+            PooledParticle puff = acquire();
+            if (puff == null) {
+                break;
+            }
+            float t = (float) (i + 1) / (trailCount + 1);
+            puff.kind = Kind.SMOKE;
+            puff.additive = false;
+            puff.x = sx + vx * t;
+            puff.y = sy + vy * t;
+            puff.vx = (float) Math.cos(baseAngle) * 0.45f;
+            puff.vy = (float) Math.sin(baseAngle) * 0.45f - 0.15f;
+            puff.gravity = 0f;
+            puff.drag = 3.5f;
+            puff.maxLife = puff.life = 0.22f * durationScale;
+            puff.sizeStart = 20f;
+            puff.sizeEnd = 34f;
+            puff.angleDeg = rng.nextFloat() * 360f;
+            puff.angularVelDeg = (rng.nextFloat() - 0.5f) * 90f;
+            if (batShift) {
+                puff.r0 = 0.38f; puff.g0 = 0.16f; puff.b0 = 0.48f;
+                puff.r1 = 0.16f; puff.g1 = 0.08f; puff.b1 = 0.22f;
+            } else {
+                puff.r0 = 0.80f; puff.g0 = 0.92f; puff.b0 = 1.00f;
+                puff.r1 = 0.50f; puff.g1 = 0.72f; puff.b1 = 0.88f;
+            }
+            puff.alpha = reduced ? 0.32f : 0.48f;
+        }
+
+        // 3. 風切りスパーク（通常2 / 軽減1）
+        int sparkCount = reduced ? 1 : 2;
+        for (int i = 0; i < sparkCount; i++) {
+            PooledParticle sp = acquire();
+            if (sp == null) {
+                break;
+            }
+            float frac = sparkCount > 1 ? ((float) i / (sparkCount - 1) - 0.5f) : 0f;
+            double ang = baseAngle + frac * Math.toRadians(28.0);
+            float speed = 2.6f + rng.nextFloat() * 1.2f;
+            sp.kind = Kind.SPARK;
+            sp.additive = true;
+            sp.x = sx + vx * 0.25f;
+            sp.y = sy + vy * 0.25f;
+            sp.vx = (float) Math.cos(ang) * speed;
+            sp.vy = (float) Math.sin(ang) * speed;
+            sp.gravity = 0f;
+            sp.drag = 3.8f;
+            sp.maxLife = sp.life = 0.18f * durationScale;
+            sp.sizeStart = 6f;
+            sp.sizeEnd = 1.5f;
+            sp.angleDeg = 0f;
+            sp.angularVelDeg = 0f;
+            if (batShift) {
+                sp.r0 = 0.96f; sp.g0 = 0.44f; sp.b0 = 0.98f;
+                sp.r1 = 0.56f; sp.g1 = 0.14f; sp.b1 = 0.72f;
+            } else {
+                sp.r0 = 0.92f; sp.g0 = 0.98f; sp.b0 = 1.00f;
+                sp.r1 = 0.40f; sp.g1 = 0.82f; sp.b1 = 1.00f;
+            }
+            sp.alpha = reduced ? 0.48f : 0.78f;
+        }
+    }
+
+    /**
      * アクティブな全パーティクルを {@code whitePixel} を用いて既存 {@link SpriteBatch} 内で一括描画する。
      * 通常アルファパス → 加算ブレンドパスの最大2パスにまとめ、終了時に標準ブレンドへ復元する。
      */
