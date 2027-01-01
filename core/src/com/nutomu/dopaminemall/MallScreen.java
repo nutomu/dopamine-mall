@@ -8041,6 +8041,9 @@ public class MallScreen implements Screen, InputProcessor {
         // 回復床・DP床（2026-12-13決定）：乗って待機すると
         // ターンごとに回復する（ドーパミン減少より先に回復分を入れる）。
         tickFloorGimmicks(enemyTurnExecuted);
+        // 敵移動・撃破や倍速スキップターン・カート移動でボス部屋入口ドアの占有が
+        // 解消された場合、そのターン終了時点で即座に封鎖と通知・ミニマップ更新を反映する（Issue #808）。
+        syncBossDoors();
         float before = dopamine;
         addDopamine(-GameRules.dopamineDecayPerTurn(dopamine));
         if (dopamine <= 0f) {

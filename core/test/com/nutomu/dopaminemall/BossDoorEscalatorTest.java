@@ -241,4 +241,94 @@ public class BossDoorEscalatorTest {
         assertEquals(com.badlogic.gdx.graphics.Color.rgba8888(0.85f, 0.30f, 0.30f, 0.90f),
                 sealed);
     }
+
+    /**
+     * Issue #808: 入口ドアが敵で占有されて封鎖が遅延されたあと、
+     * 敵ターン中の毒撃破／移動等で占有が解消されたらターン終了時点で即座に封鎖されること。
+     */
+    @Test
+    public void delayedBossEntranceSealResyncsOnPlayerTurnEndAfterOccupantClears() {
+        MallScreen screen = new MallScreen(null);
+        screen.titleScreen = false;
+        screen.gameOver = false;
+        screen.floorNumber = 10;
+        screen.loadFloorWithSeed(20261225L);
+        assertTrue(screen.floor.hasBossRoom);
+
+        // ボス部屋覚醒済み・主人公は部屋内・入口ドアに通常敵が乗っている状態を構築
+        screen.bossRoomActivated = true;
+        screen.playerX = (screen.floor.bossRoomX0 + screen.floor.bossRoomX1) / 2;
+        screen.playerY = (screen.floor.bossRoomY0 + screen.floor.bossRoomY1) / 2;
+        // ボスと主人公が重ならないようにずらす
+        for (Enemy e : screen.enemies) {
+            if (e.isBoss && e.x == screen.playerX && e.y == screen.playerY) {
+                screen.playerX = screen.floor.bossRoomX0;
+                screen.playerY = screen.floor.bossRoomY0;
+            }
+        }
+        Enemy blocker = new Enemy(Enemy.Kind.PART_TIME_WORKER,
+                screen.floor.bossDoorX, screen.floor.bossDoorY, 10);
+        blocker.hp = 1;
+        blocker.status.apply(StatusEffect.Kind.POISON, 3, false);
+        screen.enemies.add(blocker);
+
+        // 占有中は封鎖が遅延される
+        screen.onPlayerTurnEnd(false);
+        assertFalse("sealing must stay delayed while enemy occupies boss door",
+                screen.floor.bossEntranceSealed);
+
+        // 敵ターン終了（毒で入口ドアの敵が撃破される）で即座に再同期・封鎖される
+        screen.onPlayerTurnEnd(true);
+        assertFalse("blocker enemy should be defeated by poison",
+                screen.enemies.contains(blocker));
+        assertTrue("entrance must seal immediately at turn end once door clears",
+                screen.floor.bossEntranceSealed);
+        assertEquals(Localization.t("msg.boss_entrance_sealed_now"), screen.message);
+    }
+
+    /**
+     * Issue #808: 倍速（HASTE）スキップターン中に入口ドアの占有（敵・カート）が
+     * 解消された場合も、enemyTurn() のスキップ経路（onPlayerTurnEnd(false)）で即座に封鎖されること。
+     * またドーパミン0%の早期return経路でも封鎖同期がスキップされないこと。
+     */
+    @Test
+    public void delayedBossEntranceSealResyncsOnHasteSkipTurnAndZeroDopamine() {
+        MallScreen screen = new MallScreen(null);
+        screen.titleScreen = false;
+        screen.gameOver = false;
+        screen.floorNumber = 10;
+        screen.loadFloorWithSeed(20261225L);
+        assertTrue(screen.floor.hasBossRoom);
+
+        screen.bossRoomActivated = true;
+        screen.playerX = screen.floor.bossRoomX0;
+        screen.playerY = screen.floor.bossRoomY0;
+        screen.floor.bossEntranceSealed = false;
+        // 入口ドアにカートを置いて封鎖を遅延させる
+        screen.floor.carts.removeIf(c -> c.x == screen.floor.bossDoorX && c.y == screen.floor.bossDoorY);
+        screen.enemies.removeIf(e -> !e.isBoss && e.x == screen.floor.bossDoorX && e.y == screen.floor.bossDoorY);
+        Floor.Cart doorCart = new Floor.Cart(screen.floor.bossDoorX, screen.floor.bossDoorY);
+        screen.floor.carts.add(doorCart);
+
+        // ボスは動けない状態にして安全に2ターン進める
+        for (Enemy e : screen.enemies) {
+            if (e.isBoss) {
+                e.status.apply(StatusEffect.Kind.SLEEP, 5, false);
+            }
+        }
+        screen.playerStatus.apply(StatusEffect.Kind.HASTE, 5, false);
+
+        // 1回目の enemyTurn() は通常実行（トグル false -> true）: カート占有中のため封鎖遅延
+        screen.enemyTurn();
+        assertFalse("sealing must stay delayed while cart occupies boss door",
+                screen.floor.bossEntranceSealed);
+
+        // カートを取り除き、ドーパミン0%の状態で2回目の enemyTurn()（倍速スキップターン: トグル true -> false）を実行
+        screen.floor.carts.remove(doorCart);
+        screen.dopamine = 0f;
+        screen.enemyTurn();
+        assertTrue("entrance must seal immediately on HASTE skip turn even at 0% dopamine",
+                screen.floor.bossEntranceSealed);
+        assertEquals(Localization.t("msg.boss_entrance_sealed_now"), screen.message);
+    }
 }
