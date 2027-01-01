@@ -125,7 +125,7 @@ public class FloorGenerator {
      * （95%基準では入口を棚に塞がれた部屋がすり抜けていた。Issue #1）
      */
     private static boolean isPlayable(Floor floor) {
-        int[][] dist = floor.distancesFrom(floor.startX, floor.startY);
+        int[][] dist = floor.distancesFrom4Dir(floor.startX, floor.startY);
         // Issue #800: 奥の小部屋のエスカレーターは施錠中は到達できないのが正しい形。
         // その場合は「奥の扉がボス部屋内側に隣接し、エスカレーターが小部屋内にある」
         // ことを代わりに検証し、小部屋内タイルは到達可能性の対象から除く。
@@ -456,8 +456,8 @@ public class FloorGenerator {
         floor.bossExitY1 = exit[5];
         floor.bossExitDoorLocked = true;
         floor.bossEntranceSealed = false;
-        // 到達可能性：入口の外・部屋の中・奥の小部屋以外の全ての歩行可能タイル。
-        int[][] dist = floor.distancesFrom(floor.startX, floor.startY);
+        // 到達可能性：入口の外・部屋の中・奥の小部屋以外の全ての歩行可能タイル（Issue #850: 4方向基準）。
+        int[][] dist = floor.distancesFrom4Dir(floor.startX, floor.startY);
         boolean ok = dist[ox][oy] >= 0
                 && dist[x0 + BOSS_ROOM_W / 2][y0 + BOSS_ROOM_H / 2] >= 0;
         if (ok) {
@@ -1235,9 +1235,9 @@ public class FloorGenerator {
         return true;
     }
 
-    /** スタートから全歩行可能タイル（ボス部屋奥の小部屋を除く）へ到達できるか。 */
+    /** スタートから全歩行可能タイル（ボス部屋奥の小部屋を除く）へ4方向で到達できるか（Issue #850）。 */
     private static boolean allWalkableReachable(Floor floor) {
-        int[][] dist = floor.distancesFrom(floor.startX, floor.startY);
+        int[][] dist = floor.distancesFrom4Dir(floor.startX, floor.startY);
         for (int x = 0; x < floor.w; x++) {
             for (int y = 0; y < floor.h; y++) {
                 if (floor.isInBossExitRoom(x, y)) {
