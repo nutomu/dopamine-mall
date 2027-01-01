@@ -1722,6 +1722,23 @@ public class FloorGenerator {
         for (int i = 0; i < count; i++) {
             Facility kind = kinds.get(i);
             if (roomCursor < availableTenantRooms.size()) {
+                // ゲームセンターは筐体を並べるため、残りのテナント部屋で最も広い部屋を優先する
+                // （Issue #813。広い部屋がなければ小さい部屋のまま従来配置になる）。
+                if (kind == Facility.GAME_CENTER) {
+                    int best = roomCursor;
+                    int bestArea = -1;
+                    for (int r = roomCursor; r < availableTenantRooms.size(); r++) {
+                        RoomInfo cand = availableTenantRooms.get(r);
+                        int area = (cand.x1 - cand.x0 - 1) * (cand.y1 - cand.y0 - 1);
+                        if (area > bestArea) {
+                            bestArea = area;
+                            best = r;
+                        }
+                    }
+                    RoomInfo tmp = availableTenantRooms.get(roomCursor);
+                    availableTenantRooms.set(roomCursor, availableTenantRooms.get(best));
+                    availableTenantRooms.set(best, tmp);
+                }
                 RoomInfo room = availableTenantRooms.get(roomCursor++);
                 assignFacilityToRoom(floor, room, kind, random);
             } else {
@@ -1799,143 +1816,163 @@ public class FloorGenerator {
     }
 
     /**
-     * スーパーやイベントなど既存テナント部屋がないフロアで、壁と入口を持つ専用の小部屋を彫って
+     * スーパーやイベントなど既存テナント部屋がないフロアで、壁と入口を持つ専用部屋を彫って
      * 施設を配置する（Issue #447）。壁のない開けた空間へは配置しない。
+     * ゲームセンターは筐体を並べるため、まず内寸8..12×6..8（面積48..96、従来の
+     * 内寸4..6×3..4＝面積12..24の平均約4倍）を試行し、置けなければ従来サイズへ
+     * フォールバックする（Issue #813）。フォールバック側も従来と同じ100回試行するので、
+     * 面積拡大によって施設が置けなくなる頻度は上がらない。
      */
-    private static void placeDedicatedFacilityRoom(Floor floor, Facility kind, Random random) {
+    static void placeDedicatedFacilityRoom(Floor floor, Facility kind, Random random) {
+        if (kind == Facility.GAME_CENTER) {
+            for (int tries = 0; tries < 60; tries++) {
+                int iw = 8 + random.nextInt(5); // 内幅 8..12
+                int ih = 6 + random.nextInt(3); // 内高 6..8
+                if (tryPlaceDedicatedFacilityRoom(floor, kind, random, iw, ih, tries % 2 == 0)) {
+                    return;
+                }
+            }
+        }
         for (int tries = 0; tries < 100; tries++) {
             int iw = 4 + random.nextInt(3); // 内幅 4..6
             int ih = 3 + random.nextInt(2); // 内高 3..4
-            int ow = iw + 2;
-            int oh = ih + 2;
-            if (floor.w - 2 <= ow || floor.h - 2 <= oh) {
+            if (tryPlaceDedicatedFacilityRoom(floor, kind, random, iw, ih, tries % 2 == 0)) {
                 return;
             }
-            // スーパー等の端にも収まりやすくするため、半分は外周壁に接する候補、半分は独立小部屋候補を試す。
-            int ox0;
-            int oy0;
-            boolean attachSouthBorder = (tries % 2 == 0);
-            if (attachSouthBorder) {
-                ox0 = 2 + random.nextInt(Math.max(1, floor.w - 4 - ow + 1));
-                oy0 = floor.h - oh; // 南壁がフロア外周壁 (h-1) と一致
-            } else {
-                ox0 = 2 + random.nextInt(Math.max(1, floor.w - 4 - ow + 1));
-                oy0 = 2 + random.nextInt(Math.max(1, floor.h - 4 - oh + 1));
-            }
-            int ox1 = ox0 + ow - 1;
-            int oy1 = oy0 + oh - 1;
-            if (ox0 < 0 || oy0 < 0 || ox1 >= floor.w || oy1 >= floor.h) {
-                continue;
-            }
+        }
+    }
 
-            // 部屋本体（外周壁と一致する辺を除く）および外側1マス余裕がすべて床であることを確認。
-            // これにより部屋を彫ってもフロアの連結性を崩さず、入口の外側が必ず通路になる。
-            boolean ok = true;
-            for (int x = ox0 - 1; x <= ox1 + 1 && ok; x++) {
-                for (int y = oy0 - 1; y <= oy1 + 1 && ok; y++) {
-                    if (!floor.inBounds(x, y)) {
-                        continue;
-                    }
-                    boolean onSouthOuterBorder = (attachSouthBorder && y == floor.h - 1
-                            && x >= ox0 && x <= ox1);
-                    if (onSouthOuterBorder) {
-                        continue;
-                    }
-                    if (y == floor.h - 1 || y == 0 || x == 0 || x == floor.w - 1) {
-                        if (x >= ox0 && x <= ox1 && y >= oy0 && y <= oy1) {
-                            ok = false;
-                        }
-                        continue;
-                    }
-                    if (floor.tiles[x][y] != Floor.Tile.FLOOR
-                            || floor.isBlockedByObject(x, y)
-                            || floor.doors[x][y]
-                            || floor.roomId[x][y] >= 0
-                            || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)
-                            || (x == floor.bossDoorX && y == floor.bossDoorY)
-                            || (x == floor.bossExitDoorX && y == floor.bossExitDoorY)) {
+    /** 専用部屋を1候補だけ試行し、置けたら true を返す（候補が不適なら何も変更しない）。 */
+    private static boolean tryPlaceDedicatedFacilityRoom(Floor floor, Facility kind, Random random,
+            int iw, int ih, boolean attachSouthBorder) {
+        int ow = iw + 2;
+        int oh = ih + 2;
+        if (floor.w - 2 <= ow || floor.h - 2 <= oh) {
+            return false;
+        }
+        // スーパー等の端にも収まりやすくするため、半分は外周壁に接する候補、半分は独立小部屋候補を試す。
+        int ox0;
+        int oy0;
+        if (attachSouthBorder) {
+            ox0 = 2 + random.nextInt(Math.max(1, floor.w - 4 - ow + 1));
+            oy0 = floor.h - oh; // 南壁がフロア外周壁 (h-1) と一致
+        } else {
+            ox0 = 2 + random.nextInt(Math.max(1, floor.w - 4 - ow + 1));
+            oy0 = 2 + random.nextInt(Math.max(1, floor.h - 4 - oh + 1));
+        }
+        int ox1 = ox0 + ow - 1;
+        int oy1 = oy0 + oh - 1;
+        if (ox0 < 0 || oy0 < 0 || ox1 >= floor.w || oy1 >= floor.h) {
+            return false;
+        }
+
+        // 部屋本体（外周壁と一致する辺を除く）および外側1マス余裕がすべて床であることを確認。
+        // これにより部屋を彫ってもフロアの連結性を崩さず、入口の外側が必ず通路になる。
+        boolean ok = true;
+        for (int x = ox0 - 1; x <= ox1 + 1 && ok; x++) {
+            for (int y = oy0 - 1; y <= oy1 + 1 && ok; y++) {
+                if (!floor.inBounds(x, y)) {
+                    continue;
+                }
+                boolean onSouthOuterBorder = (attachSouthBorder && y == floor.h - 1
+                        && x >= ox0 && x <= ox1);
+                if (onSouthOuterBorder) {
+                    continue;
+                }
+                if (y == floor.h - 1 || y == 0 || x == 0 || x == floor.w - 1) {
+                    if (x >= ox0 && x <= ox1 && y >= oy0 && y <= oy1) {
                         ok = false;
                     }
-                    if (x >= ox0 && x <= ox1 && y >= oy0 && y <= oy1) {
-                        if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= 3
-                                || (x == floor.escX && y == floor.escY)
-                                || (x == floor.stairX && y == floor.stairY)) {
-                            ok = false;
-                        }
+                    continue;
+                }
+                if (floor.tiles[x][y] != Floor.Tile.FLOOR
+                        || floor.isBlockedByObject(x, y)
+                        || floor.doors[x][y]
+                        || floor.roomId[x][y] >= 0
+                        || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)
+                        || (x == floor.bossDoorX && y == floor.bossDoorY)
+                        || (x == floor.bossExitDoorX && y == floor.bossExitDoorY)) {
+                    ok = false;
+                }
+                if (x >= ox0 && x <= ox1 && y >= oy0 && y <= oy1) {
+                    if (Math.abs(x - floor.startX) + Math.abs(y - floor.startY) <= 3
+                            || (x == floor.escX && y == floor.escY)
+                            || (x == floor.stairX && y == floor.stairY)) {
+                        ok = false;
                     }
                 }
             }
-            if (!ok) {
-                continue;
-            }
-            for (FacilityPlacement p : floor.facilities) {
-                if (ox0 <= p.x1 + 2 && ox1 >= p.x0 - 2 && oy0 <= p.y1 + 2 && oy1 >= p.y0 - 2) {
-                    ok = false;
-                    break;
-                }
-            }
-            if (!ok) {
-                continue;
-            }
-
-            // 閉空間を彫る（壁で囲み、通路側へ入口ドアを1か所開ける）。
-            int rid = floor.addRoom(ox0, oy0, ox1, oy1);
-            for (int x = ox0; x <= ox1; x++) {
-                floor.tiles[x][oy0] = Floor.Tile.WALL;
-                floor.tiles[x][oy1] = Floor.Tile.WALL;
-            }
-            for (int y = oy0; y <= oy1; y++) {
-                floor.tiles[ox0][y] = Floor.Tile.WALL;
-                floor.tiles[ox1][y] = Floor.Tile.WALL;
-            }
-            // ドア候補辺：通路に面している辺から1か所選ぶ。
-            List<Integer> openEdges = new ArrayList<Integer>();
-            if (oy0 > 1) {
-                openEdges.add(0); // 北辺
-            }
-            if (!attachSouthBorder && oy1 < floor.h - 2) {
-                openEdges.add(1); // 南辺
-            }
-            if (ox0 > 1) {
-                openEdges.add(2); // 西辺
-            }
-            if (ox1 < floor.w - 2) {
-                openEdges.add(3); // 東辺
-            }
-            if (openEdges.isEmpty()) {
-                continue;
-            }
-            int edge = openEdges.get(random.nextInt(openEdges.size()));
-            int dx;
-            int dy;
-            if (edge == 0) {
-                dx = ox0 + 1 + random.nextInt(iw);
-                dy = oy0;
-            } else if (edge == 1) {
-                dx = ox0 + 1 + random.nextInt(iw);
-                dy = oy1;
-            } else if (edge == 2) {
-                dx = ox0;
-                dy = oy0 + 1 + random.nextInt(ih);
-            } else {
-                dx = ox1;
-                dy = oy0 + 1 + random.nextInt(ih);
-            }
-            floor.tiles[dx][dy] = Floor.Tile.FLOOR;
-            floor.roomId[dx][dy] = -1;
-            floor.doors[dx][dy] = true;
-
-            RoomInfo room = new RoomInfo(rid, ox0, oy0, ox1, oy1, 1, false);
-            room.facility = kind;
-            floor.rooms.add(room);
-            int ix0 = ox0 + 1;
-            int iy0 = oy0 + 1;
-            int ix1 = ox1 - 1;
-            int iy1 = oy1 - 1;
-            decorateFacilityInterior(floor, ix0, iy0, ix1, iy1, kind, random);
-            floor.facilities.add(new FacilityPlacement(kind, ix0, iy0, ix1, iy1, rid));
-            return;
         }
+        if (!ok) {
+            return false;
+        }
+        for (FacilityPlacement p : floor.facilities) {
+            if (ox0 <= p.x1 + 2 && ox1 >= p.x0 - 2 && oy0 <= p.y1 + 2 && oy1 >= p.y0 - 2) {
+                ok = false;
+                break;
+            }
+        }
+        if (!ok) {
+            return false;
+        }
+
+        // ドア候補辺：通路に面している辺から1か所選ぶ。
+        List<Integer> openEdges = new ArrayList<Integer>();
+        if (oy0 > 1) {
+            openEdges.add(0); // 北辺
+        }
+        if (!attachSouthBorder && oy1 < floor.h - 2) {
+            openEdges.add(1); // 南辺
+        }
+        if (ox0 > 1) {
+            openEdges.add(2); // 西辺
+        }
+        if (ox1 < floor.w - 2) {
+            openEdges.add(3); // 東辺
+        }
+        if (openEdges.isEmpty()) {
+            return false;
+        }
+        // 閉空間を彫る（壁で囲み、通路側へ入口ドアを1か所開ける）。
+        int rid = floor.addRoom(ox0, oy0, ox1, oy1);
+        for (int x = ox0; x <= ox1; x++) {
+            floor.tiles[x][oy0] = Floor.Tile.WALL;
+            floor.tiles[x][oy1] = Floor.Tile.WALL;
+        }
+        for (int y = oy0; y <= oy1; y++) {
+            floor.tiles[ox0][y] = Floor.Tile.WALL;
+            floor.tiles[ox1][y] = Floor.Tile.WALL;
+        }
+        int edge = openEdges.get(random.nextInt(openEdges.size()));
+        int dx;
+        int dy;
+        if (edge == 0) {
+            dx = ox0 + 1 + random.nextInt(iw);
+            dy = oy0;
+        } else if (edge == 1) {
+            dx = ox0 + 1 + random.nextInt(iw);
+            dy = oy1;
+        } else if (edge == 2) {
+            dx = ox0;
+            dy = oy0 + 1 + random.nextInt(ih);
+        } else {
+            dx = ox1;
+            dy = oy0 + 1 + random.nextInt(ih);
+        }
+        floor.tiles[dx][dy] = Floor.Tile.FLOOR;
+        floor.roomId[dx][dy] = -1;
+        floor.doors[dx][dy] = true;
+
+        RoomInfo room = new RoomInfo(rid, ox0, oy0, ox1, oy1, 1, false);
+        room.facility = kind;
+        floor.rooms.add(room);
+        int ix0 = ox0 + 1;
+        int iy0 = oy0 + 1;
+        int ix1 = ox1 - 1;
+        int iy1 = oy1 - 1;
+        decorateFacilityInterior(floor, ix0, iy0, ix1, iy1, kind, random);
+        floor.facilities.add(new FacilityPlacement(kind, ix0, iy0, ix1, iy1, rid));
+        return true;
     }
 
     /** 指定タイルがドアタイル自体またはドアに上下左右で隣接しているか（入口を塞がないための判定）。 */
@@ -2366,15 +2403,23 @@ public class FloorGenerator {
                 && (x != floor.stairX || y != floor.stairY);
     }
 
+    /** ゲームセンター専用筐体3種のスプライトキー（各1タイル、表示高さ上限1.15Tは MallScreen 側）。 */
+    private static final String[] GAME_CENTER_CABINET_KEYS = {
+        "gamecenter_crane", "gamecenter_medal", "gamecenter_purikura"
+    };
+
     /**
-     * ゲームセンター部屋の内側 (x0..x1, y0..y1) に筐体オブジェクト（{@link Floor.Tile#MACHINE}）を
-     * 壁際＋島配置で並べる（Issue #813 Phase 1）。
+     * ゲームセンター部屋の内側 (x0..x1, y0..y1) に筐体を壁際＋島配置で並べる
+     * （Issue #813）。
      * <ul>
-     *   <li>ドア前（上下左右隣接含む）は常に空ける。</li>
-     *   <li>部屋が十分なサイズ（幅4以上かつ高さ4以上）なら中央に島を配置し、
-     *       島の外周1マス（東西南北の通路）を必ず通行可能に保つ。</li>
-     *   <li>北壁沿い（{@code y0}）にはポスター用の空きマスを最低1マス残して筐体を並べる。</li>
-     *   <li>すべての配置で部屋内の通行可能マスの連結性を保証する。</li>
+     *   <li>ドア前（上下左右隣接含む）・スタート・階段・エスカレーターは常に空ける。</li>
+     *   <li>広い部屋（内寸6×5以上。テナント標準6×5と専用大部屋8..12×6..8が該当）では
+     *       クレーン／メダル／プリクラを SpanningSprite（各1タイル）で北壁沿い＋島に
+     *       配置し、既存のアーケード筐体（{@link Floor.Tile#MACHINE}）と混在させる。
+     *       小さい部屋では従来通り MACHINE 数台のみ（筐体数台の小さい店もあってよい）。</li>
+     *   <li>島は外周1マス（東西南北の通路）を必ず通行可能に保ち、縦通路の切れ目も入れる。</li>
+     *   <li>北壁沿い（{@code y0}）にはポスター用の空きマスを最低1〜2マス残す。</li>
+     *   <li>すべての配置で部屋内の通行可能マス（オブジェクト占有含む）の連結性を保証する。</li>
      * </ul>
      */
     static void decorateGameCenterInterior(Floor floor, int x0, int y0, int x1, int y1, Random random) {
@@ -2383,40 +2428,101 @@ public class FloorGenerator {
         if (w <= 0 || h <= 0) {
             return;
         }
+        boolean large = (w >= 6 && h >= 5);
+        int gapPhase = (w >= 4 && random != null && random.nextBoolean()) ? 2 : 1;
         int placed = 0;
 
-        // 1. 島配置（外周1マスを通路として残すため、内側 [x0+1..x1-1] × [iy0..iy1] に配置）。
-        if (w >= 4 && h >= 4) {
-            int ix0 = x0 + 1;
-            int ix1 = x1 - 1;
-            int iy0 = y0 + 2;
-            int iy1 = (h >= 6) ? (y0 + 3) : (y0 + 2);
-            int splitX = (w >= 7) ? (x0 + w / 2) : -1;
-            for (int y = iy0; y <= iy1; y++) {
-                for (int x = ix0; x <= ix1; x++) {
-                    if (x == splitX) {
-                        continue;
+        // 島の行：広い部屋は1行おき（間に通路行）、小さい部屋は従来の中央1〜2行。
+        List<Integer> islandRows = new ArrayList<Integer>();
+        if (large) {
+            for (int y = y0 + 2; y <= y1 - 1; y += 2) {
+                islandRows.add(Integer.valueOf(y));
+            }
+        } else if (w >= 4 && h >= 4) {
+            islandRows.add(Integer.valueOf(y0 + 2));
+            if (h >= 6) {
+                islandRows.add(Integer.valueOf(y0 + 3));
+            }
+        }
+
+        // 1. 広い部屋では専用筐体3種を先に置く（北壁沿い2台＋島1台を基本に、置けなければ他方へ）。
+        if (large) {
+            List<int[]> northSpots = new ArrayList<int[]>();
+            for (int x = x0; x <= x1; x++) {
+                if ((x - x0) % 3 != gapPhase) {
+                    northSpots.add(new int[]{x, y0});
+                }
+            }
+            List<int[]> islandSpots = new ArrayList<int[]>();
+            for (int r = 0; r < islandRows.size(); r++) {
+                int y = islandRows.get(r).intValue();
+                for (int x = x0 + 1; x <= x1 - 1; x++) {
+                    if ((x - x0) % 4 != 0) {
+                        islandSpots.add(new int[]{x, y});
                     }
-                    if (canPlaceGameCenterMachine(floor, x0, y0, x1, y1, x, y)) {
-                        floor.tiles[x][y] = Floor.Tile.MACHINE;
-                        placed++;
+                }
+            }
+            if (random != null) {
+                Collections.shuffle(northSpots, random);
+                Collections.shuffle(islandSpots, random);
+            }
+            for (int i = 0; i < GAME_CENTER_CABINET_KEYS.length; i++) {
+                List<int[]> spots = new ArrayList<int[]>();
+                boolean islandFirst = (i == 1) || (i == 2 && gapPhase == 2);
+                if (islandFirst) {
+                    spots.addAll(islandSpots);
+                    spots.addAll(northSpots);
+                } else {
+                    spots.addAll(northSpots);
+                    spots.addAll(islandSpots);
+                }
+                boolean done = false;
+                for (int si = 0; si < spots.size() && !done; si++) {
+                    done = tryPlaceGameCenterCabinet(floor, x0, y0, x1, y1,
+                            GAME_CENTER_CABINET_KEYS[i], spots.get(si)[0], spots.get(si)[1]);
+                }
+                // 候補で置けなければ南端の通路行を除く部屋内を走査してでも置く。
+                for (int y = y0; y <= y1 - 1 && !done; y++) {
+                    for (int x = x0; x <= x1 && !done; x++) {
+                        if (y == y0 && (x - x0) % 3 == gapPhase) {
+                            continue; // ポスター用の空きは最後まで守る
+                        }
+                        done = tryPlaceGameCenterCabinet(floor, x0, y0, x1, y1,
+                                GAME_CENTER_CABINET_KEYS[i], x, y);
                     }
+                }
+                if (done) {
+                    placed++;
                 }
             }
         }
 
-        // 2. 北壁際配置（y0）。ポスターが視認できるよう最低1マスは空ける。
-        int gapPhase = (w >= 4 && random != null && random.nextBoolean()) ? 2 : 1;
+        // 2. 島配置（外周1マスを通路として残す）。
+        int splitX = (!large && w >= 7) ? (x0 + w / 2) : -1;
+        for (int r = 0; r < islandRows.size(); r++) {
+            int y = islandRows.get(r).intValue();
+            for (int x = x0 + 1; x <= x1 - 1; x++) {
+                if (x == splitX || (large && (x - x0) % 4 == 0)) {
+                    continue;
+                }
+                if (canPlaceGameCenterMachine(floor, x0, y0, x1, y1, x, y)) {
+                    floor.tiles[x][y] = Floor.Tile.MACHINE;
+                    placed++;
+                }
+            }
+        }
+
+        // 3. 北壁際配置（y0）。ポスターが視認できるよう空きマスを残す。
         int openNorth = 0;
         for (int x = x0; x <= x1; x++) {
-            if (floor.inBounds(x, y0) && floor.tiles[x][y0] == Floor.Tile.FLOOR && isNearDoor(floor, x, y0)) {
+            if (isOpenNorthTile(floor, x, y0) && isNearDoor(floor, x, y0)) {
                 openNorth++;
             }
         }
         int minOpenNorth = (w >= 5) ? 2 : (w >= 3 ? 1 : 0);
         for (int x = x0; x <= x1; x++) {
             if ((x - x0) % 3 == gapPhase && w >= 3) {
-                if (floor.inBounds(x, y0) && floor.tiles[x][y0] == Floor.Tile.FLOOR) {
+                if (isOpenNorthTile(floor, x, y0)) {
                     openNorth++;
                 }
                 continue;
@@ -2427,7 +2533,7 @@ public class FloorGenerator {
             // 残りの北壁空きマスが下限を割らないよう保護
             int remainingOpen = openNorth;
             for (int rx = x + 1; rx <= x1; rx++) {
-                if (floor.inBounds(rx, y0) && floor.tiles[rx][y0] == Floor.Tile.FLOOR) {
+                if (isOpenNorthTile(floor, rx, y0)) {
                     remainingOpen++;
                 }
             }
@@ -2439,7 +2545,7 @@ public class FloorGenerator {
             placed++;
         }
 
-        // 3. 1台も置けなかった場合のフォールバック（連結性を保って1台配置）。
+        // 4. 1台も置けなかった場合のフォールバック（連結性を保って1台配置）。
         if (placed == 0) {
             outer:
             for (int y = y0; y <= y1; y++) {
@@ -2453,8 +2559,33 @@ public class FloorGenerator {
         }
     }
 
+    /** 北壁沿いでポスター用に数えられる空きマスか（筐体オブジェクト占有は空きに数えない）。 */
+    private static boolean isOpenNorthTile(Floor floor, int x, int y) {
+        return floor.inBounds(x, y) && floor.tiles[x][y] == Floor.Tile.FLOOR
+                && !floor.isBlockedByObject(x, y);
+    }
+
+    /** 専用筐体を1台置いてみて、ドア前回避と部屋内連結性を満たせば確定する。 */
+    private static boolean tryPlaceGameCenterCabinet(Floor floor, int x0, int y0, int x1, int y1,
+            String key, int x, int y) {
+        if (!canPlaceRoomObject(floor, x, y)) {
+            return false;
+        }
+        Floor.SpanningSprite sprite = new Floor.SpanningSprite(key, x, y, 1, 1, true);
+        if (!floor.addSpanningSprite(sprite)) {
+            return false;
+        }
+        if (countWalkableInterior(floor, x0, y0, x1, y1) < 2
+                || !interiorWalkableConnected(floor, x0, y0, x1, y1)) {
+            floor.spanningSprites.remove(sprite);
+            floor.rebuildSpanningSpriteBlocks();
+            return false;
+        }
+        return true;
+    }
+
     private static boolean canPlaceGameCenterMachine(Floor floor, int x0, int y0, int x1, int y1, int x, int y) {
-        if (!canPlaceRoomFurniture(floor, x, y)) {
+        if (!canPlaceRoomFurniture(floor, x, y) || floor.isBlockedByObject(x, y)) {
             return false;
         }
         // 仮置きして部屋内の全通行可能マスが連結のままであることを確認
@@ -2465,7 +2596,7 @@ public class FloorGenerator {
         return connected;
     }
 
-    /** 部屋内 [x0..x1] × [y0..y1] のすべての通行可能タイルが4近傍で1つの連結成分になっているか返す。 */
+    /** 部屋内 [x0..x1] × [y0..y1] のすべての通行可能タイル（オブジェクト占有含む）が4近傍で1つの連結成分になっているか返す。 */
     private static boolean isRoomWalkableConnected(Floor floor, int x0, int y0, int x1, int y1) {
         int w = x1 - x0 + 1;
         int h = y1 - y0 + 1;
@@ -2474,7 +2605,7 @@ public class FloorGenerator {
         int startY = -1;
         for (int x = x0; x <= x1; x++) {
             for (int y = y0; y <= y1; y++) {
-                if (floor.inBounds(x, y) && floor.tiles[x][y].isWalkable()) {
+                if (floor.isWalkable(x, y)) {
                     totalWalkable++;
                     if (startX < 0) {
                         startX = x;
@@ -2509,7 +2640,7 @@ public class FloorGenerator {
                 if (visited[nx - x0][ny - y0]) {
                     continue;
                 }
-                if (!floor.inBounds(nx, ny) || !floor.tiles[nx][ny].isWalkable()) {
+                if (!floor.isWalkable(nx, ny)) {
                     continue;
                 }
                 visited[nx - x0][ny - y0] = true;
@@ -2520,4 +2651,5 @@ public class FloorGenerator {
         }
         return tail == totalWalkable;
     }
+
 }

@@ -14380,7 +14380,7 @@ public class MallScreen implements Screen, InputProcessor {
                 return 1.25f;
             case "toilet_bowl":
                 return 0.85f;
-            // ゲームセンター筐体3種（配置は第2弾）は筐体らしく1.15T。
+            // ゲームセンター筐体3種は筐体らしく1.15T。
             case "gamecenter_crane":
             case "gamecenter_medal":
             case "gamecenter_purikura":
@@ -14904,6 +14904,7 @@ public class MallScreen implements Screen, InputProcessor {
                 Floor.Tile south = targetFloor.tiles[x][wallY + 1];
                 if (south == Floor.Tile.WALL
                         || isTallWallFrontFurniture(south)
+                        || targetFloor.isBlockedByObject(x, wallY + 1)
                         || targetFloor.isInBossRoom(x, wallY + 1)
                         || targetFloor.isInBossExitRoom(x, wallY + 1)) {
                     continue;
