@@ -737,12 +737,30 @@ public class Floor {
         }
     }
 
+    private static final int[] DX_8 = {1, 1, 0, -1, -1, -1, 0, 1};
+    private static final int[] DY_8 = {1, 0, 1, 1, -1, 0, -1, -1};
+    private static final int[] DX_4 = {1, -1, 0, 0};
+    private static final int[] DY_4 = {0, 0, 1, -1};
+
     /**
      * スタート地点から歩いて到達できるタイルまでの距離（BFS、8方向）。
      * 斜め移動も1ターンでできるため、視界・到達可能性も8方向で数える。
      * 到達不能なタイルは -1。
      */
     public int[][] distancesFrom(int sx, int sy) {
+        return distancesFrom(sx, sy, DX_8, DY_8);
+    }
+
+    /**
+     * スタート地点から上下左右4方向のみで到達できるタイルまでの距離（BFS、4方向）。
+     * タップ操作では斜め移動できないため、壁の角抜けが必要なレイアウトを弾く
+     * フロア生成時の到達性検証で使用する（Issue #850）。到達不能なタイルは -1。
+     */
+    public int[][] distancesFrom4Dir(int sx, int sy) {
+        return distancesFrom(sx, sy, DX_4, DY_4);
+    }
+
+    private int[][] distancesFrom(int sx, int sy, int[] dx, int[] dy) {
         int[][] dist = new int[w][h];
         for (int x = 0; x < w; x++) {
             for (int y = 0; y < h; y++) {
@@ -755,11 +773,9 @@ public class Floor {
         ArrayDeque<int[]> queue = new ArrayDeque<int[]>();
         dist[sx][sy] = 0;
         queue.add(new int[]{sx, sy});
-        int[] dx = {1, 1, 0, -1, -1, -1, 0, 1};
-        int[] dy = {1, 0, 1, 1, -1, 0, -1, -1};
         while (!queue.isEmpty()) {
             int[] cur = queue.poll();
-            for (int i = 0; i < 8; i++) {
+            for (int i = 0; i < dx.length; i++) {
                 int nx = cur[0] + dx[i];
                 int ny = cur[1] + dy[i];
                 if (isWalkable(nx, ny) && dist[nx][ny] < 0) {

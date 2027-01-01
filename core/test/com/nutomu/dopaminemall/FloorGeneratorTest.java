@@ -73,4 +73,67 @@ public class FloorGeneratorTest {
             }
         }
     }
+
+    @Test
+    public void distancesFrom4DirRejectsDiagonalCornerCut() {
+        Floor floor = new Floor(FloorType.TENANT, 5, 5);
+        for (int x = 0; x < 5; x++) {
+            for (int y = 0; y < 5; y++) {
+                floor.tiles[x][y] = Floor.Tile.WALL;
+            }
+        }
+        // (1,1) と (2,2) が角だけで接する構造：8方向では到達可能だが4方向では到達不能
+        floor.tiles[1][1] = Floor.Tile.FLOOR;
+        floor.tiles[2][2] = Floor.Tile.FLOOR;
+
+        int[][] dist8 = floor.distancesFrom(1, 1);
+        int[][] dist4 = floor.distancesFrom4Dir(1, 1);
+        assertEquals(1, dist8[2][2]);
+        assertEquals(-1, dist4[2][2]);
+    }
+
+    @Test
+    public void issue850BossRoomReproductionSeedsAreReachableIn4Directions() {
+        int[] floors = {10, 10, 40};
+        long[] seeds = {10109750L, 10049912L, 40249462L};
+        for (int i = 0; i < floors.length; i++) {
+            Floor floor = FloorGenerator.generate(floors[i], seeds[i]);
+            assertNotNull(floor);
+            assertTrue("Boss room must exist on F" + floors[i] + " seed=" + seeds[i],
+                    floor.hasBossRoom);
+            assertAllWalkableReachable4Dir(floor, "F" + floors[i] + " seed=" + seeds[i]);
+        }
+    }
+
+    @Test
+    public void bossFloorsAcrossManySeedsAreReachableIn4Directions() {
+        int[] bossFloors = {10, 20, 30, 40, 50};
+        for (int i = 0; i < bossFloors.length; i++) {
+            int floorNum = bossFloors[i];
+            for (long s = 0; s < 20; s++) {
+                long seed = FloorGenerator.floorSeed(1000L + s * 37L, floorNum);
+                Floor floor = FloorGenerator.generate(floorNum, seed);
+                assertAllWalkableReachable4Dir(floor, "F" + floorNum + " seed=" + seed);
+            }
+        }
+    }
+
+    private static void assertAllWalkableReachable4Dir(Floor floor, String label) {
+        int[][] dist4 = floor.distancesFrom4Dir(floor.startX, floor.startY);
+        for (int x = 0; x < floor.w; x++) {
+            for (int y = 0; y < floor.h; y++) {
+                if (floor.isInBossExitRoom(x, y)) {
+                    continue;
+                }
+                if (floor.isWalkable(x, y)) {
+                    assertTrue(label + " tile (" + x + "," + y + ") must be 4-dir reachable",
+                            dist4[x][y] >= 0);
+                }
+            }
+        }
+        if (floor.hasBossRoom) {
+            assertTrue(label + " bossDoor must be 4-dir reachable",
+                    dist4[floor.bossDoorX][floor.bossDoorY] >= 0);
+        }
+    }
 }
