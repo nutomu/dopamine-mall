@@ -1465,6 +1465,116 @@ public class CombatEffectSystem {
     }
 
     /**
+     * Issue #821（第6段階）：床変化系スキル（{@link EnemySkill#SLIPPERY_TRAIL}／{@link EnemySkill#SLIPPERY_SPREAD}）の
+     * 視覚効果（床面の水光沢グロー＋繊細な波紋＋浮かび上がるきらめき粒）を発生させる。
+     * 既存のパーティクルプールのみを再利用し、ヒットストップや画面シェイクは入れない。
+     */
+    public void spawnFloorChangeEffect(float tx, float ty) {
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(
+                SkillEffectCatalog.profileOf(EnemySkill.SLIPPERY_TRAIL), this);
+        spawnFloorChangeEffect(tx, ty, plan);
+    }
+
+    /**
+     * {@link SkillEffectCatalog.EffectPlan} に従って床変化系スキルの視覚効果を発生させる。
+     *
+     * @param tx 変化した床タイルのX座標
+     * @param ty 変化した床タイルのY座標
+     * @param plan 演出軽減設定を反映済みの実行方針（{@code null} 時は本インスタンスの軽減設定を参照）
+     */
+    public void spawnFloorChangeEffect(float tx, float ty,
+                                       SkillEffectCatalog.EffectPlan plan) {
+        boolean reduced = plan != null ? plan.reducedEffects : reducedEffects;
+        float durationScale = plan != null ? plan.durationScale : (reduced ? 0.75f : 1.0f);
+
+        // 1. 床面の水光沢グロー（通常床から滑る床へ変わった瞬間の反射光）
+        PooledParticle glow = acquire();
+        if (glow != null) {
+            glow.kind = Kind.GLOW;
+            glow.statusKind = null;
+            glow.additive = true;
+            glow.x = tx;
+            glow.y = ty;
+            glow.vx = 0f;
+            glow.vy = 0f;
+            glow.gravity = 0f;
+            glow.drag = 0f;
+            glow.maxLife = glow.life = 0.24f * durationScale;
+            glow.sizeStart = 18f;
+            glow.sizeEnd = reduced ? 36f : 48f;
+            glow.angleDeg = 45f;
+            glow.angularVelDeg = 50f;
+            glow.r0 = 0.72f;
+            glow.g0 = 0.96f;
+            glow.b0 = 1.00f;
+            glow.r1 = 0.28f;
+            glow.g1 = 0.76f;
+            glow.b1 = 0.98f;
+            glow.alpha = reduced ? 0.24f : 0.40f;
+        }
+
+        // 2. 繊細な波紋リング（通常モードのみ。複数タイル同時拡散でも視界を塞がないサイズに抑える）
+        if (!reduced) {
+            PooledParticle ring = acquire();
+            if (ring != null) {
+                ring.kind = Kind.RING;
+                ring.statusKind = null;
+                ring.additive = true;
+                ring.x = tx;
+                ring.y = ty;
+                ring.vx = 0f;
+                ring.vy = 0f;
+                ring.gravity = 0f;
+                ring.drag = 0f;
+                ring.maxLife = ring.life = 0.28f * durationScale;
+                ring.sizeStart = 16f;
+                ring.sizeEnd = 74f;
+                ring.angleDeg = 0f;
+                ring.angularVelDeg = 0f;
+                ring.r0 = 0.68f;
+                ring.g0 = 0.95f;
+                ring.b0 = 1.00f;
+                ring.r1 = 0.24f;
+                ring.g1 = 0.74f;
+                ring.b1 = 0.96f;
+                ring.alpha = 0.38f;
+            }
+        }
+
+        // 3. 床からふわりと浮かぶきらめき粒（通常3個・演出軽減時は1個）
+        int shimmerCount = reduced ? 1 : 3;
+        for (int i = 0; i < shimmerCount; i++) {
+            PooledParticle mote = acquire();
+            if (mote == null) {
+                break;
+            }
+            mote.kind = Kind.GLOW;
+            mote.statusKind = null;
+            mote.additive = true;
+            double ang = (2.0 * Math.PI * i / shimmerCount) + (rng.nextFloat() - 0.5f) * 0.6;
+            float offsetR = shimmerCount == 1 ? 0.08f : (0.14f + rng.nextFloat() * 0.16f);
+            mote.x = tx + (float) Math.cos(ang) * offsetR;
+            mote.y = ty + (float) Math.sin(ang) * offsetR * 0.75f;
+            mote.vx = (rng.nextFloat() - 0.5f) * 0.22f;
+            mote.vy = -(0.45f + rng.nextFloat() * 0.30f);
+            mote.gravity = -0.35f;
+            mote.drag = 1.8f;
+            mote.maxLife = mote.life = (0.26f + i * 0.04f) * durationScale;
+            mote.sizeStart = reduced ? 6f : 8f;
+            mote.sizeEnd = 1.5f;
+            mote.angleDeg = 45f;
+            mote.angularVelDeg = 120f;
+            mote.r0 = 0.90f;
+            mote.g0 = 0.99f;
+            mote.b0 = 1.00f;
+            mote.r1 = 0.40f;
+            mote.g1 = 0.86f;
+            mote.b1 = 1.00f;
+            mote.alpha = reduced ? 0.55f : 0.85f;
+        }
+    }
+
+    /**
      * アクティブな全パーティクルを {@code whitePixel} を用いて既存 {@link SpriteBatch} 内で一括描画する。
      * 通常アルファパス → 加算ブレンドパスの最大2パスにまとめ、終了時に標準ブレンドへ復元する。
      */

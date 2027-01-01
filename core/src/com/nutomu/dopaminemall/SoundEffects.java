@@ -120,6 +120,26 @@ public class SoundEffects {
     }
 
     /**
+     * 床変化系スキル（滑る床の生成・拡散）用の効果音を鳴らす（Issue #821 第6段階）。
+     * 専用の床変化SEが追加されるまでは、既存の滑る床SEを高めピッチ・控えめ音量で代用し、
+     * プレイヤーが滑ったときの標準音と聴き分けられるようにしつつ単一箇所で差し替え可能にする。
+     *
+     * @param spread 十字拡散（{@link EnemySkill#SLIPPERY_SPREAD}）の場合は {@code true}
+     */
+    public void playSkillFloorChange(boolean spread) {
+        if (spread) {
+            play(Se.SLIPPERY, 0.65f, 1.25f);
+        } else {
+            play(Se.SLIPPERY, 0.52f, 1.38f);
+        }
+    }
+
+    /** 単一タイルの床変化系スキル用効果音を鳴らす。 */
+    public void playSkillFloorChange() {
+        playSkillFloorChange(false);
+    }
+
+    /**
      * 状態異常付与の結果演出用SEを鳴らす（Issue #821 第3段階）。
      * 専用の状態異常SEが追加されるまでは、既存SEの音色・ピッチ違いで状態種別を聴き分けられるようにし、
      * 後から単一箇所で差し替え可能にする。
