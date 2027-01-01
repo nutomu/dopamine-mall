@@ -7610,6 +7610,7 @@ public class MallScreen implements Screen, InputProcessor {
                     int heal = Math.min(e.maxHp - e.hp, Math.max(1, damage / 2));
                     e.hp += heal;
                     if (enemyVisible(e)) {
+                        triggerDrainEffect(combatEffects, sfx, e.centerX(), e.centerY(), playerX, playerY);
                         setMessage(Localization.t("msg.enemy_life_drain", e.label(), heal));
                     }
                     recordEvent("enemy_life_drain");
@@ -8782,6 +8783,25 @@ public class MallScreen implements Screen, InputProcessor {
             } else {
                 sfx.playSkillGaze();
             }
+        }
+        return plan;
+    }
+
+    /**
+     * Issue #821（第5段階）：吸収・回復系スキル（{@link EnemySkill#LIFE_DRAIN}）の
+     * 視覚効果（対象から発動者への吸収粒＋発動者のHP回復演出）とSEを
+     * {@link SkillEffectCatalog} の計画に従って再生する。
+     */
+    static SkillEffectCatalog.EffectPlan triggerDrainEffect(
+            CombatEffectSystem effects, SoundEffects sfx,
+            float sx, float sy, float tx, float ty) {
+        SkillEffectCatalog.Profile profile = SkillEffectCatalog.profileOf(EnemySkill.LIFE_DRAIN);
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, effects);
+        if (effects != null) {
+            effects.spawnDrainEffect(sx, sy, tx, ty, plan);
+        }
+        if (sfx != null && plan != null && plan.playSound) {
+            sfx.playSkillDrain();
         }
         return plan;
     }
