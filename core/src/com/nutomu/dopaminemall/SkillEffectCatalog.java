@@ -76,6 +76,10 @@ public final class SkillEffectCatalog {
         SLOW,
         /** 混乱／魅了（桃・黄＋渦／星・ハート系アイコン）。 */
         CONFUSION,
+        /** 睡眠（青＋Z字アイコン）。 */
+        SLEEP,
+        /** 倍速（シアン＋上向き二重矢印アイコン）。 */
+        HASTE,
         /** DP減少（数値ポップは出さず、色・小アイコン・SEで表現）。 */
         DP_DRAIN,
         /** アイテム盗難（盗まれた瞬間の小アイコン）。 */
@@ -177,6 +181,8 @@ public final class SkillEffectCatalog {
 
     private static final Profile[] ENEMY_PROFILES = buildEnemyProfiles();
     private static final Profile[] PLAYER_PROFILES = buildPlayerProfiles();
+    private static final ResultEffect[] STATUS_RESULTS = buildStatusResults();
+    private static final Profile[] STATUS_PROFILES = buildStatusProfiles();
 
     private static Profile[] buildEnemyProfiles() {
         Profile[] table = new Profile[EnemySkill.values().length];
@@ -264,6 +270,27 @@ public final class SkillEffectCatalog {
         return table;
     }
 
+    private static ResultEffect[] buildStatusResults() {
+        ResultEffect[] table = new ResultEffect[StatusEffect.Kind.values().length];
+        table[StatusEffect.Kind.SLEEP.ordinal()] = ResultEffect.SLEEP;
+        table[StatusEffect.Kind.PARALYSIS.ordinal()] = ResultEffect.PARALYSIS;
+        table[StatusEffect.Kind.CONFUSION.ordinal()] = ResultEffect.CONFUSION;
+        table[StatusEffect.Kind.POISON.ordinal()] = ResultEffect.POISON;
+        table[StatusEffect.Kind.HASTE.ordinal()] = ResultEffect.HASTE;
+        table[StatusEffect.Kind.SLOW.ordinal()] = ResultEffect.SLOW;
+        return table;
+    }
+
+    private static Profile[] buildStatusProfiles() {
+        StatusEffect.Kind[] kinds = StatusEffect.Kind.values();
+        Profile[] table = new Profile[kinds.length];
+        for (int i = 0; i < kinds.length; i++) {
+            table[i] = new Profile(TriggerCategory.NONE, TriggerVariant.DEFAULT, false,
+                    STATUS_RESULTS[i]);
+        }
+        return table;
+    }
+
     /** 敵スキルの2層演出プロファイルを返す（割り当てゼロ）。 */
     public static Profile profileOf(EnemySkill skill) {
         if (skill == null) {
@@ -302,9 +329,30 @@ public final class SkillEffectCatalog {
         return new EffectPlan(profile, reducedEffects);
     }
 
+    /** 状態異常に対応する結果演出種別を返す（割り当てゼロ）。 */
+    public static ResultEffect resultEffectOf(StatusEffect.Kind kind) {
+        if (kind == null) {
+            return null;
+        }
+        return STATUS_RESULTS[kind.ordinal()];
+    }
+
+    /** 状態異常の結果演出プロファイルを返す（割り当てゼロ）。 */
+    public static Profile profileOf(StatusEffect.Kind kind) {
+        if (kind == null) {
+            return null;
+        }
+        return STATUS_PROFILES[kind.ordinal()];
+    }
+
     /** {@link CombatEffectSystem} の演出軽減設定を参照して実行方針を作成する。 */
     public static EffectPlan resolve(Profile profile, CombatEffectSystem combatEffects) {
         boolean reduced = combatEffects != null && combatEffects.isReducedEffects();
         return resolve(profile, reduced);
+    }
+
+    /** 状態異常の結果演出に対する実行方針を作成する。 */
+    public static EffectPlan resolveStatus(StatusEffect.Kind kind, CombatEffectSystem combatEffects) {
+        return resolve(profileOf(kind), combatEffects);
     }
 }
