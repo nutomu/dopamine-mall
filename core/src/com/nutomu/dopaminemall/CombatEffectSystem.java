@@ -71,7 +71,9 @@ public class CombatEffectSystem {
         /** 対象の頭上に浮かぶ状態異常アイコン（通常アルファ・色＋形状で区別、Issue #821）。 */
         STATUS_ICON,
         /** 始点(x, y)から終点(endX, endY)を結ぶ直線ビーム／落雷柱（加算ブレンド、Issue #821）。 */
-        BEAM
+        BEAM,
+        /** 盗み・割引シール等の瞬間結果アイコン（通常アルファ・色＋形状で区別、Issue #821）。 */
+        MARK_ICON
     }
 
     /** プール内で再利用するパーティクル要素（プレイ中 new しない）。 */
@@ -100,6 +102,8 @@ public class CombatEffectSystem {
         float alpha;
         /** {@link Kind#STATUS_ICON} 描画時に使用する状態異常種別。 */
         StatusEffect.Kind statusKind;
+        /** {@link Kind#MARK_ICON} 描画時に使用する結果演出種別（盗み・割引シール等、Issue #821）。 */
+        SkillEffectCatalog.ResultEffect resultKind;
     }
 
     private final PooledParticle[] pool;
@@ -1575,6 +1579,265 @@ public class CombatEffectSystem {
     }
 
     /**
+     * Issue #821（第7段階）：盗み・付与系の盗難瞬間演出（{@link EnemySkill#STEAL_AND_FLEE}／
+     * {@link EnemySkill#STEAL_AND_FLEE_ENHANCED}）を発生させる。
+     * 既存の「盗む→高速逃走」の動きを活かし、盗まれた瞬間の小アイコン（バッグ形状）＋金色の軌跡粒で
+     * 何が起きたかを即座に視認させる。ヒットストップや画面シェイクは入れない。
+     */
+    public void spawnStealEffect(float px, float py, float thiefX, float thiefY) {
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(
+                SkillEffectCatalog.profileOf(EnemySkill.STEAL_AND_FLEE), this);
+        spawnStealEffect(px, py, thiefX, thiefY, plan);
+    }
+
+    /**
+     * {@link SkillEffectCatalog.EffectPlan} に従って盗難瞬間演出を発生させる。
+     *
+     * @param px 盗まれた対象（主人公）のタイルX座標
+     * @param py 盗まれた対象（主人公）のタイルY座標
+     * @param thiefX 盗んだ敵のタイルX座標
+     * @param thiefY 盗んだ敵のタイルY座標
+     * @param plan 演出軽減設定を反映済みの実行方針（{@code null} 時は本インスタンスの軽減設定を参照）
+     */
+    public void spawnStealEffect(float px, float py, float thiefX, float thiefY,
+                                 SkillEffectCatalog.EffectPlan plan) {
+        boolean reduced = plan != null ? plan.reducedEffects : reducedEffects;
+        float durationScale = plan != null ? plan.durationScale : (reduced ? 0.75f : 1.0f);
+        boolean showIcon = plan != null ? plan.showResultIcon : true;
+
+        // 1. 盗まれた瞬間のバッグアイコン（主人公→敵へ弧を描いて飛び、軽減モードでも維持する）
+        if (showIcon) {
+            PooledParticle icon = acquire();
+            if (icon != null) {
+                float life = 0.40f * durationScale;
+                float startY = py - 0.30f;
+                float endY = thiefY - 0.45f;
+                icon.kind = Kind.MARK_ICON;
+                icon.resultKind = SkillEffectCatalog.ResultEffect.ITEM_TAKEN;
+                icon.additive = false;
+                icon.x = px;
+                icon.y = startY;
+                icon.vx = life > 0.001f ? (thiefX - px) / life : 0f;
+                icon.vy = (life > 0.001f ? (endY - startY) / life : 0f) - 0.45f;
+                icon.gravity = 2.2f;
+                icon.drag = 0f;
+                icon.maxLife = icon.life = life;
+                icon.sizeStart = 20f;
+                icon.sizeEnd = 24f;
+                icon.angleDeg = 0f;
+                icon.angularVelDeg = 0f;
+                icon.r0 = 1.00f;
+                icon.g0 = 0.86f;
+                icon.b0 = 0.30f;
+                icon.r1 = 0.98f;
+                icon.g1 = 0.62f;
+                icon.b1 = 0.16f;
+                icon.alpha = 0.96f;
+            }
+        }
+
+        // 2. 主人公側の奪取フラッシュ（被弾の赤と区別しやすい金色グロー）
+        PooledParticle glow = acquire();
+        if (glow != null) {
+            glow.kind = Kind.GLOW;
+            glow.additive = true;
+            glow.x = px;
+            glow.y = py;
+            glow.vx = 0f;
+            glow.vy = 0f;
+            glow.gravity = 0f;
+            glow.drag = 0f;
+            glow.maxLife = glow.life = 0.22f * durationScale;
+            glow.sizeStart = 18f;
+            glow.sizeEnd = reduced ? 36f : 50f;
+            glow.angleDeg = 45f;
+            glow.angularVelDeg = 70f;
+            glow.r0 = 1.00f;
+            glow.g0 = 0.88f;
+            glow.b0 = 0.36f;
+            glow.r1 = 0.96f;
+            glow.g1 = 0.58f;
+            glow.b1 = 0.14f;
+            glow.alpha = reduced ? 0.28f : 0.46f;
+        }
+
+        // 3. 主人公→敵方向へ流れる盗取スパーク（通常4 / 軽減2）
+        float dx = thiefX - px;
+        float dy = thiefY - py;
+        float dist = (float) Math.sqrt(dx * dx + dy * dy);
+        float dirX = dist > 0.001f ? dx / dist : 1f;
+        float dirY = dist > 0.001f ? dy / dist : 0f;
+        float perpX = -dirY;
+        float perpY = dirX;
+        int sparkCount = reduced ? 2 : 4;
+        for (int i = 0; i < sparkCount; i++) {
+            PooledParticle sp = acquire();
+            if (sp == null) {
+                break;
+            }
+            float frac = sparkCount > 1 ? ((float) i / (sparkCount - 1) - 0.5f) : 0f;
+            float life = (0.22f + i * 0.03f) * durationScale;
+            float speed = Math.max(2.2f, dist / Math.max(0.15f, life));
+            sp.kind = Kind.SPARK;
+            sp.additive = true;
+            sp.x = px + perpX * frac * 0.22f;
+            sp.y = py + perpY * frac * 0.22f;
+            sp.vx = dirX * speed + perpX * frac * 0.8f;
+            sp.vy = dirY * speed + perpY * frac * 0.8f;
+            sp.gravity = 0f;
+            sp.drag = 2.0f;
+            sp.maxLife = sp.life = life;
+            sp.sizeStart = reduced ? 6f : 8f;
+            sp.sizeEnd = 1.5f;
+            sp.angleDeg = 0f;
+            sp.angularVelDeg = 0f;
+            sp.r0 = 1.00f;
+            sp.g0 = 0.90f;
+            sp.b0 = 0.42f;
+            sp.r1 = 0.96f;
+            sp.g1 = 0.56f;
+            sp.b1 = 0.14f;
+            sp.alpha = reduced ? 0.55f : 0.86f;
+        }
+    }
+
+    /**
+     * Issue #821（第7段階）：盗み・付与系の割引シール貼付演出（{@link EnemySkill#DISCOUNT_STICKER}）を発生させる。
+     * 対象の頭上に割引タグアイコンが貼り付くアニメーションと衝撃波紋・火花を再生する。
+     * ヒットストップや画面シェイクは入れない。
+     */
+    public void spawnStickerEffect(float tx, float ty) {
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(
+                SkillEffectCatalog.profileOf(EnemySkill.DISCOUNT_STICKER), this);
+        spawnStickerEffect(tx, ty, plan);
+    }
+
+    /**
+     * {@link SkillEffectCatalog.EffectPlan} に従って割引シール貼付演出を発生させる。
+     *
+     * @param tx 貼付対象（主人公）のタイルX座標
+     * @param ty 貼付対象（主人公）のタイルY座標
+     * @param plan 演出軽減設定を反映済みの実行方針（{@code null} 時は本インスタンスの軽減設定を参照）
+     */
+    public void spawnStickerEffect(float tx, float ty,
+                                   SkillEffectCatalog.EffectPlan plan) {
+        boolean reduced = plan != null ? plan.reducedEffects : reducedEffects;
+        float durationScale = plan != null ? plan.durationScale : (reduced ? 0.75f : 1.0f);
+        boolean showIcon = plan != null ? plan.showResultIcon : true;
+
+        // 1. 割引シールタグアイコン（拡大状態からペタッと定着するスタンプ演出、軽減モードでも維持）
+        if (showIcon) {
+            PooledParticle icon = acquire();
+            if (icon != null) {
+                icon.kind = Kind.MARK_ICON;
+                icon.resultKind = SkillEffectCatalog.ResultEffect.STICKER_APPLIED;
+                icon.additive = false;
+                icon.x = tx;
+                icon.y = ty - 0.44f;
+                icon.vx = 0f;
+                icon.vy = -0.18f;
+                icon.gravity = 0f;
+                icon.drag = 2.8f;
+                icon.maxLife = icon.life = 0.44f * durationScale;
+                icon.sizeStart = 32f;
+                icon.sizeEnd = 24f;
+                icon.angleDeg = -14f;
+                icon.angularVelDeg = 18f;
+                icon.r0 = 1.00f;
+                icon.g0 = 0.34f;
+                icon.b0 = 0.24f;
+                icon.r1 = 1.00f;
+                icon.g1 = 0.72f;
+                icon.b1 = 0.20f;
+                icon.alpha = 0.96f;
+            }
+        }
+
+        // 2. 貼付時の赤橙グロー
+        PooledParticle glow = acquire();
+        if (glow != null) {
+            glow.kind = Kind.GLOW;
+            glow.additive = true;
+            glow.x = tx;
+            glow.y = ty;
+            glow.vx = 0f;
+            glow.vy = 0f;
+            glow.gravity = 0f;
+            glow.drag = 0f;
+            glow.maxLife = glow.life = 0.24f * durationScale;
+            glow.sizeStart = 20f;
+            glow.sizeEnd = reduced ? 38f : 54f;
+            glow.angleDeg = 0f;
+            glow.angularVelDeg = 60f;
+            glow.r0 = 1.00f;
+            glow.g0 = 0.48f;
+            glow.b0 = 0.22f;
+            glow.r1 = 0.96f;
+            glow.g1 = 0.20f;
+            glow.b1 = 0.16f;
+            glow.alpha = reduced ? 0.30f : 0.48f;
+        }
+
+        // 3. 貼付リング（通常モードのみ）
+        if (!reduced) {
+            PooledParticle ring = acquire();
+            if (ring != null) {
+                ring.kind = Kind.RING;
+                ring.additive = true;
+                ring.x = tx;
+                ring.y = ty;
+                ring.vx = 0f;
+                ring.vy = 0f;
+                ring.gravity = 0f;
+                ring.drag = 0f;
+                ring.maxLife = ring.life = 0.26f * durationScale;
+                ring.sizeStart = 20f;
+                ring.sizeEnd = 78f;
+                ring.angleDeg = 0f;
+                ring.angularVelDeg = 0f;
+                ring.r0 = 1.00f;
+                ring.g0 = 0.56f;
+                ring.b0 = 0.22f;
+                ring.r1 = 0.96f;
+                ring.g1 = 0.22f;
+                ring.b1 = 0.18f;
+                ring.alpha = 0.44f;
+            }
+        }
+
+        // 4. 貼付の弾け火花（通常4 / 軽減2）
+        int sparkCount = reduced ? 2 : 4;
+        for (int i = 0; i < sparkCount; i++) {
+            PooledParticle sp = acquire();
+            if (sp == null) {
+                break;
+            }
+            double ang = (2.0 * Math.PI * i / sparkCount) + Math.PI * 0.25;
+            float speed = 2.0f + rng.nextFloat() * 1.2f;
+            sp.kind = Kind.SPARK;
+            sp.additive = true;
+            sp.x = tx + (float) Math.cos(ang) * 0.12f;
+            sp.y = ty + (float) Math.sin(ang) * 0.12f;
+            sp.vx = (float) Math.cos(ang) * speed;
+            sp.vy = (float) Math.sin(ang) * speed;
+            sp.gravity = 0f;
+            sp.drag = 3.6f;
+            sp.maxLife = sp.life = (0.20f + i * 0.03f) * durationScale;
+            sp.sizeStart = reduced ? 6f : 8f;
+            sp.sizeEnd = 1.5f;
+            sp.angleDeg = 0f;
+            sp.angularVelDeg = 0f;
+            sp.r0 = 1.00f;
+            sp.g0 = 0.86f;
+            sp.b0 = 0.28f;
+            sp.r1 = 0.98f;
+            sp.g1 = 0.26f;
+            sp.b1 = 0.18f;
+            sp.alpha = reduced ? 0.55f : 0.86f;
+        }
+    }
+
+    /**
      * アクティブな全パーティクルを {@code whitePixel} を用いて既存 {@link SpriteBatch} 内で一括描画する。
      * 通常アルファパス → 加算ブレンドパスの最大2パスにまとめ、終了時に標準ブレンドへ復元する。
      */
@@ -1642,6 +1905,10 @@ public class CombatEffectSystem {
 
         if (p.kind == Kind.STATUS_ICON) {
             drawStatusIcon(batch, whitePixel, wx, wy, size, p.statusKind, p.angleDeg, r, g, b, a);
+            return;
+        }
+        if (p.kind == Kind.MARK_ICON) {
+            drawMarkIcon(batch, whitePixel, wx, wy, size, p.resultKind, p.angleDeg, r, g, b, a);
             return;
         }
         if (p.kind == Kind.BEAM) {
@@ -1809,6 +2076,78 @@ public class CombatEffectSystem {
         }
     }
 
+    /**
+     * 盗み・割引シール等の瞬間結果アイコンを {@code whitePixel} のみで描画する（ゼロGC・GWT互換）。
+     * {@link #drawStatusIcon} と同じ暗色八角プレートを敷き、明暗どちらの床でも判読できるようにする。
+     */
+    private void drawMarkIcon(SpriteBatch batch, Texture whitePixel,
+                              float wx, float wy, float size,
+                              SkillEffectCatalog.ResultEffect resultKind, float angleDeg,
+                              float r, float g, float b, float a) {
+        if (resultKind == null) {
+            return;
+        }
+        // 背景の丸み暗色プレート（2枚の45度ずらし矩形で八角形プレートを構成）
+        float bgSize = size * 1.16f;
+        batch.setColor(0.06f, 0.06f, 0.11f, a * 0.74f);
+        batch.draw(whitePixel, wx - bgSize * 0.5f, wy - bgSize * 0.5f,
+                bgSize * 0.5f, bgSize * 0.5f, bgSize, bgSize,
+                1f, 1f, 0f, 0, 0, 1, 1, false, false);
+        batch.draw(whitePixel, wx - bgSize * 0.5f, wy - bgSize * 0.5f,
+                bgSize * 0.5f, bgSize * 0.5f, bgSize, bgSize,
+                1f, 1f, 45f, 0, 0, 1, 1, false, false);
+
+        float thick = Math.max(2.0f, size * 0.12f);
+        if (resultKind == SkillEffectCatalog.ResultEffect.ITEM_TAKEN) {
+            // 盗難：持ち手付きショッピングバッグ形状
+            float bagW = size * 0.58f;
+            float bagH = size * 0.48f;
+            float bagY = wy - size * 0.08f;
+            batch.setColor(r, g, b, a);
+            batch.draw(whitePixel, wx - bagW * 0.5f, bagY - bagH * 0.5f,
+                    bagW * 0.5f, bagH * 0.5f, bagW, bagH,
+                    1f, 1f, angleDeg, 0, 0, 1, 1, false, false);
+            // 持ち手アーチ（左縦・上横・右縦）
+            float handleHalfW = size * 0.16f;
+            float handleBaseY = bagY + bagH * 0.46f;
+            float handleTopY = handleBaseY + size * 0.22f;
+            drawSegment(batch, whitePixel,
+                    wx - handleHalfW, handleBaseY,
+                    wx - handleHalfW, handleTopY, thick);
+            drawSegment(batch, whitePixel,
+                    wx - handleHalfW, handleTopY,
+                    wx + handleHalfW, handleTopY, thick);
+            drawSegment(batch, whitePixel,
+                    wx + handleHalfW, handleTopY,
+                    wx + handleHalfW, handleBaseY, thick);
+            // バッグ中央の明るいハイライト帯
+            batch.setColor(1.0f, 0.96f, 0.80f, a * 0.85f);
+            float stripeW = bagW * 0.72f;
+            float stripeH = Math.max(1.8f, size * 0.09f);
+            batch.draw(whitePixel, wx - stripeW * 0.5f, bagY - stripeH * 0.5f,
+                    stripeW * 0.5f, stripeH * 0.5f, stripeW, stripeH,
+                    1f, 1f, angleDeg, 0, 0, 1, 1, false, false);
+        } else if (resultKind == SkillEffectCatalog.ResultEffect.STICKER_APPLIED) {
+            // 割引シール：斜めラベル＋タグ穴＋黄色の割引スラッシュ（%）
+            float tagW = size * 0.72f;
+            float tagH = size * 0.48f;
+            batch.setColor(r, g, b, a);
+            batch.draw(whitePixel, wx - tagW * 0.5f, wy - tagH * 0.5f,
+                    tagW * 0.5f, tagH * 0.5f, tagW, tagH,
+                    1f, 1f, angleDeg, 0, 0, 1, 1, false, false);
+            // 値札左側のタグ穴
+            batch.setColor(0.10f, 0.06f, 0.08f, a * 0.88f);
+            drawDot(batch, whitePixel, wx - size * 0.22f, wy + size * 0.04f, size * 0.11f, angleDeg);
+            // 値札中央〜右側の黄色「%」割引マーク（斜線＋上下ドット）
+            batch.setColor(1.00f, 0.95f, 0.36f, a);
+            drawSegment(batch, whitePixel,
+                    wx - size * 0.04f, wy - size * 0.14f,
+                    wx + size * 0.22f, wy + size * 0.14f, thick);
+            drawDot(batch, whitePixel, wx + size * 0.00f, wy + size * 0.11f, size * 0.10f, 45f);
+            drawDot(batch, whitePixel, wx + size * 0.18f, wy - size * 0.11f, size * 0.10f, 45f);
+        }
+    }
+
     private void drawDot(SpriteBatch batch, Texture whitePixel,
                          float cx, float cy, float sz, float rotDeg) {
         batch.draw(whitePixel, cx - sz * 0.5f, cy - sz * 0.5f,
@@ -1866,6 +2205,8 @@ public class CombatEffectSystem {
             PooledParticle p = pool[i];
             if (!p.active) {
                 p.active = true;
+                p.statusKind = null;
+                p.resultKind = null;
                 activeCount++;
                 totalSpawned++;
                 if (activeCount > peakActiveCount) {
