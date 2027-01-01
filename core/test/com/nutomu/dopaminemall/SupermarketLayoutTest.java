@@ -6,7 +6,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * スーパーフロアの商品棚島配置（Issue #827 Phase 2：横島・縦島混在）の回帰テスト。
+ * スーパーフロアの商品棚島配置（Issue #827 Phase 2：横島・縦島混在）と
+ * 専用オブジェクト（エンドキャップ・冷蔵ケース・青果平台）配置の回帰テスト。
  */
 public class SupermarketLayoutTest {
 
@@ -67,6 +68,61 @@ public class SupermarketLayoutTest {
                 // 南側のレジ列風カウンターが配置されていること。
                 assertTrue("supermarket should have south register counters (got "
                         + southCounterCount + ", seed=" + seed + ")", southCounterCount >= 6);
+                // 縦方向の棚島も混ざっていること（長さ5以上の縦連続）。
+                for (int x = 1; x < floor.w - 1; x++) {
+                    int run = 0;
+                    for (int y = 1; y < floor.h - 1; y++) {
+                        if (floor.tiles[x][y] == Floor.Tile.SHELF) {
+                            run++;
+                            if (run > maxVerticalRun) {
+                                maxVerticalRun = run;
+                            }
+                        } else {
+                            run = 0;
+                        }
+                    }
+                }
+                assertTrue("supermarket should have vertical shelf island >= 5 tiles (got "
+                        + maxVerticalRun + ", seed=" + seed + ")", maxVerticalRun >= 5);
+                // 専用オブジェクトが配置され、ドア・スタート・階段を塞がないこと。
+                int endcaps = 0;
+                int fridges = 0;
+                int produces = 0;
+                for (Floor.SpanningSprite s : floor.spanningSprites) {
+                    assertFalse("game-center cabinets are not placed in phase 1",
+                            s.spriteKey.startsWith("gamecenter_"));
+                    for (int tx = s.x; tx < s.x + s.tileW; tx++) {
+                        assertFalse("object must not cover a door", floor.doors[tx][s.y]);
+                        assertFalse("object must not cover start",
+                                tx == floor.startX && s.y == floor.startY);
+                        assertFalse("object must not cover escalator",
+                                tx == floor.escX && s.y == floor.escY);
+                        assertFalse("object must not cover stair",
+                                tx == floor.stairX && s.y == floor.stairY);
+                    }
+                    if (s.spriteKey.equals("supermarket_endcap")) {
+                        endcaps++;
+                        // 島端であること（隣接マスのいずれかに棚が残っている）。
+                        boolean nextToShelf =
+                                floor.tiles[s.x - 1][s.y] == Floor.Tile.SHELF
+                                || floor.tiles[s.x + 1][s.y] == Floor.Tile.SHELF
+                                || floor.tiles[s.x][s.y - 1] == Floor.Tile.SHELF;
+                        assertTrue("endcap should sit at a shelf island end", nextToShelf);
+                    } else if (s.spriteKey.equals("supermarket_fridge")) {
+                        fridges++;
+                        assertTrue("fridge should be along the north wall", s.y == 1);
+                    } else if (s.spriteKey.equals("supermarket_produce")) {
+                        produces++;
+                        assertTrue("produce should be in the north fresh corner", s.y == 2);
+                        assertTrue("produce should span 2 tiles", s.tileW == 2);
+                    }
+                }
+                assertTrue("supermarket should have endcaps (got " + endcaps
+                        + ", seed=" + seed + ")", endcaps >= 3);
+                assertTrue("supermarket should have fridges (got " + fridges
+                        + ", seed=" + seed + ")", fridges >= 1);
+                assertTrue("supermarket should have produce tables (got " + produces
+                        + ", seed=" + seed + ")", produces >= 2);
             }
         }
         assertTrue("expected to test multiple supermarket floors (checked=" + checked + ")",

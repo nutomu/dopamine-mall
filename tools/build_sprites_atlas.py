@@ -124,6 +124,15 @@ WORLD_REGIONS = [
     "bookstore_shelf",
     "bookstore_table",
     "bookstore_magazine",
+    # Supermarket / toilet / game-center spanning objects (Hana, 2027-01-01)
+    "supermarket_endcap",
+    "supermarket_fridge",
+    "supermarket_produce",
+    "toilet_bowl",
+    "toilet_sink",
+    "gamecenter_crane",
+    "gamecenter_medal",
+    "gamecenter_purikura",
     # Effects
     "fog",
     "slash",

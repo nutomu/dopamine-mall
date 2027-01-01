@@ -14368,6 +14368,23 @@ public class MallScreen implements Screen, InputProcessor {
             case "cafe_table":
             case "bookstore_table":
                 return 0.80f;
+            // スーパー棚系（エンドキャップ・冷蔵ケース）は棚系と同じ1.05T。
+            case "supermarket_endcap":
+            case "supermarket_fridge":
+                return 1.05f;
+            // 青果平台（2タイル）はショーケースと同じ0.95T。
+            case "supermarket_produce":
+                return 0.95f;
+            // 洗面台（鏡付き）は試着室カーテンと同じ1.25T、便器は0.85T。
+            case "toilet_sink":
+                return 1.25f;
+            case "toilet_bowl":
+                return 0.85f;
+            // ゲームセンター筐体3種（配置は第2弾）は筐体らしく1.15T。
+            case "gamecenter_crane":
+            case "gamecenter_medal":
+            case "gamecenter_purikura":
+                return 1.15f;
             default:
                 return 0f;
         }
