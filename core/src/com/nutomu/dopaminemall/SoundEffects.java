@@ -40,7 +40,7 @@ public class SoundEffects {
         WARP("se1408_warp.ogg", 1.30f),
         WALL_HIT("se1508_wall_hit.ogg", 1.04f),
         DOPAMINE_WARNING("se1601_dopamine_warning.ogg", 0.77f),
-        GAME_OVER("se1701_game_over.ogg", 1.08f),
+        GAME_OVER("se1736_game_over.ogg", 1.17f),
         BOSS_APPEAR("se1801_boss_appear.ogg", 0.60f);
 
         final String fileName;
