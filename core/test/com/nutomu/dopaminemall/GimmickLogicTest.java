@@ -384,4 +384,88 @@ public class GimmickLogicTest {
         assertFalse("Unlocked boss exit door must block cart push",
                 GimmickLogic.canPushCart(f, cartNearExit, 1, 0, 1, 4, null));
     }
+
+    @Test
+    public void switchItemTileExcludesBossEntranceAndExitDoorsAndFallsBackToNull() {
+        Floor f = makeOpenFloor(8, 8);
+        // 主人公 (4,4) の周囲8マスを壁で埋め、未封鎖ボス入口ドア (5,4) と開放後奥扉 (4,5) だけ床にする
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx != 0 || dy != 0) {
+                    f.tiles[4 + dx][4 + dy] = Floor.Tile.WALL;
+                }
+            }
+        }
+        f.tiles[5][4] = Floor.Tile.FLOOR;
+        f.tiles[4][5] = Floor.Tile.FLOOR;
+        f.hasBossRoom = true;
+        f.bossDoorX = 5;
+        f.bossDoorY = 4;
+        f.bossEntranceSealed = false;
+        f.hasBossExitRoom = true;
+        f.bossExitDoorX = 4;
+        f.bossExitDoorY = 5;
+        f.bossExitDoorLocked = false;
+
+        // 候補がボス入口ドア・奥扉のみの場合は null（呼び出し側で主人公足元へフォールバック）
+        assertNull("Boss entrance and exit doors must be excluded from switchItemTile",
+                GimmickLogic.switchItemTile(
+                        f, 4, 4, Collections.<Enemy>emptyList(), Collections.<Item>emptyList(), null, new Random(1L)));
+
+        // 封鎖・施錠状態でも変わらず null
+        f.bossEntranceSealed = true;
+        f.bossExitDoorLocked = true;
+        assertNull("Sealed/locked boss doors must also be excluded from switchItemTile",
+                GimmickLogic.switchItemTile(
+                        f, 4, 4, Collections.<Enemy>emptyList(), Collections.<Item>emptyList(), null, new Random(1L)));
+
+        // 通常床 (3,4) を1マス開けると、未封鎖状態でも必ずその通常床だけが選ばれる
+        f.bossEntranceSealed = false;
+        f.bossExitDoorLocked = false;
+        f.tiles[3][4] = Floor.Tile.FLOOR;
+        for (int seed = 0; seed < 20; seed++) {
+            int[] pos = GimmickLogic.switchItemTile(
+                    f, 4, 4, Collections.<Enemy>emptyList(), Collections.<Item>emptyList(), null, new Random(seed));
+            assertNotNull(pos);
+            assertEquals(3, pos[0]);
+            assertEquals(4, pos[1]);
+        }
+    }
+
+    @Test
+    public void switchMonsterHouseSpawnTilesExcludesBossEntranceAndExitDoorsAndReturnsEmptyFallback() {
+        Floor f = makeOpenFloor(10, 10);
+        // 廊下（roomId == -1）で主人公 (5,5) 中心の 5x5 (3..7, 3..7) を壁で埋める
+        for (int x = 3; x <= 7; x++) {
+            for (int y = 3; y <= 7; y++) {
+                if (x != 5 || y != 5) {
+                    f.tiles[x][y] = Floor.Tile.WALL;
+                }
+            }
+        }
+        // 非隣接マス (7,5) を未封鎖ボス入口ドア、(5,7) を開放後ボス奥扉にする
+        f.tiles[7][5] = Floor.Tile.FLOOR;
+        f.tiles[5][7] = Floor.Tile.FLOOR;
+        f.hasBossRoom = true;
+        f.bossDoorX = 7;
+        f.bossDoorY = 5;
+        f.bossEntranceSealed = false;
+        f.hasBossExitRoom = true;
+        f.bossExitDoorX = 5;
+        f.bossExitDoorY = 7;
+        f.bossExitDoorLocked = false;
+
+        int[] bounds = GimmickLogic.switchMonsterHouseBounds(f, 5, 5);
+        List<int[]> onlyDoors = GimmickLogic.switchMonsterHouseSpawnTiles(
+                f, 5, 5, bounds, Collections.<Enemy>emptyList(), null);
+        assertTrue("When only boss doors remain, spawn tile list must be empty", onlyDoors.isEmpty());
+
+        // 非隣接の通常床 (3,5) を1マス開けると、その通常床だけが候補に入る
+        f.tiles[3][5] = Floor.Tile.FLOOR;
+        List<int[]> withNormal = GimmickLogic.switchMonsterHouseSpawnTiles(
+                f, 5, 5, bounds, Collections.<Enemy>emptyList(), null);
+        assertEquals(1, withNormal.size());
+        assertEquals(3, withNormal.get(0)[0]);
+        assertEquals(5, withNormal.get(0)[1]);
+    }
 }

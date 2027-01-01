@@ -18,6 +18,12 @@ final class GimmickLogic {
     private GimmickLogic() {
     }
 
+    /** ボス部屋入口ドア・奥扉タイルか（封鎖・施錠状態によらず常時 true）。 */
+    static boolean isBossDoorTile(Floor floor, int x, int y) {
+        return (floor.hasBossRoom && x == floor.bossDoorX && y == floor.bossDoorY)
+                || (floor.hasBossExitRoom && x == floor.bossExitDoorX && y == floor.bossExitDoorY);
+    }
+
     /** 2点間のチェビシェフ距離（8方向移動での最小歩数）。 */
     static int chebyshev(int x0, int y0, int x1, int y1) {
         return Math.max(Math.abs(x0 - x1), Math.abs(y0 - y1));
@@ -145,6 +151,9 @@ final class GimmickLogic {
                 if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) {
                     continue;
                 }
+                if (isBossDoorTile(floor, x, y)) {
+                    continue;
+                }
                 if ((x == floor.escX && y == floor.escY)
                         || (x == floor.stairX && y == floor.stairY)) {
                     continue;
@@ -211,6 +220,9 @@ final class GimmickLogic {
         for (int x = bounds[0]; x <= bounds[2]; x++) {
             for (int y = bounds[1]; y <= bounds[3]; y++) {
                 if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) {
+                    continue;
+                }
+                if (isBossDoorTile(floor, x, y)) {
                     continue;
                 }
                 if (room >= 0 && floor.roomId[x][y] != room) {
