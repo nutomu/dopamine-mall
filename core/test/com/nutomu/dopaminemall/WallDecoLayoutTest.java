@@ -379,4 +379,58 @@ public class WallDecoLayoutTest {
         }
         assertTrue("Expected at least one boss exit room across boss floors", exitRooms > 0);
     }
+
+    @Test
+    public void generalWallDecalsSkipWallsNorthOfSpanningSprites() {
+        // Issue #849: 一般壁デカール候補ループも isBlockedByObject(x, y + 1) を除外する。
+        Floor f = new Floor(FloorType.TENANT, 10, 6);
+        for (int x = 0; x < f.w; x++) {
+            for (int y = 0; y < f.h; y++) {
+                f.tiles[x][y] = Floor.Tile.WALL;
+            }
+        }
+        // 南側 y=2 を床にし、その全てを solid な SpanningSprite で塞ぐ。
+        for (int x = 1; x <= 8; x++) {
+            f.tiles[x][2] = Floor.Tile.FLOOR;
+        }
+        assertTrue(f.addSpanningSprite(new Floor.SpanningSprite("supermarket_fridge", 1, 2, 4, 1, true)));
+        assertTrue(f.addSpanningSprite(new Floor.SpanningSprite("toilet_sink", 5, 2, 4, 1, true)));
+
+        int[][] decoKind = new int[f.w][f.h];
+        int[][] decalKind = new int[f.w][f.h];
+        for (int x = 0; x < f.w; x++) {
+            for (int y = 0; y < f.h; y++) {
+                decoKind[x][y] = -1;
+            }
+        }
+        MallScreen.computeWallDecals(f, decoKind, decalKind);
+
+        for (int x = 1; x <= 8; x++) {
+            assertTrue(f.isBlockedByObject(x, 2));
+            assertEquals("General wall decal must not be placed behind SpanningSprite at (" + x + ",1)",
+                    -1, decalKind[x][1]);
+        }
+
+        // 生成フロア上でも SpanningSprite の直北壁にデカールが配置されないことを検証する。
+        int blockedWallChecks = 0;
+        for (int floorNum = 1; floorNum <= 30; floorNum++) {
+            Floor gen = FloorGenerator.generate(floorNum, 4000L + floorNum * 59L);
+            int[][] gDeco = new int[gen.w][gen.h];
+            int[][] gSlice = new int[gen.w][gen.h];
+            int[][] gDecal = new int[gen.w][gen.h];
+            MallScreen.computeWallDeco(gen, gDeco, gSlice);
+            MallScreen.computeWallDecals(gen, gDeco, gDecal);
+            for (int x = 0; x < gen.w; x++) {
+                for (int y = 0; y + 1 < gen.h; y++) {
+                    if (gen.isBlockedByObject(x, y + 1)) {
+                        blockedWallChecks++;
+                        assertEquals("Wall decal must not overlap SpanningSprite on floor " + floorNum
+                                        + " at (" + x + "," + y + ")",
+                                -1, gDecal[x][y]);
+                    }
+                }
+            }
+        }
+        assertTrue("Expected SpanningSprite tiles across generated floors", blockedWallChecks > 0);
+    }
 }
