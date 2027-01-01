@@ -6,7 +6,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * スーパーフロアの商品棚島配置（Issue #827 Phase 1）と、横島＋縦島の混在・
+ * スーパーフロアの商品棚島配置（Issue #827 Phase 2：横島・縦島混在）と
  * 専用オブジェクト（エンドキャップ・冷蔵ケース・青果平台）配置の回帰テスト。
  */
 public class SupermarketLayoutTest {
@@ -45,11 +45,26 @@ public class SupermarketLayoutTest {
                         }
                     }
                 }
-                // 旧点在配置(60枚・最大連続1)よりも十分な棚密度と長さ5以上の連続島を持つこと。
+                for (int x = 1; x < floor.w - 1; x++) {
+                    int run = 0;
+                    for (int y = 1; y < floor.h - 1; y++) {
+                        if (floor.tiles[x][y] == Floor.Tile.SHELF) {
+                            run++;
+                            if (run > maxVerticalRun) {
+                                maxVerticalRun = run;
+                            }
+                        } else {
+                            run = 0;
+                        }
+                    }
+                }
+                // 旧点在配置(60枚・最大連続1)よりも十分な棚密度と、横島・縦島それぞれの長さ5以上の連続島を持つこと。
                 assertTrue("supermarket should have >= 100 shelf tiles (got " + shelfCount
                         + ", seed=" + seed + ")", shelfCount >= 100);
-                assertTrue("supermarket should have contiguous shelf island >= 5 tiles (got "
+                assertTrue("supermarket should have contiguous horizontal shelf island >= 5 tiles (got "
                         + maxHorizontalRun + ", seed=" + seed + ")", maxHorizontalRun >= 5);
+                assertTrue("supermarket should have contiguous vertical shelf island >= 5 tiles (got "
+                        + maxVerticalRun + ", seed=" + seed + ")", maxVerticalRun >= 5);
                 // 南側のレジ列風カウンターが配置されていること。
                 assertTrue("supermarket should have south register counters (got "
                         + southCounterCount + ", seed=" + seed + ")", southCounterCount >= 6);

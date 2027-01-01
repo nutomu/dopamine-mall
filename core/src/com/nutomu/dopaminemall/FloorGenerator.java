@@ -915,7 +915,7 @@ public class FloorGenerator {
                 || (x + 1 < f.w && f.tiles[x + 1][y] == Floor.Tile.SHELF);
     }
 
-    // ---- スーパーフロア：陳列棚の島配置で通路とループを構成（Issue #827 Phase 1） ----
+    // ---- スーパーフロア：横島と縦島を混ぜた陳列棚配置で通路とループを構成（Issue #827 Phase 2） ----
 
     private static Floor buildSupermarket(Random random) {
         int w = 44;
@@ -924,22 +924,29 @@ public class FloorGenerator {
         borderWalls(f);
 
         // 棚島エリア: x=[3, w-4] (外周2マス通路を確保), y=[5, 21]。
-        // 点在配置をやめ、長さ5〜9マス・厚み1〜2マスの連続した棚島と
-        // 幅2マス基準の主通路・交差通路でループ構造を作る（Issue #827）。
-        // 横方向の島だけでなく、左右どちらか一方（幅12マス）を縦方向の島の
-        // ゾーンにして混ぜる。縦ゾーンは横ゾーンの転置（長さ5〜9・厚み1〜2・
-        // 通路2マス）なので棚密度は従来とほぼ同じで、ゾーン間には2マスの
-        // 縦通路を残してループを維持する。
+        // 横島ゾーンと縦島ゾーンを幅2マスの主通路で区切って混在させ、
+        // 各島は長さ5〜9マス・厚み1〜2マス、島間は幅2マス基準でループ構造を作る。
+        int areaX0 = 3;
+        int areaX1 = w - 4;
         int areaY0 = 5;
         int areaY1 = 21;
-        if (random.nextBoolean()) {
-            // 西側が縦島ゾーン、東側が横島ゾーン。
-            buildVerticalShelfIslands(f, random, 3, 14, areaY0, areaY1);
-            buildHorizontalShelfIslands(f, random, 17, w - 4, areaY0, areaY1);
+        int layoutMode = random.nextInt(3); // 0: 左縦+右横, 1: 左横+右縦, 2: 中央縦+左右横
+        if (layoutMode == 0) {
+            int vertEndX = areaX0 + 9 + random.nextInt(3); // 幅10〜12
+            placeVerticalShelfZone(f, areaX0, vertEndX, areaY0, areaY1, random);
+            placeHorizontalShelfZone(f, vertEndX + 3, areaX1, areaY0, areaY1, random);
+        } else if (layoutMode == 1) {
+            int vertWidth = 10 + random.nextInt(3); // 幅10〜12
+            int vertStartX = areaX1 - vertWidth + 1;
+            placeHorizontalShelfZone(f, areaX0, vertStartX - 3, areaY0, areaY1, random);
+            placeVerticalShelfZone(f, vertStartX, areaX1, areaY0, areaY1, random);
         } else {
-            // 西側が横島ゾーン、東側が縦島ゾーン。
-            buildHorizontalShelfIslands(f, random, 3, 26, areaY0, areaY1);
-            buildVerticalShelfIslands(f, random, 29, w - 4, areaY0, areaY1);
+            int vertWidth = 10;
+            int vertStartX = areaX0 + ((areaX1 - areaX0 + 1 - vertWidth) / 2);
+            int vertEndX = vertStartX + vertWidth - 1;
+            placeHorizontalShelfZone(f, areaX0, vertStartX - 3, areaY0, areaY1, random);
+            placeVerticalShelfZone(f, vertStartX, vertEndX, areaY0, areaY1, random);
+            placeHorizontalShelfZone(f, vertEndX + 3, areaX1, areaY0, areaY1, random);
         }
 
         // 生鮮コーナー：上部（北側）にカウンターを並べる。
@@ -970,26 +977,25 @@ public class FloorGenerator {
         return f;
     }
 
-    /**
-     * 横方向の棚島を [x0..x1] × [y0..y1] に並べる（Issue #827）。
-     * 島は長さ5〜9マス・厚み1〜2マス、島間通路は縦横とも2マス基準。
-     */
-    private static void buildHorizontalShelfIslands(Floor f, Random random,
-            int x0, int x1, int y0, int y1) {
-        int y = y0;
+    /** 指定範囲内に横方向の連続棚島（長さ5〜9マス・厚み1〜2マス・通路幅2マス基準）を配置する。 */
+    private static void placeHorizontalShelfZone(Floor f, int zoneX0, int zoneX1,
+            int areaY0, int areaY1, Random random) {
+        if (zoneX1 - zoneX0 + 1 < 5) {
+            return;
+        }
+        int y = areaY0;
         int rowIndex = 0;
-        while (y <= y1 - 1) {
-            // 厚みは1〜2マス（残高が1マスなら1マスに抑える）。
-            int maxThick = Math.min(2, y1 - y + 1);
+        while (y <= areaY1 - 1) {
+            int maxThick = Math.min(2, areaY1 - y + 1);
             int thick = (maxThick == 2 && random.nextDouble() < 0.65) ? 2 : 1;
-            int rowOffset = (rowIndex % 2 == 1 && random.nextBoolean()) ? 1 : 0;
-            int x = x0 + rowOffset;
-            while (x <= x1) {
-                int len = 5 + random.nextInt(5); // 5〜9マス
-                int remaining = x1 - x + 1;
+            int rowOffset = (rowIndex % 2 == 1 && (zoneX1 - zoneX0 + 1) >= 14 && random.nextBoolean()) ? 1 : 0;
+            int x = zoneX0 + rowOffset;
+            while (x <= zoneX1) {
+                int remaining = zoneX1 - x + 1;
                 if (remaining < 3) {
                     break;
                 }
+                int len = 5 + random.nextInt(5); // 5〜9マス
                 if (len > remaining) {
                     len = remaining;
                 } else if (remaining - len > 0 && remaining - len < 4) {
@@ -1010,37 +1016,47 @@ public class FloorGenerator {
         }
     }
 
-    /**
-     * 縦方向の棚島を [x0..x1] × [y0..y1] に並べる（横島の転置）。
-     * 島は長さ5〜9マス・厚み（横幅）1〜2マス、島間通路は縦横とも2マス基準。
-     */
-    private static void buildVerticalShelfIslands(Floor f, Random random,
-            int x0, int x1, int y0, int y1) {
-        int x = x0;
+    /** 指定範囲内に縦方向の連続棚島（各列2分割・長さ5〜10マス・厚み1〜2マス・通路幅2マス基準）を配置する。 */
+    private static void placeVerticalShelfZone(Floor f, int zoneX0, int zoneX1,
+            int areaY0, int areaY1, Random random) {
+        int zoneH = areaY1 - areaY0 + 1;
+        if (zoneX1 < zoneX0 || zoneH < 5) {
+            return;
+        }
+        int x = zoneX0;
         int colIndex = 0;
-        while (x <= x1 - 1) {
-            int maxThick = Math.min(2, x1 - x + 1);
+        while (x <= zoneX1) {
+            int remainingX = zoneX1 - x + 1;
+            if (remainingX < 1) {
+                break;
+            }
+            int maxThick = Math.min(2, remainingX);
             int thick = (maxThick == 2 && random.nextDouble() < 0.65) ? 2 : 1;
-            int colOffset = (colIndex % 2 == 1 && random.nextBoolean()) ? 1 : 0;
-            int y = y0 + colOffset;
-            while (y <= y1) {
-                int len = 5 + random.nextInt(5); // 5〜9マス
-                int remaining = y1 - y + 1;
-                if (remaining < 3) {
-                    break;
+            // 各列を2つの縦島＋幅2マスの横交差通路に分けてループ動線を作る。
+            int topLen;
+            int maxTopLen = zoneH - 2 - 5; // 下側にも最低5マス確保
+            if (maxTopLen >= 5) {
+                int span = Math.min(5, maxTopLen - 5 + 1);
+                topLen = 5 + random.nextInt(span);
+                // 隣接列で横通路位置が少しずれると視線・動線に変化がつく。
+                if (colIndex % 2 == 1 && topLen + 1 <= maxTopLen && random.nextBoolean()) {
+                    topLen++;
                 }
-                if (len > remaining) {
-                    len = remaining;
-                } else if (remaining - len > 0 && remaining - len < 4) {
-                    len = remaining;
+            } else {
+                topLen = zoneH;
+            }
+            for (int dy = 0; dy < topLen; dy++) {
+                for (int dx = 0; dx < thick; dx++) {
+                    f.tiles[x + dx][areaY0 + dy] = Floor.Tile.SHELF;
                 }
-                for (int dy = 0; dy < len; dy++) {
+            }
+            int bottomY = areaY0 + topLen + 2;
+            if (bottomY <= areaY1) {
+                for (int y = bottomY; y <= areaY1; y++) {
                     for (int dx = 0; dx < thick; dx++) {
-                        f.tiles[x + dx][y + dy] = Floor.Tile.SHELF;
+                        f.tiles[x + dx][y] = Floor.Tile.SHELF;
                     }
                 }
-                // 横交差通路は2マス基準。
-                y += len + 2;
             }
             // 島間縦通路は2マス基準。
             x += thick + 2;
