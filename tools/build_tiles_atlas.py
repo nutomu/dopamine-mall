@@ -23,9 +23,9 @@ REGIONS = [
     *[f"wall_auto/wall_{i}" for i in range(8)],
     # Wall deco (4 x 204x152)
     *[f"wall_deco/supermarket_{i}" for i in range(4)],
-    # Wall decals (10 x 204x152)
-    *[f"wall_decal/{k}_modern" for k in ("poster", "door", "shutter", "sign", "window")],
-    *[f"wall_decal/{k}_old" for k in ("poster", "door", "shutter", "sign", "window")],
+    # Wall decals (6 x 204x152)
+    *[f"wall_decal/{k}_modern" for k in ("poster", "sign", "window")],
+    *[f"wall_decal/{k}_old" for k in ("poster", "sign", "window")],
     *[f"wall_decal/{k}_modern" for k in ("window_boutique", "window_cafe", "window_bookstore",
         "sign_boutique", "sign_general", "sign_cafe", "sign_bookstore", "poster_boutique", "poster_general", "poster_cafe", "poster_bookstore")],
     # Floor tiles (6 x 160x160)

@@ -271,8 +271,9 @@ public class WallDecoLayoutTest {
     }
 
     @Test
-    public void randomWallDecalsNeverPlaceFakeDoorsOrShutters() {
-        // Issue #814: 実際の出入口と無関係な壁に扉・シャッターのデカールを貼らない。
+    public void randomWallDecalsOnlyPlaceAllowedKinds() {
+        // Issue #814 / #822: 扉・シャッターの壁デカールは削除済み。
+        // ランダム配置・店種別配置を含む全壁デカールが許可された種類のみであること。
         int checkedDecalCount = 0;
         for (int floorNum = 1; floorNum <= 60; floorNum++) {
             Floor f = FloorGenerator.generate(floorNum, 3000L + floorNum * 41L);
@@ -287,12 +288,23 @@ public class WallDecoLayoutTest {
                     int decal = decalKind[x][y];
                     if (decal >= 0) {
                         checkedDecalCount++;
-                        assertFalse("Wall decal must not be fake DOOR on floor " + floorNum
-                                        + " at (" + x + "," + y + ")",
-                                decal == MallScreen.DECAL_DOOR);
-                        assertFalse("Wall decal must not be fake SHUTTER on floor " + floorNum
-                                        + " at (" + x + "," + y + ")",
-                                decal == MallScreen.DECAL_SHUTTER);
+                        assertTrue("Wall decal kind must be in allowed range [0.."
+                                        + MallScreen.DECAL_POSTER_BOOKSTORE + "], got " + decal
+                                        + " on floor " + floorNum + " at (" + x + "," + y + ")",
+                                decal == MallScreen.DECAL_POSTER
+                                        || decal == MallScreen.DECAL_SIGN
+                                        || decal == MallScreen.DECAL_WINDOW
+                                        || decal == MallScreen.DECAL_WINDOW_BOUTIQUE
+                                        || decal == MallScreen.DECAL_WINDOW_CAFE
+                                        || decal == MallScreen.DECAL_WINDOW_BOOKSTORE
+                                        || decal == MallScreen.DECAL_SIGN_BOUTIQUE
+                                        || decal == MallScreen.DECAL_SIGN_GENERAL
+                                        || decal == MallScreen.DECAL_SIGN_CAFE
+                                        || decal == MallScreen.DECAL_SIGN_BOOKSTORE
+                                        || decal == MallScreen.DECAL_POSTER_BOUTIQUE
+                                        || decal == MallScreen.DECAL_POSTER_GENERAL
+                                        || decal == MallScreen.DECAL_POSTER_CAFE
+                                        || decal == MallScreen.DECAL_POSTER_BOOKSTORE);
                     }
                 }
             }
