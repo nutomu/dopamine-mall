@@ -140,6 +140,25 @@ public class SoundEffects {
     }
 
     /**
+     * 盗み・付与系（アイテム盗難：{@link EnemySkill#STEAL_AND_FLEE}／
+     * {@link EnemySkill#STEAL_AND_FLEE_ENHANCED}）用の効果音を鳴らす（Issue #821 第7段階）。
+     * 専用の盗難SEが追加されるまでは、投擲系SEを高めピッチで代用して被弾音・拾得音と聴き分けつつ、
+     * 後から単一箇所で差し替え可能にする。
+     */
+    public void playSkillSteal() {
+        play(Se.ITEM_THROW, 0.85f, 1.45f);
+    }
+
+    /**
+     * 盗み・付与系（割引シール貼付：{@link EnemySkill#DISCOUNT_STICKER}）用の効果音を鳴らす（Issue #821 第7段階）。
+     * 専用の貼付SEが追加されるまでは、装備系SEを低めピッチで代用して弱体付与感を出しつつ、
+     * 後から単一箇所で差し替え可能にする。
+     */
+    public void playSkillSticker() {
+        play(Se.EQUIP, 0.85f, 0.82f);
+    }
+
+    /**
      * 状態異常付与の結果演出用SEを鳴らす（Issue #821 第3段階）。
      * 専用の状態異常SEが追加されるまでは、既存SEの音色・ピッチ違いで状態種別を聴き分けられるようにし、
      * 後から単一箇所で差し替え可能にする。

@@ -8240,6 +8240,10 @@ public class MallScreen implements Screen, InputProcessor {
         target.enhanceLevel = after;
         lastStickerSlot = slot;
         clerk.facing = directionOf(playerX - clerk.x, playerY - clerk.y);
+        triggerStickerEffect(combatEffects, sfx, playerX, playerY);
+        if (flashTimer <= 0f) {
+            flash(1.0f, 0.48f, 0.20f);
+        }
         String msg = Localization.t("msg.discount_sticker",
                 target.kind.label(),
                 Item.formatEnhanceSigned(before),
@@ -8694,6 +8698,11 @@ public class MallScreen implements Screen, InputProcessor {
         Item stolen = inventory.remove(index);
         thief.stolenItems.add(stolen);
         thief.startFleeing();
+        EnemySkill stealSkill = thief.hasSkill(EnemySkill.STEAL_AND_FLEE_ENHANCED)
+                ? EnemySkill.STEAL_AND_FLEE_ENHANCED
+                : EnemySkill.STEAL_AND_FLEE;
+        triggerStealEffect(combatEffects, sfx, stealSkill,
+                playerX, playerY, thief.centerX(), thief.centerY());
         setMessage(Localization.t("msg.stolen", thief.label(), stolen.kind.label()));
         recordEvent("stolen");
     }
@@ -8855,6 +8864,45 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (playSound && sfx != null && plan != null && plan.playSound) {
             sfx.playSkillFloorChange(resolvedSkill == EnemySkill.SLIPPERY_SPREAD);
+        }
+        return plan;
+    }
+
+    /**
+     * Issue #821（第7段階）：盗み・付与系スキル（{@link EnemySkill#STEAL_AND_FLEE}／
+     * {@link EnemySkill#STEAL_AND_FLEE_ENHANCED}）の盗難瞬間演出（バッグアイコン＋スパーク＋SE）を
+     * {@link SkillEffectCatalog} の計画に従って再生する。
+     */
+    static SkillEffectCatalog.EffectPlan triggerStealEffect(
+            CombatEffectSystem effects, SoundEffects sfx, EnemySkill skill,
+            float px, float py, float thiefX, float thiefY) {
+        EnemySkill resolvedSkill = skill != null ? skill : EnemySkill.STEAL_AND_FLEE;
+        SkillEffectCatalog.Profile profile = SkillEffectCatalog.profileOf(resolvedSkill);
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, effects);
+        if (effects != null) {
+            effects.spawnStealEffect(px, py, thiefX, thiefY, plan);
+        }
+        if (sfx != null && plan != null && plan.playSound) {
+            sfx.playSkillSteal();
+        }
+        return plan;
+    }
+
+    /**
+     * Issue #821（第7段階）：盗み・付与系スキル（{@link EnemySkill#DISCOUNT_STICKER}）の
+     * 割引シール貼付演出（タグアイコン＋衝撃波紋＋スパーク＋SE）を
+     * {@link SkillEffectCatalog} の計画に従って再生する。
+     */
+    static SkillEffectCatalog.EffectPlan triggerStickerEffect(
+            CombatEffectSystem effects, SoundEffects sfx,
+            float tx, float ty) {
+        SkillEffectCatalog.Profile profile = SkillEffectCatalog.profileOf(EnemySkill.DISCOUNT_STICKER);
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, effects);
+        if (effects != null) {
+            effects.spawnStickerEffect(tx, ty, plan);
+        }
+        if (sfx != null && plan != null && plan.playSound) {
+            sfx.playSkillSticker();
         }
         return plan;
     }
