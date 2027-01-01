@@ -384,4 +384,71 @@ public class GimmickLogicTest {
         assertFalse("Unlocked boss exit door must block cart push",
                 GimmickLogic.canPushCart(f, cartNearExit, 1, 0, 1, 4, null));
     }
+
+    @Test
+    public void switchItemTileAndMonsterHouseExcludeBossEntranceAndExitDoors() {
+        // switchItemTile: 主人公 (2,2) 周囲8マスのうち (3,2)=bossDoor, (2,3)=bossExitDoor のみ歩行可能
+        Floor f = makeOpenFloor(5, 5);
+        for (int y = 0; y < 5; y++) {
+            for (int x = 0; x < 5; x++) {
+                f.tiles[x][y] = Floor.Tile.WALL;
+            }
+        }
+        f.tiles[2][2] = Floor.Tile.FLOOR;
+        f.tiles[3][2] = Floor.Tile.FLOOR;
+        f.tiles[2][3] = Floor.Tile.FLOOR;
+        f.hasBossRoom = true;
+        f.bossDoorX = 3;
+        f.bossDoorY = 2;
+        f.bossEntranceSealed = false;
+        f.hasBossExitRoom = true;
+        f.bossExitDoorX = 2;
+        f.bossExitDoorY = 3;
+        f.bossExitDoorLocked = false;
+
+        // 候補がドアタイルのみの場合は既存フォールバックどおり null
+        assertNull("switchItemTile must return null when only boss doors are walkable",
+                GimmickLogic.switchItemTile(f, 2, 2,
+                        Collections.<Enemy>emptyList(), Collections.<Item>emptyList(), null, new Random(1L)));
+
+        // 通常床 (1,2) を1マス開ければ必ずそこが選ばれる
+        f.tiles[1][2] = Floor.Tile.FLOOR;
+        int[] itemTile = GimmickLogic.switchItemTile(f, 2, 2,
+                Collections.<Enemy>emptyList(), Collections.<Item>emptyList(), null, new Random(1L));
+        assertNotNull(itemTile);
+        assertEquals(1, itemTile[0]);
+        assertEquals(2, itemTile[1]);
+
+        // switchMonsterHouseSpawnTiles: 主人公 (2,2) から距離2以上の候補にドアのみ配置
+        Floor mh = makeOpenFloor(6, 6);
+        for (int y = 0; y < 6; y++) {
+            for (int x = 0; x < 6; x++) {
+                mh.tiles[x][y] = Floor.Tile.WALL;
+                mh.roomId[x][y] = -1;
+            }
+        }
+        mh.tiles[2][2] = Floor.Tile.FLOOR;
+        mh.tiles[4][2] = Floor.Tile.FLOOR;
+        mh.tiles[2][4] = Floor.Tile.FLOOR;
+        mh.hasBossRoom = true;
+        mh.bossDoorX = 4;
+        mh.bossDoorY = 2;
+        mh.bossEntranceSealed = false;
+        mh.hasBossExitRoom = true;
+        mh.bossExitDoorX = 2;
+        mh.bossExitDoorY = 4;
+        mh.bossExitDoorLocked = false;
+
+        int[] bounds = new int[]{1, 1, 4, 4};
+        assertTrue("switchMonsterHouseSpawnTiles must return empty when only boss doors are candidates",
+                GimmickLogic.switchMonsterHouseSpawnTiles(mh, 2, 2, bounds,
+                        Collections.<Enemy>emptyList(), null).isEmpty());
+
+        mh.tiles[4][4] = Floor.Tile.FLOOR;
+        List<int[]> spawns = GimmickLogic.switchMonsterHouseSpawnTiles(mh, 2, 2, bounds,
+                Collections.<Enemy>emptyList(), null);
+        assertEquals(1, spawns.size());
+        assertEquals(4, spawns.get(0)[0]);
+        assertEquals(4, spawns.get(0)[1]);
+    }
 }
