@@ -72,11 +72,42 @@ public class SoundEffects {
 
     /** 指定した効果音を鳴らす。 */
     public void play(Se se) {
+        if (se == null) {
+            return;
+        }
         Sound sound = sounds[se.ordinal()];
         if (sound == null || muted) {
             return;
         }
         sound.play(Math.min(1f, VOLUME * se.volumeFactor));
+    }
+
+    /**
+     * 指定した効果音を音量倍率・ピッチ付きで鳴らす（GWT/Android/Desktop共通API）。
+     *
+     * @param se 再生する効果音
+     * @param volumeScale 基準音量に対する追加倍率（0以上）
+     * @param pitch 再生ピッチ（libGDX仕様に従い 0.5〜2.0 にクランプ）
+     */
+    public void play(Se se, float volumeScale, float pitch) {
+        if (se == null || muted || volumeScale <= 0f) {
+            return;
+        }
+        Sound sound = sounds[se.ordinal()];
+        if (sound == null) {
+            return;
+        }
+        float vol = Math.max(0f, Math.min(1f, VOLUME * se.volumeFactor * volumeScale));
+        float clampedPitch = Math.max(0.5f, Math.min(2.0f, pitch));
+        sound.play(vol, clampedPitch, 0f);
+    }
+
+    /**
+     * 叫び・威嚇系スキル用の効果音を鳴らす（Issue #821 第2段階）。
+     * 専用の叫びSEが追加されるまでは、既存の警告系SEを高めピッチで代用して識別性を確保する。
+     */
+    public void playSkillShout() {
+        play(Se.DOPAMINE_WARNING, 0.90f, 1.25f);
     }
 
     /** 選択音（メニュー移動・決定）。 */

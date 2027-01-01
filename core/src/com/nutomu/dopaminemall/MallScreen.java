@@ -7516,11 +7516,13 @@ public class MallScreen implements Screen, InputProcessor {
             playPlayerDamageSe();
             return false;
         }
-        // 歪みクレーマー：近距離の視界内・射線内で叫び、DP減少と確率で混乱を付与する（Issue #243 / #395）。
+        // 歪みクレーマー：近距離の視界内・射線内で叫び、DP減少と確率で混乱を付与する（Issue #243 / #395 / #821）。
         if (allowAttack && e.hasSkill(EnemySkill.DP_DRAIN_SHOUT)
                 && canComplainerShout(floor, e.x, e.y, playerX, playerY, dist, enemyVisible(e))
                 && playRng.nextDouble() < COMPLAINER_SHOUT_CHANCE) {
             e.facing = directionOf(playerX - e.x, playerY - e.y);
+            triggerShoutEffect(combatEffects, sfx, e.centerX(), e.centerY(), playerX, playerY);
+            flash(0.88f, 0.25f, 0.65f);
             addDopamine(-COMPLAINER_SHOUT_DP_LOSS);
             int loss = Math.round(COMPLAINER_SHOUT_DP_LOSS);
             if (playRng.nextDouble() < COMPLAINER_SHOUT_CONFUSE_CHANCE) {
@@ -8695,6 +8697,24 @@ public class MallScreen implements Screen, InputProcessor {
             }
         }
         return true;
+    }
+
+    /**
+     * Issue #821（第2段階）：叫び・威嚇系スキル（{@link EnemySkill#DP_DRAIN_SHOUT}）の
+     * 視覚効果（音波リング＋指向性火花）とSEを {@link SkillEffectCatalog} の計画に従って再生する。
+     */
+    static SkillEffectCatalog.EffectPlan triggerShoutEffect(
+            CombatEffectSystem effects, SoundEffects sfx,
+            float sx, float sy, float tx, float ty) {
+        SkillEffectCatalog.Profile profile = SkillEffectCatalog.profileOf(EnemySkill.DP_DRAIN_SHOUT);
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, effects);
+        if (effects != null) {
+            effects.spawnShoutEffect(sx, sy, tx, ty, plan);
+        }
+        if (sfx != null && plan != null && plan.playSound) {
+            sfx.playSkillShout();
+        }
+        return plan;
     }
 
     /** 攻撃・被弾時の画面フラッシュを設定する。 */
