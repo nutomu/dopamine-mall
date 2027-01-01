@@ -45,6 +45,9 @@ public class CombatEffectSystem {
     static final float SHAKE_DAMAGE_AMP = 3.5f;
     static final float SHAKE_DAMAGE_DANGER_AMP = 6.0f;
     static final float SHAKE_DAMAGE_DUR = 0.12f;
+    /** 叫び・威嚇スキル時の軽量シェイク振幅（px）と持続時間（秒、Issue #821）。 */
+    static final float SHAKE_SHOUT_AMP = 2.8f;
+    static final float SHAKE_SHOUT_DUR = 0.11f;
 
     /** 通常／軽減モード時の画面フラッシュ最大不透明度。 */
     public static final float FLASH_ALPHA_NORMAL = 0.22f;
@@ -552,6 +555,130 @@ public class CombatEffectSystem {
         if (!reducedEffects && isBoss) {
             triggerHitStop(HITSTOP_HEAVY);
             triggerShake(SHAKE_HEAVY_AMP, SHAKE_HEAVY_DUR);
+        }
+    }
+
+    /**
+     * Issue #821（第2段階）：叫び・威嚇系（{@link SkillEffectCatalog.TriggerCategory#SHOUT}）の
+     * 音波リング＋指向性ソニック火花＋中心フラッシュを発生させる。
+     * ターン進行や入力を妨げない非同期オーバーレイとし、ヒットストップは入れない。
+     */
+    public void spawnShoutEffect(float sx, float sy, float tx, float ty) {
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(
+                SkillEffectCatalog.profileOf(EnemySkill.DP_DRAIN_SHOUT), this);
+        spawnShoutEffect(sx, sy, tx, ty, plan);
+    }
+
+    /**
+     * {@link SkillEffectCatalog.EffectPlan} に従って叫び・威嚇系の音波エフェクトを発生させる。
+     *
+     * @param sx 発動者（敵）の中心タイルX座標
+     * @param sy 発動者（敵）の中心タイルY座標
+     * @param tx 対象（主人公）のタイルX座標
+     * @param ty 対象（主人公）のタイルY座標
+     * @param plan 演出軽減設定を反映済みの実行方針（{@code null} 時は本インスタンスの軽減設定を参照）
+     */
+    public void spawnShoutEffect(float sx, float sy, float tx, float ty,
+                                 SkillEffectCatalog.EffectPlan plan) {
+        boolean reduced = plan != null ? plan.reducedEffects : reducedEffects;
+        float intensityScale = plan != null ? plan.intensityScale : (reduced ? 0.45f : 1.0f);
+        float durationScale = plan != null ? plan.durationScale : (reduced ? 0.75f : 1.0f);
+        boolean allowShake = plan != null ? plan.allowShakeAndHitStop : !reduced;
+
+        // 1. 同心円状に広がる音波リング（通常3重・演出軽減時は2重）
+        int ringCount = reduced ? 2 : 3;
+        float alphaScale = reduced ? 0.65f : intensityScale;
+        float radiusScale = reduced ? 0.85f : 1.0f;
+        for (int i = 0; i < ringCount; i++) {
+            PooledParticle ring = acquire();
+            if (ring == null) {
+                break;
+            }
+            ring.kind = Kind.RING;
+            ring.additive = true;
+            ring.x = sx;
+            ring.y = sy;
+            ring.vx = 0f;
+            ring.vy = 0f;
+            ring.gravity = 0f;
+            ring.drag = 0f;
+            ring.maxLife = ring.life = (0.24f + i * 0.10f) * durationScale;
+            ring.sizeStart = 24f - i * 4f;
+            ring.sizeEnd = (210f + i * 65f) * radiusScale;
+            ring.angleDeg = 0f;
+            ring.angularVelDeg = 0f;
+            ring.r0 = 1.0f;
+            ring.g0 = 0.50f;
+            ring.b0 = 0.88f;
+            ring.r1 = 0.92f;
+            ring.g1 = 0.16f;
+            ring.b1 = 0.38f;
+            ring.alpha = Math.min(0.65f, (0.58f - i * 0.10f) * alphaScale);
+        }
+
+        // 2. 発動者の位置に短い中心グロー（誰が叫んだかを即座に示す）
+        PooledParticle glow = acquire();
+        if (glow != null) {
+            glow.kind = Kind.GLOW;
+            glow.additive = true;
+            glow.x = sx;
+            glow.y = sy;
+            glow.vx = 0f;
+            glow.vy = 0f;
+            glow.gravity = 0f;
+            glow.drag = 0f;
+            glow.maxLife = glow.life = 0.22f * durationScale;
+            glow.sizeStart = 18f;
+            glow.sizeEnd = reduced ? 44f : 58f;
+            glow.angleDeg = 45f;
+            glow.angularVelDeg = 60f;
+            glow.r0 = 1.0f;
+            glow.g0 = 0.72f;
+            glow.b0 = 0.95f;
+            glow.r1 = 0.90f;
+            glow.g1 = 0.18f;
+            glow.b1 = 0.45f;
+            glow.alpha = reduced ? 0.28f : 0.48f;
+        }
+
+        // 3. 対象方向へ扇状に飛ぶ音波火花（発動元→対象の関係を視覚化）
+        float dx = tx - sx;
+        float dy = ty - sy;
+        double baseAngle = (dx == 0f && dy == 0f) ? 0.0 : Math.atan2(dy, dx);
+        int sparkCount = Math.max(3, Math.round(8f * intensityScale));
+        for (int i = 0; i < sparkCount; i++) {
+            PooledParticle sp = acquire();
+            if (sp == null) {
+                break;
+            }
+            float frac = sparkCount > 1 ? ((float) i / (sparkCount - 1) - 0.5f) : 0f;
+            double jitter = (rng.nextFloat() - 0.5f) * 0.14;
+            double ang = baseAngle + frac * Math.toRadians(76.0) + jitter;
+            float speed = 3.2f + rng.nextFloat() * 2.6f;
+            sp.kind = Kind.SPARK;
+            sp.additive = true;
+            sp.x = sx + (float) Math.cos(ang) * 0.18f;
+            sp.y = sy + (float) Math.sin(ang) * 0.18f;
+            sp.vx = (float) Math.cos(ang) * speed;
+            sp.vy = (float) Math.sin(ang) * speed;
+            sp.gravity = 0f;
+            sp.drag = 3.2f;
+            sp.maxLife = sp.life = (0.18f + rng.nextFloat() * 0.10f) * durationScale;
+            sp.sizeStart = 7f + rng.nextFloat() * 4f;
+            sp.sizeEnd = 1.5f;
+            sp.angleDeg = 0f;
+            sp.angularVelDeg = 0f;
+            sp.r0 = 1.0f;
+            sp.g0 = 0.62f;
+            sp.b0 = 0.90f;
+            sp.r1 = 0.95f;
+            sp.g1 = 0.22f;
+            sp.b1 = 0.35f;
+            sp.alpha = reduced ? 0.55f : 0.85f;
+        }
+
+        if (allowShake) {
+            triggerShake(SHAKE_SHOUT_AMP, SHAKE_SHOUT_DUR);
         }
     }
 
