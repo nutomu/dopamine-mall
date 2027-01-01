@@ -132,7 +132,6 @@ ACTORS = {
     "s": ("clerk_0", 64),
     "g": ("guard_0", 64),
     "a": ("angel_0", 64),
-    "l": ("lion", 64),
     "A": ("archangel", 90),
     "d": ("drink", 28),
     "o": ("onigiri", 28),

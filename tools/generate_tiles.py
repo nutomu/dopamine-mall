@@ -435,30 +435,6 @@ def sprite_angel(body=(255, 230, 130, 255), wing=(255, 250, 230, 255), halo=True
     return outline_sprite(img)
 
 
-def sprite_lion_god():
-    """獅子の神：金のたてがみ＋ライオンの顔。"""
-    img = canvas()
-    d = ImageDraw.Draw(img)
-    shadow(d)
-    mane = (220, 170, 40, 255)
-    # たてがみ（放射状）
-    for (x0, y0, x1, y1) in [(8, 2, 12, 6), (13, 1, 18, 5), (20, 2, 24, 6),
-                             (7, 7, 10, 12), (22, 7, 25, 12), (9, 12, 12, 16),
-                             (20, 12, 23, 16)]:
-        box(d, x0, y0, x1, y1, mane)
-    # 顔
-    box(d, 10, 5, 21, 15, (245, 210, 130, 255))
-    box(d, 12, 6, 19, 8, (255, 230, 160, 255))
-    box(d, 12, 9, 14, 10, (30, 20, 15, 255))
-    box(d, 17, 9, 19, 10, (30, 20, 15, 255))
-    box(d, 13, 12, 18, 14, (200, 150, 90, 255))
-    box(d, 14, 12, 17, 13, (90, 50, 30, 255))
-    # 胴体（金の衣）
-    body_base(d, (240, 195, 70, 255), (180, 140, 40, 255), (255, 220, 110, 255))
-    box(d, 14, 18, 17, 22, (255, 240, 150, 255))
-    return outline_sprite(img)
-
-
 def sprite_manager():
     """店長（ボス）：紫のスーツ＋ネクタイ。"""
     img = canvas()
@@ -650,7 +626,6 @@ SPRITES = {
     "enemy_dog": sprite_dog,
     "enemy_monkey": sprite_monkey,
     "enemy_angel": lambda: sprite_angel(),
-    "enemy_lion_god": sprite_lion_god,
     "boss_manager": sprite_manager,
     "boss_giant_mascot": sprite_giant_mascot,
     "boss_archangel": sprite_archangel,

@@ -99,7 +99,7 @@ public class Enemy {
         STAFF("enemy.cat.staff"),
         /** 動物・着ぐるみ系（着ぐるみ・逃げ出した動物・UMA）。 */
         ANIMAL_MASCOT("enemy.cat.animal_mascot"),
-        /** 天体・神話系（天使・獅子の神・大天使）。 */
+        /** 天体・神話系（天使・大天使）。 */
         CELESTIAL("enemy.cat.celestial");
 
         public final String labelKey;
@@ -259,8 +259,6 @@ public class Enemy {
         KIRIN("麒麟", "Kirin", 'q', 0.50, 0.44, 0.06, 86, 90, 16.0, 0.95f, 0.80f, 0.25f, 140, EnemySkill.LIGHTNING_BOLT),
         /** 天使：金色、記号 'A'（90Fの先のモブ／85F中ボス）。 */
         ANGEL("天使", "Angel", 'A', 0.46, 0.51, 0.03, 91, 9999, 55.0, 1.0f, 0.9f, 0.5f, 70),
-        /** 獅子の神：濃い金色、記号 'L'（90Fの先）。 */
-        LION_GOD("獅子の神", "Lion God", 'L', 0.46, 0.50, 0.04, 91, 9999, 45.0, 0.9f, 0.7f, 0.2f, 200),
         /** 店長：50Fの大ボス（HP寄り配分）、記号 'B'、紫色。 */
         MANAGER("店長", "Manager", 'B', 0.66, 0.32, 0.02, 50, 50, 0.0, 0.7f, 0.3f, 0.8f, 85),
         /** 巨大着ぐるみ：試作巨大ボス（HP寄り配分）、記号 'B'、橙色。 */
@@ -435,7 +433,6 @@ public class Enemy {
                 case CERBERUS:
                 case KIRIN:
                 case ANGEL:
-                case LION_GOD:
                 case ARCHANGEL:
                     return Category.CELESTIAL;
                 default:

@@ -26390,13 +26390,6 @@ giant_bear
   orig: 110, 160
   offset: 0, 0
   index: -1
-lion
-  rotate: false
-  xy: 632, 1062
-  size: 95, 160
-  orig: 95, 160
-  offset: 0, 0
-  index: -1
 part_timer_tanaka_d0_f0
   rotate: false
   xy: 2, 1910

@@ -138,7 +138,7 @@ def preview_upper():
     grid = build_floor()
     actors = [
         ("player", 19, 11, 1),
-        ("enemy_angel", 8, 9, 1), ("enemy_lion_god", 30, 9, 1),
+        ("enemy_angel", 8, 9, 1),
         ("boss_archangel", 33, 17, 1.5),
         ("item_sweets", 15, 12, 1), ("item_frying_pan", 20, 18, 1),
     ]
