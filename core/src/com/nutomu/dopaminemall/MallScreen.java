@@ -6615,13 +6615,28 @@ public class MallScreen implements Screen, InputProcessor {
         return hasTarget || (confused && !incapacitated);
     }
 
-    /** 向いている隣接1マス先に攻撃対象（敵またはカート）がいるか（Issue #261 / #398）。 */
+    /**
+     * 向いている隣接1マス先の攻撃対象有無（敵またはカート）とボス部屋境界・状態異常から
+     * クイックアクション武器の使用可否を判定する（Issue #261 / #398 / #884）。
+     */
+    static boolean hasAdjacentAttackTarget(
+            boolean blockedByBossRoomBoundary,
+            boolean hasEnemy,
+            boolean hasCart,
+            boolean confused,
+            boolean incapacitated) {
+        boolean hasTarget = canMeleeOrTackleTarget(blockedByBossRoomBoundary, hasEnemy) || hasCart;
+        return resolveTargetAvailabilityForAction(hasTarget, confused, incapacitated);
+    }
+
+    /** 向いている隣接1マス先に攻撃対象（敵またはカート）がいるか（Issue #261 / #398 / #884）。 */
     private boolean hasAdjacentAttackTarget() {
         int nx = playerX + DIR_DXY[playerFacing][0];
         int ny = playerY + DIR_DXY[playerFacing][1];
-        boolean hasTarget = enemyAt(nx, ny) != null || floor.cartAt(nx, ny) != null;
-        return resolveTargetAvailabilityForAction(
-                hasTarget,
+        return hasAdjacentAttackTarget(
+                isBlockedByBossRoomBoundary(floor, playerX, playerY, nx, ny),
+                enemyAt(nx, ny) != null,
+                floor.cartAt(nx, ny) != null,
                 playerStatus.has(StatusEffect.Kind.CONFUSION),
                 playerStatus.incapacitated());
     }

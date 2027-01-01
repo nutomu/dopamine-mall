@@ -1100,4 +1100,57 @@ public class QuickActionSelectorTest {
         assertEquals(0, attackCount[0]);
         assertEquals(1, missCount[0]);
     }
+
+    @Test
+    public void quickActionWeaponRespectsBossRoomBoundaryIssue884() {
+        Floor f = new Floor(FloorType.TENANT, 10, 10);
+        f.hasBossRoom = true;
+        f.bossRoomX0 = 2;
+        f.bossRoomY0 = 2;
+        f.bossRoomX1 = 6;
+        f.bossRoomY1 = 5;
+        f.bossDoorX = 4;
+        f.bossDoorY = 6; // 入口ドアタイルは isInBossRoom == false
+
+        Item equipped = new Item(Item.Kind.UMBRELLA, 0, 0);
+        Item unequipped = new Item(Item.Kind.BAT, 0, 0);
+
+        // 入口ドア (4,6) -> 部屋内 (4,5) の敵は境界跨ぎのため非混乱時はグレーアウト（使用不可）
+        boolean outsideToInside = MallScreen.isBlockedByBossRoomBoundary(f, 4, 6, 4, 5);
+        assertTrue(outsideToInside);
+        boolean blockedNormal = MallScreen.hasAdjacentAttackTarget(
+                outsideToInside, true, false, false, false);
+        assertFalse(blockedNormal);
+        assertFalse(QuickActionSelector.isItemUsable(unequipped, equipped, blockedNormal));
+
+        // 混乱中（非行動不能）は resolveTargetAvailabilityForAction() どおり使用可能のまま
+        boolean blockedConfused = MallScreen.hasAdjacentAttackTarget(
+                outsideToInside, true, false, true, false);
+        assertTrue(blockedConfused);
+        assertTrue(QuickActionSelector.isItemUsable(unequipped, equipped, blockedConfused));
+
+        // 混乱かつ睡眠・麻痺など行動不能中は使用不可
+        assertFalse(MallScreen.hasAdjacentAttackTarget(
+                outsideToInside, true, false, true, true));
+
+        // 部屋内同士 (4,5) -> (4,4) の敵は従来どおり使用可能
+        boolean insideToInside = MallScreen.isBlockedByBossRoomBoundary(f, 4, 5, 4, 4);
+        assertFalse(insideToInside);
+        boolean sameSideEnemy = MallScreen.hasAdjacentAttackTarget(
+                insideToInside, true, false, false, false);
+        assertTrue(sameSideEnemy);
+        assertTrue(QuickActionSelector.isItemUsable(unequipped, equipped, sameSideEnemy));
+
+        // カート隣接は従来どおり使用可能
+        boolean cartAdjacent = MallScreen.hasAdjacentAttackTarget(
+                false, false, true, false, false);
+        assertTrue(cartAdjacent);
+        assertTrue(QuickActionSelector.isItemUsable(unequipped, equipped, cartAdjacent));
+
+        // 対象なし・非混乱は使用不可
+        boolean noTarget = MallScreen.hasAdjacentAttackTarget(
+                false, false, false, false, false);
+        assertFalse(noTarget);
+        assertFalse(QuickActionSelector.isItemUsable(unequipped, equipped, noTarget));
+    }
 }
