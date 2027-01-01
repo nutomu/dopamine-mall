@@ -48,6 +48,9 @@ public class CombatEffectSystem {
     /** 叫び・威嚇スキル時の軽量シェイク振幅（px）と持続時間（秒、Issue #821）。 */
     static final float SHAKE_SHOUT_AMP = 2.8f;
     static final float SHAKE_SHOUT_DUR = 0.11f;
+    /** 雷撃（落下・柱型）スキル時の軽量シェイク振幅（px）と持続時間（秒、Issue #821）。 */
+    static final float SHAKE_LIGHTNING_AMP = 4.0f;
+    static final float SHAKE_LIGHTNING_DUR = 0.13f;
 
     /** 通常／軽減モード時の画面フラッシュ最大不透明度。 */
     public static final float FLASH_ALPHA_NORMAL = 0.22f;
@@ -66,7 +69,9 @@ public class CombatEffectSystem {
         /** 外側へ広がる薄い円形衝撃リング（加算ブレンド）。 */
         RING,
         /** 対象の頭上に浮かぶ状態異常アイコン（通常アルファ・色＋形状で区別、Issue #821）。 */
-        STATUS_ICON
+        STATUS_ICON,
+        /** 始点(x, y)から終点(endX, endY)を結ぶ直線ビーム／落雷柱（加算ブレンド、Issue #821）。 */
+        BEAM
     }
 
     /** プール内で再利用するパーティクル要素（プレイ中 new しない）。 */
@@ -76,6 +81,8 @@ public class CombatEffectSystem {
         boolean additive;
         /** タイル座標（整数がタイル中心、+y が画面下方向）。 */
         float x, y;
+        /** {@link Kind#BEAM} の終点タイル座標。 */
+        float endX, endY;
         /** 速度（タイル/秒）。 */
         float vx, vy;
         /** 重力加速度（タイル/秒^2、+が下向き）。 */
@@ -914,6 +921,375 @@ public class CombatEffectSystem {
     }
 
     /**
+     * Issue #821（第4段階）：視線・光線系の直線型（{@link SkillEffectCatalog.TriggerVariant#LINEAR} /
+     * {@link EnemySkill#PETRIFY_GAZE}）を発動者から対象への直線ビーム＋瞳の閃光＋着弾リング＋石化破片で表現する。
+     * ターン進行や入力を妨げない非同期オーバーレイとし、ヒットストップ・画面シェイクは入れない。
+     */
+    public void spawnGazeBeamEffect(float sx, float sy, float tx, float ty) {
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(
+                SkillEffectCatalog.profileOf(EnemySkill.PETRIFY_GAZE), this);
+        spawnGazeBeamEffect(sx, sy, tx, ty, plan);
+    }
+
+    /**
+     * {@link SkillEffectCatalog.EffectPlan} に従って直線型の視線・光線エフェクトを発生させる。
+     */
+    public void spawnGazeBeamEffect(float sx, float sy, float tx, float ty,
+                                    SkillEffectCatalog.EffectPlan plan) {
+        boolean reduced = plan != null ? plan.reducedEffects : reducedEffects;
+        float durationScale = plan != null ? plan.durationScale : (reduced ? 0.75f : 1.0f);
+
+        // 1. 発動者→対象の直線ビーム（黄緑コア→石グレーへ収束）
+        PooledParticle beam = acquire();
+        if (beam != null) {
+            beam.kind = Kind.BEAM;
+            beam.additive = true;
+            beam.x = sx;
+            beam.y = sy;
+            beam.endX = tx;
+            beam.endY = ty;
+            beam.vx = 0f;
+            beam.vy = 0f;
+            beam.gravity = 0f;
+            beam.drag = 0f;
+            beam.maxLife = beam.life = 0.28f * durationScale;
+            beam.sizeStart = reduced ? 7f : 10f;
+            beam.sizeEnd = 1.5f;
+            beam.angleDeg = 0f;
+            beam.angularVelDeg = 0f;
+            beam.r0 = 0.72f;
+            beam.g0 = 1.00f;
+            beam.b0 = 0.56f;
+            beam.r1 = 0.58f;
+            beam.g1 = 0.64f;
+            beam.b1 = 0.56f;
+            beam.alpha = reduced ? 0.62f : 0.88f;
+        }
+
+        // 2. 発動者の瞳の閃光グロー
+        PooledParticle eyeGlow = acquire();
+        if (eyeGlow != null) {
+            eyeGlow.kind = Kind.GLOW;
+            eyeGlow.additive = true;
+            eyeGlow.x = sx;
+            eyeGlow.y = sy;
+            eyeGlow.vx = 0f;
+            eyeGlow.vy = 0f;
+            eyeGlow.gravity = 0f;
+            eyeGlow.drag = 0f;
+            eyeGlow.maxLife = eyeGlow.life = 0.22f * durationScale;
+            eyeGlow.sizeStart = 20f;
+            eyeGlow.sizeEnd = reduced ? 40f : 54f;
+            eyeGlow.angleDeg = 0f;
+            eyeGlow.angularVelDeg = 90f;
+            eyeGlow.r0 = 0.82f;
+            eyeGlow.g0 = 1.00f;
+            eyeGlow.b0 = 0.68f;
+            eyeGlow.r1 = 0.45f;
+            eyeGlow.g1 = 0.78f;
+            eyeGlow.b1 = 0.38f;
+            eyeGlow.alpha = reduced ? 0.32f : 0.52f;
+        }
+
+        // 3. 対象着弾の収束リング
+        PooledParticle ring = acquire();
+        if (ring != null) {
+            ring.kind = Kind.RING;
+            ring.additive = true;
+            ring.x = tx;
+            ring.y = ty;
+            ring.vx = 0f;
+            ring.vy = 0f;
+            ring.gravity = 0f;
+            ring.drag = 0f;
+            ring.maxLife = ring.life = 0.26f * durationScale;
+            ring.sizeStart = reduced ? 68f : 86f;
+            ring.sizeEnd = 16f;
+            ring.angleDeg = 0f;
+            ring.angularVelDeg = 0f;
+            ring.r0 = 0.78f;
+            ring.g0 = 1.00f;
+            ring.b0 = 0.64f;
+            ring.r1 = 0.62f;
+            ring.g1 = 0.66f;
+            ring.b1 = 0.62f;
+            ring.alpha = reduced ? 0.36f : 0.55f;
+        }
+
+        // 4. 視線ラインに沿ったきらめき火花（通常6 / 軽減3）
+        float dx = tx - sx;
+        float dy = ty - sy;
+        float len = (float) Math.sqrt(dx * dx + dy * dy);
+        float perpX = len > 0.001f ? -dy / len : 0f;
+        float perpY = len > 0.001f ? dx / len : 1f;
+        int sparkCount = reduced ? 3 : 6;
+        for (int i = 0; i < sparkCount; i++) {
+            PooledParticle sp = acquire();
+            if (sp == null) {
+                break;
+            }
+            float u = (i + 0.5f) / sparkCount;
+            float side = (i % 2 == 0) ? 1f : -1f;
+            float drift = (0.7f + rng.nextFloat() * 0.9f) * side;
+            sp.kind = Kind.SPARK;
+            sp.additive = true;
+            sp.x = sx + dx * u;
+            sp.y = sy + dy * u;
+            sp.vx = perpX * drift + (len > 0.001f ? (dx / len) * 0.8f : 0f);
+            sp.vy = perpY * drift + (len > 0.001f ? (dy / len) * 0.8f : 0f);
+            sp.gravity = 0f;
+            sp.drag = 3.5f;
+            sp.maxLife = sp.life = (0.18f + rng.nextFloat() * 0.08f) * durationScale;
+            sp.sizeStart = 6f + rng.nextFloat() * 3f;
+            sp.sizeEnd = 1.5f;
+            sp.angleDeg = 0f;
+            sp.angularVelDeg = 0f;
+            sp.r0 = 0.78f;
+            sp.g0 = 1.00f;
+            sp.b0 = 0.65f;
+            sp.r1 = 0.55f;
+            sp.g1 = 0.68f;
+            sp.b1 = 0.52f;
+            sp.alpha = reduced ? 0.52f : 0.80f;
+        }
+
+        // 5. 対象位置の石化破片（通常4 / 軽減2、通常アルファ）
+        int shardCount = reduced ? 2 : 4;
+        for (int i = 0; i < shardCount; i++) {
+            PooledParticle sh = acquire();
+            if (sh == null) {
+                break;
+            }
+            double ang = (2.0 * Math.PI * i / shardCount) + (rng.nextFloat() - 0.5f) * 0.4;
+            float speed = 1.2f + rng.nextFloat() * 1.1f;
+            sh.kind = Kind.SHARD;
+            sh.additive = false;
+            sh.x = tx + (float) Math.cos(ang) * 0.14f;
+            sh.y = ty + (float) Math.sin(ang) * 0.14f;
+            sh.vx = (float) Math.cos(ang) * speed;
+            sh.vy = (float) Math.sin(ang) * speed - 0.6f;
+            sh.gravity = 3.5f;
+            sh.drag = 2.0f;
+            sh.maxLife = sh.life = (0.24f + rng.nextFloat() * 0.08f) * durationScale;
+            sh.sizeStart = 6.5f;
+            sh.sizeEnd = 2.5f;
+            sh.angleDeg = rng.nextFloat() * 360f;
+            sh.angularVelDeg = (rng.nextBoolean() ? 1f : -1f) * (140f + rng.nextFloat() * 120f);
+            sh.r0 = 0.74f;
+            sh.g0 = 0.78f;
+            sh.b0 = 0.72f;
+            sh.r1 = 0.45f;
+            sh.g1 = 0.48f;
+            sh.b1 = 0.46f;
+            sh.alpha = reduced ? 0.60f : 0.85f;
+        }
+    }
+
+    /**
+     * Issue #821（第4段階）：視線・光線系の落下・柱型（{@link SkillEffectCatalog.TriggerVariant#PILLAR_DROP} /
+     * {@link EnemySkill#LIGHTNING_BOLT}）を上空からの落雷柱＋ジグザグ稲妻＋発動者放電グロー＋
+     * 着弾リング＆帯電火花で表現する。ターン進行や入力を妨げず、ヒットストップは入れない。
+     */
+    public void spawnLightningPillarEffect(float sx, float sy, float tx, float ty) {
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(
+                SkillEffectCatalog.profileOf(EnemySkill.LIGHTNING_BOLT), this);
+        spawnLightningPillarEffect(sx, sy, tx, ty, plan);
+    }
+
+    /**
+     * {@link SkillEffectCatalog.EffectPlan} に従って落下・柱型の雷撃エフェクトを発生させる。
+     */
+    public void spawnLightningPillarEffect(float sx, float sy, float tx, float ty,
+                                           SkillEffectCatalog.EffectPlan plan) {
+        boolean reduced = plan != null ? plan.reducedEffects : reducedEffects;
+        float durationScale = plan != null ? plan.durationScale : (reduced ? 0.75f : 1.0f);
+        boolean allowShake = plan != null ? plan.allowShakeAndHitStop : !reduced;
+
+        float skyY = ty - 3.6f;
+
+        // 1. 上空から対象へ落ちる落雷メイン柱
+        PooledParticle pillar = acquire();
+        if (pillar != null) {
+            pillar.kind = Kind.BEAM;
+            pillar.additive = true;
+            pillar.x = tx;
+            pillar.y = skyY;
+            pillar.endX = tx;
+            pillar.endY = ty;
+            pillar.vx = 0f;
+            pillar.vy = 0f;
+            pillar.gravity = 0f;
+            pillar.drag = 0f;
+            pillar.maxLife = pillar.life = 0.26f * durationScale;
+            pillar.sizeStart = reduced ? 12f : 18f;
+            pillar.sizeEnd = 2.0f;
+            pillar.angleDeg = 0f;
+            pillar.angularVelDeg = 0f;
+            pillar.r0 = 1.00f;
+            pillar.g0 = 0.98f;
+            pillar.b0 = 0.72f;
+            pillar.r1 = 0.50f;
+            pillar.g1 = 0.85f;
+            pillar.b1 = 1.00f;
+            pillar.alpha = reduced ? 0.58f : 0.88f;
+        }
+
+        // 2. 上空→対象を折れ線で結ぶジグザグ稲妻セグメント（通常3 / 軽減2）
+        int segCount = reduced ? 2 : 3;
+        float prevX = tx;
+        float prevY = skyY;
+        for (int i = 0; i < segCount; i++) {
+            PooledParticle seg = acquire();
+            if (seg == null) {
+                break;
+            }
+            float nextU = (float) (i + 1) / segCount;
+            float nextY = skyY + (ty - skyY) * nextU;
+            float nextX = (i == segCount - 1)
+                    ? tx
+                    : tx + ((i % 2 == 0) ? 1f : -1f) * (0.28f + rng.nextFloat() * 0.18f);
+            seg.kind = Kind.BEAM;
+            seg.additive = true;
+            seg.x = prevX;
+            seg.y = prevY;
+            seg.endX = nextX;
+            seg.endY = nextY;
+            seg.vx = 0f;
+            seg.vy = 0f;
+            seg.gravity = 0f;
+            seg.drag = 0f;
+            seg.maxLife = seg.life = 0.22f * durationScale;
+            seg.sizeStart = reduced ? 4.5f : 6.0f;
+            seg.sizeEnd = 1.2f;
+            seg.angleDeg = 0f;
+            seg.angularVelDeg = 0f;
+            seg.r0 = 1.00f;
+            seg.g0 = 1.00f;
+            seg.b0 = 0.92f;
+            seg.r1 = 0.88f;
+            seg.g1 = 0.95f;
+            seg.b1 = 1.00f;
+            seg.alpha = reduced ? 0.72f : 0.95f;
+            prevX = nextX;
+            prevY = nextY;
+        }
+
+        // 3. 発動者（麒麟など）の放電グロー（誰が撃ったかを明示）
+        PooledParticle casterGlow = acquire();
+        if (casterGlow != null) {
+            casterGlow.kind = Kind.GLOW;
+            casterGlow.additive = true;
+            casterGlow.x = sx;
+            casterGlow.y = sy;
+            casterGlow.vx = 0f;
+            casterGlow.vy = 0f;
+            casterGlow.gravity = 0f;
+            casterGlow.drag = 0f;
+            casterGlow.maxLife = casterGlow.life = 0.20f * durationScale;
+            casterGlow.sizeStart = 18f;
+            casterGlow.sizeEnd = reduced ? 38f : 50f;
+            casterGlow.angleDeg = 22.5f;
+            casterGlow.angularVelDeg = 80f;
+            casterGlow.r0 = 1.00f;
+            casterGlow.g0 = 0.96f;
+            casterGlow.b0 = 0.55f;
+            casterGlow.r1 = 0.55f;
+            casterGlow.g1 = 0.85f;
+            casterGlow.b1 = 1.00f;
+            casterGlow.alpha = reduced ? 0.28f : 0.45f;
+        }
+
+        // 4. 着弾点の強烈な閃光グロー
+        PooledParticle impactGlow = acquire();
+        if (impactGlow != null) {
+            impactGlow.kind = Kind.GLOW;
+            impactGlow.additive = true;
+            impactGlow.x = tx;
+            impactGlow.y = ty;
+            impactGlow.vx = 0f;
+            impactGlow.vy = 0f;
+            impactGlow.gravity = 0f;
+            impactGlow.drag = 0f;
+            impactGlow.maxLife = impactGlow.life = 0.24f * durationScale;
+            impactGlow.sizeStart = 28f;
+            impactGlow.sizeEnd = reduced ? 62f : 86f;
+            impactGlow.angleDeg = 0f;
+            impactGlow.angularVelDeg = 120f;
+            impactGlow.r0 = 1.00f;
+            impactGlow.g0 = 0.98f;
+            impactGlow.b0 = 0.78f;
+            impactGlow.r1 = 0.55f;
+            impactGlow.g1 = 0.88f;
+            impactGlow.b1 = 1.00f;
+            impactGlow.alpha = reduced ? 0.36f : 0.62f;
+        }
+
+        // 5. 着弾点の衝撃リング（通常2 / 軽減1）
+        int ringCount = reduced ? 1 : 2;
+        for (int i = 0; i < ringCount; i++) {
+            PooledParticle ring = acquire();
+            if (ring == null) {
+                break;
+            }
+            ring.kind = Kind.RING;
+            ring.additive = true;
+            ring.x = tx;
+            ring.y = ty;
+            ring.vx = 0f;
+            ring.vy = 0f;
+            ring.gravity = 0f;
+            ring.drag = 0f;
+            ring.maxLife = ring.life = (0.22f + i * 0.08f) * durationScale;
+            ring.sizeStart = 22f;
+            ring.sizeEnd = (128f + i * 48f) * (reduced ? 0.82f : 1.0f);
+            ring.angleDeg = 0f;
+            ring.angularVelDeg = 0f;
+            ring.r0 = 1.00f;
+            ring.g0 = 0.95f;
+            ring.b0 = 0.55f;
+            ring.r1 = 0.45f;
+            ring.g1 = 0.85f;
+            ring.b1 = 1.00f;
+            ring.alpha = reduced ? 0.34f : (0.56f - i * 0.14f);
+        }
+
+        // 6. 着弾点から放射状に散る帯電火花（通常8 / 軽減4）
+        int sparkCount = reduced ? 4 : 8;
+        for (int i = 0; i < sparkCount; i++) {
+            PooledParticle sp = acquire();
+            if (sp == null) {
+                break;
+            }
+            double ang = (2.0 * Math.PI * i / sparkCount) + (rng.nextFloat() - 0.5f) * 0.25;
+            float speed = 3.0f + rng.nextFloat() * 2.8f;
+            sp.kind = Kind.SPARK;
+            sp.additive = true;
+            sp.x = tx + (float) Math.cos(ang) * 0.12f;
+            sp.y = ty + (float) Math.sin(ang) * 0.12f;
+            sp.vx = (float) Math.cos(ang) * speed;
+            sp.vy = (float) Math.sin(ang) * speed;
+            sp.gravity = 0f;
+            sp.drag = 3.8f;
+            sp.maxLife = sp.life = (0.18f + rng.nextFloat() * 0.09f) * durationScale;
+            sp.sizeStart = 7f + rng.nextFloat() * 4f;
+            sp.sizeEnd = 1.5f;
+            sp.angleDeg = 0f;
+            sp.angularVelDeg = 0f;
+            sp.r0 = 1.00f;
+            sp.g0 = 0.96f;
+            sp.b0 = 0.62f;
+            sp.r1 = 0.42f;
+            sp.g1 = 0.88f;
+            sp.b1 = 1.00f;
+            sp.alpha = reduced ? 0.58f : 0.90f;
+        }
+
+        if (allowShake) {
+            triggerShake(SHAKE_LIGHTNING_AMP, SHAKE_LIGHTNING_DUR);
+        }
+    }
+
+    /**
      * アクティブな全パーティクルを {@code whitePixel} を用いて既存 {@link SpriteBatch} 内で一括描画する。
      * 通常アルファパス → 加算ブレンドパスの最大2パスにまとめ、終了時に標準ブレンドへ復元する。
      */
@@ -981,6 +1357,38 @@ public class CombatEffectSystem {
 
         if (p.kind == Kind.STATUS_ICON) {
             drawStatusIcon(batch, whitePixel, wx, wy, size, p.statusKind, p.angleDeg, r, g, b, a);
+            return;
+        }
+        if (p.kind == Kind.BEAM) {
+            float ex = p.endX * tileSize;
+            float ey = -p.endY * tileSize;
+            float dx = ex - wx;
+            float dy = ey - wy;
+            float len = (float) Math.sqrt(dx * dx + dy * dy);
+            if (len <= 0.5f) {
+                return;
+            }
+            float angleDeg = (float) Math.toDegrees(Math.atan2(dy, dx));
+            float outerThick = Math.max(2f, size * 1.9f);
+            float coreThick = Math.max(1.2f, size);
+            // 外側の淡いオーラ帯
+            batch.setColor(r, g, b, a * 0.36f);
+            batch.draw(whitePixel,
+                    wx, wy - outerThick * 0.5f,
+                    0f, outerThick * 0.5f,
+                    len, outerThick,
+                    1f, 1f, angleDeg,
+                    0, 0, 1, 1, false, false);
+            // 内側の高輝度コア
+            batch.setColor(Math.min(1f, r * 0.5f + 0.5f),
+                    Math.min(1f, g * 0.5f + 0.5f),
+                    Math.min(1f, b * 0.5f + 0.5f), a);
+            batch.draw(whitePixel,
+                    wx, wy - coreThick * 0.5f,
+                    0f, coreThick * 0.5f,
+                    len, coreThick,
+                    1f, 1f, angleDeg,
+                    0, 0, 1, 1, false, false);
             return;
         }
         if (p.kind == Kind.RING) {
