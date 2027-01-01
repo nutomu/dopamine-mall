@@ -773,22 +773,50 @@ public class Floor {
 
     /** (x, y) に最も近い歩行可能タイルを探す（スタート地点決め用）。 */
     public int[] nearestWalkable(int x, int y) {
+        int[] best = nearestWalkableFiltered(x, y, false, false);
+        return best != null ? best : new int[]{1, 1};
+    }
+
+    /**
+     * (x, y) に最も近い共用部（店舗・施設部屋外、ドア外）の歩行可能タイルを探す（Issue #826）。
+     * 共用部候補が0件のときは部屋外（ドア可）→ 全歩行可能タイルの順でフォールバックする。
+     */
+    public int[] nearestWalkableCommonArea(int x, int y) {
+        int[] best = nearestWalkableFiltered(x, y, true, true);
+        if (best != null) {
+            return best;
+        }
+        best = nearestWalkableFiltered(x, y, true, false);
+        if (best != null) {
+            return best;
+        }
+        return nearestWalkable(x, y);
+    }
+
+    private int[] nearestWalkableFiltered(int x, int y, boolean excludeRooms, boolean excludeDoors) {
         int bestDist = Integer.MAX_VALUE;
-        int bx = 1;
-        int by = 1;
+        int bx = -1;
+        int by = -1;
         for (int ix = 0; ix < w; ix++) {
             for (int iy = 0; iy < h; iy++) {
-                if (isWalkable(ix, iy)) {
-                    int d = Math.abs(ix - x) + Math.abs(iy - y);
-                    if (d < bestDist) {
-                        bestDist = d;
-                        bx = ix;
-                        by = iy;
-                    }
+                if (!isWalkable(ix, iy)) {
+                    continue;
+                }
+                if (excludeRooms && roomId[ix][iy] >= 0) {
+                    continue;
+                }
+                if (excludeDoors && doors[ix][iy]) {
+                    continue;
+                }
+                int d = Math.abs(ix - x) + Math.abs(iy - y);
+                if (d < bestDist) {
+                    bestDist = d;
+                    bx = ix;
+                    by = iy;
                 }
             }
         }
-        return new int[]{bx, by};
+        return bx >= 0 ? new int[]{bx, by} : null;
     }
 
     /**
