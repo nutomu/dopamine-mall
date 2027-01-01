@@ -348,4 +348,40 @@ public class GimmickLogicTest {
         assertEquals(2, dest[0]);
         assertEquals(2, dest[1]);
     }
+
+    @Test
+    public void canPushCartExcludesBossEntranceAndExitDoors() {
+        Floor f = makeOpenFloor(8, 8);
+        f.hasBossRoom = true;
+        f.bossRoomX0 = 2;
+        f.bossRoomY0 = 1;
+        f.bossRoomX1 = 5;
+        f.bossRoomY1 = 2;
+        f.bossDoorX = 3;
+        f.bossDoorY = 3;
+        f.bossEntranceSealed = false;
+        f.hasBossExitRoom = true;
+        f.bossExitX0 = 2;
+        f.bossExitY0 = 5;
+        f.bossExitX1 = 5;
+        f.bossExitY1 = 6;
+        f.bossExitDoorX = 3;
+        f.bossExitDoorY = 4;
+        f.bossExitDoorLocked = false;
+
+        // 未封鎖のボス部屋入口ドアへは押し込めない
+        Floor.Cart cartNearEntrance = new Floor.Cart(2, 3);
+        f.carts.add(cartNearEntrance);
+        assertFalse("Unsealed boss entrance door must block cart push",
+                GimmickLogic.canPushCart(f, cartNearEntrance, 1, 0, 1, 3, null));
+        // 通常床方向への押し込みは従来どおり許可
+        assertTrue("Normal floor tile must allow cart push",
+                GimmickLogic.canPushCart(f, cartNearEntrance, -1, 0, 2, 4, null));
+
+        // 開放後のボス部屋奥扉へは押し込めない
+        Floor.Cart cartNearExit = new Floor.Cart(2, 4);
+        f.carts.add(cartNearExit);
+        assertFalse("Unlocked boss exit door must block cart push",
+                GimmickLogic.canPushCart(f, cartNearExit, 1, 0, 1, 4, null));
+    }
 }
