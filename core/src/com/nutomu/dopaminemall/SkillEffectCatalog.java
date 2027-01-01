@@ -105,7 +105,12 @@ public final class SkillEffectCatalog {
         public final List<ResultEffect> results;
         /** 既存の動き演出・アニメーションを活かすべきか。 */
         public final boolean reusesExistingAnimation;
-        /** 演出の優先順位（発動と結果のうち最も高い＝小さい数値）。 */
+        /**
+         * 発動・結果のうち最も早い（＝数値が小さい）着手優先順位。
+         * <p>結果演出（{@link #RESULT_IMPLEMENTATION_PRIORITY} = 2）を持つスキルは
+         * すべて {@code 2} 以下になるため、発動側フェーズの並び順には
+         * {@code trigger.implementationPriority} を参照すること。
+         */
         public final int implementationPriority;
 
         private Profile(TriggerCategory trigger, TriggerVariant variant,
@@ -116,7 +121,11 @@ public final class SkillEffectCatalog {
             if (results == null || results.length == 0) {
                 this.results = Collections.emptyList();
             } else {
-                this.results = Collections.unmodifiableList(Arrays.asList(results.clone()));
+                ResultEffect[] copy = new ResultEffect[results.length];
+                for (int i = 0; i < results.length; i++) {
+                    copy[i] = results[i];
+                }
+                this.results = Collections.unmodifiableList(Arrays.asList(copy));
             }
             int priority = trigger.implementationPriority > 0 ? trigger.implementationPriority : Integer.MAX_VALUE;
             if (!this.results.isEmpty() && RESULT_IMPLEMENTATION_PRIORITY < priority) {

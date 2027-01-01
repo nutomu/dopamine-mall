@@ -57,25 +57,43 @@ public class SkillEffectCatalogTest {
         assertEquals(SkillEffectCatalog.TriggerCategory.GAZE_BEAM, gaze.trigger);
         assertEquals(SkillEffectCatalog.TriggerVariant.LINEAR, gaze.variant);
         assertTrue(gaze.results.contains(SkillEffectCatalog.ResultEffect.PARALYSIS));
+        assertEquals(3, gaze.trigger.implementationPriority);
+        assertEquals(SkillEffectCatalog.RESULT_IMPLEMENTATION_PRIORITY, gaze.implementationPriority);
 
         SkillEffectCatalog.Profile bolt = SkillEffectCatalog.profileOf(EnemySkill.LIGHTNING_BOLT);
         assertEquals(SkillEffectCatalog.TriggerCategory.GAZE_BEAM, bolt.trigger);
         assertEquals(SkillEffectCatalog.TriggerVariant.PILLAR_DROP, bolt.variant);
         assertTrue(bolt.results.contains(SkillEffectCatalog.ResultEffect.PARALYSIS));
+        assertEquals(3, bolt.trigger.implementationPriority);
+        assertEquals(SkillEffectCatalog.RESULT_IMPLEMENTATION_PRIORITY, bolt.implementationPriority);
 
         SkillEffectCatalog.Profile charmBat = SkillEffectCatalog.profileOf(EnemySkill.CHARM_BAT);
         assertEquals(SkillEffectCatalog.TriggerCategory.MOVEMENT, charmBat.trigger);
         assertTrue(charmBat.reusesExistingAnimation);
         assertTrue(charmBat.results.contains(SkillEffectCatalog.ResultEffect.CONFUSION));
+        assertEquals(5, charmBat.trigger.implementationPriority);
+        assertEquals(SkillEffectCatalog.RESULT_IMPLEMENTATION_PRIORITY, charmBat.implementationPriority);
 
         SkillEffectCatalog.Profile steal = SkillEffectCatalog.profileOf(EnemySkill.STEAL_AND_FLEE);
         assertEquals(SkillEffectCatalog.TriggerCategory.STEAL_OR_MARK, steal.trigger);
         assertTrue(steal.reusesExistingAnimation);
         assertTrue(steal.results.contains(SkillEffectCatalog.ResultEffect.ITEM_TAKEN));
+        assertEquals(4, steal.trigger.implementationPriority);
+        assertEquals(SkillEffectCatalog.RESULT_IMPLEMENTATION_PRIORITY, steal.implementationPriority);
 
         SkillEffectCatalog.Profile drain = SkillEffectCatalog.profileOf(EnemySkill.LIFE_DRAIN);
         assertEquals(SkillEffectCatalog.TriggerCategory.DRAIN, drain.trigger);
         assertTrue(drain.results.contains(SkillEffectCatalog.ResultEffect.HP_RECOVERED));
+        assertEquals(4, drain.trigger.implementationPriority);
+        assertEquals(SkillEffectCatalog.RESULT_IMPLEMENTATION_PRIORITY, drain.implementationPriority);
+
+        boolean immutable = false;
+        try {
+            shout.results.add(SkillEffectCatalog.ResultEffect.POISON);
+        } catch (UnsupportedOperationException expected) {
+            immutable = true;
+        }
+        assertTrue("Profile.results must stay unmodifiable", immutable);
     }
 
     @Test
