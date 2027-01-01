@@ -297,6 +297,20 @@ public final class LowerMallStyle {
                 || decalKind == MallScreen.DECAL_SIGN_BOOKSTORE;
     }
 
+    /** ポスター系デカール（汎用ポスター＋店種専用ポスター）かどうか（Issue #815）。 */
+    public static boolean isPosterDecal(int decalKind) {
+        return decalKind == MallScreen.DECAL_POSTER
+                || decalKind == MallScreen.DECAL_POSTER_BOUTIQUE
+                || decalKind == MallScreen.DECAL_POSTER_GENERAL
+                || decalKind == MallScreen.DECAL_POSTER_CAFE
+                || decalKind == MallScreen.DECAL_POSTER_BOOKSTORE;
+    }
+
+    /** ポスター系および汎用看板の縮小対象デカールかどうか（Issue #815）。 */
+    public static boolean isPosterOrGenericSignDecal(int decalKind) {
+        return isPosterDecal(decalKind) || decalKind == MallScreen.DECAL_SIGN;
+    }
+
     /** 店種に対応する店舗看板デカール種別を返す（Issue #477）。 */
     public static int shopSignDecalKind(TenantShopType shopType) {
         if (shopType == null) {

@@ -174,6 +174,12 @@ public class MallScreen implements Screen, InputProcessor {
     static final int DECAL_POSTER_BOOKSTORE = 15;
     /** 店舗看板デカールの描画スケール（現行の半分サイズ、Issue #477）。 */
     static final float SHOP_SIGN_DECAL_SCALE = 0.5f;
+    /** 壁ポスター系・汎用看板デカールの等比縮小スケール（Issue #815）。
+     * 実画面確認で 0.4f 等へ比較調整しやすいよう単一定数で管理する。 */
+    static final float POSTER_AND_SIGN_DECAL_SCALE = 0.45f;
+    /** 壁ポスター系・汎用看板デカールの縦配置比率（0=壁前面下端, 0.5=中央, 1=上端）。
+     * 壁前面の中央〜やや上へ配置するため 0.6f とする（Issue #815）。 */
+    static final float POSTER_AND_SIGN_DECAL_Y_ANCHOR = 0.6f;
     static final int VIEW_W = 1280;
     /** 画面の高さ（Q40・決定73で 800 → 720 に変更。16:9）。 */
     static final int VIEW_H = 720;
@@ -14707,10 +14713,11 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * 壁デカールの描画矩形（{x, y, width, height}）を計算する（Issue #477）。
-     * 店種別看板（DECAL_SIGN_BOUTIQUE〜BOOKSTORE）は現行の半分サイズにし、
-     * 壁前面（WALL_DECO_H）の上半分・横中央へ寄せて配置する。
-     * それ以外のデカール（ショーウィンドウ・ポスター・汎用看板等）は従来どおり全面（TILE × WALL_DECO_H）。
+     * 壁デカールの描画矩形（{x, y, width, height}）を計算する（Issue #477, #815）。
+     * 店種別看板（DECAL_SIGN_BOUTIQUE〜BOOKSTORE）は半分サイズ（0.5倍）で壁前面の上端・横中央、
+     * 全ポスター系（DECAL_POSTER, DECAL_POSTER_BOUTIQUE〜BOOKSTORE）と汎用看板（DECAL_SIGN）は
+     * 等比縮小（POSTER_AND_SIGN_DECAL_SCALE）で壁前面の横中央・中央〜やや上、
+     * それ以外（ショーウィンドウ・窓等）は全面（TILE × WALL_DECO_H）に配置する。
      */
     static void computeWallDecalBounds(int decalKind, float px, float py, float[] outRect) {
         float baseX = px - TILE / 2f;
@@ -14720,6 +14727,13 @@ public class MallScreen implements Screen, InputProcessor {
             float h = WALL_DECO_H * SHOP_SIGN_DECAL_SCALE;
             outRect[0] = baseX + (TILE - w) * 0.5f;
             outRect[1] = baseY + WALL_DECO_H - h;
+            outRect[2] = w;
+            outRect[3] = h;
+        } else if (LowerMallStyle.isPosterOrGenericSignDecal(decalKind)) {
+            float w = TILE * POSTER_AND_SIGN_DECAL_SCALE;
+            float h = WALL_DECO_H * POSTER_AND_SIGN_DECAL_SCALE;
+            outRect[0] = baseX + (TILE - w) * 0.5f;
+            outRect[1] = baseY + (WALL_DECO_H - h) * POSTER_AND_SIGN_DECAL_Y_ANCHOR;
             outRect[2] = w;
             outRect[3] = h;
         } else {
