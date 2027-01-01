@@ -254,6 +254,10 @@ final class GimmickLogic {
             if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) {
                 continue;
             }
+            if ((floor.hasBossRoom && x == floor.bossDoorX && y == floor.bossDoorY)
+                    || (floor.hasBossExitRoom && x == floor.bossExitDoorX && y == floor.bossExitDoorY)) {
+                continue;
+            }
             if ((x == floor.escX && y == floor.escY)
                     || (x == floor.stairX && y == floor.stairY)) {
                 continue;

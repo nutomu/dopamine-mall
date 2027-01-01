@@ -322,4 +322,30 @@ public class GimmickLogicTest {
         f.markEnemySlippery(6, 6, 5);
         assertEquals(5, f.slipperyRemainingTurns[6][6]);
     }
+
+    @Test
+    public void randomWarpDestinationExcludesBossEntranceAndExitDoors() {
+        // 内部タイルは 2x2: (1,1)=player, (2,1)=bossDoor, (1,2)=bossExitDoor, (2,2)=wall
+        Floor f = makeOpenFloor(4, 4);
+        f.hasBossRoom = true;
+        f.bossDoorX = 2;
+        f.bossDoorY = 1;
+        f.bossEntranceSealed = false;
+        f.hasBossExitRoom = true;
+        f.bossExitDoorX = 1;
+        f.bossExitDoorY = 2;
+        f.bossExitDoorLocked = false;
+        f.tiles[2][2] = Floor.Tile.WALL;
+
+        // 候補がボス入口ドア・奥扉しか残らない場合は null
+        assertNull("Unsealed boss entrance and unlocked exit doors must be excluded",
+                GimmickLogic.randomWarpDestination(f, 1, 1, Collections.<Enemy>emptyList(), null, new Random(7L)));
+
+        // 通常タイル (2,2) を1マスだけ開ければ必ずそこが選ばれる
+        f.tiles[2][2] = Floor.Tile.FLOOR;
+        int[] dest = GimmickLogic.randomWarpDestination(f, 1, 1, Collections.<Enemy>emptyList(), null, new Random(7L));
+        assertNotNull(dest);
+        assertEquals(2, dest[0]);
+        assertEquals(2, dest[1]);
+    }
 }
