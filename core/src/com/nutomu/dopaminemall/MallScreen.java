@@ -15145,6 +15145,7 @@ public class MallScreen implements Screen, InputProcessor {
                 Floor.Tile south = targetFloor.tiles[x][y + 1];
                 if (south == Floor.Tile.WALL
                         || isTallWallFrontFurniture(south)
+                        || targetFloor.isBlockedByObject(x, y + 1)
                         || targetFloor.isInBossRoom(x, y + 1)
                         || targetFloor.isInBossExitRoom(x, y + 1)) {
                     continue;
