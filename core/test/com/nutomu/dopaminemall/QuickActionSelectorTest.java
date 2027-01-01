@@ -714,6 +714,7 @@ public class QuickActionSelectorTest {
 
     @Test
     public void resolveHitAndAwayBlockedMessageKeyDistinguishesBossRoomBoundary() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
         // 遮蔽なし＋2マス先に敵あり＋ボス部屋境界跨ぎ → 専用文言
         String key = MallScreen.resolveHitAndAwayBlockedMessageKey(
                 true, false, false, false, true, true);
@@ -1020,5 +1021,83 @@ public class QuickActionSelectorTest {
                 QuickActionSelector.isDpSkillUsable(
                         QuickActionSelector.DP_SKILL_TACKLE, 100f,
                         normalNoTarget, normalWithTarget));
+    }
+
+    @Test
+    public void meleeAndTackleRespectBossRoomBoundaryIssue864() {
+        Floor f = new Floor(FloorType.TENANT, 10, 10);
+        f.hasBossRoom = true;
+        f.bossRoomX0 = 2;
+        f.bossRoomY0 = 2;
+        f.bossRoomX1 = 6;
+        f.bossRoomY1 = 5;
+        f.bossDoorX = 4;
+        f.bossDoorY = 6; // 入口ドアタイルは isInBossRoom == false
+
+        // 入口ドアタイル (4,6) から部屋内 (4,5) への攻撃は遮断される
+        boolean outsideToInside = MallScreen.isBlockedByBossRoomBoundary(f, 4, 6, 4, 5);
+        assertTrue(outsideToInside);
+        assertFalse(MallScreen.canMeleeOrTackleTarget(outsideToInside, true));
+        assertEquals("msg.hit_and_away_boss_room_boundary",
+                MallScreen.resolveMeleeOrTackleBlockedMessageKey(outsideToInside, true));
+        assertEquals("msg.no_enemy_ahead",
+                MallScreen.resolveMeleeOrTackleBlockedMessageKey(outsideToInside, false));
+
+        // hasTackleTarget() と揃えた表示判定：非混乱時はグレーアウト
+        boolean tackleAvailBlocked = MallScreen.resolveTargetAvailabilityForAction(
+                MallScreen.canMeleeOrTackleTarget(outsideToInside, true), false, false);
+        assertFalse(QuickActionSelector.isDpSkillUsable(
+                QuickActionSelector.DP_SKILL_TACKLE, 100f, false, tackleAvailBlocked));
+
+        // 部屋内同士 (4,5) -> (4,4) の攻撃は従来どおり通る
+        boolean insideToInside = MallScreen.isBlockedByBossRoomBoundary(f, 4, 5, 4, 4);
+        assertFalse(insideToInside);
+        assertTrue(MallScreen.canMeleeOrTackleTarget(insideToInside, true));
+
+        // 一時武器経由：非混乱時に境界遮断で hasEnemyAt=false になると beginPlayerAction が呼ばれずターン消費なし
+        Item bat = new Item(Item.Kind.BAT, 0, 0);
+        final int[] beginCount = {0};
+        final int[] attackCount = {0};
+        final int[] missCount = {0};
+        boolean normalBlocked = MallScreen.executeTemporaryWeaponAttack(
+                bat, false, 0, false,
+                new MallScreen.TemporaryWeaponActionCallbacks() {
+                    @Override public boolean hasEnemyAt(int dx, int dy) {
+                        return MallScreen.canMeleeOrTackleTarget(outsideToInside, true);
+                    }
+                    @Override public boolean hasCartAt(int dx, int dy) { return false; }
+                    @Override public boolean beginPlayerAction() { beginCount[0]++; return true; }
+                    @Override public void clearBlockedCartTarget() {}
+                    @Override public int nextRandomDirectionIndex() { return 0; }
+                    @Override public void onConfusedDirectionResolved(int resolvedFacing) {}
+                    @Override public void attackEnemyWithTemporaryWeapon(Item w, int dx, int dy) { attackCount[0]++; }
+                    @Override public void pushOrDestroyCartAt(int dx, int dy) {}
+                    @Override public void onConfusedMiss() { missCount[0]++; }
+                });
+        assertFalse(normalBlocked);
+        assertEquals(0, beginCount[0]);
+        assertEquals(0, attackCount[0]);
+        assertEquals(0, missCount[0]);
+
+        // 一時武器経由：混乱時に境界遮断で hasEnemyAt=false になると空振りで1ターン消費・武器攻撃なし
+        boolean confusedBlocked = MallScreen.executeTemporaryWeaponAttack(
+                bat, false, 0, true,
+                new MallScreen.TemporaryWeaponActionCallbacks() {
+                    @Override public boolean hasEnemyAt(int dx, int dy) {
+                        return MallScreen.canMeleeOrTackleTarget(outsideToInside, true);
+                    }
+                    @Override public boolean hasCartAt(int dx, int dy) { return false; }
+                    @Override public boolean beginPlayerAction() { beginCount[0]++; return true; }
+                    @Override public void clearBlockedCartTarget() {}
+                    @Override public int nextRandomDirectionIndex() { return 0; }
+                    @Override public void onConfusedDirectionResolved(int resolvedFacing) {}
+                    @Override public void attackEnemyWithTemporaryWeapon(Item w, int dx, int dy) { attackCount[0]++; }
+                    @Override public void pushOrDestroyCartAt(int dx, int dy) {}
+                    @Override public void onConfusedMiss() { missCount[0]++; }
+                });
+        assertTrue(confusedBlocked);
+        assertEquals(1, beginCount[0]);
+        assertEquals(0, attackCount[0]);
+        assertEquals(1, missCount[0]);
     }
 }
