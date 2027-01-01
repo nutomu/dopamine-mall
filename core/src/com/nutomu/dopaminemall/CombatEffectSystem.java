@@ -64,7 +64,9 @@ public class CombatEffectSystem {
         /** 上へ漂いながら広がる煙パフ（通常アルファ）。 */
         SMOKE,
         /** 外側へ広がる薄い円形衝撃リング（加算ブレンド）。 */
-        RING
+        RING,
+        /** 対象の頭上に浮かぶ状態異常アイコン（通常アルファ・色＋形状で区別、Issue #821）。 */
+        STATUS_ICON
     }
 
     /** プール内で再利用するパーティクル要素（プレイ中 new しない）。 */
@@ -89,6 +91,8 @@ public class CombatEffectSystem {
         float r0, g0, b0;
         float r1, g1, b1;
         float alpha;
+        /** {@link Kind#STATUS_ICON} 描画時に使用する状態異常種別。 */
+        StatusEffect.Kind statusKind;
     }
 
     private final PooledParticle[] pool;
@@ -683,6 +687,233 @@ public class CombatEffectSystem {
     }
 
     /**
+     * Issue #821（第3段階）：状態異常付与の結果演出（色＋頭上形状アイコン＋カラーフラッシュ）を発生させる。
+     * ターン進行や入力を妨げない非同期オーバーレイとし、ヒットストップ・画面シェイクは入れない。
+     */
+    public void spawnStatusResultEffect(float tx, float ty, StatusEffect.Kind kind) {
+        if (kind == null) {
+            return;
+        }
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolveStatus(kind, this);
+        spawnStatusResultEffect(tx, ty, kind, plan);
+    }
+
+    /**
+     * {@link SkillEffectCatalog.EffectPlan} に従って状態異常付与の結果演出を発生させる。
+     *
+     * @param tx 対象のタイルX座標
+     * @param ty 対象のタイルY座標
+     * @param kind 付与された状態異常種別
+     * @param plan 演出軽減設定を反映済みの実行方針（{@code null} 時は本インスタンスの軽減設定を参照）
+     */
+    public void spawnStatusResultEffect(float tx, float ty, StatusEffect.Kind kind,
+                                        SkillEffectCatalog.EffectPlan plan) {
+        if (kind == null) {
+            return;
+        }
+        boolean reduced = plan != null ? plan.reducedEffects : reducedEffects;
+        float intensityScale = plan != null ? plan.intensityScale : (reduced ? 0.45f : 1.0f);
+        float durationScale = plan != null ? plan.durationScale : (reduced ? 0.75f : 1.0f);
+        boolean showIcon = plan != null ? plan.showResultIcon : true;
+
+        float[] col = NotificationBanner.statusBorderColor(kind);
+        float r = col[0];
+        float g = col[1];
+        float b = col[2];
+
+        // 1. 頭上ステータスアイコン（色だけでなく形状でも区別し、演出軽減モードでも維持する）
+        if (showIcon) {
+            PooledParticle icon = acquire();
+            if (icon != null) {
+                icon.kind = Kind.STATUS_ICON;
+                icon.statusKind = kind;
+                icon.additive = false;
+                icon.x = tx;
+                icon.y = ty - 0.52f;
+                icon.vx = 0f;
+                icon.vy = -0.45f;
+                icon.gravity = 0f;
+                icon.drag = 3.2f;
+                icon.maxLife = icon.life = 0.62f * durationScale;
+                icon.sizeStart = 24f;
+                icon.sizeEnd = 30f;
+                icon.angleDeg = 0f;
+                icon.angularVelDeg = (kind == StatusEffect.Kind.CONFUSION) ? 140f : 0f;
+                icon.r0 = Math.min(1f, r * 0.85f + 0.15f);
+                icon.g0 = Math.min(1f, g * 0.85f + 0.15f);
+                icon.b0 = Math.min(1f, b * 0.85f + 0.15f);
+                icon.r1 = r;
+                icon.g1 = g;
+                icon.b1 = b;
+                icon.alpha = 0.96f;
+            }
+        }
+
+        // 2. 対象のカラーフラッシュ（誰に付いたかを即座に示すコア発光）
+        PooledParticle glow = acquire();
+        if (glow != null) {
+            glow.kind = Kind.GLOW;
+            glow.statusKind = null;
+            glow.additive = true;
+            glow.x = tx;
+            glow.y = ty;
+            glow.vx = 0f;
+            glow.vy = 0f;
+            glow.gravity = 0f;
+            glow.drag = 0f;
+            glow.maxLife = glow.life = 0.26f * durationScale;
+            glow.sizeStart = 20f;
+            glow.sizeEnd = reduced ? 44f : 58f;
+            glow.angleDeg = 45f;
+            glow.angularVelDeg = 75f;
+            glow.r0 = Math.min(1f, r * 0.7f + 0.3f);
+            glow.g0 = Math.min(1f, g * 0.7f + 0.3f);
+            glow.b0 = Math.min(1f, b * 0.7f + 0.3f);
+            glow.r1 = r;
+            glow.g1 = g;
+            glow.b1 = b;
+            glow.alpha = reduced ? 0.28f : 0.48f;
+        }
+
+        // 3. 対象周囲のカラー衝撃リング（通常モードのみ）
+        if (!reduced) {
+            PooledParticle ring = acquire();
+            if (ring != null) {
+                ring.kind = Kind.RING;
+                ring.statusKind = null;
+                ring.additive = true;
+                ring.x = tx;
+                ring.y = ty;
+                ring.vx = 0f;
+                ring.vy = 0f;
+                ring.gravity = 0f;
+                ring.drag = 0f;
+                ring.maxLife = ring.life = 0.30f * durationScale;
+                ring.sizeStart = 18f;
+                ring.sizeEnd = 84f;
+                ring.angleDeg = 0f;
+                ring.angularVelDeg = 0f;
+                ring.r0 = Math.min(1f, r * 0.8f + 0.2f);
+                ring.g0 = Math.min(1f, g * 0.8f + 0.2f);
+                ring.b0 = Math.min(1f, b * 0.8f + 0.2f);
+                ring.r1 = r;
+                ring.g1 = g;
+                ring.b1 = b;
+                ring.alpha = 0.45f;
+            }
+        }
+
+        // 4. 状態種別ごとのアクセント小粒子（通常4個・演出軽減時は2個）
+        int accentCount = Math.max(2, Math.round(4f * intensityScale));
+        for (int i = 0; i < accentCount; i++) {
+            PooledParticle p = acquire();
+            if (p == null) {
+                break;
+            }
+            p.statusKind = null;
+            double ang = (2.0 * Math.PI * i / accentCount) + (rng.nextFloat() - 0.5f) * 0.45;
+            p.x = tx + (float) Math.cos(ang) * 0.20f;
+            p.y = ty + (float) Math.sin(ang) * 0.18f;
+            p.r0 = Math.min(1f, r * 0.8f + 0.2f);
+            p.g0 = Math.min(1f, g * 0.8f + 0.2f);
+            p.b0 = Math.min(1f, b * 0.8f + 0.2f);
+            p.r1 = r * 0.7f;
+            p.g1 = g * 0.7f;
+            p.b1 = b * 0.7f;
+
+            switch (kind) {
+                case POISON:
+                    p.kind = Kind.SMOKE;
+                    p.additive = false;
+                    p.vx = (rng.nextFloat() - 0.5f) * 0.45f;
+                    p.vy = -(0.65f + rng.nextFloat() * 0.55f);
+                    p.gravity = 0f;
+                    p.drag = 1.8f;
+                    p.maxLife = p.life = (0.36f + rng.nextFloat() * 0.10f) * durationScale;
+                    p.sizeStart = 7f;
+                    p.sizeEnd = 14f;
+                    p.angleDeg = rng.nextFloat() * 90f;
+                    p.angularVelDeg = (rng.nextFloat() - 0.5f) * 80f;
+                    p.alpha = reduced ? 0.42f : 0.65f;
+                    break;
+                case PARALYSIS:
+                    p.kind = Kind.SPARK;
+                    p.additive = true;
+                    float pSpeed = 1.8f + rng.nextFloat() * 1.4f;
+                    p.vx = (float) Math.cos(ang) * pSpeed;
+                    p.vy = (float) Math.sin(ang) * pSpeed;
+                    p.gravity = 0f;
+                    p.drag = 4.5f;
+                    p.maxLife = p.life = (0.20f + rng.nextFloat() * 0.08f) * durationScale;
+                    p.sizeStart = 9f;
+                    p.sizeEnd = 2f;
+                    p.angleDeg = 0f;
+                    p.angularVelDeg = 0f;
+                    p.alpha = reduced ? 0.55f : 0.88f;
+                    break;
+                case CONFUSION:
+                    p.kind = Kind.SHARD;
+                    p.additive = false;
+                    float cSpeed = 0.9f + rng.nextFloat() * 0.8f;
+                    p.vx = (float) Math.cos(ang) * cSpeed;
+                    p.vy = (float) Math.sin(ang) * cSpeed - 0.35f;
+                    p.gravity = 0.4f;
+                    p.drag = 2.6f;
+                    p.maxLife = p.life = (0.34f + rng.nextFloat() * 0.10f) * durationScale;
+                    p.sizeStart = 7f;
+                    p.sizeEnd = 2.5f;
+                    p.angleDeg = rng.nextFloat() * 360f;
+                    p.angularVelDeg = (rng.nextFloat() - 0.5f) * 420f;
+                    p.alpha = reduced ? 0.65f : 0.90f;
+                    break;
+                case SLOW:
+                    p.kind = Kind.SHARD;
+                    p.additive = false;
+                    p.vx = (rng.nextFloat() - 0.5f) * 0.4f;
+                    p.vy = 0.55f + rng.nextFloat() * 0.45f;
+                    p.gravity = 1.4f;
+                    p.drag = 1.8f;
+                    p.maxLife = p.life = (0.34f + rng.nextFloat() * 0.08f) * durationScale;
+                    p.sizeStart = 7f;
+                    p.sizeEnd = 3f;
+                    p.angleDeg = 45f;
+                    p.angularVelDeg = 0f;
+                    p.alpha = reduced ? 0.60f : 0.85f;
+                    break;
+                case HASTE:
+                    p.kind = Kind.SPARK;
+                    p.additive = true;
+                    p.vx = (rng.nextFloat() - 0.5f) * 0.6f;
+                    p.vy = -(1.9f + rng.nextFloat() * 1.1f);
+                    p.gravity = 0f;
+                    p.drag = 3.0f;
+                    p.maxLife = p.life = (0.24f + rng.nextFloat() * 0.08f) * durationScale;
+                    p.sizeStart = 9f;
+                    p.sizeEnd = 2f;
+                    p.angleDeg = 0f;
+                    p.angularVelDeg = 0f;
+                    p.alpha = reduced ? 0.58f : 0.90f;
+                    break;
+                case SLEEP:
+                default:
+                    p.kind = Kind.SMOKE;
+                    p.additive = false;
+                    p.vx = (rng.nextFloat() - 0.5f) * 0.35f;
+                    p.vy = -(0.35f + rng.nextFloat() * 0.40f);
+                    p.gravity = 0f;
+                    p.drag = 1.5f;
+                    p.maxLife = p.life = (0.40f + rng.nextFloat() * 0.10f) * durationScale;
+                    p.sizeStart = 6f;
+                    p.sizeEnd = 12f;
+                    p.angleDeg = rng.nextFloat() * 90f;
+                    p.angularVelDeg = (rng.nextFloat() - 0.5f) * 45f;
+                    p.alpha = reduced ? 0.40f : 0.62f;
+                    break;
+            }
+        }
+    }
+
+    /**
      * アクティブな全パーティクルを {@code whitePixel} を用いて既存 {@link SpriteBatch} 内で一括描画する。
      * 通常アルファパス → 加算ブレンドパスの最大2パスにまとめ、終了時に標準ブレンドへ復元する。
      */
@@ -748,6 +979,10 @@ public class CombatEffectSystem {
         float wy = -p.y * tileSize;
         batch.setColor(r, g, b, a);
 
+        if (p.kind == Kind.STATUS_ICON) {
+            drawStatusIcon(batch, whitePixel, wx, wy, size, p.statusKind, p.angleDeg, r, g, b, a);
+            return;
+        }
         if (p.kind == Kind.RING) {
             // 円周上に短い線分を配置し、実線枠に見えない薄い円形リングにする
             float radius = size * 0.5f;
@@ -798,6 +1033,116 @@ public class CombatEffectSystem {
                 size, size,
                 1f, 1f, p.angleDeg,
                 0, 0, 1, 1, false, false);
+    }
+
+    /**
+     * 状態異常の種類ごとに異なる幾何学アイコンを {@code whitePixel} のみで描画する（ゼロGC・GWT互換）。
+     * 暗色の背景プレートを敷いた上に状態カラー本体を描き、明暗どちらの床でも判読できるようにする。
+     */
+    private void drawStatusIcon(SpriteBatch batch, Texture whitePixel,
+                                float wx, float wy, float size,
+                                StatusEffect.Kind kind, float angleDeg,
+                                float r, float g, float b, float a) {
+        if (kind == null) {
+            return;
+        }
+        // 背景の丸み暗色プレート（2枚の45度ずらし矩形で八角形プレートを構成）
+        float bgSize = size * 1.12f;
+        batch.setColor(0.06f, 0.06f, 0.11f, a * 0.72f);
+        batch.draw(whitePixel, wx - bgSize * 0.5f, wy - bgSize * 0.5f,
+                bgSize * 0.5f, bgSize * 0.5f, bgSize, bgSize,
+                1f, 1f, 0f, 0, 0, 1, 1, false, false);
+        batch.draw(whitePixel, wx - bgSize * 0.5f, wy - bgSize * 0.5f,
+                bgSize * 0.5f, bgSize * 0.5f, bgSize, bgSize,
+                1f, 1f, 45f, 0, 0, 1, 1, false, false);
+
+        batch.setColor(r, g, b, a);
+        float thick = Math.max(2.2f, size * 0.14f);
+        switch (kind) {
+            case POISON:
+                // 毒：大小3つの泡クラスタ
+                drawDot(batch, whitePixel, wx - size * 0.18f, wy - size * 0.14f, size * 0.34f, 45f);
+                drawDot(batch, whitePixel, wx + size * 0.18f, wy + size * 0.04f, size * 0.26f, 45f);
+                drawDot(batch, whitePixel, wx - size * 0.04f, wy + size * 0.26f, size * 0.18f, 45f);
+                break;
+            case PARALYSIS:
+                // 麻痺／石化：稲妻マーク（ジグザグ3線分）
+                drawSegment(batch, whitePixel,
+                        wx + size * 0.16f, wy + size * 0.36f,
+                        wx - size * 0.16f, wy + size * 0.02f, thick);
+                drawSegment(batch, whitePixel,
+                        wx - size * 0.16f, wy + size * 0.02f,
+                        wx + size * 0.16f, wy - size * 0.02f, thick);
+                drawSegment(batch, whitePixel,
+                        wx + size * 0.16f, wy - size * 0.02f,
+                        wx - size * 0.16f, wy - size * 0.36f, thick);
+                break;
+            case CONFUSION:
+                // 混乱／魅了：回転する四芒星スパーク
+                float armLen = size * 0.72f;
+                batch.draw(whitePixel, wx - armLen * 0.5f, wy - thick * 0.5f,
+                        armLen * 0.5f, thick * 0.5f, armLen, thick,
+                        1f, 1f, angleDeg, 0, 0, 1, 1, false, false);
+                batch.draw(whitePixel, wx - armLen * 0.5f, wy - thick * 0.5f,
+                        armLen * 0.5f, thick * 0.5f, armLen, thick,
+                        1f, 1f, angleDeg + 90f, 0, 0, 1, 1, false, false);
+                float diagLen = size * 0.44f;
+                batch.draw(whitePixel, wx - diagLen * 0.5f, wy - thick * 0.4f,
+                        diagLen * 0.5f, thick * 0.4f, diagLen, thick * 0.8f,
+                        1f, 1f, angleDeg + 45f, 0, 0, 1, 1, false, false);
+                batch.draw(whitePixel, wx - diagLen * 0.5f, wy - thick * 0.4f,
+                        diagLen * 0.5f, thick * 0.4f, diagLen, thick * 0.8f,
+                        1f, 1f, angleDeg + 135f, 0, 0, 1, 1, false, false);
+                break;
+            case SLOW:
+                // 鈍足：下向き二重シェブロン（vv）
+                drawChevron(batch, whitePixel, wx, wy + size * 0.14f, size * 0.30f, -size * 0.16f, thick);
+                drawChevron(batch, whitePixel, wx, wy - size * 0.14f, size * 0.30f, -size * 0.16f, thick);
+                break;
+            case HASTE:
+                // 倍速：上向き二重シェブロン（^^）
+                drawChevron(batch, whitePixel, wx, wy + size * 0.14f, size * 0.30f, size * 0.16f, thick);
+                drawChevron(batch, whitePixel, wx, wy - size * 0.14f, size * 0.30f, size * 0.16f, thick);
+                break;
+            case SLEEP:
+            default:
+                // 睡眠：Z字マーク（上横・斜め・下横）
+                float hw = size * 0.24f;
+                float hh = size * 0.26f;
+                drawSegment(batch, whitePixel, wx - hw, wy + hh, wx + hw, wy + hh, thick);
+                drawSegment(batch, whitePixel, wx + hw, wy + hh, wx - hw, wy - hh, thick);
+                drawSegment(batch, whitePixel, wx - hw, wy - hh, wx + hw, wy - hh, thick);
+                break;
+        }
+    }
+
+    private void drawDot(SpriteBatch batch, Texture whitePixel,
+                         float cx, float cy, float sz, float rotDeg) {
+        batch.draw(whitePixel, cx - sz * 0.5f, cy - sz * 0.5f,
+                sz * 0.5f, sz * 0.5f, sz, sz,
+                1f, 1f, rotDeg, 0, 0, 1, 1, false, false);
+    }
+
+    private void drawChevron(SpriteBatch batch, Texture whitePixel,
+                             float cx, float cy, float halfW, float tipDy, float thick) {
+        drawSegment(batch, whitePixel, cx - halfW, cy - tipDy * 0.5f, cx, cy + tipDy * 0.5f, thick);
+        drawSegment(batch, whitePixel, cx, cy + tipDy * 0.5f, cx + halfW, cy - tipDy * 0.5f, thick);
+    }
+
+    private void drawSegment(SpriteBatch batch, Texture whitePixel,
+                             float x0, float y0, float x1, float y1, float thick) {
+        float dx = x1 - x0;
+        float dy = y1 - y0;
+        float len = (float) Math.sqrt(dx * dx + dy * dy);
+        if (len <= 0.1f) {
+            return;
+        }
+        float mx = (x0 + x1) * 0.5f;
+        float my = (y0 + y1) * 0.5f;
+        float rot = (float) Math.toDegrees(Math.atan2(dy, dx));
+        batch.draw(whitePixel, mx - len * 0.5f, my - thick * 0.5f,
+                len * 0.5f, thick * 0.5f, len, thick,
+                1f, 1f, rot, 0, 0, 1, 1, false, false);
     }
 
     private void triggerHitStop(float duration) {

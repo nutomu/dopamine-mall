@@ -110,6 +110,39 @@ public class SoundEffects {
         play(Se.DOPAMINE_WARNING, 0.90f, 1.25f);
     }
 
+    /**
+     * 状態異常付与の結果演出用SEを鳴らす（Issue #821 第3段階）。
+     * 専用の状態異常SEが追加されるまでは、既存SEの音色・ピッチ違いで状態種別を聴き分けられるようにし、
+     * 後から単一箇所で差し替え可能にする。
+     */
+    public void playStatusApplied(StatusEffect.Kind kind) {
+        if (kind == null) {
+            return;
+        }
+        switch (kind) {
+            case HASTE:
+                play(Se.ITEM_GET, 0.75f, 1.30f);
+                break;
+            case PARALYSIS:
+                play(Se.DOPAMINE_WARNING, 0.70f, 1.50f);
+                break;
+            case POISON:
+                play(Se.SLIPPERY, 0.75f, 0.75f);
+                break;
+            case CONFUSION:
+                play(Se.WARP, 0.70f, 1.35f);
+                break;
+            case SLOW:
+                play(Se.SLIPPERY, 0.70f, 0.60f);
+                break;
+            case SLEEP:
+                play(Se.WARP, 0.65f, 0.70f);
+                break;
+            default:
+                break;
+        }
+    }
+
     /** 選択音（メニュー移動・決定）。 */
     public void playSelect() {
         play(Se.SELECT);

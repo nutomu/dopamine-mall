@@ -1728,9 +1728,12 @@ public class MallScreen implements Screen, InputProcessor {
         return true;
     }
 
-    /** 状態異常を敵に付ける（ボスには持続半分）。メッセージも出す。 */
+    /** 状態異常を敵に付ける（ボスには持続半分）。メッセージと結果演出も出す（Issue #821）。 */
     private void applyStatusToEnemy(Enemy target, StatusEffect.Kind kind, int duration) {
         target.status.apply(kind, duration, target.isBoss);
+        if (enemyVisible(target)) {
+            triggerStatusResultEffect(combatEffects, sfx, target.centerX(), target.centerY(), kind);
+        }
         setMessage(Localization.t("msg.status_applied", target.label(), kind.label()));
         recordEvent("status_applied");
     }
@@ -1741,13 +1744,18 @@ public class MallScreen implements Screen, InputProcessor {
                 Localization.t("msg.status_applied_player", kind.label()));
     }
 
-    /** 状態異常を主人公に付け、指定メッセージを状態色付きで通知しイベント記録する（Issue #147 / #176 / #396）。 */
+    /** 状態異常を主人公に付け、指定メッセージを状態色付きで通知し結果演出・イベント記録を行う（Issue #147 / #176 / #396 / #821）。 */
     private void applyStatusToPlayer(StatusEffect.Kind kind, int duration, String msg) {
         String shown = applyPlayerStatusWithNotification(
                 playerStatus, kind, duration, msg,
                 notificationBanner, messageLog, floorNumber, recentEvents);
         if (shown != null) {
             message = shown;
+        }
+        triggerStatusResultEffect(combatEffects, sfx, playerX, playerY, kind);
+        if (flashTimer <= 0f && kind != null) {
+            float[] accent = NotificationBanner.statusBorderColor(kind);
+            flash(accent[0], accent[1], accent[2]);
         }
     }
 
@@ -8464,6 +8472,10 @@ public class MallScreen implements Screen, InputProcessor {
                 double rate = ce.effectiveParalyzeRatePercent(bonus, target.isBoss);
                 if (ComboEffect.rollWithRate(rate, playRng)) {
                     target.status.apply(StatusEffect.Kind.PARALYSIS, ComboEffect.PARALYZE_DURATION, false);
+                    if (enemyVisible(target)) {
+                        triggerStatusResultEffect(combatEffects, sfx,
+                                target.centerX(), target.centerY(), StatusEffect.Kind.PARALYSIS);
+                    }
                     target.lastComboStunTurn = turn;
                     msgOut.add(Localization.t("msg.combo_paralyze", target.label()));
                     recordEvent("combo_paralyze");
@@ -8713,6 +8725,27 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (sfx != null && plan != null && plan.playSound) {
             sfx.playSkillShout();
+        }
+        return plan;
+    }
+
+    /**
+     * Issue #821（第3段階）：状態異常付与の結果演出（頭上形状アイコン＋カラーフラッシュ＋SE）を
+     * {@link SkillEffectCatalog} の計画に従って再生する。
+     */
+    static SkillEffectCatalog.EffectPlan triggerStatusResultEffect(
+            CombatEffectSystem effects, SoundEffects sfx,
+            float tx, float ty, StatusEffect.Kind kind) {
+        if (kind == null) {
+            return null;
+        }
+        SkillEffectCatalog.Profile profile = SkillEffectCatalog.profileOf(kind);
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, effects);
+        if (effects != null) {
+            effects.spawnStatusResultEffect(tx, ty, kind, plan);
+        }
+        if (sfx != null && plan != null && plan.playSound) {
+            sfx.playStatusApplied(kind);
         }
         return plan;
     }
