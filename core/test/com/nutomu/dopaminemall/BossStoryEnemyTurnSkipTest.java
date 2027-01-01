@@ -267,8 +267,8 @@ public class BossStoryEnemyTurnSkipTest {
 
         // ボスを先頭、後続の雑魚敵を2体目にして両方とも主人公に隣接させる
         screen.enemies.clear();
-        screen.playerX = boss.x;
-        screen.playerY = boss.y;
+        screen.playerX = (screen.floor.bossRoomX0 + screen.floor.bossRoomX1) / 2;
+        screen.playerY = (screen.floor.bossRoomY0 + screen.floor.bossRoomY1) / 2;
         boss.x = screen.playerX - 1;
         boss.y = screen.playerY;
         boss.hp = 1;
@@ -320,8 +320,8 @@ public class BossStoryEnemyTurnSkipTest {
         screen.storyManager.setSkipRead(true);
 
         screen.enemies.clear();
-        screen.playerX = boss.x;
-        screen.playerY = boss.y;
+        screen.playerX = (screen.floor.bossRoomX0 + screen.floor.bossRoomX1) / 2;
+        screen.playerY = (screen.floor.bossRoomY0 + screen.floor.bossRoomY1) / 2;
         boss.x = screen.playerX - 1;
         boss.y = screen.playerY;
         boss.hp = 1;
