@@ -212,10 +212,11 @@ public class Item {
         /** スタンガン：攻撃+8、発動率24%で追加固定17ダメージ。40Fから出る。 */
         STUN_GUN("スタンガン", "STUN GUN", '/', Type.WEAPON, 0, 0, 8, 0, 40, 48, 0.4f, 0.8f, 1.0f,
                 false, false, true),
-        /** エナドリ：HP+5・ドーパミン+60。DP特化の大回復枠（Issue #859 案A）。
+        /** エナドリ：ドーパミン+60、HP回復なし。DP特化の大回復枠（Issue #859 案A）。
          * 倍速はカフェイン錠の個性として残し、こちらはDPスキルの燃料枠。
+         * 回復量は R から算出されるため、HP を付けると R30 で HP+35 になり強すぎる。
          * R30 のため R 上限により序盤フロアには出ない。 */
-        ENERGY_DRINK("エナドリ", "ENERGY DRINK", '!', Type.CONSUMABLE, 5, 60, 0, 0, 1, 30,
+        ENERGY_DRINK("エナドリ", "ENERGY DRINK", '!', Type.CONSUMABLE, 0, 60, 0, 0, 1, 30,
                 0.2f, 0.9f, 0.3f);
 
         /** 日本語名（仕様上の名称）。 */

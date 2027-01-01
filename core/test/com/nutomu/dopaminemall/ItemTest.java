@@ -184,7 +184,7 @@ public class ItemTest {
         Item energy = new Item(Item.Kind.ENERGY_DRINK, 0, 0);
         assertEquals("エナドリ", Item.Kind.ENERGY_DRINK.japaneseName);
         assertEquals(Item.Type.CONSUMABLE, Item.Kind.ENERGY_DRINK.type);
-        assertEquals(5, energy.effectiveHeal());
+        assertEquals(0, energy.effectiveHeal());
         // ドリンク（DP+30）の倍の DP 大回復枠。倍速は付けない（カフェイン錠の個性）。
         assertEquals(60, energy.effectiveDopamine());
         assertEquals(null, Item.Kind.ENERGY_DRINK.statusKind);
