@@ -80,7 +80,7 @@ public class InfoDeskNpcTest {
             assertFalse("3rd should not claim custom shop: " + m3, m3.contains("カスタム屋"));
             assertTrue("4th should report escalator: " + m4,
                     m4.contains("エスカレーター") && m4.contains("北") && m4.contains("12"));
-            assertTrue("5th should wrap around to updated 0 items: " + m5, m5.contains("全部拾った"));
+            assertTrue("5th should wrap around to updated 0 items: " + m5, m5.contains("すべて拾われた"));
         } finally {
             Localization.setLanguage(prev);
         }
