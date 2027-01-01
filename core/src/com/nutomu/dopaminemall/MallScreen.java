@@ -4883,7 +4883,7 @@ public class MallScreen implements Screen, InputProcessor {
             // 正面アクション（2026-12-13承認、Issue #290更新）：ドリンクは飲む、
             // おにぎり・ハンバーガー・スイーツは食べる。固定アイテム作り込みのため
             // 使用アイテムと絵が一致するものだけに付ける。
-            if (it.kind == Item.Kind.DRINK) {
+            if (it.kind == Item.Kind.DRINK || it.kind == Item.Kind.ENERGY_DRINK) {
                 startHeroAction("drink");
                 sfx.play(SoundEffects.Se.ITEM_DRINK);
             } else if (it.kind.isEatAction()) {

@@ -178,4 +178,35 @@ public class ItemTest {
         assertTrue("HAMBURGER should be assigned to at least one enemy relatedDropKind",
                 foundEnemyDrop);
     }
+
+    @Test
+    public void energyDrinkIsDopamineFocusedAndAppearsInDrops() {
+        Item energy = new Item(Item.Kind.ENERGY_DRINK, 0, 0);
+        assertEquals("エナドリ", Item.Kind.ENERGY_DRINK.japaneseName);
+        assertEquals(Item.Type.CONSUMABLE, Item.Kind.ENERGY_DRINK.type);
+        assertEquals(0, energy.effectiveHeal());
+        // ドリンク（DP+30）の倍の DP 大回復枠。倍速は付けない（カフェイン錠の個性）。
+        assertEquals(60, energy.effectiveDopamine());
+        assertEquals(null, Item.Kind.ENERGY_DRINK.statusKind);
+        assertEquals(false, Item.Kind.ENERGY_DRINK.isEatAction());
+        assertEquals(ComboEffect.MaterialCategory.DP,
+                ComboEffect.classifyMaterial(Item.Kind.ENERGY_DRINK));
+        // R30 のため序盤には出ず、R 上限が届く階から出る。
+        assertEquals(false, Item.canAppearOnFloor(Item.Kind.ENERGY_DRINK, 1));
+        assertTrue(Item.canAppearOnFloor(Item.Kind.ENERGY_DRINK, 20));
+
+        Random rng = new Random(859L);
+        int floorHits = 0;
+        int consumableHits = 0;
+        for (int i = 0; i < 4000; i++) {
+            if (Item.pickKind(rng, 20) == Item.Kind.ENERGY_DRINK) {
+                floorHits++;
+            }
+            if (Item.pickConsumableKind(rng, 20) == Item.Kind.ENERGY_DRINK) {
+                consumableHits++;
+            }
+        }
+        assertTrue("ENERGY_DRINK should appear in floor drops", floorHits > 0);
+        assertTrue("ENERGY_DRINK should appear in consumable drops", consumableHits > 0);
+    }
 }

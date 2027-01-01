@@ -62,16 +62,18 @@ public class Item {
     public static final int HAMBURGER_RARITY = 15;
 
     /** フロアドロップ抽選の回復35%枠における累積確率しきい値（R昇順に緩やかな傾斜）。 */
-    public static final double FLOOR_PICK_DRINK_MAX = 0.13;
-    public static final double FLOOR_PICK_ONIGIRI_MAX = 0.22;
-    public static final double FLOOR_PICK_HAMBURGER_MAX = 0.29;
-    public static final double FLOOR_PICK_SWEETS_MAX = 0.35;
+    public static final double FLOOR_PICK_DRINK_MAX = 0.11;
+    public static final double FLOOR_PICK_ONIGIRI_MAX = 0.20;
+    public static final double FLOOR_PICK_HAMBURGER_MAX = 0.27;
+    public static final double FLOOR_PICK_SWEETS_MAX = 0.32;
+    public static final double FLOOR_PICK_ENERGY_DRINK_MAX = 0.35;
 
     /** 汎用消耗品ドロップ抽選の回復85%枠における累積確率しきい値。 */
-    public static final double CONSUMABLE_PICK_DRINK_MAX = 0.30;
-    public static final double CONSUMABLE_PICK_ONIGIRI_MAX = 0.53;
-    public static final double CONSUMABLE_PICK_HAMBURGER_MAX = 0.71;
-    public static final double CONSUMABLE_PICK_SWEETS_MAX = 0.85;
+    public static final double CONSUMABLE_PICK_DRINK_MAX = 0.26;
+    public static final double CONSUMABLE_PICK_ONIGIRI_MAX = 0.48;
+    public static final double CONSUMABLE_PICK_HAMBURGER_MAX = 0.65;
+    public static final double CONSUMABLE_PICK_SWEETS_MAX = 0.78;
+    public static final double CONSUMABLE_PICK_ENERGY_DRINK_MAX = 0.85;
 
     /** アイテムの系統。 */
     public enum Type {
@@ -209,7 +211,13 @@ public class Item {
         // 特殊武器（2026-12-13決定）：通常攻撃に確率で追加固定ダメージ。
         /** スタンガン：攻撃+8、発動率24%で追加固定17ダメージ。40Fから出る。 */
         STUN_GUN("スタンガン", "STUN GUN", '/', Type.WEAPON, 0, 0, 8, 0, 40, 48, 0.4f, 0.8f, 1.0f,
-                false, false, true);
+                false, false, true),
+        /** エナドリ：ドーパミン+60、HP回復なし。DP特化の大回復枠（Issue #859 案A）。
+         * 倍速はカフェイン錠の個性として残し、こちらはDPスキルの燃料枠。
+         * 回復量は R から算出されるため、HP を付けると R30 で HP+35 になり強すぎる。
+         * R30 のため R 上限により序盤フロアには出ない。 */
+        ENERGY_DRINK("エナドリ", "ENERGY DRINK", '!', Type.CONSUMABLE, 0, 60, 0, 0, 1, 30,
+                0.2f, 0.9f, 0.3f);
 
         /** 日本語名（仕様上の名称）。 */
         public final String japaneseName;
@@ -831,6 +839,7 @@ public class Item {
         if (r < FLOOR_PICK_ONIGIRI_MAX) return pickWithinCap(random, floor, Kind.ONIGIRI);
         if (r < FLOOR_PICK_HAMBURGER_MAX) return pickWithinCap(random, floor, Kind.HAMBURGER);
         if (r < FLOOR_PICK_SWEETS_MAX) return pickWithinCap(random, floor, Kind.SWEETS);
+        if (r < FLOOR_PICK_ENERGY_DRINK_MAX) return pickWithinCap(random, floor, Kind.ENERGY_DRINK);
         if (r < 0.45) return pickThrownKind(random, floor);
         if (r < 0.60) return pickStatusKind(random, floor);
         if (r < 0.65) return pickPercentKind(random, floor);
@@ -991,6 +1000,7 @@ public class Item {
         if (r < CONSUMABLE_PICK_ONIGIRI_MAX) return pickWithinCap(random, floor, Kind.ONIGIRI);
         if (r < CONSUMABLE_PICK_HAMBURGER_MAX) return pickWithinCap(random, floor, Kind.HAMBURGER);
         if (r < CONSUMABLE_PICK_SWEETS_MAX) return pickWithinCap(random, floor, Kind.SWEETS);
+        if (r < CONSUMABLE_PICK_ENERGY_DRINK_MAX) return pickWithinCap(random, floor, Kind.ENERGY_DRINK);
         return pickStatusKind(random, floor);
     }
 

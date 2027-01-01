@@ -1340,6 +1340,8 @@ public class Sprites {
         switch (kind) {
             case DRINK:
                 return cachedRegion("drink");
+            case ENERGY_DRINK:
+                return cachedRegion("energy_drink");
             case ONIGIRI:
                 return cachedRegion("onigiri");
             case HAMBURGER:
@@ -1380,10 +1382,9 @@ public class Sprites {
                 return cachedRegion("firecracker_bundle");
             case STUN_GUN:
                 return cachedRegion("stun_gun");
-            // 投擲系・転がる系（2026-12-15決定。アイコンは仮描画）。
-            // メダルは専用アイコン未配置のため既存の coins リージョンを流用（Issue #284）。
+            // 投擲系・転がる系（2026-12-15決定）。
             case MEDAL:
-                return cachedRegion("coins");
+                return cachedRegion("medal");
             case MARBLE:
                 return cachedRegion("marble");
             case BATTERY:
@@ -1392,6 +1393,28 @@ public class Sprites {
                 return cachedRegion("golf_ball");
             case BOWLING_BALL:
                 return cachedRegion("bowling_ball");
+            case POLISHING_AGENT:
+                return cachedRegion("polish");
+            case BAT:
+                return cachedRegion("bat");
+            case KITCHEN_KNIFE:
+                return cachedRegion("knife");
+            case GOLF_CLUB:
+                return cachedRegion("golf_club");
+            case DUMBBELL:
+                return cachedRegion("dumbbell");
+            case COAT:
+                return cachedRegion("coat");
+            case DOWN_JACKET:
+                return cachedRegion("down_jacket");
+            case RIDERS_JACKET:
+                return cachedRegion("riders_jacket");
+            case LEATHER_COAT:
+                return cachedRegion("leather_coat");
+            case PROTECTOR:
+                return cachedRegion("protector");
+            case DARTS:
+                return cachedRegion("darts");
             default:
                 return cachedRegion("drink");
         }
