@@ -470,10 +470,7 @@ final class MallOverlayRenderer {
             if (it.kind == Item.Kind.POLISHING_AGENT) {
                 desc = Localization.t("inv.polish");
             } else {
-                desc = Localization.t("inv.heal", it.effectiveHeal());
-                if (it.effectiveDopamine() > 0) {
-                    desc += Localization.t("inv.dopamine", it.effectiveDopamine());
-                }
+                desc = formatConsumableEffectLine(it.effectiveHeal(), it.effectiveDopamine());
             }
         } else if (it.kind.type == Item.Type.WEAPON) {
             desc = Localization.t("inv.atk", it.effectiveAttackBonus())
@@ -8117,7 +8114,18 @@ final class MallOverlayRenderer {
         }
     }
 
-    private static String shopEntryDescription(ShopMenu.Entry entry) {
+    static String formatConsumableEffectLine(int heal, int dopamine) {
+        if (heal == 0 && dopamine > 0) {
+            return Localization.t("inv.dopamine_only", dopamine);
+        }
+        String desc = Localization.t("inv.heal", heal);
+        if (dopamine > 0) {
+            desc += Localization.t("inv.dopamine", dopamine);
+        }
+        return desc;
+    }
+
+    static String shopEntryDescription(ShopMenu.Entry entry) {
         if (entry.isMealService()) {
             return Localization.t(entry.descKey);
         }
@@ -8128,11 +8136,7 @@ final class MallOverlayRenderer {
         if (k.type == Item.Type.ARROW) {
             return Localization.t("inv.arrow", k.throwRange);
         }
-        String desc = Localization.t("inv.heal", k.heal);
-        if (k.dopamine > 0) {
-            desc += Localization.t("inv.dopamine", k.dopamine);
-        }
-        return desc;
+        return formatConsumableEffectLine(k.heal, k.dopamine);
     }
 
     /** 案内所メニューのパネル幾何計算（純粋計算、OpenGL非依存。Issue #559 / #717）。

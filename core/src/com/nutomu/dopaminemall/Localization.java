@@ -945,6 +945,8 @@ public final class Localization {
         put("msg.used", "Used %s! Recovered %d HP!", "%sを使った！HPが %d 回復した！");
         put("msg.used_dopamine", "Used %s! Recovered %d HP and %d%% dopamine!",
                 "%sを使った！HPが %d、ドーパミンが %d%% 回復した！");
+        put("msg.used_dopamine_only", "Used %s! Recovered %d%% dopamine!",
+                "%sを使った！ドーパミンが %d%% 回復した！");
         put("msg.dopamine_low", "Dopamine is running low... You need stimulation!",
                 "ドーパミンが少なくなってきた…刺激がほしい！");
         put("msg.dopamine_low10", "Dopamine is very low...!",
@@ -1421,6 +1423,7 @@ public final class Localization {
                 "[A]/[B]/[R1]/[R2]：持ち物に戻る");
         put("inv.heal", "Heal +%d", "回復 +%d");
         put("inv.dopamine", " Dopamine +%d%%", " ドーパミン +%d%%");
+        put("inv.dopamine_only", "Dopamine +%d%%", "ドーパミン +%d%%");
         put("inv.atk", "ATK +%d", "攻撃 +%d");
         put("inv.def", "DEF +%d", "防御 +%d");
         // ダーツ：投げると向いている方向へ直線に10マス飛ぶ（2026-12-09実装）。

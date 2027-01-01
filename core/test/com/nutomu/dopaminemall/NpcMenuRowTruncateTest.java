@@ -179,7 +179,7 @@ public class NpcMenuRowTruncateTest {
 
         int customCacheIdx = src.indexOf("static final class CustomShopRenderCache {");
         int customIdx = src.indexOf("void drawCustomShopMenu(");
-        int shopDescIdx = src.indexOf("private static String shopEntryDescription(");
+        int shopDescIdx = src.indexOf("static String shopEntryDescription(");
         String customCacheBody = (customCacheIdx >= 0 && cacheIdx > customCacheIdx)
                 ? src.substring(customCacheIdx, cacheIdx) : "";
         String customBody = src.substring(customIdx, shopDescIdx);
