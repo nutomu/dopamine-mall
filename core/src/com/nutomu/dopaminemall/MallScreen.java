@@ -7486,24 +7486,26 @@ public class MallScreen implements Screen, InputProcessor {
             throwMedal(e);
             return false;
         }
-        // バジリスク：8方向直線上・射程5マス内で遮蔽がないとき石化視線で麻痺を付与する（Issue #387）。
+        // バジリスク：8方向直線上・射程5マス内で遮蔽がないとき石化視線で麻痺を付与する（Issue #387 / #821）。
         if (allowAttack && e.hasSkill(EnemySkill.PETRIFY_GAZE)
                 && ProjectileAndCartLogic.canThrowStraightTo(
                         floor, e.x, e.y, playerX, playerY, 2, PETRIFY_GAZE_RANGE, enemies, e)
                 && playRng.nextDouble() < PETRIFY_GAZE_CHANCE) {
             e.facing = directionOf(playerX - e.x, playerY - e.y);
+            triggerPetrifyGazeEffect(combatEffects, sfx, e.centerX(), e.centerY(), playerX, playerY);
             applyStatusToPlayer(StatusEffect.Kind.PARALYSIS,
                     StatusEffect.Kind.PARALYSIS.defaultDuration,
                     Localization.t("msg.petrify_gaze", e.label()));
             recordEvent("petrify_gaze");
             return false;
         }
-        // 麒麟：8方向直線上・射程5マス内で遮蔽がないとき遠距離雷撃＋低確率麻痺（Issue #387）。
+        // 麒麟：8方向直線上・射程5マス内で遮蔽がないとき遠距離雷撃＋低確率麻痺（Issue #387 / #821）。
         if (allowAttack && e.hasSkill(EnemySkill.LIGHTNING_BOLT)
                 && ProjectileAndCartLogic.canThrowStraightTo(
                         floor, e.x, e.y, playerX, playerY, 2, LIGHTNING_BOLT_RANGE, enemies, e)
                 && playRng.nextDouble() < LIGHTNING_BOLT_CHANCE) {
             e.facing = directionOf(playerX - e.x, playerY - e.y);
+            triggerLightningBoltEffect(combatEffects, sfx, playerX, playerY);
             int dmg = Enemy.calcDamage(e.attack * LIGHTNING_BOLT_ATK_SCALE,
                     playerDefenseEffective(), playRng);
             playerHp -= dmg;
@@ -8725,6 +8727,42 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (sfx != null && plan != null && plan.playSound) {
             sfx.playSkillShout();
+        }
+        return plan;
+    }
+
+    /**
+     * Issue #821（第4段階）：視線・光線系・直線型（{@link EnemySkill#PETRIFY_GAZE}）の
+     * 視覚効果（直線ビーム＋目元グロー＋命中リング＋火花）とSEを {@link SkillEffectCatalog} の計画に従って再生する。
+     */
+    static SkillEffectCatalog.EffectPlan triggerPetrifyGazeEffect(
+            CombatEffectSystem effects, SoundEffects sfx,
+            float sx, float sy, float tx, float ty) {
+        SkillEffectCatalog.Profile profile = SkillEffectCatalog.profileOf(EnemySkill.PETRIFY_GAZE);
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, effects);
+        if (effects != null) {
+            effects.spawnGazeBeamEffect(sx, sy, tx, ty, plan);
+        }
+        if (sfx != null && plan != null && plan.playSound) {
+            sfx.playPetrifyGaze();
+        }
+        return plan;
+    }
+
+    /**
+     * Issue #821（第4段階）：視線・光線系・落下柱型（{@link EnemySkill#LIGHTNING_BOLT}）の
+     * 視覚効果（縦雷柱＋着弾グロー＋衝撃リング＋電気火花）とSEを {@link SkillEffectCatalog} の計画に従って再生する。
+     */
+    static SkillEffectCatalog.EffectPlan triggerLightningBoltEffect(
+            CombatEffectSystem effects, SoundEffects sfx,
+            float tx, float ty) {
+        SkillEffectCatalog.Profile profile = SkillEffectCatalog.profileOf(EnemySkill.LIGHTNING_BOLT);
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, effects);
+        if (effects != null) {
+            effects.spawnLightningBoltEffect(tx, ty, plan);
+        }
+        if (sfx != null && plan != null && plan.playSound) {
+            sfx.playLightningBolt();
         }
         return plan;
     }

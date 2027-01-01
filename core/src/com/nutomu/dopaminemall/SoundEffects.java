@@ -111,6 +111,22 @@ public class SoundEffects {
     }
 
     /**
+     * 視線・光線系・直線型（{@link EnemySkill#PETRIFY_GAZE}）用の効果音を鳴らす（Issue #821 第4段階）。
+     * 専用の石化視線SEが追加されるまでは、既存ワープSEを高めピッチで代用し、後から単一差し替え可能にする。
+     */
+    public void playPetrifyGaze() {
+        play(Se.WARP, 0.80f, 1.65f);
+    }
+
+    /**
+     * 視線・光線系・落下柱型（{@link EnemySkill#LIGHTNING_BOLT}）用の効果音を鳴らす（Issue #821 第4段階）。
+     * 専用の落雷SEが追加されるまでは、既存地雷SEを高めピッチで代用し、後から単一差し替え可能にする。
+     */
+    public void playLightningBolt() {
+        play(Se.MINE, 0.90f, 1.35f);
+    }
+
+    /**
      * 状態異常付与の結果演出用SEを鳴らす（Issue #821 第3段階）。
      * 専用の状態異常SEが追加されるまでは、既存SEの音色・ピッチ違いで状態種別を聴き分けられるようにし、
      * 後から単一箇所で差し替え可能にする。
