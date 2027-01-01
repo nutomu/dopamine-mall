@@ -151,6 +151,36 @@ public class WallDecoLayoutTest {
     }
 
     @Test
+    public void randomWallDecalsNeverPlaceFakeDoorsOrShutters() {
+        // Issue #814: 実際の出入口と無関係な壁に扉・シャッターのデカールを貼らない。
+        int checkedDecalCount = 0;
+        for (int floorNum = 1; floorNum <= 60; floorNum++) {
+            Floor f = FloorGenerator.generate(floorNum, 3000L + floorNum * 41L);
+            int[][] decoKind = new int[f.w][f.h];
+            int[][] decoSlice = new int[f.w][f.h];
+            int[][] decalKind = new int[f.w][f.h];
+            MallScreen.computeWallDeco(f, decoKind, decoSlice);
+            MallScreen.computeWallDecals(f, decoKind, decalKind);
+
+            for (int x = 0; x < f.w; x++) {
+                for (int y = 0; y < f.h; y++) {
+                    int decal = decalKind[x][y];
+                    if (decal >= 0) {
+                        checkedDecalCount++;
+                        assertFalse("Wall decal must not be fake DOOR on floor " + floorNum
+                                        + " at (" + x + "," + y + ")",
+                                decal == MallScreen.DECAL_DOOR);
+                        assertFalse("Wall decal must not be fake SHUTTER on floor " + floorNum
+                                        + " at (" + x + "," + y + ")",
+                                decal == MallScreen.DECAL_SHUTTER);
+                    }
+                }
+            }
+        }
+        assertTrue("Expected wall decals to be placed across generated floors", checkedDecalCount > 0);
+    }
+
+    @Test
     public void generatedFloorsNeverOverlapWallDecoWithFrontFurnitureOrNonWalls() {
         int tenantShelfCount = 0;
         for (int floorNum = 1; floorNum <= 25; floorNum++) {
