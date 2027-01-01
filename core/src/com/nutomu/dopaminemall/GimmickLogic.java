@@ -326,6 +326,8 @@ final class GimmickLogic {
                 || (nx == playerX && ny == playerY)
                 || floor.isInBossRoom(nx, ny) || floor.isInBossExitRoom(nx, ny)
                 || floor.isSealedBossDoor(nx, ny)
+                || (floor.hasBossRoom && nx == floor.bossDoorX && ny == floor.bossDoorY)
+                || (floor.hasBossExitRoom && nx == floor.bossExitDoorX && ny == floor.bossExitDoorY)
                 || (depositNpcs != null && depositNpcs.npcAt(nx, ny) != null)) {
             return false;
         }
