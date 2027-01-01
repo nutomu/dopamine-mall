@@ -7802,17 +7802,36 @@ public class MallScreen implements Screen, InputProcessor {
             // 歪み清掃員はモップ一体化により上下左右の隣接床にも滑る床を広げる。
             // 床タイルだけが対象（階段・エスカレーターは滑る床にしない）。
             if (e.kind.isSlipperyImmune()) {
+                EnemySkill floorSkill = e.hasSkill(EnemySkill.SLIPPERY_SPREAD)
+                        ? EnemySkill.SLIPPERY_SPREAD : EnemySkill.SLIPPERY_TRAIL;
+                boolean playedFloorChangeSe = false;
                 if (floor.tiles[e.x][e.y] == Floor.Tile.FLOOR) {
+                    boolean wasSlippery = floor.slippery[e.x][e.y];
                     floor.markEnemySlippery(e.x, e.y);
+                    if (!wasSlippery && floor.slippery[e.x][e.y]
+                            && floor.visited[e.x][e.y]
+                            && isTileNearPlayerView(e.x, e.y, playerX, playerY)) {
+                        triggerFloorChangeEffect(
+                                combatEffects, sfx, floorSkill, e.x, e.y, !playedFloorChangeSe);
+                        playedFloorChangeSe = true;
+                    }
                 }
-                if (e.hasSkill(EnemySkill.SLIPPERY_SPREAD)) {
+                if (floorSkill == EnemySkill.SLIPPERY_SPREAD) {
                     int[][] spread = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
                     for (int i = 0; i < spread.length; i++) {
                         int sx = e.x + spread[i][0];
                         int sy = e.y + spread[i][1];
                         if (floor.inBounds(sx, sy)
                                 && floor.tiles[sx][sy] == Floor.Tile.FLOOR) {
+                            boolean wasSlippery = floor.slippery[sx][sy];
                             floor.markEnemySlippery(sx, sy);
+                            if (!wasSlippery && floor.slippery[sx][sy]
+                                    && floor.visited[sx][sy]
+                                    && isTileNearPlayerView(sx, sy, playerX, playerY)) {
+                                triggerFloorChangeEffect(
+                                        combatEffects, sfx, floorSkill, sx, sy, !playedFloorChangeSe);
+                                playedFloorChangeSe = true;
+                            }
                         }
                     }
                 }
@@ -8802,6 +8821,40 @@ public class MallScreen implements Screen, InputProcessor {
         }
         if (sfx != null && plan != null && plan.playSound) {
             sfx.playSkillDrain();
+        }
+        return plan;
+    }
+
+    /**
+     * 指定タイルがプレイヤー周辺の画面可視範囲内にあるかを判定する（Issue #821 第6段階）。
+     * 画面外の遠い探索済みエリアで清掃員が歩くたびに床変化SE・粒子が鳴り続けるのを防ぐ。
+     */
+    static boolean isTileNearPlayerView(int tx, int ty, int playerX, int playerY) {
+        return Math.abs(tx - playerX) <= 7 && Math.abs(ty - playerY) <= 4;
+    }
+
+    /**
+     * Issue #821（第6段階）：床変化系スキル（{@link EnemySkill#SLIPPERY_TRAIL}／{@link EnemySkill#SLIPPERY_SPREAD}）の
+     * 視覚効果（床面のきらめき）とSEを {@link SkillEffectCatalog} の計画に従って再生する。
+     *
+     * @param effects 戦闘・スキルエフェクト管理（{@code null} 可）
+     * @param sfx 効果音管理（{@code null} 可）
+     * @param skill 発動した床変化スキル（{@code null} 時は {@link EnemySkill#SLIPPERY_TRAIL} 扱い）
+     * @param tx 変化した床タイルのX座標
+     * @param ty 変化した床タイルのY座標
+     * @param playSound 1行動につき1回だけSEを鳴らすための制御フラグ（2タイル目以降は {@code false}）
+     */
+    static SkillEffectCatalog.EffectPlan triggerFloorChangeEffect(
+            CombatEffectSystem effects, SoundEffects sfx, EnemySkill skill,
+            float tx, float ty, boolean playSound) {
+        EnemySkill resolvedSkill = skill != null ? skill : EnemySkill.SLIPPERY_TRAIL;
+        SkillEffectCatalog.Profile profile = SkillEffectCatalog.profileOf(resolvedSkill);
+        SkillEffectCatalog.EffectPlan plan = SkillEffectCatalog.resolve(profile, effects);
+        if (effects != null) {
+            effects.spawnFloorChangeEffect(tx, ty, plan);
+        }
+        if (playSound && sfx != null && plan != null && plan.playSound) {
+            sfx.playSkillFloorChange(resolvedSkill == EnemySkill.SLIPPERY_SPREAD);
         }
         return plan;
     }
