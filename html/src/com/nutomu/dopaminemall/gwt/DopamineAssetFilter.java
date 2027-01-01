@@ -176,7 +176,7 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "sign",
         "lamp",
         "coins",
-        // world.atlas: アイテム（24）
+        // world.atlas: アイテム（37）
         "drink",
         "onigiri",
         "cake",
@@ -201,7 +201,20 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "battery",
         "golf_ball",
         "bowling_ball",
-        "hamburger"
+        "hamburger",
+        "energy_drink",
+        "polish",
+        "bat",
+        "knife",
+        "golf_club",
+        "dumbbell",
+        "coat",
+        "down_jacket",
+        "riders_jacket",
+        "leather_coat",
+        "protector",
+        "darts",
+        "medal"
     ));
 
     @Override

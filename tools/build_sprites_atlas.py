@@ -171,6 +171,19 @@ WORLD_REGIONS = [
     "battery",
     "golf_ball",
     "bowling_ball",
+    "energy_drink",
+    "polish",
+    "bat",
+    "knife",
+    "golf_club",
+    "dumbbell",
+    "coat",
+    "down_jacket",
+    "riders_jacket",
+    "leather_coat",
+    "protector",
+    "darts",
+    "medal",
 ]
 
 
