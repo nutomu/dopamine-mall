@@ -187,7 +187,7 @@ public class FloorGenerator {
                 floor = buildTenant(random);
                 break;
         }
-        int[] start = floor.nearestWalkable(2, 2);
+        int[] start = floor.nearestWalkableCommonArea(2, 2);
         floor.startX = start[0];
         floor.startY = start[1];
         // ボス部屋（2026-12-13決定）：ボスフロアには専用部屋を彫る。
@@ -1335,18 +1335,61 @@ public class FloorGenerator {
     }
 
     /**
-     * 距離が最大の70%以上の到達可能タイルの中から、avoid から最も遠いものを選ぶ。
-     * avoid が (-1, -1) のときはスタートから最も遠いタイルを選ぶ。
+     * 指定タイルが共用部（店舗・施設・ボス部屋およびその入口ドアの外）か判定する（Issue #826）。
      */
-    private static int[] farthestTile(Floor f, int[][] dist, int maxDist,
-                                      int avoidX, int avoidY, Random random) {
-        // フォールバックはスタート地点（必ず歩行可能）。
-        int bestX = f.startX;
-        int bestY = f.startY;
+    static boolean isCommonAreaTile(Floor f, int x, int y) {
+        return f.inBounds(x, y)
+                && f.roomId[x][y] < 0
+                && !f.doors[x][y]
+                && !f.isInBossRoom(x, y)
+                && !f.isInBossExitRoom(x, y)
+                && !(x == f.bossDoorX && y == f.bossDoorY)
+                && !(x == f.bossExitDoorX && y == f.bossExitDoorY);
+    }
+
+    /**
+     * 出口（エスカレーター）配置先の候補タイルを選ぶ（Issue #826）。
+     * 共用部（店舗・施設部屋外、ドア外）を優先し、候補不足時は距離条件の緩和を先に行い、
+     * それでも足りない場合のみ部屋内へフォールバックする。
+     * avoid が (-1, -1) のときはスタートから最も遠い候補を選ぶ。
+     */
+    static int[] farthestTile(Floor f, int[][] dist, int maxDist,
+                              int avoidX, int avoidY, Random random) {
+        double farThreshold = maxDist * 0.7;
+        int[] picked = pickFarthestCandidate(f, dist, farThreshold, true, avoidX, avoidY, random);
+        if (picked != null) {
+            return picked;
+        }
+        // 距離条件を緩和しても共用部を優先する。
+        picked = pickFarthestCandidate(f, dist, 1.0, true, avoidX, avoidY, random);
+        if (picked != null) {
+            return picked;
+        }
+        // 共用部候補が一切ない場合のみ部屋内を許容する。
+        picked = pickFarthestCandidate(f, dist, farThreshold, false, avoidX, avoidY, random);
+        if (picked != null) {
+            return picked;
+        }
+        picked = pickFarthestCandidate(f, dist, 1.0, false, avoidX, avoidY, random);
+        if (picked != null) {
+            return picked;
+        }
+        // 最終フォールバックはスタート地点（必ず歩行可能）。
+        return new int[]{f.startX, f.startY};
+    }
+
+    private static int[] pickFarthestCandidate(Floor f, int[][] dist, double minDist,
+                                               boolean commonAreaOnly,
+                                               int avoidX, int avoidY, Random random) {
+        int bestX = -1;
+        int bestY = -1;
         int bestScore = -1;
         for (int x = 0; x < f.w; x++) {
             for (int y = 0; y < f.h; y++) {
-                if (dist[x][y] < maxDist * 0.7) {
+                if (dist[x][y] <= 0 || dist[x][y] < minDist) {
+                    continue;
+                }
+                if (x == f.startX && y == f.startY) {
                     continue;
                 }
                 if (x == avoidX && y == avoidY) {
@@ -1359,6 +1402,9 @@ public class FloorGenerator {
                         || (x == f.bossExitDoorX && y == f.bossExitDoorY)) {
                     continue;
                 }
+                if (commonAreaOnly && (f.roomId[x][y] >= 0 || f.doors[x][y])) {
+                    continue;
+                }
                 int dAvoid = (avoidX < 0) ? 0 : Math.abs(x - avoidX) + Math.abs(y - avoidY);
                 int score = dAvoid * 100 + dist[x][y] + random.nextInt(10);
                 if (score > bestScore) {
@@ -1368,7 +1414,7 @@ public class FloorGenerator {
                 }
             }
         }
-        return new int[]{bestX, bestY};
+        return bestX >= 0 ? new int[]{bestX, bestY} : null;
     }
 
     // ---- 施設の配置（Q15決定：毎階1〜2施設をランダムで） ----
