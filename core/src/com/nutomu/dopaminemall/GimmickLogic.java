@@ -145,6 +145,10 @@ final class GimmickLogic {
                 if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) {
                     continue;
                 }
+                if ((floor.hasBossRoom && x == floor.bossDoorX && y == floor.bossDoorY)
+                        || (floor.hasBossExitRoom && x == floor.bossExitDoorX && y == floor.bossExitDoorY)) {
+                    continue;
+                }
                 if ((x == floor.escX && y == floor.escY)
                         || (x == floor.stairX && y == floor.stairY)) {
                     continue;
@@ -211,6 +215,10 @@ final class GimmickLogic {
         for (int x = bounds[0]; x <= bounds[2]; x++) {
             for (int y = bounds[1]; y <= bounds[3]; y++) {
                 if (!floor.isWalkable(x, y) || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) {
+                    continue;
+                }
+                if ((floor.hasBossRoom && x == floor.bossDoorX && y == floor.bossDoorY)
+                        || (floor.hasBossExitRoom && x == floor.bossExitDoorX && y == floor.bossExitDoorY)) {
                     continue;
                 }
                 if (room >= 0 && floor.roomId[x][y] != room) {
