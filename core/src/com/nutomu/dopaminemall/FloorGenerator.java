@@ -198,6 +198,13 @@ public class FloorGenerator {
         }
         placeStairs(floor, floorNumber, random);
         placeFacilities(floor, seed);
+        // スーパーの専用オブジェクト（エンドキャップ・冷蔵ケース・青果平台）は、
+        // ボス部屋・階段・施設部屋の確定後に置くことで、それらを塞いだり
+        // 上書きされたりしないようにする（ギミック・カートより先に置き、
+        // そちらが占有マスを避けられるようにする）。
+        if (floor.type == FloorType.SUPERMARKET) {
+            decorateSupermarketObjects(floor, seed);
+        }
         placeGimmicks(floor, floorNumber, seed);
         placeCarts(floor, seed);
         floor.event = selectEvent(floorNumber, seed);
@@ -918,40 +925,21 @@ public class FloorGenerator {
 
         // 棚島エリア: x=[3, w-4] (外周2マス通路を確保), y=[5, 21]。
         // 点在配置をやめ、長さ5〜9マス・厚み1〜2マスの連続した棚島と
-        // 幅2マス基準の主通路・縦交差通路でループ構造を作る。
-        int areaX0 = 3;
-        int areaX1 = w - 4;
-        int y = 5;
-        int rowIndex = 0;
-        while (y <= 20) {
-            // 厚みは1〜2マス（残高が1マスなら1マスに抑える）。
-            int maxThick = Math.min(2, 21 - y + 1);
-            int thick = (maxThick == 2 && random.nextDouble() < 0.65) ? 2 : 1;
-            int rowOffset = (rowIndex % 2 == 1 && random.nextBoolean()) ? 1 : 0;
-            int x = areaX0 + rowOffset;
-            while (x <= areaX1) {
-                int len = 5 + random.nextInt(5); // 5〜9マス
-                int remaining = areaX1 - x + 1;
-                if (remaining < 3) {
-                    break;
-                }
-                if (len > remaining) {
-                    len = remaining;
-                } else if (remaining - len > 0 && remaining - len < 4) {
-                    // 末尾に細い切れ端が残らないよう最後の島へ吸収する。
-                    len = remaining;
-                }
-                for (int dx = 0; dx < len; dx++) {
-                    for (int dy = 0; dy < thick; dy++) {
-                        f.tiles[x + dx][y + dy] = Floor.Tile.SHELF;
-                    }
-                }
-                // 縦交差通路は2マス基準（カート・専用施設・逃げ道を確保）。
-                x += len + 2;
-            }
-            // 島間横通路は2マス基準。
-            y += thick + 2;
-            rowIndex++;
+        // 幅2マス基準の主通路・交差通路でループ構造を作る（Issue #827）。
+        // 横方向の島だけでなく、左右どちらか一方（幅12マス）を縦方向の島の
+        // ゾーンにして混ぜる。縦ゾーンは横ゾーンの転置（長さ5〜9・厚み1〜2・
+        // 通路2マス）なので棚密度は従来とほぼ同じで、ゾーン間には2マスの
+        // 縦通路を残してループを維持する。
+        int areaY0 = 5;
+        int areaY1 = 21;
+        if (random.nextBoolean()) {
+            // 西側が縦島ゾーン、東側が横島ゾーン。
+            buildVerticalShelfIslands(f, random, 3, 14, areaY0, areaY1);
+            buildHorizontalShelfIslands(f, random, 17, w - 4, areaY0, areaY1);
+        } else {
+            // 西側が横島ゾーン、東側が縦島ゾーン。
+            buildHorizontalShelfIslands(f, random, 3, 26, areaY0, areaY1);
+            buildVerticalShelfIslands(f, random, 29, w - 4, areaY0, areaY1);
         }
 
         // 生鮮コーナー：上部（北側）にカウンターを並べる。
@@ -980,6 +968,271 @@ public class FloorGenerator {
             }
         }
         return f;
+    }
+
+    /**
+     * 横方向の棚島を [x0..x1] × [y0..y1] に並べる（Issue #827）。
+     * 島は長さ5〜9マス・厚み1〜2マス、島間通路は縦横とも2マス基準。
+     */
+    private static void buildHorizontalShelfIslands(Floor f, Random random,
+            int x0, int x1, int y0, int y1) {
+        int y = y0;
+        int rowIndex = 0;
+        while (y <= y1 - 1) {
+            // 厚みは1〜2マス（残高が1マスなら1マスに抑える）。
+            int maxThick = Math.min(2, y1 - y + 1);
+            int thick = (maxThick == 2 && random.nextDouble() < 0.65) ? 2 : 1;
+            int rowOffset = (rowIndex % 2 == 1 && random.nextBoolean()) ? 1 : 0;
+            int x = x0 + rowOffset;
+            while (x <= x1) {
+                int len = 5 + random.nextInt(5); // 5〜9マス
+                int remaining = x1 - x + 1;
+                if (remaining < 3) {
+                    break;
+                }
+                if (len > remaining) {
+                    len = remaining;
+                } else if (remaining - len > 0 && remaining - len < 4) {
+                    // 末尾に細い切れ端が残らないよう最後の島へ吸収する。
+                    len = remaining;
+                }
+                for (int dx = 0; dx < len; dx++) {
+                    for (int dy = 0; dy < thick; dy++) {
+                        f.tiles[x + dx][y + dy] = Floor.Tile.SHELF;
+                    }
+                }
+                // 縦交差通路は2マス基準（カート・専用施設・逃げ道を確保）。
+                x += len + 2;
+            }
+            // 島間横通路は2マス基準。
+            y += thick + 2;
+            rowIndex++;
+        }
+    }
+
+    /**
+     * 縦方向の棚島を [x0..x1] × [y0..y1] に並べる（横島の転置）。
+     * 島は長さ5〜9マス・厚み（横幅）1〜2マス、島間通路は縦横とも2マス基準。
+     */
+    private static void buildVerticalShelfIslands(Floor f, Random random,
+            int x0, int x1, int y0, int y1) {
+        int x = x0;
+        int colIndex = 0;
+        while (x <= x1 - 1) {
+            int maxThick = Math.min(2, x1 - x + 1);
+            int thick = (maxThick == 2 && random.nextDouble() < 0.65) ? 2 : 1;
+            int colOffset = (colIndex % 2 == 1 && random.nextBoolean()) ? 1 : 0;
+            int y = y0 + colOffset;
+            while (y <= y1) {
+                int len = 5 + random.nextInt(5); // 5〜9マス
+                int remaining = y1 - y + 1;
+                if (remaining < 3) {
+                    break;
+                }
+                if (len > remaining) {
+                    len = remaining;
+                } else if (remaining - len > 0 && remaining - len < 4) {
+                    len = remaining;
+                }
+                for (int dy = 0; dy < len; dy++) {
+                    for (int dx = 0; dx < thick; dx++) {
+                        f.tiles[x + dx][y + dy] = Floor.Tile.SHELF;
+                    }
+                }
+                // 横交差通路は2マス基準。
+                y += len + 2;
+            }
+            // 島間縦通路は2マス基準。
+            x += thick + 2;
+            colIndex++;
+        }
+    }
+
+    /**
+     * スーパー専用オブジェクト（エンドキャップ・冷蔵ケース・青果平台）を
+     * SpanningSprite として配置する。ボス部屋・階段・施設部屋の確定後に
+     * 呼ぶ前提で、ドア前・スタート・階段・エスカレーター・施設部屋内を
+     * 避け、配置のたびに全歩行可能タイルの到達可能性を確認して、
+     * 孤立を作る配置は取り消す。置けないものは置かない（従来表現のまま）。
+     * <ul>
+     *   <li>青果平台（2タイル）: 北側生鮮コーナーのカウンター列（y=1）の
+     *       南側 y=2 に最大3台。南側に2マスの通路（y=3..4）が残る。</li>
+     *   <li>冷蔵ケース（1タイル）: 北壁際 y=1 のカウンター列の切れ目
+     *       （壁際）に最大3台。正面が南（売り場側）を向く。</li>
+     *   <li>エンドキャップ（1タイル）: 棚島の端（横島の南列の東西端、
+     *       縦島の南端）の棚タイルを置き換えて最大6台。占有は棚と同じ
+     *       1マスなので通路幅・ループは変わらない。</li>
+     * </ul>
+     */
+    static void decorateSupermarketObjects(Floor floor, long seed) {
+        Random random = new Random(seed ^ 0x5A17E57L);
+
+        // 青果平台：北側生鮮コーナー（y=2）。スタート付近（x<5）は避ける。
+        List<Integer> produceXs = new ArrayList<Integer>();
+        for (int x = 5; x + 1 <= floor.w - 5; x++) {
+            produceXs.add(Integer.valueOf(x));
+        }
+        Collections.shuffle(produceXs, random);
+        int producePlaced = 0;
+        for (int i = 0; i < produceXs.size() && producePlaced < 3; i++) {
+            int x = produceXs.get(i).intValue();
+            if (hasSupermarketObjectNear(floor, x, 2, 4)) {
+                continue;
+            }
+            if (tryPlaceSupermarketObject(floor, "supermarket_produce", x, 2, 2)) {
+                producePlaced++;
+            }
+        }
+
+        // 冷蔵ケース：北壁際（y=1）のカウンター列の切れ目。
+        List<Integer> fridgeXs = new ArrayList<Integer>();
+        for (int x = 4; x <= floor.w - 5; x++) {
+            if (floor.tiles[x][1] == Floor.Tile.FLOOR) {
+                fridgeXs.add(Integer.valueOf(x));
+            }
+        }
+        Collections.shuffle(fridgeXs, random);
+        int fridgePlaced = 0;
+        for (int i = 0; i < fridgeXs.size() && fridgePlaced < 3; i++) {
+            int x = fridgeXs.get(i).intValue();
+            // 青果平台の真後ろ（北側）には置かない（正面が平台で隠れるため）。
+            if (floor.isBlockedByObject(x, 2) || hasSupermarketObjectNear(floor, x, 1, 4)) {
+                continue;
+            }
+            if (tryPlaceSupermarketObject(floor, "supermarket_fridge", x, 1, 1)) {
+                fridgePlaced++;
+            }
+        }
+
+        // エンドキャップ：棚島の端の棚タイルを置き換える。
+        List<int[]> endcaps = new ArrayList<int[]>();
+        for (int x = 1; x < floor.w - 1; x++) {
+            for (int y = 1; y < floor.h - 1; y++) {
+                if (floor.tiles[x][y] != Floor.Tile.SHELF || floor.roomId[x][y] >= 0) {
+                    continue;
+                }
+                boolean southOpen = floor.tiles[x][y + 1] != Floor.Tile.SHELF;
+                if (!southOpen) {
+                    continue;
+                }
+                // 横島の南列の東西端（内側に棚が続き、外側は通路）。
+                boolean horizontalEnd =
+                        (floor.tiles[x - 1][y] == Floor.Tile.SHELF
+                                && floor.tiles[x + 1][y] != Floor.Tile.SHELF)
+                        || (floor.tiles[x + 1][y] == Floor.Tile.SHELF
+                                && floor.tiles[x - 1][y] != Floor.Tile.SHELF);
+                // 縦島の南端（北側に棚が続く。厚み2の島では両列が候補になる）。
+                boolean verticalEnd = y >= 2
+                        && floor.tiles[x][y - 1] == Floor.Tile.SHELF
+                        && floor.tiles[x][y - 2] == Floor.Tile.SHELF;
+                if (!horizontalEnd && !verticalEnd) {
+                    continue;
+                }
+                // 置き換えで棚の連続長5マスを割らないこと（並行する棚列が
+                // 残る場合はその列の連続長が維持されるので対象外）。
+                int horizRun = 1;
+                for (int tx = x - 1; floor.tiles[tx][y] == Floor.Tile.SHELF; tx--) {
+                    horizRun++;
+                }
+                for (int tx = x + 1; floor.tiles[tx][y] == Floor.Tile.SHELF; tx++) {
+                    horizRun++;
+                }
+                int vertRun = 1;
+                for (int ty = y - 1; floor.tiles[x][ty] == Floor.Tile.SHELF; ty--) {
+                    vertRun++;
+                }
+                for (int ty = y + 1; floor.tiles[x][ty] == Floor.Tile.SHELF; ty++) {
+                    vertRun++;
+                }
+                boolean parallelRow = floor.tiles[x][y - 1] == Floor.Tile.SHELF;
+                boolean parallelCol = floor.tiles[x - 1][y] == Floor.Tile.SHELF
+                        || floor.tiles[x + 1][y] == Floor.Tile.SHELF;
+                if (horizRun == 5 && !parallelRow) {
+                    continue;
+                }
+                if (vertRun == 5 && !parallelCol) {
+                    continue;
+                }
+                endcaps.add(new int[]{x, y});
+            }
+        }
+        Collections.shuffle(endcaps, random);
+        int endcapPlaced = 0;
+        for (int i = 0; i < endcaps.size() && endcapPlaced < 6; i++) {
+            int x = endcaps.get(i)[0];
+            int y = endcaps.get(i)[1];
+            if (floor.tiles[x][y] != Floor.Tile.SHELF
+                    || hasSupermarketObjectNear(floor, x, y, 4)) {
+                continue;
+            }
+            // 棚タイルを床に戻してから占有スプライトとして置く。
+            // 置けなかったら棚に戻す。
+            floor.tiles[x][y] = Floor.Tile.FLOOR;
+            if (tryPlaceSupermarketObject(floor, "supermarket_endcap", x, y, 1)) {
+                endcapPlaced++;
+            } else {
+                floor.tiles[x][y] = Floor.Tile.SHELF;
+            }
+        }
+    }
+
+    /** 既に置いたスーパー専用オブジェクトがマンハッタン距離 radius 以内にあるか。 */
+    private static boolean hasSupermarketObjectNear(Floor floor, int x, int y, int radius) {
+        for (int i = 0; i < floor.spanningSprites.size(); i++) {
+            Floor.SpanningSprite s = floor.spanningSprites.get(i);
+            if (!s.spriteKey.startsWith("supermarket_")) {
+                continue;
+            }
+            for (int tx = s.x; tx < s.x + s.tileW; tx++) {
+                if (Math.abs(tx - x) + Math.abs(s.y - y) < radius) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * スーパー専用オブジェクトを1つ置いてみる。ドア隣接・スタート・階段・
+     * エスカレーター・施設部屋内（roomId>=0）を避け、配置後に全歩行可能
+     * タイルへ到達できる場合だけ確定する。
+     */
+    private static boolean tryPlaceSupermarketObject(Floor floor, String key,
+            int x, int y, int tileW) {
+        for (int tx = x; tx < x + tileW; tx++) {
+            if (floor.roomId[tx][y] >= 0 || isNearDoor(floor, tx, y)
+                    || (tx == floor.startX && y == floor.startY)
+                    || (tx == floor.escX && y == floor.escY)
+                    || (tx == floor.stairX && y == floor.stairY)) {
+                return false;
+            }
+        }
+        Floor.SpanningSprite sprite = new Floor.SpanningSprite(key, x, y, tileW, 1, true);
+        if (!floor.addSpanningSprite(sprite)) {
+            return false;
+        }
+        if (!allWalkableReachable(floor)) {
+            floor.spanningSprites.remove(sprite);
+            floor.rebuildSpanningSpriteBlocks();
+            return false;
+        }
+        return true;
+    }
+
+    /** スタートから全歩行可能タイル（ボス部屋奥の小部屋を除く）へ到達できるか。 */
+    private static boolean allWalkableReachable(Floor floor) {
+        int[][] dist = floor.distancesFrom(floor.startX, floor.startY);
+        for (int x = 0; x < floor.w; x++) {
+            for (int y = 0; y < floor.h; y++) {
+                if (floor.isInBossExitRoom(x, y)) {
+                    continue;
+                }
+                if (floor.isWalkable(x, y) && dist[x][y] < 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     // ---- イベントフロア：何もない広い部屋、またはステージ＋観客席 ----
@@ -1579,6 +1832,7 @@ public class FloorGenerator {
                         continue;
                     }
                     if (floor.tiles[x][y] != Floor.Tile.FLOOR
+                            || floor.isBlockedByObject(x, y)
                             || floor.doors[x][y]
                             || floor.roomId[x][y] >= 0
                             || floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)
@@ -1687,6 +1941,11 @@ public class FloorGenerator {
     /** 施設部屋の内側 (x0..x1, y0..y1) に施設種別に応じた家具を配置する（ドア前と棚横連続を避ける）。 */
     private static void decorateFacilityInterior(Floor floor, int x0, int y0, int x1, int y1,
             Facility kind, Random random) {
+        // トイレは家具タイルではなく専用オブジェクト（便器・洗面台）を置く。
+        if (kind == Facility.TOILET) {
+            decorateToiletInterior(floor, x0, y0, x1, y1, random);
+            return;
+        }
         if (kind.furnitureTile == null) {
             return;
         }
@@ -1756,6 +2015,67 @@ public class FloorGenerator {
                 }
             }
         }
+    }
+
+    /**
+     * トイレ部屋の内側 (x0..x1, y0..y1) の北壁沿い（y0）に洗面台1台と
+     * 便器（部屋幅6以上なら2台、それ以外は1台）を SpanningSprite として
+     * 配置し、置けた個数を返す。ドア前（隣接含む）・スタート・階段・
+     * エスカレーターを塞がず、配置のたびに部屋内の歩行可能タイルの
+     * 連結性を確認して孤立配置は取り消す。小さい部屋やドア位置の都合で
+     * 置けない場合は置かない（従来通り家具なし）。
+     */
+    static int decorateToiletInterior(Floor floor, int x0, int y0, int x1, int y1,
+            Random random) {
+        int w = x1 - x0 + 1;
+        int h = y1 - y0 + 1;
+        if (w <= 0 || h <= 0) {
+            return 0;
+        }
+        String[] keys = (w >= 6)
+                ? new String[]{"toilet_sink", "toilet_bowl", "toilet_bowl"}
+                : new String[]{"toilet_sink", "toilet_bowl"};
+        int placed = 0;
+        for (int i = 0; i < keys.length; i++) {
+            List<Integer> xs = new ArrayList<Integer>();
+            for (int x = x0; x <= x1; x++) {
+                xs.add(Integer.valueOf(x));
+            }
+            Collections.shuffle(xs, random);
+            for (int j = 0; j < xs.size(); j++) {
+                int x = xs.get(j).intValue();
+                if (!canPlaceRoomObject(floor, x, y0)) {
+                    continue;
+                }
+                Floor.SpanningSprite sprite = new Floor.SpanningSprite(
+                        keys[i], x, y0, 1, 1, true);
+                if (!floor.addSpanningSprite(sprite)) {
+                    continue;
+                }
+                if (countWalkableInterior(floor, x0, y0, x1, y1) < 2
+                        || !interiorWalkableConnected(floor, x0, y0, x1, y1)) {
+                    floor.spanningSprites.remove(sprite);
+                    floor.rebuildSpanningSpriteBlocks();
+                    continue;
+                }
+                placed++;
+                break;
+            }
+        }
+        return placed;
+    }
+
+    /** 部屋内オブジェクトを置いてよいか（ドア隣接・スタート・階段・エスカレーターを避ける）。 */
+    private static boolean canPlaceRoomObject(Floor floor, int x, int y) {
+        if (!floor.canPlaceSpanningSprite(x, y, 1, 1, true)) {
+            return false;
+        }
+        if (isNearDoor(floor, x, y)) {
+            return false;
+        }
+        return (x != floor.startX || y != floor.startY)
+                && (x != floor.escX || y != floor.escY)
+                && (x != floor.stairX || y != floor.stairY);
     }
 
     /** テナント店舗の内側へ店種（4種）に応じた暫定家具を配置する（Issue #447 第1段階）。 */
