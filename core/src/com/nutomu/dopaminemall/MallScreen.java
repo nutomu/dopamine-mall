@@ -6633,6 +6633,17 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
+     * 敵と対象座標がボス部屋の同じ側にあるかを判定する（Issue #876）。
+     * ボス部屋がないフロア（または {@code floor == null}）では常に {@code true}。
+     * 入口ドア（{@code !isInBossRoom}）越しの敵からの一方的な近接攻撃・付随効果を遮断する。
+     */
+    static boolean isSameBossRoomSide(Floor floor, Enemy e, int targetX, int targetY) {
+        return floor == null
+                || !floor.hasBossRoom
+                || floor.isInBossRoom(e.x, e.y) == floor.isInBossRoom(targetX, targetY);
+    }
+
+    /**
      * 歪みクレーマーの叫び（DP_DRAIN_SHOUT）が発動可能な位置関係か判定する（Issue #243 / #395）。
      * 射程内・視界内であり、ボス部屋境界をまたがず、壁・障害物で射線が遮られていない場合のみ {@code true}。
      */
@@ -7445,7 +7456,8 @@ public class MallScreen implements Screen, InputProcessor {
         boolean confused = e.status.has(StatusEffect.Kind.CONFUSION);
         boolean haste = e.status.has(StatusEffect.Kind.HASTE);
         int steps = e.status.has(StatusEffect.Kind.SLOW) ? 1 : 2;
-        boolean adjacentAtStart = e.weaponAdjacentTo(playerX, playerY);
+        boolean adjacentAtStart = isSameBossRoomSide(floor, e, playerX, playerY)
+                && e.weaponAdjacentTo(playerX, playerY);
         if (adjacentAtStart && !confused) {
             enemyAct(e, true);
         } else {
@@ -7492,10 +7504,12 @@ public class MallScreen implements Screen, InputProcessor {
         int ny = e.y + d[1];
         // 巨大ボスは武器部位が隣接しているときだけ攻撃できる。
         // 向きを先に変えると部位が回ってしまうため、判定後に変える。
-        boolean attacks = allowAttack && (e.isGiant()
-                ? e.occupiesAt(nx, ny, playerX, playerY)
-                        && e.weaponAdjacentTo(playerX, playerY)
-                : nx == playerX && ny == playerY);
+        boolean attacks = allowAttack
+                && isSameBossRoomSide(floor, e, playerX, playerY)
+                && (e.isGiant()
+                        ? e.occupiesAt(nx, ny, playerX, playerY)
+                                && e.weaponAdjacentTo(playerX, playerY)
+                        : nx == playerX && ny == playerY);
         if (!e.isGiant()) {
             e.facing = directionOf(d[0], d[1]);
         }
@@ -7638,7 +7652,8 @@ public class MallScreen implements Screen, InputProcessor {
         }
         // 巨大ボス（2026-12-13決定）は武器部位が主人公に隣接しているとき
         // だけ攻撃できる。通常敵は隣接＝武器部位隣接と同じ。
-        if (e.weaponAdjacentTo(playerX, playerY)) {
+        if (isSameBossRoomSide(floor, e, playerX, playerY)
+                && e.weaponAdjacentTo(playerX, playerY)) {
             if (!allowAttack) {
                 // 速い敵が移動して隣接したところ。そのターンは攻撃せず、
                 // 主人公の周りを回り込まずにその場で止まる（Issue #9）。
