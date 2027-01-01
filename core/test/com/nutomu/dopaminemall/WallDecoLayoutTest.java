@@ -13,42 +13,162 @@ import static org.junit.Assert.assertTrue;
 public class WallDecoLayoutTest {
 
     @Test
-    public void islandGameCenterUsesObjectsOnlyWithoutWallDecoFallback() {
-        Floor f = new Floor(FloorType.TENANT, 12, 12);
-        // 周囲に壁がない開けた区画（島配置）
-        f.facilities.add(new FacilityPlacement(Facility.GAME_CENTER, 3, 4, 6, 7));
-        f.tiles[3][4] = Floor.Tile.MACHINE;
-        f.tiles[5][4] = Floor.Tile.MACHINE;
+    public void gameCenterUsesNormalWallWithPostersAndPlacesArcadeMachines() {
+        // Issue #813 Phase 1: 北壁にセット絵デカールを貼らず、通常壁紙＋ポスター＋実オブジェクト配置にする。
+        Floor f = new Floor(FloorType.TENANT, 14, 12);
+        for (int x = 2; x <= 8; x++) {
+            f.tiles[x][2] = Floor.Tile.WALL;
+            f.tiles[x][7] = Floor.Tile.WALL;
+        }
+        for (int y = 2; y <= 7; y++) {
+            f.tiles[2][y] = Floor.Tile.WALL;
+            f.tiles[8][y] = Floor.Tile.WALL;
+        }
+        f.tiles[5][7] = Floor.Tile.FLOOR;
+        f.doors[5][7] = true;
+        int rid = f.addRoom(2, 2, 8, 7);
+        RoomInfo room = new RoomInfo(rid, 2, 2, 8, 7, 1, false);
+        room.facility = Facility.GAME_CENTER;
+        f.rooms.add(room);
+        FloorGenerator.decorateGameCenterInterior(f, 3, 3, 7, 6, new java.util.Random(42L));
+        f.facilities.add(new FacilityPlacement(Facility.GAME_CENTER, 3, 3, 7, 6, rid));
 
         int[][] kind = new int[f.w][f.h];
         int[][] slice = new int[f.w][f.h];
+        int[][] decalKind = new int[f.w][f.h];
         MallScreen.computeWallDeco(f, kind, slice);
+        MallScreen.computeWallDecals(f, kind, decalKind);
 
-        for (int x = 0; x < f.w; x++) {
-            for (int y = 0; y < f.h; y++) {
-                assertEquals("Island game center must not place wall deco at (" + x + "," + y + ")",
-                        -1, kind[x][y]);
+        int northWallMachines = 0;
+        int islandMachines = 0;
+        int northPosters = 0;
+        for (int x = 3; x <= 7; x++) {
+            assertEquals("Game center north wall must not have set wall deco", -1, kind[x][2]);
+            if (f.tiles[x][3] == Floor.Tile.MACHINE) {
+                northWallMachines++;
+            }
+            if (decalKind[x][2] == MallScreen.DECAL_POSTER) {
+                northPosters++;
             }
         }
+        for (int x = 4; x <= 6; x++) {
+            if (f.tiles[x][5] == Floor.Tile.MACHINE) {
+                islandMachines++;
+            }
+        }
+        assertTrue("Expected arcade machines along north wall", northWallMachines > 0);
+        assertTrue("Expected arcade machines in central island", islandMachines > 0);
+        assertTrue("Expected poster decal(s) on game center north wall", northPosters > 0);
+
+        // 島の外周1マス（y=4, y=6, x=3(y>=4), x=7(y>=4)）とドア前(5,6)が通行可能であること
+        for (int x = 3; x <= 7; x++) {
+            assertTrue("North aisle around island must be walkable at (" + x + ",4)", f.tiles[x][4].isWalkable());
+            assertTrue("South aisle around island must be walkable at (" + x + ",6)", f.tiles[x][6].isWalkable());
+        }
+        assertTrue("West aisle around island must be walkable at (3,5)", f.tiles[3][5].isWalkable());
+        assertTrue("East aisle around island must be walkable at (7,5)", f.tiles[7][5].isWalkable());
+        assertTrue("Tile in front of door must be walkable", f.tiles[5][6].isWalkable());
     }
 
     @Test
-    public void wallAdjacentGameCenterUsesDecalOnNorthWallWithoutOverlappingObjects() {
-        Floor f = new Floor(FloorType.TENANT, 12, 12);
-        for (int x = 3; x <= 6; x++) {
-            f.tiles[x][3] = Floor.Tile.WALL;
-        }
-        assertTrue(FloorGenerator.hasFacilityWallRun(f, 3, 6, 3));
-        f.facilities.add(new FacilityPlacement(Facility.GAME_CENTER, 3, 4, 6, 7));
+    public void generatedGameCentersAlwaysHaveMachinesPostersAndConnectedWalkablePaths() {
+        // Issue #813 Phase 1: 複数シードでゲームセンター生成を検証し、筐体配置・北壁ポスター・動線連結性を確認する。
+        int gameCenterCount = 0;
+        int islandGameCenterCount = 0;
+        for (int floorNum = 1; floorNum <= 45; floorNum++) {
+            Floor f = FloorGenerator.generate(floorNum, 5000L + floorNum * 67L);
+            int[][] kind = new int[f.w][f.h];
+            int[][] slice = new int[f.w][f.h];
+            int[][] decalKind = new int[f.w][f.h];
+            MallScreen.computeWallDeco(f, kind, slice);
+            MallScreen.computeWallDecals(f, kind, decalKind);
 
-        int[][] kind = new int[f.w][f.h];
-        int[][] slice = new int[f.w][f.h];
-        MallScreen.computeWallDeco(f, kind, slice);
-
-        for (int x = 3; x <= 6; x++) {
-            assertEquals(MallScreen.DECO_GAME_CENTER, kind[x][3]);
-            assertEquals(-1, kind[x][4]);
+            for (FacilityPlacement p : f.facilities) {
+                if (p.kind != Facility.GAME_CENTER) {
+                    continue;
+                }
+                gameCenterCount++;
+                int machines = 0;
+                int islandMachines = 0;
+                int walkableCount = 0;
+                int sx = -1;
+                int sy = -1;
+                for (int x = p.x0; x <= p.x1; x++) {
+                    if (p.y0 - 1 >= 0) {
+                        assertEquals("GAME_CENTER north wall must not have wall deco",
+                                -1, kind[x][p.y0 - 1]);
+                    }
+                    for (int y = p.y0; y <= p.y1; y++) {
+                        if (f.tiles[x][y] == Floor.Tile.MACHINE) {
+                            machines++;
+                            if (x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1) {
+                                islandMachines++;
+                            }
+                            // ドア前には置かない
+                            assertFalse("MACHINE must not be on door", f.doors[x][y]);
+                            int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+                            for (int[] d : dirs) {
+                                int nx = x + d[0];
+                                int ny = y + d[1];
+                                if (f.inBounds(nx, ny)) {
+                                    assertFalse("MACHINE must not block door at (" + x + "," + y + ")",
+                                            f.doors[nx][ny]);
+                                }
+                            }
+                        } else if (f.tiles[x][y].isWalkable()) {
+                            walkableCount++;
+                            if (sx < 0) {
+                                sx = x;
+                                sy = y;
+                            }
+                        }
+                    }
+                }
+                assertTrue("GAME_CENTER must place at least 1 MACHINE on floor " + floorNum, machines > 0);
+                if (p.x1 - p.x0 + 1 >= 4 && p.y1 - p.y0 + 1 >= 4) {
+                    islandGameCenterCount++;
+                    assertTrue("GAME_CENTER >=4x4 should place island MACHINEs on floor " + floorNum,
+                            islandMachines > 0);
+                }
+                // 部屋内通行可能タイルの連結性を BFS で検証
+                assertTrue("GAME_CENTER must have walkable tiles", walkableCount > 0);
+                int w = p.x1 - p.x0 + 1;
+                int h = p.y1 - p.y0 + 1;
+                boolean[][] vis = new boolean[w][h];
+                int[] qx = new int[w * h];
+                int[] qy = new int[w * h];
+                int head = 0;
+                int tail = 0;
+                vis[sx - p.x0][sy - p.y0] = true;
+                qx[tail] = sx;
+                qy[tail] = sy;
+                tail++;
+                int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+                while (head < tail) {
+                    int cx = qx[head];
+                    int cy = qy[head];
+                    head++;
+                    for (int[] d : dirs) {
+                        int nx = cx + d[0];
+                        int ny = cy + d[1];
+                        if (nx < p.x0 || nx > p.x1 || ny < p.y0 || ny > p.y1) {
+                            continue;
+                        }
+                        if (vis[nx - p.x0][ny - p.y0] || !f.tiles[nx][ny].isWalkable()) {
+                            continue;
+                        }
+                        vis[nx - p.x0][ny - p.y0] = true;
+                        qx[tail] = nx;
+                        qy[tail] = ny;
+                        tail++;
+                    }
+                }
+                assertEquals("All walkable tiles in GAME_CENTER must remain connected on floor " + floorNum,
+                        walkableCount, tail);
+            }
         }
+        assertTrue("Expected GAME_CENTER rooms across 45 floors", gameCenterCount > 0);
+        assertTrue("Expected at least one >=4x4 GAME_CENTER with island placement", islandGameCenterCount > 0);
     }
 
     @Test
@@ -220,15 +340,7 @@ public class WallDecoLayoutTest {
                     }
                 }
             }
-            for (FacilityPlacement p : f.facilities) {
-                if (p.kind == Facility.GAME_CENTER
-                        && FloorGenerator.hasFacilityWallRun(f, p.x0, p.x1, p.y0 - 1)) {
-                    for (int x = p.x0; x <= p.x1; x++) {
-                        assertFalse("Wall-adjacent GAME_CENTER must not place MACHINE on y0",
-                                f.tiles[x][p.y0] == Floor.Tile.MACHINE);
-                    }
-                }
-            }
+
         }
         assertTrue("Expected shop room interior shelf wall deco on generated tenant floors",
                 tenantShelfCount > 0);
@@ -238,15 +350,12 @@ public class WallDecoLayoutTest {
     public void lowerMallTenantInteriorWallSkipsSupermarketShelfDecoOnly() {
         assertFalse(MallScreen.shouldDrawWallDeco(null, -1));
         assertTrue(MallScreen.shouldDrawWallDeco(null, MallScreen.DECO_SUPERMARKET));
-        assertTrue(MallScreen.shouldDrawWallDeco(null, MallScreen.DECO_GAME_CENTER));
 
         for (LowerMallStyle.ShopInteriorStyle style : LowerMallStyle.allShopInteriorStyles()) {
             assertFalse("No deco should not draw for " + style.shopType,
                     MallScreen.shouldDrawWallDeco(style, -1));
             assertFalse("Lower-mall tenant wall must skip DECO_SUPERMARKET for " + style.shopType,
                     MallScreen.shouldDrawWallDeco(style, MallScreen.DECO_SUPERMARKET));
-            assertTrue("Non-supermarket deco must still draw for " + style.shopType,
-                    MallScreen.shouldDrawWallDeco(style, MallScreen.DECO_GAME_CENTER));
         }
     }
 

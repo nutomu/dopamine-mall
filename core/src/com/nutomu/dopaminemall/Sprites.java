@@ -259,7 +259,7 @@ public class Sprites {
     /** 壁装飾タイル（シオリ本番、2026-12-12）。[種類][スライス0〜3]。
      * 種類0=スーパー、1=ゲームセンター。セット絵（横4タイル）を
      * 壁帯76px（前面48＋上面約28）にスライスしたもの。 */
-    public final TextureRegion[][] wallDeco = new TextureRegion[2][4];
+    public final TextureRegion[][] wallDeco = new TextureRegion[1][4];
     /** 壁デカール（シオリ、2026-12-14）。[0=現代版（下層）/1=旧版（中層以上）]
      * [種類0=ポスター、1=看板、2=窓]。
      * 壁帯102x76px（前面48＋上面28）に位置込みで配置した204x152画像。 */
@@ -346,7 +346,6 @@ public class Sprites {
         }
         for (int i = 0; i < 4; i++) {
             wallDeco[0][i] = atlasRegion("wall_deco/supermarket_" + i);
-            wallDeco[1][i] = atlasRegion("wall_deco/gamecenter_" + i);
         }
         String[] decalKinds = {"poster", "sign", "window"};
         for (int i = 0; i < decalKinds.length; i++) {

@@ -251,22 +251,6 @@ public final class NpcDialog {
         this.doneElapsed = 0f;
     }
 
-    /** 対面NPCの取引結果文など、ログ記録対象の本文を会話バーに長め保持で表示する（Issue #794）。 */
-    public void triggerInfo(DepositNpc.NpcKind kind, Stage stage, String text) {
-        if (kind == null || stage == null) {
-            clearDone();
-            return;
-        }
-        this.doneKind = kind;
-        this.doneReceptionist = false;
-        this.doneStage = stage;
-        this.doneCustomText = (text != null && !text.trim().isEmpty()) ? text : null;
-        this.donePages = this.doneCustomText != null ? splitPages(this.doneCustomText) : null;
-        this.donePageIndex = 0;
-        this.doneHoldSeconds = this.doneCustomText != null ? INFO_HOLD_SECONDS : DONE_HOLD_SECONDS;
-        this.doneElapsed = 0f;
-    }
-
     /** 案内所受付嬢の完了時の一言台詞を開始する（Issue #717）。 */
     public void triggerReceptionistDone(Stage stage) {
         if (stage == null) {

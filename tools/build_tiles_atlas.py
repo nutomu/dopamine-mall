@@ -21,9 +21,8 @@ PAD = 2  # 2px edge extrusion on each side
 REGIONS = [
     # Wall auto-tiles (8 x 256x448)
     *[f"wall_auto/wall_{i}" for i in range(8)],
-    # Wall deco (8 x 204x152)
+    # Wall deco (4 x 204x152)
     *[f"wall_deco/supermarket_{i}" for i in range(4)],
-    *[f"wall_deco/gamecenter_{i}" for i in range(4)],
     # Wall decals (6 x 204x152)
     *[f"wall_decal/{k}_modern" for k in ("poster", "sign", "window")],
     *[f"wall_decal/{k}_old" for k in ("poster", "sign", "window")],

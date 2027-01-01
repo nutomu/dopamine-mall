@@ -153,7 +153,6 @@ public class MallScreen implements Screen, InputProcessor {
     static final int WALL_DECO_H = 76;
     /** 壁装飾の種類（Sprites.wallDeco の添字）。 */
     static final int DECO_SUPERMARKET = 0;
-    static final int DECO_GAME_CENTER = 1;
     /** 壁デカールの種類（Sprites.wallDecal / shopDecal の添字）。 */
     static final int DECAL_POSTER = 0;
     static final int DECAL_SIGN = 1;
@@ -2631,9 +2630,9 @@ public class MallScreen implements Screen, InputProcessor {
                         res.customizedBase.kind.label(), res.consumedMaterialName,
                         Localization.formatCurrency(res.feePaid),
                         afterEnhStr, fxSummary);
-        // Issue #794: カスタム屋の結果文は会話バー表示＋ログ1件のみ（通常メッセージへ重複表示しない）
-        customShop.returnToEntry(doneStage, doneMsg);
-        logNpcInfoOnce(doneMsg);
+        // Issue #829: 会話バーはNPCの完了セリフ、結果文（ナレーション）は通常メッセージ＋ログへ出す
+        customShop.returnToEntry(doneStage);
+        setMessage(doneMsg);
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("custom_shop");
         {
@@ -2671,9 +2670,9 @@ public class MallScreen implements Screen, InputProcessor {
                 target.kind.label(),
                 Item.formatEnhanceSigned(res.beforeEnhance),
                 Localization.formatCurrency(res.feePaid));
-        // Issue #794: 修理結果文は会話バー表示＋重要ログ1件のみ（通常メッセージへ重複表示しない）
-        customShop.returnToEntry(NpcDialog.Stage.CUSTOM_REPAIR_DONE, repairMsg);
-        logNpcInfoOnce(repairMsg, NotificationBanner.IMPORTANT_R,
+        // Issue #829: 会話バーはNPCの完了セリフ、結果文（ナレーション）は重要メッセージ＋ログへ出す
+        customShop.returnToEntry(NpcDialog.Stage.CUSTOM_REPAIR_DONE);
+        setMessage(repairMsg, NotificationBanner.IMPORTANT_R,
                 NotificationBanner.IMPORTANT_G, NotificationBanner.IMPORTANT_B);
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("custom_repair");
@@ -2882,12 +2881,10 @@ public class MallScreen implements Screen, InputProcessor {
         String depositMsg = Localization.t(msgKey,
                 DepositNpc.formatItemName(res.order.depositedItem),
                 Localization.formatCurrency(res.feePaid));
+        setMessage(depositMsg);
         if (npcKind == DepositNpc.NpcKind.TRADER) {
-            // Issue #794: 転売ヤーの結果文は会話バー表示＋ログ1件のみ
-            logNpcInfoOnce(depositMsg);
-            npcDialog.triggerInfo(npcKind, NpcDialog.Stage.TRADER_DEPOSIT_DONE, depositMsg);
-        } else {
-            setMessage(depositMsg);
+            // Issue #829: 転売ヤーのセリフは会話バー、結果文（ナレーション）は通常メッセージ＋ログへ出す
+            npcDialog.triggerDone(npcKind, NpcDialog.Stage.TRADER_DEPOSIT_DONE);
         }
         sfx.playSelect();
         recordEvent("npc_deposit");
@@ -2945,12 +2942,12 @@ public class MallScreen implements Screen, InputProcessor {
             setMessage(Localization.t("npc.claimed_blacksmith",
                     DepositNpc.formatItemName(res.receivedItem)));
         } else {
-            // Issue #794: 転売ヤーの受取結果文は会話バー表示＋ログ1件のみ
+            // Issue #829: 転売ヤーのセリフは会話バー、受取結果文（ナレーション）は通常メッセージ＋ログへ出す
             String claimMsg = Localization.t("npc.claimed_trader",
                     DepositNpc.formatItemName(res.receivedItem),
                     res.order.formatTradeHistory());
-            logNpcInfoOnce(claimMsg);
-            npcDialog.triggerInfo(npcKind, NpcDialog.Stage.TRADER_CLAIM_DONE, claimMsg);
+            setMessage(claimMsg);
+            npcDialog.triggerDone(npcKind, NpcDialog.Stage.TRADER_CLAIM_DONE);
         }
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("npc_claim");
@@ -11831,11 +11828,7 @@ public class MallScreen implements Screen, InputProcessor {
             NpcDialog.Stage dialogStage = activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH
                     ? NpcDialog.resolveCustomShopStage(customShop.screen(), customShop.lastDoneStage())
                     : NpcDialog.resolveMenuStage(activeNpc.kind, activeNpc.returning, 0, false);
-            String dialogOverride = (activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH
-                    && customShop.screen() == CustomShopSession.Screen.ENTRY)
-                    ? customShop.lastDoneText()
-                    : null;
-            overlayRenderer.drawNpcDialogBar(activeNpc.kind, dialogStage, dialogOverride, sprites, true, 1f);
+            overlayRenderer.drawNpcDialogBar(activeNpc.kind, dialogStage, null, sprites, true, 1f);
             FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
             if (activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH) {
                 overlayRenderer.drawCustomShopMenu(inventory, equippedWeapon, equippedArmor,
@@ -14302,7 +14295,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
-     * 壁装飾（商品棚・ゲーム機）を描画するか判定する（Issue #583）。
+     * 壁装飾（商品棚）を描画するか判定する（Issue #583）。
      * 下層テナント店舗の店種別壁紙が描かれる北側内壁では、全面を覆ってしまう
      * DECO_SUPERMARKET（商品棚セット絵）のみ描画をスキップする。
      * 配置データ自体は残すため computeWallDecals() の汎用デカール流入も防げる。
@@ -14339,7 +14332,7 @@ public class MallScreen implements Screen, InputProcessor {
     private final float[] tmpWallDecalRect = new float[4];
 
     /** 壁装飾の配置（フロアごとに1回計算してキャッシュ）。
-     * wallDecoKind: -1=なし、0=スーパー、1=ゲームセンター。
+     * wallDecoKind: -1=なし、0=スーパー。
      * wallDecoSlice: セット絵のスライス番号0〜3（長さ調整は循環）。 */
     private int[][] wallDecoKind;
     private int[][] wallDecoSlice;
@@ -14515,17 +14508,6 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             }
         }
-        // ゲームセンター施設：部屋の北側に接する壁を優先し、なければ南側。
-        // 壁がない開けた区画（島配置）では Tile.MACHINE オブジェクトのみで表現し、
-        // 壁装飾デカールは描かない（Issue #244）。
-        for (FacilityPlacement p : targetFloor.facilities) {
-            if (p.kind != Facility.GAME_CENTER) {
-                continue;
-            }
-            if (!decorateFacilityWall(targetFloor, outKind, outSlice, p, p.y0 - 1)) {
-                decorateFacilityWall(targetFloor, outKind, outSlice, p, p.y1 + 1);
-            }
-        }
     }
 
     private void ensureWallDeco() {
@@ -14609,6 +14591,37 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             }
         }
+        // Issue #813 Phase 1: ゲームセンターの北壁には通常壁紙＋ポスターデカールを配置する。
+        for (FacilityPlacement p : targetFloor.facilities) {
+            if (p.kind != Facility.GAME_CENTER) {
+                continue;
+            }
+            int wallY = p.y0 - 1;
+            if (wallY < 0 || wallY >= targetFloor.h - 1) {
+                continue;
+            }
+            for (int x = p.x0; x <= p.x1; x++) {
+                if (!targetFloor.inBounds(x, wallY)
+                        || targetFloor.tiles[x][wallY] != Floor.Tile.WALL
+                        || decoKind[x][wallY] >= 0
+                        || outDecalKind[x][wallY] >= 0
+                        || LowerMallStyle.isShopFacadeWall(targetFloor, x, wallY)) {
+                    continue;
+                }
+                Floor.Tile south = targetFloor.tiles[x][wallY + 1];
+                if (south == Floor.Tile.WALL
+                        || isTallWallFrontFurniture(south)
+                        || targetFloor.isInBossRoom(x, wallY + 1)
+                        || targetFloor.isInBossExitRoom(x, wallY + 1)) {
+                    continue;
+                }
+                if ((x > 0 && outDecalKind[x - 1][wallY] >= 0)
+                        || (x < targetFloor.w - 1 && outDecalKind[x + 1][wallY] >= 0)) {
+                    continue;
+                }
+                outDecalKind[x][wallY] = DECAL_POSTER;
+            }
+        }
         List<int[]> candidates = new ArrayList<int[]>();
         for (int x = 0; x < targetFloor.w; x++) {
             for (int y = 0; y < targetFloor.h - 1; y++) {
@@ -14673,30 +14686,6 @@ public class MallScreen implements Screen, InputProcessor {
         }
         outKind[x][y] = kind;
         outSlice[x][y] = slice;
-    }
-
-    /** 施設の範囲 x0〜x1 の真上（または真下）の行にある壁を装飾する。
-     * 2タイル以上の壁の並びがなければ false（装飾しない）。 */
-    private static boolean decorateFacilityWall(Floor targetFloor, int[][] outKind, int[][] outSlice,
-            FacilityPlacement p, int y) {
-        if (!FloorGenerator.hasFacilityWallRun(targetFloor, p.x0, p.x1, y)) {
-            return false;
-        }
-        int run = 0;
-        for (int x = p.x0; x <= p.x1; x++) {
-            if (targetFloor.inBounds(x, y) && targetFloor.tiles[x][y] == Floor.Tile.WALL) {
-                run++;
-            }
-        }
-        int offset = run < 4 ? (4 - run) / 2 : 0;
-        int i = 0;
-        for (int x = p.x0; x <= p.x1; x++) {
-            if (targetFloor.inBounds(x, y) && targetFloor.tiles[x][y] == Floor.Tile.WALL) {
-                decorateWall(targetFloor, outKind, outSlice, x, y, DECO_GAME_CENTER, (offset + i) % 4);
-                i++;
-            }
-        }
-        return true;
     }
 
     /** 装飾小物を描く。表示高さは物理スケール（主人公105px=200cm、
