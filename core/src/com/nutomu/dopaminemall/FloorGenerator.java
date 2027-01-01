@@ -1642,13 +1642,13 @@ public class FloorGenerator {
         if (kind.furnitureTile == null) {
             return;
         }
+        if (kind == Facility.GAME_CENTER) {
+            decorateGameCenterInterior(floor, x0, y0, x1, y1, random);
+            return;
+        }
         int w = x1 - x0 + 1;
         int h = y1 - y0 + 1;
-        // ゲームセンターが北側の壁に接している場合は壁デカールのみで表現し、
-        // 壁際の行（y0）に筐体オブジェクトを重ねない（Issue #244）。
-        boolean skipNorthFurniture = (kind == Facility.GAME_CENTER
-                && hasFacilityWallRun(floor, x0, x1, y0 - 1));
-        int furniture = skipNorthFurniture ? 0 : kind.furnitureCount();
+        int furniture = kind.furnitureCount();
         int placedCount = 0;
         for (int i = 0; i < furniture; i++) {
             int fx;
@@ -1983,19 +1983,157 @@ public class FloorGenerator {
     }
 
     /**
-     * 施設の範囲 {@code x0..x1} に接する行 {@code wallY} に、壁デカールを貼れる長さ
-     * （2タイル以上）の壁があるかどうかを返す（Issue #244）。
+     * ゲームセンター部屋の内側 (x0..x1, y0..y1) に筐体オブジェクト（{@link Floor.Tile#MACHINE}）を
+     * 壁際＋島配置で並べる（Issue #813 Phase 1）。
+     * <ul>
+     *   <li>ドア前（上下左右隣接含む）は常に空ける。</li>
+     *   <li>部屋が十分なサイズ（幅4以上かつ高さ4以上）なら中央に島を配置し、
+     *       島の外周1マス（東西南北の通路）を必ず通行可能に保つ。</li>
+     *   <li>北壁沿い（{@code y0}）にはポスター用の空きマスを最低1マス残して筐体を並べる。</li>
+     *   <li>すべての配置で部屋内の通行可能マスの連結性を保証する。</li>
+     * </ul>
      */
-    static boolean hasFacilityWallRun(Floor floor, int x0, int x1, int wallY) {
-        if (floor == null || wallY < 0 || wallY >= floor.h) {
-            return false;
+    static void decorateGameCenterInterior(Floor floor, int x0, int y0, int x1, int y1, Random random) {
+        int w = x1 - x0 + 1;
+        int h = y1 - y0 + 1;
+        if (w <= 0 || h <= 0) {
+            return;
         }
-        int run = 0;
-        for (int x = x0; x <= x1; x++) {
-            if (floor.inBounds(x, wallY) && floor.tiles[x][wallY] == Floor.Tile.WALL) {
-                run++;
+        int placed = 0;
+
+        // 1. 島配置（外周1マスを通路として残すため、内側 [x0+1..x1-1] × [iy0..iy1] に配置）。
+        if (w >= 4 && h >= 4) {
+            int ix0 = x0 + 1;
+            int ix1 = x1 - 1;
+            int iy0 = y0 + 2;
+            int iy1 = (h >= 6) ? (y0 + 3) : (y0 + 2);
+            int splitX = (w >= 7) ? (x0 + w / 2) : -1;
+            for (int y = iy0; y <= iy1; y++) {
+                for (int x = ix0; x <= ix1; x++) {
+                    if (x == splitX) {
+                        continue;
+                    }
+                    if (canPlaceGameCenterMachine(floor, x0, y0, x1, y1, x, y)) {
+                        floor.tiles[x][y] = Floor.Tile.MACHINE;
+                        placed++;
+                    }
+                }
             }
         }
-        return run >= 2;
+
+        // 2. 北壁際配置（y0）。ポスターが視認できるよう最低1マスは空ける。
+        int gapPhase = (w >= 4 && random != null && random.nextBoolean()) ? 2 : 1;
+        int openNorth = 0;
+        for (int x = x0; x <= x1; x++) {
+            if (floor.inBounds(x, y0) && floor.tiles[x][y0] == Floor.Tile.FLOOR && isNearDoor(floor, x, y0)) {
+                openNorth++;
+            }
+        }
+        int minOpenNorth = (w >= 5) ? 2 : (w >= 3 ? 1 : 0);
+        for (int x = x0; x <= x1; x++) {
+            if ((x - x0) % 3 == gapPhase && w >= 3) {
+                if (floor.inBounds(x, y0) && floor.tiles[x][y0] == Floor.Tile.FLOOR) {
+                    openNorth++;
+                }
+                continue;
+            }
+            if (!canPlaceGameCenterMachine(floor, x0, y0, x1, y1, x, y0)) {
+                continue;
+            }
+            // 残りの北壁空きマスが下限を割らないよう保護
+            int remainingOpen = openNorth;
+            for (int rx = x + 1; rx <= x1; rx++) {
+                if (floor.inBounds(rx, y0) && floor.tiles[rx][y0] == Floor.Tile.FLOOR) {
+                    remainingOpen++;
+                }
+            }
+            if (remainingOpen < minOpenNorth) {
+                openNorth++;
+                continue;
+            }
+            floor.tiles[x][y0] = Floor.Tile.MACHINE;
+            placed++;
+        }
+
+        // 3. 1台も置けなかった場合のフォールバック（連結性を保って1台配置）。
+        if (placed == 0) {
+            outer:
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x <= x1; x++) {
+                    if (canPlaceGameCenterMachine(floor, x0, y0, x1, y1, x, y)) {
+                        floor.tiles[x][y] = Floor.Tile.MACHINE;
+                        break outer;
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean canPlaceGameCenterMachine(Floor floor, int x0, int y0, int x1, int y1, int x, int y) {
+        if (!canPlaceRoomFurniture(floor, x, y)) {
+            return false;
+        }
+        // 仮置きして部屋内の全通行可能マスが連結のままであることを確認
+        Floor.Tile prev = floor.tiles[x][y];
+        floor.tiles[x][y] = Floor.Tile.MACHINE;
+        boolean connected = isRoomWalkableConnected(floor, x0, y0, x1, y1);
+        floor.tiles[x][y] = prev;
+        return connected;
+    }
+
+    /** 部屋内 [x0..x1] × [y0..y1] のすべての通行可能タイルが4近傍で1つの連結成分になっているか返す。 */
+    private static boolean isRoomWalkableConnected(Floor floor, int x0, int y0, int x1, int y1) {
+        int w = x1 - x0 + 1;
+        int h = y1 - y0 + 1;
+        int totalWalkable = 0;
+        int startX = -1;
+        int startY = -1;
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                if (floor.inBounds(x, y) && floor.tiles[x][y].isWalkable()) {
+                    totalWalkable++;
+                    if (startX < 0) {
+                        startX = x;
+                        startY = y;
+                    }
+                }
+            }
+        }
+        if (totalWalkable <= 1) {
+            return totalWalkable == 1;
+        }
+        boolean[][] visited = new boolean[w][h];
+        int[] qx = new int[w * h];
+        int[] qy = new int[w * h];
+        int head = 0;
+        int tail = 0;
+        visited[startX - x0][startY - y0] = true;
+        qx[tail] = startX;
+        qy[tail] = startY;
+        tail++;
+        int[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (head < tail) {
+            int cx = qx[head];
+            int cy = qy[head];
+            head++;
+            for (int i = 0; i < 4; i++) {
+                int nx = cx + dirs[i][0];
+                int ny = cy + dirs[i][1];
+                if (nx < x0 || nx > x1 || ny < y0 || ny > y1) {
+                    continue;
+                }
+                if (visited[nx - x0][ny - y0]) {
+                    continue;
+                }
+                if (!floor.inBounds(nx, ny) || !floor.tiles[nx][ny].isWalkable()) {
+                    continue;
+                }
+                visited[nx - x0][ny - y0] = true;
+                qx[tail] = nx;
+                qy[tail] = ny;
+                tail++;
+            }
+        }
+        return tail == totalWalkable;
     }
 }

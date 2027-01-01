@@ -1453,7 +1453,6 @@ def dungeon_cards(asset_base: str) -> str:
                 ("カーペット A", "floor_carpet_a"), ("カーペット B", "floor_carpet_b")]),
         ("壁", [(f"壁オートタイル {i}", f"wall_auto/wall_{i}") for i in range(8)] +
                [(f"スーパー壁装飾 {i + 1}/4", f"wall_deco/supermarket_{i}") for i in range(4)] +
-               [(f"ゲームセンター壁装飾 {i + 1}/4", f"wall_deco/gamecenter_{i}") for i in range(4)] +
                [(f"{label}（現代版）", f"wall_decal/{key}_modern")
                 for key, label in (("poster", "ポスター"), ("door", "ドア"),
                                    ("shutter", "シャッター"), ("sign", "看板"),

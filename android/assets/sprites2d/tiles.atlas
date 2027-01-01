@@ -277,121 +277,93 @@ wall_decal/window_old
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/gamecenter_0
+wall_deco/supermarket_0
   rotate: false
   xy: 1770, 478
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/gamecenter_1
+wall_deco/supermarket_1
   rotate: false
   xy: 522, 634
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/gamecenter_2
+wall_deco/supermarket_2
   rotate: false
   xy: 730, 634
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/gamecenter_3
+wall_deco/supermarket_3
   rotate: false
   xy: 938, 634
   size: 204, 152
   orig: 204, 152
   offset: 0, 0
   index: -1
-wall_deco/supermarket_0
-  rotate: false
-  xy: 1146, 634
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_deco/supermarket_1
-  rotate: false
-  xy: 1354, 634
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_deco/supermarket_2
-  rotate: false
-  xy: 1562, 634
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
-wall_deco/supermarket_3
-  rotate: false
-  xy: 1770, 634
-  size: 204, 152
-  orig: 204, 152
-  offset: 0, 0
-  index: -1
 gimmick_adhesive
   rotate: false
-  xy: 522, 790
+  xy: 1146, 634
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
 gimmick_dp
   rotate: false
-  xy: 522, 896
+  xy: 1252, 634
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
 gimmick_heal
   rotate: false
-  xy: 522, 1002
+  xy: 1358, 634
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
 gimmick_launch
   rotate: false
-  xy: 522, 1108
+  xy: 1464, 634
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
 gimmick_mine
   rotate: false
-  xy: 522, 1214
+  xy: 1570, 634
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
 gimmick_pitfall
   rotate: false
-  xy: 522, 1320
+  xy: 1676, 634
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
 gimmick_slippery
   rotate: false
-  xy: 522, 1426
+  xy: 1782, 634
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
 gimmick_spin
   rotate: false
-  xy: 522, 1532
+  xy: 1888, 634
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
   index: -1
 gimmick_warp
   rotate: false
-  xy: 522, 1638
+  xy: 522, 790
   size: 102, 102
   orig: 102, 102
   offset: 0, 0
