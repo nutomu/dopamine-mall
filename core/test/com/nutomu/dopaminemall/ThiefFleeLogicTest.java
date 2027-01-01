@@ -294,4 +294,37 @@ public class ThiefFleeLogicTest {
         assertEquals(15, dest[0]);
         assertEquals(2, dest[1]);
     }
+
+    @Test
+    public void warpDestinationExcludesBossEntranceAndExitDoors() {
+        Floor f = makeOpenFloor(20, 20);
+        f.hasBossRoom = true;
+        f.bossDoorX = 14;
+        f.bossDoorY = 2;
+        f.bossEntranceSealed = false;
+        f.hasBossExitRoom = true;
+        f.bossExitDoorX = 15;
+        f.bossExitDoorY = 2;
+        f.bossExitDoorLocked = false;
+
+        int[] none = ThiefFleeLogic.findWarpDestination(f, 2, 2, MallScreen.SIGHT, new Random(19L),
+                new ThiefFleeLogic.TilePredicate() {
+                    @Override
+                    public boolean test(int x, int y) {
+                        return y == 2 && (x == 14 || x == 15);
+                    }
+                });
+        assertNull("Unsealed boss entrance and unlocked exit doors must be excluded", none);
+
+        int[] ok = ThiefFleeLogic.findWarpDestination(f, 2, 2, MallScreen.SIGHT, new Random(19L),
+                new ThiefFleeLogic.TilePredicate() {
+                    @Override
+                    public boolean test(int x, int y) {
+                        return y == 2 && (x == 14 || x == 15 || x == 16);
+                    }
+                });
+        assertNotNull(ok);
+        assertEquals(16, ok[0]);
+        assertEquals(2, ok[1]);
+    }
 }
