@@ -110,6 +110,22 @@ public class SoundEffects {
         play(Se.DOPAMINE_WARNING, 0.90f, 1.25f);
     }
 
+    /**
+     * 視線・光線系（直線型：{@link EnemySkill#PETRIFY_GAZE}）用の効果音を鳴らす（Issue #821 第4段階）。
+     * 専用の視線SEが追加されるまでは、既存ワープSEを高めピッチで代用して識別性を確保する。
+     */
+    public void playSkillGaze() {
+        play(Se.WARP, 0.78f, 1.55f);
+    }
+
+    /**
+     * 視線・光線系（落下・柱型：{@link EnemySkill#LIGHTNING_BOLT}）用の効果音を鳴らす（Issue #821 第4段階）。
+     * 専用の落雷SEが追加されるまでは、既存爆発系SEを高めピッチで代用して識別性を確保する。
+     */
+    public void playSkillLightning() {
+        play(Se.MINE, 0.85f, 1.45f);
+    }
+
     /** 選択音（メニュー移動・決定）。 */
     public void playSelect() {
         play(Se.SELECT);
