@@ -74,8 +74,7 @@ public class SupermarketLayoutTest {
                 int fridges = 0;
                 int produces = 0;
                 for (Floor.SpanningSprite s : floor.spanningSprites) {
-                    assertFalse("game-center cabinets are not placed in phase 1",
-                            s.spriteKey.startsWith("gamecenter_"));
+                    // ゲームセンター筐体（第2弾で配置開始）もドア・スタート・階段を塞がないこと。
                     for (int tx = s.x; tx < s.x + s.tileW; tx++) {
                         assertFalse("object must not cover a door", floor.doors[tx][s.y]);
                         assertFalse("object must not cover start",
