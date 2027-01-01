@@ -908,27 +908,75 @@ public class FloorGenerator {
                 || (x + 1 < f.w && f.tiles[x + 1][y] == Floor.Tile.SHELF);
     }
 
-    // ---- スーパーフロア：陳列棚の島配置で通路が格子状 ----
+    // ---- スーパーフロア：陳列棚の島配置で通路とループを構成（Issue #827 Phase 1） ----
 
     private static Floor buildSupermarket(Random random) {
         int w = 44;
         int h = 30;
         Floor f = new Floor(FloorType.SUPERMARKET, w, h);
         borderWalls(f);
-        // 棚が横連続して繰り返しに見えないよう、1マス以上空けた島配置にする（Issue #441）。
-        for (int y = 6; y <= h - 6; y += 4) {
-            for (int x = 3; x <= w - 4; x++) {
-                int mod = (x - 3) % 6;
-                if (mod == 0 || mod == 2) {
-                    f.tiles[x][y] = Floor.Tile.SHELF;
+
+        // 棚島エリア: x=[3, w-4] (外周2マス通路を確保), y=[5, 21]。
+        // 点在配置をやめ、長さ5〜9マス・厚み1〜2マスの連続した棚島と
+        // 幅2マス基準の主通路・縦交差通路でループ構造を作る。
+        int areaX0 = 3;
+        int areaX1 = w - 4;
+        int y = 5;
+        int rowIndex = 0;
+        while (y <= 20) {
+            // 厚みは1〜2マス（残高が1マスなら1マスに抑える）。
+            int maxThick = Math.min(2, 21 - y + 1);
+            int thick = (maxThick == 2 && random.nextDouble() < 0.65) ? 2 : 1;
+            int rowOffset = (rowIndex % 2 == 1 && random.nextBoolean()) ? 1 : 0;
+            int x = areaX0 + rowOffset;
+            while (x <= areaX1) {
+                int len = 5 + random.nextInt(5); // 5〜9マス
+                int remaining = areaX1 - x + 1;
+                if (remaining < 3) {
+                    break;
                 }
+                if (len > remaining) {
+                    len = remaining;
+                } else if (remaining - len > 0 && remaining - len < 4) {
+                    // 末尾に細い切れ端が残らないよう最後の島へ吸収する。
+                    len = remaining;
+                }
+                for (int dx = 0; dx < len; dx++) {
+                    for (int dy = 0; dy < thick; dy++) {
+                        f.tiles[x + dx][y + dy] = Floor.Tile.SHELF;
+                    }
+                }
+                // 縦交差通路は2マス基準（カート・専用施設・逃げ道を確保）。
+                x += len + 2;
             }
+            // 島間横通路は2マス基準。
+            y += thick + 2;
+            rowIndex++;
         }
+
         // 生鮮コーナー：上部（北側）にカウンターを並べる。
-        // 北側の壁際に置くことで正面が南（売り場側）を向く。y=h-3 は南側で向きが逆だったため修正。
+        // 北側の壁際に置くことで正面が南（売り場側）を向く。
         for (int x = 4; x <= w - 5; x++) {
             if ((x - 4) % 7 < 4) {
                 f.tiles[x][1] = Floor.Tile.COUNTER;
+            }
+        }
+
+        // 南側レジ列風カウンター（中央寄り）：
+        // 両端（x=1..13, 30..42付近）を空けることで、placeDedicatedFacilityRoom() の
+        // 南壁一致小部屋候補と入口からの主通路を圧迫しないようにする。
+        int registerCount = 3 + random.nextInt(2); // 3〜4台
+        int regWidth = 2;
+        int regGap = 2;
+        int totalRegW = registerCount * regWidth + (registerCount - 1) * regGap;
+        int regStartX = (w - totalRegW) / 2 + (random.nextInt(3) - 1);
+        int regY = h - 6; // y=24（y=22..23が売り場南主通路、y=25..28が入口ロビー）
+        for (int i = 0; i < registerCount; i++) {
+            int rx = regStartX + i * (regWidth + regGap);
+            for (int dx = 0; dx < regWidth; dx++) {
+                if (rx + dx >= 4 && rx + dx <= w - 5) {
+                    f.tiles[rx + dx][regY] = Floor.Tile.COUNTER;
+                }
             }
         }
         return f;

@@ -6,8 +6,10 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 棚（{@link Floor.Tile#SHELF}）が横一列に連続配置されず、
+ * テナント等の非スーパーフロアで棚（{@link Floor.Tile#SHELF}）が横一列に連続配置されず、
  * 1マス独立の島配置になっていることを検証する回帰テスト（Issue #441）。
+ * ※スーパーフロアの棚は Issue #827 の合意により連続した島＋通路配置へ変更済み
+ * （検証は {@link SupermarketLayoutTest} を参照）。
  */
 public class ShelfIslandPlacementTest {
 
@@ -45,16 +47,17 @@ public class ShelfIslandPlacementTest {
         for (int i = 0; i < 120; i++) {
             int floorNum = 1 + (i % 50);
             Floor f = FloorGenerator.generate(floorNum, 441000L + i);
-            assertEquals("Horizontally adjacent SHELF tiles must not occur (seed=" + (441000L + i)
-                            + ", type=" + f.type + ")",
-                    0, countHorizontalAdjacentShelves(f));
-
             int shelves = countTile(f, Floor.Tile.SHELF);
             if (f.type == FloorType.SUPERMARKET) {
                 supermarketSeen++;
                 assertTrue("Supermarket floor should still contain island shelves", shelves > 0);
                 supermarketCounters += countTile(f, Floor.Tile.COUNTER);
-            } else if (f.type == FloorType.TENANT && shelves > 0) {
+                continue;
+            }
+            assertEquals("Horizontally adjacent SHELF tiles must not occur (seed=" + (441000L + i)
+                            + ", type=" + f.type + ")",
+                    0, countHorizontalAdjacentShelves(f));
+            if (f.type == FloorType.TENANT && shelves > 0) {
                 tenantWithShelves++;
             }
         }
