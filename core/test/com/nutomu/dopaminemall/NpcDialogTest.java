@@ -279,20 +279,33 @@ public class NpcDialogTest {
     }
 
     @Test
-    public void customShopSessionPreservesAndClearsDoneResultText() {
+    public void customShopSessionPreservesAndClearsDoneStage() {
         CustomShopSession session = new CustomShopSession();
-        session.returnToEntry(NpcDialog.Stage.CUSTOM_DONE, "カスタム結果全文");
+        session.returnToEntry(NpcDialog.Stage.CUSTOM_DONE);
         assertEquals(NpcDialog.Stage.CUSTOM_DONE, session.lastDoneStage());
-        assertEquals("カスタム結果全文", session.lastDoneText());
 
         session.setEntryCursor(CustomShopSession.ENTRY_REPAIR);
         assertNull(session.lastDoneStage());
-        assertNull(session.lastDoneText());
 
-        session.returnToEntry(NpcDialog.Stage.CUSTOM_REPAIR_DONE, "修理結果全文");
-        assertEquals("修理結果全文", session.lastDoneText());
+        session.returnToEntry(NpcDialog.Stage.CUSTOM_REPAIR_DONE);
+        assertEquals(NpcDialog.Stage.CUSTOM_REPAIR_DONE, session.lastDoneStage());
         session.clearLastDoneStage();
         assertNull(session.lastDoneStage());
-        assertNull(session.lastDoneText());
+    }
+
+    @Test
+    public void traderDoneDialogShowsNpcLineInsteadOfNarrationOverride() {
+        NpcDialog dialog = new NpcDialog();
+        dialog.triggerDone(DepositNpc.NpcKind.TRADER, NpcDialog.Stage.TRADER_DEPOSIT_DONE);
+        assertTrue(dialog.isDoneShowing());
+        assertFalse(dialog.isInfoShowing());
+        assertNull(dialog.doneTextOverride());
+        assertEquals("また後で会おうぜ", NpcDialog.textFor(NpcDialog.Stage.TRADER_DEPOSIT_DONE));
+
+        dialog.triggerDone(DepositNpc.NpcKind.TRADER, NpcDialog.Stage.TRADER_CLAIM_DONE);
+        assertTrue(dialog.isDoneShowing());
+        assertFalse(dialog.isInfoShowing());
+        assertNull(dialog.doneTextOverride());
+        assertEquals(NpcDialog.Stage.TRADER_CLAIM_DONE, dialog.doneStage());
     }
 }

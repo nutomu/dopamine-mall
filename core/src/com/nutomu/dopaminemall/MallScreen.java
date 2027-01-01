@@ -2632,9 +2632,9 @@ public class MallScreen implements Screen, InputProcessor {
                         res.customizedBase.kind.label(), res.consumedMaterialName,
                         Localization.formatCurrency(res.feePaid),
                         afterEnhStr, fxSummary);
-        // Issue #794: カスタム屋の結果文は会話バー表示＋ログ1件のみ（通常メッセージへ重複表示しない）
-        customShop.returnToEntry(doneStage, doneMsg);
-        logNpcInfoOnce(doneMsg);
+        // Issue #829: 会話バーはNPCの完了セリフ、結果文（ナレーション）は通常メッセージ＋ログへ出す
+        customShop.returnToEntry(doneStage);
+        setMessage(doneMsg);
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("custom_shop");
         {
@@ -2672,9 +2672,9 @@ public class MallScreen implements Screen, InputProcessor {
                 target.kind.label(),
                 Item.formatEnhanceSigned(res.beforeEnhance),
                 Localization.formatCurrency(res.feePaid));
-        // Issue #794: 修理結果文は会話バー表示＋重要ログ1件のみ（通常メッセージへ重複表示しない）
-        customShop.returnToEntry(NpcDialog.Stage.CUSTOM_REPAIR_DONE, repairMsg);
-        logNpcInfoOnce(repairMsg, NotificationBanner.IMPORTANT_R,
+        // Issue #829: 会話バーはNPCの完了セリフ、結果文（ナレーション）は重要メッセージ＋ログへ出す
+        customShop.returnToEntry(NpcDialog.Stage.CUSTOM_REPAIR_DONE);
+        setMessage(repairMsg, NotificationBanner.IMPORTANT_R,
                 NotificationBanner.IMPORTANT_G, NotificationBanner.IMPORTANT_B);
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("custom_repair");
@@ -2883,12 +2883,10 @@ public class MallScreen implements Screen, InputProcessor {
         String depositMsg = Localization.t(msgKey,
                 DepositNpc.formatItemName(res.order.depositedItem),
                 Localization.formatCurrency(res.feePaid));
+        setMessage(depositMsg);
         if (npcKind == DepositNpc.NpcKind.TRADER) {
-            // Issue #794: 転売ヤーの結果文は会話バー表示＋ログ1件のみ
-            logNpcInfoOnce(depositMsg);
-            npcDialog.triggerInfo(npcKind, NpcDialog.Stage.TRADER_DEPOSIT_DONE, depositMsg);
-        } else {
-            setMessage(depositMsg);
+            // Issue #829: 転売ヤーのセリフは会話バー、結果文（ナレーション）は通常メッセージ＋ログへ出す
+            npcDialog.triggerDone(npcKind, NpcDialog.Stage.TRADER_DEPOSIT_DONE);
         }
         sfx.playSelect();
         recordEvent("npc_deposit");
@@ -2946,12 +2944,12 @@ public class MallScreen implements Screen, InputProcessor {
             setMessage(Localization.t("npc.claimed_blacksmith",
                     DepositNpc.formatItemName(res.receivedItem)));
         } else {
-            // Issue #794: 転売ヤーの受取結果文は会話バー表示＋ログ1件のみ
+            // Issue #829: 転売ヤーのセリフは会話バー、受取結果文（ナレーション）は通常メッセージ＋ログへ出す
             String claimMsg = Localization.t("npc.claimed_trader",
                     DepositNpc.formatItemName(res.receivedItem),
                     res.order.formatTradeHistory());
-            logNpcInfoOnce(claimMsg);
-            npcDialog.triggerInfo(npcKind, NpcDialog.Stage.TRADER_CLAIM_DONE, claimMsg);
+            setMessage(claimMsg);
+            npcDialog.triggerDone(npcKind, NpcDialog.Stage.TRADER_CLAIM_DONE);
         }
         sfx.play(SoundEffects.Se.ITEM_GET);
         recordEvent("npc_claim");
@@ -11832,11 +11830,7 @@ public class MallScreen implements Screen, InputProcessor {
             NpcDialog.Stage dialogStage = activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH
                     ? NpcDialog.resolveCustomShopStage(customShop.screen(), customShop.lastDoneStage())
                     : NpcDialog.resolveMenuStage(activeNpc.kind, activeNpc.returning, 0, false);
-            String dialogOverride = (activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH
-                    && customShop.screen() == CustomShopSession.Screen.ENTRY)
-                    ? customShop.lastDoneText()
-                    : null;
-            overlayRenderer.drawNpcDialogBar(activeNpc.kind, dialogStage, dialogOverride, sprites, true, 1f);
+            overlayRenderer.drawNpcDialogBar(activeNpc.kind, dialogStage, null, sprites, true, 1f);
             FloorEvent ev = floor != null ? floor.event : FloorEvent.NONE;
             if (activeNpc.kind == DepositNpc.NpcKind.BLACKSMITH) {
                 overlayRenderer.drawCustomShopMenu(inventory, equippedWeapon, equippedArmor,
