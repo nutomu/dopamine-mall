@@ -2562,22 +2562,28 @@ public class MallScreen implements Screen, InputProcessor {
         }
 
         if (screen == CustomShopSession.Screen.STEP1_BASE) {
-            CustomShop.Status st = customShop.confirmBase(customShop.itemCursor(), items);
+            int invIdx = customShop.selectableInventoryIndex(customShop.itemCursor(), items);
+            if (invIdx < 0) {
+                sfx.playCancel();
+                return false;
+            }
+            CustomShop.Status st = customShop.confirmBase(invIdx, items);
             if (st == CustomShop.Status.OK) {
                 sfx.playSelect();
                 return true;
             }
-            if (st == CustomShop.Status.INVALID_MATERIAL) {
-                setMessage(Localization.t("custom.need_two_items"));
-            } else {
-                setMessage(Localization.t("npc.not_enhanceable"));
-            }
+            setMessage(Localization.t("npc.not_enhanceable"));
             sfx.playCancel();
             return false;
         }
 
         if (screen == CustomShopSession.Screen.STEP2_MATERIAL) {
-            CustomShop.Status st = customShop.confirmMaterial(customShop.itemCursor(), items, ev, playRng);
+            int invIdx = customShop.selectableInventoryIndex(customShop.itemCursor(), items);
+            if (invIdx < 0) {
+                sfx.playCancel();
+                return false;
+            }
+            CustomShop.Status st = customShop.confirmMaterial(invIdx, items, ev, playRng);
             if (st == CustomShop.Status.OK) {
                 sfx.playSelect();
                 return true;
@@ -2771,16 +2777,17 @@ public class MallScreen implements Screen, InputProcessor {
         }
 
         if (cs == CustomShopSession.Screen.STEP1_BASE || cs == CustomShopSession.Screen.STEP2_MATERIAL) {
+            java.util.List<Item> selectable = customShop.collectSelectableItems(items);
             int start = MallOverlayRenderer.customShopWindowStart(
-                    customShop.itemCursor(), items.size(), MallOverlayRenderer.CUSTOM_LIST_VISIBLE_ROWS);
-            int end = Math.min(items.size(), start + MallOverlayRenderer.CUSTOM_LIST_VISIBLE_ROWS);
+                    customShop.itemCursor(), selectable.size(), MallOverlayRenderer.CUSTOM_LIST_VISIBLE_ROWS);
+            int end = Math.min(selectable.size(), start + MallOverlayRenderer.CUSTOM_LIST_VISIBLE_ROWS);
             for (int i = start; i < end; i++) {
                 float ry = MallOverlayRenderer.customListRowY(y0, true, i - start);
                 if (wy >= ry && wy <= ry + MallOverlayRenderer.CUSTOM_LIST_ROW_H) {
                     if (i == customShop.itemCursor()) {
                         recordLastAction("custom_shop", confirmCustomShop());
                     } else {
-                        customShop.setItemCursor(i, items.size());
+                        customShop.setItemCursor(i, selectable.size());
                         sfx.playSelect();
                         recordLastAction("npc_select", true);
                     }
@@ -10254,11 +10261,13 @@ public class MallScreen implements Screen, InputProcessor {
                         && index < CustomShopSession.ENTRY_OPTION_COUNT) {
                     customShop.setEntryCursor(index);
                     recordLastAction("custom_shop", confirmCustomShop());
-                } else if ((cs == CustomShopSession.Screen.STEP1_BASE
-                        || cs == CustomShopSession.Screen.STEP2_MATERIAL)
-                        && index >= 0 && index < npcItemCount) {
-                    customShop.setItemCursor(index, npcItemCount);
-                    recordLastAction("custom_shop", confirmCustomShop());
+                } else if (cs == CustomShopSession.Screen.STEP1_BASE
+                        || cs == CustomShopSession.Screen.STEP2_MATERIAL) {
+                    int selectableCount = customShop.collectSelectableItems(npcMenuItems()).size();
+                    if (index >= 0 && index < selectableCount) {
+                        customShop.setItemCursor(index, selectableCount);
+                        recordLastAction("custom_shop", confirmCustomShop());
+                    }
                 } else if (cs == CustomShopSession.Screen.STEP4_EFFECTS
                         && index >= 0 && index < customShop.effectMask().length) {
                     customShop.setEffectCursor(index);

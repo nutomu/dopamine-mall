@@ -5058,7 +5058,8 @@ final class MallOverlayRenderer {
         String itemSelectFooterStep2 = "";
         String itemSelectPromptStep1 = "";
         String itemSelectPromptStep2 = "";
-        String itemSelectEmptyBag = "";
+        String itemSelectEmptyBase = "";
+        String itemSelectEmptyMaterial = "";
 
         private boolean itemSelectPrefixValid = false;
         String itemSelectEquippedTag = "";
@@ -5550,7 +5551,8 @@ final class MallOverlayRenderer {
             itemSelectFooterStep2 = Localization.t("custom.footer_step2");
             itemSelectPromptStep1 = Localization.t("custom.step1_prompt");
             itemSelectPromptStep2 = Localization.t("custom.step2_prompt");
-            itemSelectEmptyBag = Localization.t("npc.empty_bag");
+            itemSelectEmptyBase = Localization.t("custom.base_empty");
+            itemSelectEmptyMaterial = Localization.t("custom.material_empty");
         }
 
         /**
@@ -5609,20 +5611,10 @@ final class MallOverlayRenderer {
                 int idx = start + r;
                 Item it = items.get(idx);
                 boolean customized = CustomShop.isCustomized(it);
-                boolean selectable;
+                boolean selectable = true;
                 String statusTag = "";
-                if (!isStep2) {
-                    selectable = CustomShop.isEligibleBase(it) && totalSize >= 2;
-                    if (!CustomShop.isEligibleBase(it)) {
-                        statusTag = Localization.t("npc.tag_invalid");
-                    } else if (it.enhanceLevel >= Item.MAX_ENHANCE) {
-                        statusTag = Localization.t("npc.tag_max");
-                    }
-                } else {
-                    selectable = (idx != baseIdx);
-                    if (idx == baseIdx) {
-                        statusTag = Localization.t("custom.tag_base");
-                    }
+                if (!isStep2 && it.enhanceLevel >= Item.MAX_ENHANCE) {
+                    statusTag = Localization.t("npc.tag_max");
                 }
                 itemSelectRowKinds[r] = it.kind;
                 itemSelectRowEnhance[r] = it.enhanceLevel;
@@ -7665,12 +7657,14 @@ final class MallOverlayRenderer {
                                           CustomShopSession session, boolean isStep2) {
         BitmapFont hudFont = Fonts.hudFont;
         BitmapFont smallFont = Fonts.hudSmallFont;
-        int sel = items.isEmpty() ? 0 : Math.max(0, Math.min(session.itemCursor(), items.size() - 1));
-        Item highlighted = !items.isEmpty() ? items.get(sel) : null;
-        int start = customShopWindowStart(sel, items.size(), CUSTOM_LIST_VISIBLE_ROWS);
-        int end = Math.min(items.size(), start + CUSTOM_LIST_VISIBLE_ROWS);
+        List<Item> selectableItems = session.collectSelectableItems(items);
+        int sel = selectableItems.isEmpty() ? 0
+                : Math.max(0, Math.min(session.itemCursor(), selectableItems.size() - 1));
+        Item highlighted = !selectableItems.isEmpty() ? selectableItems.get(sel) : null;
+        int start = customShopWindowStart(sel, selectableItems.size(), CUSTOM_LIST_VISIBLE_ROWS);
+        int end = Math.min(selectableItems.size(), start + CUSTOM_LIST_VISIBLE_ROWS);
         int baseIdx = session.baseIndex();
-        String baseVal = (isStep2 && baseIdx >= 0 && baseIdx < items.size())
+        String baseVal = (isStep2 && items != null && baseIdx >= 0 && baseIdx < items.size())
                 ? items.get(baseIdx).kind.label() : "";
 
         float detailBoxH = 122f;
@@ -7683,7 +7677,7 @@ final class MallOverlayRenderer {
         drawCustomShopPanelFrameShapes(x0, y0, panelW, panelH);
         drawCustomShopFlowchartShapes(x0, y0, panelW, isStep2 ? 2 : 1);
 
-        if (!items.isEmpty()) {
+        if (!selectableItems.isEmpty()) {
             int visSel = sel - start;
             if (visSel >= 0 && visSel < CUSTOM_LIST_VISIBLE_ROWS) {
                 float ry = customListRowY(y0, true, visSel);
@@ -7692,7 +7686,7 @@ final class MallOverlayRenderer {
                         MENU_CURSOR_SIZE, UiTheme.SELECT_TEXT);
             }
             for (int i = start; i < end; i++) {
-                if (CustomShop.isCustomized(items.get(i))) {
+                if (CustomShop.isCustomized(selectableItems.get(i))) {
                     float ry = customListRowY(y0, true, i - start);
                     drawCustomizedBadgeShape(x0 + panelW - MENU_PAD_X - 4f, ry + CUSTOM_LIST_ROW_H * 0.5f, 76f);
                 }
@@ -7717,18 +7711,20 @@ final class MallOverlayRenderer {
                 x0 + MENU_PAD_X, y0 - 136f);
 
         float textX = x0 + MENU_TEXT_X_OFFSET;
-        if (items.isEmpty()) {
+        if (selectableItems.isEmpty()) {
             hudFont.setColor(UiTheme.TEXT_MUTED);
-            hudFont.draw(batch, customShopCache.itemSelectEmptyBag, textX, y0 - 178f);
+            hudFont.draw(batch,
+                    isStep2 ? customShopCache.itemSelectEmptyMaterial : customShopCache.itemSelectEmptyBase,
+                    textX, y0 - 178f);
         } else {
             TextWidthMeasurer listMeasurer = fontWidthMeasurer(hudFont);
             customShopCache.updateHudFont(hudFont);
             customShopCache.updateItemSelectPrefix(listMeasurer);
-            customShopCache.updateItemSelectRows(panelW, isStep2, baseIdx, items, start, end, listMeasurer);
+            customShopCache.updateItemSelectRows(panelW, isStep2, baseIdx, selectableItems, start, end, listMeasurer);
             String equippedTag = customShopCache.itemSelectEquippedTag;
             float prefixW = customShopCache.itemSelectPrefixW;
             for (int i = start; i < end; i++) {
-                Item it = items.get(i);
+                Item it = selectableItems.get(i);
                 int visRow = i - start;
                 float ry = customListRowY(y0, true, visRow);
                 float baseline = ry + CUSTOM_LIST_ROW_H * 0.5f + hudFont.getCapHeight() * 0.5f;

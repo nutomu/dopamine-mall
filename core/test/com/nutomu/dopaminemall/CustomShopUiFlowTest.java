@@ -90,7 +90,12 @@ public class CustomShopUiFlowTest {
         CustomShopSession session = new CustomShopSession();
         session.enterCustomize(items);
         assertEquals(CustomShopSession.Screen.STEP1_BASE, session.screen());
-        assertEquals("最初の装備候補へ初期カーソルが合うこと", 1, session.itemCursor());
+        List<Item> step1Items = session.collectSelectableItems(items);
+        assertEquals("Step1では消耗品を除外し武器2件のみ表示", 2, step1Items.size());
+        assertEquals(base, step1Items.get(0));
+        assertEquals(mat, step1Items.get(1));
+        assertEquals("フィルタ済みリストの先頭へ初期カーソルが合うこと", 0, session.itemCursor());
+        assertEquals("表示index 0 は元インベントリ index 1", 1, session.selectableInventoryIndex(0, items));
 
         // 非装備（消耗品）はベース選択不可
         assertEquals(CustomShop.Status.INVALID_BASE, session.confirmBase(0, items));
@@ -150,10 +155,10 @@ public class CustomShopUiFlowTest {
         assertEquals(CustomShopSession.Screen.STEP3_COMBO, session.screen());
         assertTrue(session.back(items));
         assertEquals(CustomShopSession.Screen.STEP2_MATERIAL, session.screen());
-        assertEquals(2, session.itemCursor());
+        assertEquals("Step2へ戻ると直前素材(mat: 表示index 1)にカーソル復元", 1, session.itemCursor());
         assertTrue(session.back(items));
         assertEquals(CustomShopSession.Screen.STEP1_BASE, session.screen());
-        assertEquals(1, session.itemCursor());
+        assertEquals("Step1へ戻ると直前ベース(base: 表示index 0)にカーソル復元", 0, session.itemCursor());
         assertTrue(session.back(items));
         assertEquals(CustomShopSession.Screen.ENTRY, session.screen());
         assertFalse(session.back(items));
@@ -283,6 +288,70 @@ public class CustomShopUiFlowTest {
                 assertFalse("ItemEffect desc blank for " + fx, desc.trim().isEmpty());
                 assertFalse("ItemEffect desc fell back to key for " + fx, desc.startsWith("effect."));
             }
+        }
+    }
+
+    @Test
+    public void step1AndStep2FilterIneligibleItemsAndHandleEmptyStates() {
+        Item drink = new Item(Item.Kind.DRINK, 0, 0);
+        Item food = new Item(Item.Kind.ONIGIRI, 0, 0);
+        Item weapon = new Item(Item.Kind.UMBRELLA, 0, 0);
+        Item armor = new Item(Item.Kind.DOWN_JACKET, 0, 0);
+
+        // 1. 消耗品のみ → Step1 表示0件、上下移動不可、Bで入口へ戻る
+        List<Item> onlyConsumables = Arrays.asList(drink, food);
+        CustomShopSession session = new CustomShopSession();
+        session.enterCustomize(onlyConsumables);
+        assertEquals(CustomShopSession.Screen.STEP1_BASE, session.screen());
+        assertTrue("装備なし時はStep1が0件", session.collectSelectableItems(onlyConsumables).isEmpty());
+        assertEquals(-1, session.selectableInventoryIndex(0, onlyConsumables));
+        assertFalse("0件時は上下移動不可", session.moveVertical(1, onlyConsumables, null));
+        assertTrue(session.back(onlyConsumables));
+        assertEquals(CustomShopSession.Screen.ENTRY, session.screen());
+
+        // 2. 装備1個だけ所持 → Step1 で1件表示・選択可 → Step2 へ進めて0件案内状態
+        List<Item> singleEquip = Arrays.asList(weapon);
+        session.enterCustomize(singleEquip);
+        assertEquals(1, session.collectSelectableItems(singleEquip).size());
+        assertEquals(0, session.selectableInventoryIndex(0, singleEquip));
+        assertEquals(CustomShop.Status.OK, session.confirmBase(0, singleEquip));
+        assertEquals(CustomShopSession.Screen.STEP2_MATERIAL, session.screen());
+        assertTrue("ベース以外にアイテムが無い時はStep2が0件",
+                session.collectSelectableItems(singleEquip).isEmpty());
+        assertEquals(-1, session.selectableInventoryIndex(0, singleEquip));
+        assertFalse("Step2が0件時は上下移動不可", session.moveVertical(1, singleEquip, null));
+        assertTrue("BでStep1へ戻れる", session.back(singleEquip));
+        assertEquals(CustomShopSession.Screen.STEP1_BASE, session.screen());
+        assertEquals(0, session.itemCursor());
+
+        // 3. 混在インベントリ → Step1は装備2件のみ、Step2はベース以外の3件（消耗品含む）
+        List<Item> mixed = Arrays.asList(drink, weapon, food, armor);
+        session.enterCustomize(mixed);
+        List<Item> s1 = session.collectSelectableItems(mixed);
+        assertEquals(2, s1.size());
+        assertEquals(weapon, s1.get(0));
+        assertEquals(armor, s1.get(1));
+        // 下移動で armor (表示index 1 -> 元index 3) をベース選択
+        assertTrue(session.moveVertical(1, mixed, null));
+        assertEquals(1, session.itemCursor());
+        int invBase = session.selectableInventoryIndex(session.itemCursor(), mixed);
+        assertEquals(3, invBase);
+        assertEquals(CustomShop.Status.OK, session.confirmBase(invBase, mixed));
+        // Step2 は armor(index 3) を除外した [drink, weapon, food] の3件
+        List<Item> s2 = session.collectSelectableItems(mixed);
+        assertEquals(3, s2.size());
+        assertEquals(drink, s2.get(0));
+        assertEquals(weapon, s2.get(1));
+        assertEquals(food, s2.get(2));
+        assertEquals(0, session.selectableInventoryIndex(0, mixed));
+        assertEquals(1, session.selectableInventoryIndex(1, mixed));
+        assertEquals(2, session.selectableInventoryIndex(2, mixed));
+
+        // 0件案内文言が日英両言語で定義されていること
+        for (Localization.Language lang : Localization.Language.values()) {
+            Localization.setLanguage(lang);
+            assertNotEquals("custom.base_empty", Localization.t("custom.base_empty"));
+            assertNotEquals("custom.material_empty", Localization.t("custom.material_empty"));
         }
     }
 }
