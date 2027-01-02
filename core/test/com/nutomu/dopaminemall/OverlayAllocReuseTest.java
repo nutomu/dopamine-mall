@@ -984,14 +984,14 @@ public class OverlayAllocReuseTest {
             assertTrue("meta幅が更新されること", Math.abs(metaW1 - cache.metaWidth) > 0.001f);
 
             // StatusBreakdown 数値変化で stats が無効化されること
-            weapon.effects.add(ItemEffect.doubleAttack());
+            weapon.effects.add(ItemEffect.attackUp(50));
             GameRules.StatusBreakdown bd2 = GameRules.computeStatusBreakdown(
                     10, 4, 10, weapon, armor, 60.0f, null, null);
             int beforeStats = calls[0];
             cache.updateStats(bd2, weapon, armor, 580f, smallM);
             assertTrue("bd変化でstatsが再計測されること", calls[0] > beforeStats);
             assertFalse(atkBase1.equals(cache.atkBaseLine));
-            assertFalse(cache.doubleAttackLine.isEmpty());
+            assertFalse(cache.atkUpLine.isEmpty());
 
             // textMaxW 変化で無効化されること
             int beforeW = calls[0];

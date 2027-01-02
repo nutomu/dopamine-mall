@@ -1303,19 +1303,9 @@ final class MallHudRenderer {
     }
 
     /**
-     * HUD の攻撃力表示文字列を組み立てる（Issue #203）。
-     * 通常武器・素手は整数丸め、2回攻撃武器は係数適用後の1打攻撃力を小数第1位まで（整数なら小数省略）で
-     * {@code "5×2"} / {@code "7.5×2"} のように表示し、実ダメージ計算と一致させる。GWT互換。
+     * HUD の攻撃力表示文字列を組み立てる。GWT互換。
      */
     static String formatAttackDisplay(double playerAttackEffective, Item equippedWeapon) {
-        if (equippedWeapon != null && equippedWeapon.hasDoubleAttack()) {
-            double perHit = WeaponCombat.perHitAttack(playerAttackEffective, equippedWeapon);
-            long tenths = Math.round(perHit * 10.0);
-            if (tenths % 10 == 0) {
-                return (tenths / 10) + "×2";
-            }
-            return (tenths / 10) + "." + (tenths % 10) + "×2";
-        }
         return String.valueOf((int) Math.round(playerAttackEffective));
     }
 

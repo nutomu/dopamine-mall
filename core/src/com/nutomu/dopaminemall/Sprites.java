@@ -1392,8 +1392,6 @@ public class Sprites {
                 return cachedRegion("golf_ball");
             case BOWLING_BALL:
                 return cachedRegion("bowling_ball");
-            case POLISHING_AGENT:
-                return cachedRegion("polish");
             case BAT:
                 return cachedRegion("bat");
             case KITCHEN_KNIFE:

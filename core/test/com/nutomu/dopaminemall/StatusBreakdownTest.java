@@ -24,7 +24,6 @@ public class StatusBreakdownTest {
     public void breakdownMatchesHudFormattingAndCalculationOrder() {
         Item wpn = new Item(Item.Kind.FRYING_PAN, 0, 0);
         wpn.enhanceLevel = 1; // +10%
-        wpn.effects.add(ItemEffect.doubleAttack());
         Item arm = new Item(Item.Kind.APRON, 0, 0);
         arm.enhanceLevel = 1; // +10%
 
@@ -44,7 +43,6 @@ public class StatusBreakdownTest {
         assertEquals(expectedAtkSub, bd.attackSubtotal);
         assertEquals(10, bd.dopamineBoostPercent);
         assertEquals(expectedAtkEff, bd.attackAfterDopamine, 0.0001f);
-        assertTrue(bd.doubleAttack);
         assertEquals(WeaponCombat.perHitAttack(expectedAtkEff, wpn), bd.perHitAttack, 0.0001);
         assertEquals(MallHudRenderer.formatAttackDisplay(expectedAtkEff, wpn), bd.finalAttackDisplay);
 
@@ -88,7 +86,7 @@ public class StatusBreakdownTest {
 
         Item wpn = new Item(Item.Kind.FRYING_PAN, 0, 0);
         wpn.effects.clear();
-        wpn.effects.add(ItemEffect.doubleAttack());
+        wpn.effects.add(ItemEffect.attackUp(20));
         wpn.effects.add(ItemEffect.crit(3));
         wpn.effects.add(ItemEffect.slayer(Enemy.Category.CUSTOMER));
         Item mat = new Item(Item.Kind.APRON, 0, 0);
@@ -96,7 +94,7 @@ public class StatusBreakdownTest {
         wpn.comboBonusPercent = 7;
 
         List<String> lines = MallOverlayRenderer.formatStatusBreakdownConditionalLines(wpn, null);
-        // 2回攻撃・攻撃力アップは計算行側にあるため、条件付き欄には入らない
+        // 攻撃力アップは計算行側にあるため、条件付き欄には入らない
         assertEquals(3, lines.size());
         assertTrue(lines.get(0).contains("クリティカル"));
         assertTrue(lines.get(1).contains("特効"));

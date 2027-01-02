@@ -432,7 +432,6 @@ public final class CustomShop {
      *   <li>{@link ItemEffect.Kind#CRIT}: 同種扱い。{@code powerRarity} が高い方（発生率が高い方）を残す。</li>
      *   <li>{@link ItemEffect.Kind#ATTACK_UP}: 同種扱い。{@code powerRarity} が高い方（上昇率が高い方）を残す。</li>
      *   <li>{@link ItemEffect.Kind#SLAYER}: 対象カテゴリが同一なら同種として重複除去。別カテゴリは異種扱い。</li>
-     *   <li>{@link ItemEffect.Kind#DOUBLE_ATTACK}: 同種として1つに統合。</li>
      * </ul>
      */
     public static List<ItemEffect> mergeEffectCandidates(Item base, Item material) {

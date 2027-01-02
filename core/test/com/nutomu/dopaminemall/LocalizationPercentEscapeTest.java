@@ -32,8 +32,6 @@ public class LocalizationPercentEscapeTest {
     public void affectedKeysUnescapePercentInJapaneseAndEnglish() {
         Localization.setLanguage(Localization.Language.JAPANESE);
         assertEquals("タイムセール -20%", Localization.t("custom.sale_inline"));
-        assertEquals("1打62.5%×2（効果抽選2回）", Localization.t("effect.double_attack.desc"));
-        assertEquals("1打62.5%×2（効果抽選2回）", ItemEffect.doubleAttack().description());
         assertEquals("確率で攻撃回数が増える", ComboEffect.Kind.WEAPON_FOLLOW_UP.description());
         assertEquals("与ダメージの20%（最大5）HP回復", ComboEffect.Kind.WEAPON_VAMPIRISM.description());
         assertEquals("被弾時に125%威力で反撃する", ComboEffect.Kind.ARMOR_COUNTER.description());
@@ -43,8 +41,6 @@ public class LocalizationPercentEscapeTest {
 
         Localization.setLanguage(Localization.Language.ENGLISH);
         assertEquals("Time Sale -20%", Localization.t("custom.sale_inline"));
-        assertEquals("Hits twice (62.5% x2, 2 effect rolls)", Localization.t("effect.double_attack.desc"));
-        assertEquals("Hits twice (62.5% x2, 2 effect rolls)", ItemEffect.doubleAttack().description());
         assertEquals("Chance to strike multiple times", ComboEffect.Kind.WEAPON_FOLLOW_UP.description());
         assertEquals("Heals 20% of damage dealt (max 5 HP)", ComboEffect.Kind.WEAPON_VAMPIRISM.description());
         assertEquals("Counters for 125% damage when hit", ComboEffect.Kind.ARMOR_COUNTER.description());

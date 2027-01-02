@@ -114,8 +114,6 @@ public class Item {
                 HAMBURGER_HEAL, HAMBURGER_DOPAMINE, 0, 0, 1, HAMBURGER_RARITY, 0.90f, 0.55f, 0.25f),
         /** スイーツ：HP+25、ピンク色、記号 '!'。 */
         SWEETS("スイーツ", "SWEETS", '!', Type.CONSUMABLE, 25, 20, 0, 0, 1, 20, 1.0f, 0.6f, 0.8f),
-        /** 研磨剤：Issue #200 でドロップ・自販機販売を廃止（既存セーブ・列挙互換のため定数のみ維持）。 */
-        POLISHING_AGENT("研磨剤", "POLISH", '!', Type.CONSUMABLE, 0, 0, 0, 0, 1, 25, 0.6f, 0.85f, 1.0f),
         /** 傘：攻撃+2、茶色、記号 '/'。 */
         UMBRELLA("傘", "UMBRELLA", '/', Type.WEAPON, 0, 0, 2, 0, 1, 0, 0.7f, 0.6f, 0.5f),
         /** フライパン：攻撃+4、灰色、記号 '/'。 */
@@ -420,15 +418,6 @@ public class Item {
             return Collections.unmodifiableList(list);
         }
 
-        /**
-         * 初期の付与効果として2回攻撃を持つ武器種かどうか。
-         * @deprecated Issue #513 により固有の2回攻撃は廃止されたため常に {@code false} を返す。
-         */
-        @Deprecated
-        public boolean hasInnateDoubleAttack() {
-            return false;
-        }
-
         /** 初期の付与効果に特効を持つ場合、その対象カテゴリを返す（持たなければ null）。 */
         public Enemy.Category innateSlayerCategory() {
             List<ItemEffect> defs = defaultEffects();
@@ -517,11 +506,6 @@ public class Item {
             }
         }
         return false;
-    }
-
-    /** 2回攻撃効果を持つかどうか。 */
-    public boolean hasDoubleAttack() {
-        return hasEffect(ItemEffect.Kind.DOUBLE_ATTACK);
     }
 
     /** インスタンス上の攻撃力アップ率（%、複数ある場合は最大値、無ければ 0。Issue #513）。 */
@@ -684,18 +668,6 @@ public class Item {
             return " (" + pct + "%)";
         }
         return "";
-    }
-
-    /**
-     * 旧セーブデータからの移行用強化値変換（Issue #222）。
-     * 旧 discounted フラグ付きの武器・防具は強化値 -1 へ変換し、消費アイテム・矢は無視（0）する。
-     */
-    public static int migrateLegacyEnhance(Type type, int savedEnhance, boolean legacyDiscounted) {
-        if (type != Type.WEAPON && type != Type.ARMOR) {
-            return 0;
-        }
-        int migrated = legacyDiscounted ? savedEnhance - 1 : savedEnhance;
-        return clampEnhance(migrated);
     }
 
     /**
