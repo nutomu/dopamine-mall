@@ -103,7 +103,7 @@ public class CharacterSpriteCacheTest {
             }
         }
         assertTrue("Expected at least one chibi enemy", sawChibi);
-        assertTrue("Expected at least one single-image enemy", sawSingle);
+        assertTrue("All active enemies now use chibi walk sprites (Issue #928)", !sawSingle);
     }
 
     @Test

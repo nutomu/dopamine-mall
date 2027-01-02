@@ -36,7 +36,7 @@ SHEETS = [
     ("characters", "media-generation-dopamine-mall-sheet-characters-0-f9484427-cb2b-4aad-866a-6124358a4161.webp",
      3, 5, ["hero", "customer", "clerk", "guard", "bear",
             "rabbit", "dog", "monkey", "unused_9", "unused_10",
-            "angel", "lion", "manager", "giant_bear", "archangel"]),
+            "angel", "lion", "manager", "unused_14", "archangel"]),
     ("items", "media-generation-dopamine-mall-sheet-items-0-0a5db17a-213f-4041-9d83-cafce0862b49.webp",
      2, 4, ["drink", "onigiri", "cake", "umbrella",
             "pan", "apron", "jacket", "chest"]),

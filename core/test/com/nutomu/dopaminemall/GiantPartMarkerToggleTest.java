@@ -37,7 +37,7 @@ public class GiantPartMarkerToggleTest {
         ToggleTestScreen screen = new ToggleTestScreen();
         assertFalse("デフォルトでは巨大ボス部位マーカー表示は OFF", screen.showGiantPartMarkers);
 
-        Enemy giant = new Enemy(Enemy.Kind.GIANT_MASCOT, 5, 5, 50, true);
+        Enemy giant = new Enemy(Enemy.Kind.ARCHANGEL, 5, 5, 90, true);
         screen.enemies.add(giant);
         screen.floor.visited[5][5] = true;
 
@@ -94,7 +94,7 @@ public class GiantPartMarkerToggleTest {
     public void enabledFlagShowsOnlyVisibleGiantBossesAndKeepsRotationLogic() {
         ToggleTestScreen screen = new ToggleTestScreen();
         Enemy mob = new Enemy(Enemy.Kind.SHOPLIFTER, 2, 2, 1, false);
-        Enemy giant = new Enemy(Enemy.Kind.GIANT_MASCOT, 5, 5, 50, true);
+        Enemy giant = new Enemy(Enemy.Kind.ARCHANGEL, 5, 5, 90, true);
         screen.enemies.add(mob);
         screen.enemies.add(giant);
         screen.floor.visited[2][2] = true;

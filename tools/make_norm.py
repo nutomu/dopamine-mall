@@ -43,7 +43,7 @@ HERO_DIRS = 8
 HERO_FRAMES = 4
 DIR8_KINDS = ["customer", "clerk", "guard", "bear", "dog", "angel"]
 SINGLE_KINDS = ["rabbit", "monkey",
-                "manager", "giant_bear", "archangel"]
+                "manager", "archangel"]
 
 
 def measure(name):

@@ -1131,16 +1131,11 @@ public class Sprites {
     }
 
     /** ちび歩行を持たない敵（単一絵）のスプライト名。
-     * 現在は GIANT_MASCOT のみ。未登録種は黙って別キャラに
-     * フォールバックせず例外で落とし、全 Enemy.Kind の返却名が
-     * characters.atlas に実在することはテストで検証する（Issue #764）。 */
+     * 現在は全 Enemy.Kind が専用ちび歩行を持つため該当種なし（Issue #928）。
+     * 未登録種は黙って別キャラにフォールバックせず例外で落とし、全 Enemy.Kind の
+     * 返却名が characters.atlas に実在することはテストで検証する（Issue #764）。 */
     private static String enemySpriteNameStatic(Enemy.Kind kind) {
-        switch (kind) {
-            case GIANT_MASCOT:
-                return "giant_bear";
-            default:
-                throw new IllegalStateException("No sprite registered for enemy kind: " + kind);
-        }
+        throw new IllegalStateException("No sprite registered for enemy kind: " + kind);
     }
 
     /** ちび動画歩行法の8フレーム歩行を持つ敵のスプライトキー。
