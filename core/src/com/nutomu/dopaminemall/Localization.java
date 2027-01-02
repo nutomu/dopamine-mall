@@ -1074,7 +1074,7 @@ public final class Localization {
         put("npc.tag_max", " [MAX]", " ［最大］");
         put("npc.tag_invalid", " [N/A]", " ［対象外］");
         put("npc.empty_bag", "You have no items to leave.", "あずけられる持ち物がない。");
-        put("npc.no_gold", "Not enough gold for the fee!", "費用のお金が足りない！");
+        put("npc.no_gold", "Not enough gold!", "お金が足りない！");
         put("npc.not_enhanceable", "Custom Shop only customizes weapons and armor.", "カスタム屋は武器と防具だけカスタムできる。");
         put("npc.max_enhanced", "That equipment is already at max enhancement (+5).", "その装備はもう最大強化（+5）だ。");
         put("npc.already_deposited", "Already holding an item for you.", "すでにあずけ中だ。");
