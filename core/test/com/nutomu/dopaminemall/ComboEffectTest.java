@@ -710,4 +710,84 @@ public class ComboEffectTest {
         assertTrue("次回の攻撃開始時に再利用バッファがクリアされること",
                 screen.weaponComboMessages.isEmpty());
     }
+
+    @Test
+    public void armorComboPostDamageConsumesTurnLimitOnlyOnTriggerIssue890() {
+        final double[] nextValues = {0.99, 0.0, 0.0, 0.0};
+        final int[] callCount = {0};
+        Random seqRng = new Random(0L) {
+            @Override
+            public double nextDouble() {
+                int idx = Math.min(callCount[0], nextValues.length - 1);
+                callCount[0]++;
+                return nextValues[idx];
+            }
+        };
+
+        // 1ターン制限対象（自動再生・興奮防御）: 1回目不発→2回目発動→3回目抑止→次ターン再発動
+        ComboEffect.Kind[] turnLimitedKinds = {
+                ComboEffect.Kind.ARMOR_AUTO_REGEN,
+                ComboEffect.Kind.ARMOR_ADRENALINE
+        };
+        for (ComboEffect.Kind kind : turnLimitedKinds) {
+            callCount[0] = 0;
+            Item armor = new Item(Item.Kind.JACKET, 0, 0);
+            armor.comboEffect = new ComboEffect(kind, 10, ComboEffect.EffectTier.UME);
+            int[] lastTurn = {-1};
+
+            assertFalse(kind + ": 同ターン1回目が抽選失敗なら不発",
+                    MallScreen.tryTriggerArmorComboPostDamage(armor, 5, lastTurn, seqRng));
+            assertEquals(kind + ": 抽選失敗時は最終発動ターンを更新しないこと", -1, lastTurn[0]);
+            assertEquals(1, callCount[0]);
+
+            assertTrue(kind + ": 同ターン2回目が抽選成功なら発動すること",
+                    MallScreen.tryTriggerArmorComboPostDamage(armor, 5, lastTurn, seqRng));
+            assertEquals(kind + ": 発動確定時に最終発動ターンを更新すること", 5, lastTurn[0]);
+            assertEquals(2, callCount[0]);
+
+            assertFalse(kind + ": 同ターン3回目は1ターン上限で抑止されること",
+                    MallScreen.tryTriggerArmorComboPostDamage(armor, 5, lastTurn, seqRng));
+            assertEquals(5, lastTurn[0]);
+            assertEquals(kind + ": 抑止時は抽選自体をスキップすること", 2, callCount[0]);
+
+            assertTrue(kind + ": 次ターンに進めば再び抽選・発動すること",
+                    MallScreen.tryTriggerArmorComboPostDamage(armor, 6, lastTurn, seqRng));
+            assertEquals(6, lastTurn[0]);
+            assertEquals(3, callCount[0]);
+        }
+
+        // turn == 0 でも初期値 -1 により誤抑止されないこと
+        callCount[0] = 0;
+        Item turnZeroArmor = new Item(Item.Kind.JACKET, 0, 0);
+        turnZeroArmor.comboEffect = new ComboEffect(
+                ComboEffect.Kind.ARMOR_AUTO_REGEN, 10, ComboEffect.EffectTier.UME);
+        int[] turnZeroRef = {-1};
+        assertFalse(MallScreen.tryTriggerArmorComboPostDamage(turnZeroArmor, 0, turnZeroRef, seqRng));
+        assertEquals(-1, turnZeroRef[0]);
+        assertTrue(MallScreen.tryTriggerArmorComboPostDamage(turnZeroArmor, 0, turnZeroRef, seqRng));
+        assertEquals(0, turnZeroRef[0]);
+
+        // 非制限防具コンボ（カウンター・トゲ反射）: 同ターン内でも被弾ごとに抽選・発動し lastTurn を更新しない
+        Random alwaysHitRng = new Random(0L) {
+            @Override
+            public double nextDouble() {
+                return 0.0;
+            }
+        };
+        ComboEffect.Kind[] unlimitedKinds = {
+                ComboEffect.Kind.ARMOR_COUNTER,
+                ComboEffect.Kind.ARMOR_THORNS
+        };
+        for (ComboEffect.Kind kind : unlimitedKinds) {
+            Item armor = new Item(Item.Kind.JACKET, 0, 0);
+            armor.comboEffect = new ComboEffect(kind, 10, ComboEffect.EffectTier.UME);
+            int[] lastTurn = {-1};
+
+            assertTrue(kind + ": 同ターン1回目発動",
+                    MallScreen.tryTriggerArmorComboPostDamage(armor, 5, lastTurn, alwaysHitRng));
+            assertTrue(kind + ": 同ターン2回目も制限されず発動",
+                    MallScreen.tryTriggerArmorComboPostDamage(armor, 5, lastTurn, alwaysHitRng));
+            assertEquals(kind + ": 非制限コンボは最終発動ターンを変更しないこと", -1, lastTurn[0]);
+        }
+    }
 }
