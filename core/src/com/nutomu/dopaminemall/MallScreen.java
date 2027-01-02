@@ -13603,7 +13603,15 @@ public class MallScreen implements Screen, InputProcessor {
                 // 値を TILE/64 で拡大したもの（本棚160x139→55、商品棚160x158→63）。
                 // 幅がタイルをはみ出すと壁にめり込んだ不自然な表示になる
                 // （2026-11-30、にゅーいちの指摘：描画を原理に沿って見直し）。
-                if (LowerMallStyle.usesBookshelfForShelfTile(floor, x, y)) {
+                if (LowerMallStyle.isVerticalSupermarketShelf(floor, x, y)) {
+                    // 縦島は上から見下ろした棚（上面＋側面の商品）でタイル全面に描く（Issue #920）。
+                    // 偶奇で上下反転し、同一商品列の繰り返し感を弱める（継ぎ目は鏡像でつながる）。
+                    if ((y & 1) == 0) {
+                        batch.draw(sprites.shelfVertical, px - TILE / 2f, py, TILE, TILE);
+                    } else {
+                        batch.draw(sprites.shelfVertical, px - TILE / 2f, py + TILE, TILE, -TILE);
+                    }
+                } else if (LowerMallStyle.usesBookshelfForShelfTile(floor, x, y)) {
                     // シオリ新作（2026-12-14）、幅1タイル上限（高さ68px）
                     drawAnchored(sprites.bookshelf, px, py, 68 * TILE / 102f);
                 } else {

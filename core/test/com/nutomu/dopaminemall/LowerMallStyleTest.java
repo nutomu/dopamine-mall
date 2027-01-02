@@ -710,4 +710,19 @@ public class LowerMallStyleTest {
         assertEquals(stride * LowerMallStyle.allShopInteriorStyles().length, td.getWidth());
         assertEquals(stride * 2, td.getHeight());
     }
+
+    @Test
+    public void verticalSupermarketShelfDetection() {
+        // Issue #920: 縦島（縦連続>横連続かつ3以上）だけ縦島用棚で描く
+        Floor f = new Floor(FloorType.SUPERMARKET, 20, 16);
+        for (int y = 2; y <= 8; y++) { f.tiles[3][y] = Floor.Tile.SHELF; f.tiles[4][y] = Floor.Tile.SHELF; }
+        for (int x = 8; x <= 14; x++) { f.tiles[x][3] = Floor.Tile.SHELF; f.tiles[x][4] = Floor.Tile.SHELF; }
+        assertTrue(LowerMallStyle.isVerticalSupermarketShelf(f, 3, 5));
+        assertTrue(LowerMallStyle.isVerticalSupermarketShelf(f, 4, 2));
+        assertFalse(LowerMallStyle.isVerticalSupermarketShelf(f, 10, 3));
+        assertFalse(LowerMallStyle.isVerticalSupermarketShelf(f, 3, 10));
+        Floor tenant = new Floor(FloorType.TENANT, 20, 16);
+        for (int y = 2; y <= 8; y++) tenant.tiles[3][y] = Floor.Tile.SHELF;
+        assertFalse(LowerMallStyle.isVerticalSupermarketShelf(tenant, 3, 5));
+    }
 }

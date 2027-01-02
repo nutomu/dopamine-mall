@@ -448,6 +448,25 @@ public final class LowerMallStyle {
     }
 
     /**
+     * スーパーの縦島（南北に伸びる棚島）の棚タイルか判定する（Issue #920）。
+     * 縦連続長が横連続長より長く3マス以上なら縦島として、上から見下ろした
+     * 縦島用棚（上面＋側面の商品）で描画する。横島・テナント棚は従来どおり。
+     */
+    public static boolean isVerticalSupermarketShelf(Floor floor, int x, int y) {
+        if (floor == null || floor.type != FloorType.SUPERMARKET
+                || !floor.inBounds(x, y) || floor.tiles[x][y] != Floor.Tile.SHELF) {
+            return false;
+        }
+        int vert = 1;
+        for (int ty = y - 1; ty >= 0 && floor.tiles[x][ty] == Floor.Tile.SHELF; ty--) vert++;
+        for (int ty = y + 1; ty < floor.h && floor.tiles[x][ty] == Floor.Tile.SHELF; ty++) vert++;
+        int horiz = 1;
+        for (int tx = x - 1; tx >= 0 && floor.tiles[tx][y] == Floor.Tile.SHELF; tx--) horiz++;
+        for (int tx = x + 1; tx < floor.w && floor.tiles[tx][y] == Floor.Tile.SHELF; tx++) horiz++;
+        return vert >= 3 && vert > horiz;
+    }
+
+    /**
      * 下層の装飾小物を配置するのに自然な床タイルか判定する。
      * ドア上・ドア隣接タイルは入口視認性と動線確保のため常に除外し、
      * {@code requireWallAdjacent} が真のときは通路中央への孤立配置を避けて壁際に寄せる。
