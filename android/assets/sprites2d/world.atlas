@@ -179,6 +179,13 @@ toilet_bowl
   orig: 204, 220
   offset: 0, 0
   index: -1
+supermarket_shelf_vertical
+  rotate: false
+  xy: 418, 994
+  size: 204, 204
+  orig: 204, 204
+  offset: 0, 0
+  index: -1
 arcade
   rotate: false
   xy: 1862, 760
@@ -188,133 +195,133 @@ arcade
   index: -1
 bookstore_table
   rotate: false
-  xy: 418, 994
+  xy: 626, 994
   size: 408, 173
   orig: 408, 173
   offset: 0, 0
   index: -1
 bowling_ball
   rotate: false
-  xy: 830, 994
+  xy: 418, 1202
   size: 160, 160
   orig: 160, 160
   offset: 0, 0
   index: -1
 cake
   rotate: false
-  xy: 994, 994
+  xy: 418, 1366
   size: 160, 160
   orig: 160, 160
   offset: 0, 0
   index: -1
 golf_ball
   rotate: false
-  xy: 1158, 994
+  xy: 418, 1530
   size: 160, 160
   orig: 160, 160
   offset: 0, 0
   index: -1
 marble
   rotate: false
-  xy: 1322, 994
+  xy: 418, 1694
   size: 160, 160
   orig: 160, 160
   offset: 0, 0
   index: -1
 umbrella
   rotate: false
-  xy: 1486, 994
+  xy: 418, 1858
   size: 160, 160
   orig: 160, 160
   offset: 0, 0
   index: -1
 riders_jacket
   rotate: false
-  xy: 1650, 994
+  xy: 1038, 994
   size: 156, 160
   orig: 156, 160
   offset: 0, 0
   index: -1
 medal
   rotate: false
-  xy: 1810, 994
+  xy: 1198, 994
   size: 145, 160
   orig: 145, 160
   offset: 0, 0
   index: -1
 protector
   rotate: false
-  xy: 418, 1171
+  xy: 1347, 994
   size: 129, 160
   orig: 129, 160
   offset: 0, 0
   index: -1
 big_firework
   rotate: false
-  xy: 418, 1335
+  xy: 1480, 994
   size: 124, 160
   orig: 124, 160
   offset: 0, 0
   index: -1
 firecracker_bundle
   rotate: false
-  xy: 418, 1499
+  xy: 1608, 994
   size: 123, 160
   orig: 123, 160
   offset: 0, 0
   index: -1
 apron
   rotate: false
-  xy: 418, 1663
+  xy: 1735, 994
   size: 117, 160
   orig: 117, 160
   offset: 0, 0
   index: -1
 coat
   rotate: false
-  xy: 418, 1827
+  xy: 1856, 994
   size: 116, 160
   orig: 116, 160
   offset: 0, 0
   index: -1
 cracker
   rotate: false
-  xy: 551, 1171
+  xy: 626, 1171
   size: 115, 160
   orig: 115, 160
   offset: 0, 0
   index: -1
 leather_coat
   rotate: false
-  xy: 551, 1335
+  xy: 626, 1335
   size: 114, 160
   orig: 114, 160
   offset: 0, 0
   index: -1
 firework
   rotate: false
-  xy: 551, 1499
+  xy: 626, 1499
   size: 108, 160
   orig: 108, 160
   offset: 0, 0
   index: -1
 sparkler
   rotate: false
-  xy: 551, 1663
+  xy: 626, 1663
   size: 102, 160
   orig: 102, 160
   offset: 0, 0
   index: -1
 drink
   rotate: false
-  xy: 551, 1827
+  xy: 626, 1827
   size: 88, 160
   orig: 88, 160
   offset: 0, 0
   index: -1
 aroma
   rotate: false
-  xy: 1959, 994
+  xy: 745, 1171
   size: 87, 160
   orig: 87, 160
   offset: 0, 0
@@ -328,14 +335,14 @@ battery
   index: -1
 buzzer
   rotate: false
-  xy: 670, 1171
+  xy: 745, 1335
   size: 84, 160
   orig: 84, 160
   offset: 0, 0
   index: -1
 caffeine
   rotate: false
-  xy: 670, 1335
+  xy: 745, 1499
   size: 83, 160
   orig: 83, 160
   offset: 0, 0
@@ -349,35 +356,35 @@ energy_drink
   index: -1
 golf_club
   rotate: false
-  xy: 670, 1499
+  xy: 745, 1663
   size: 75, 160
   orig: 75, 160
   offset: 0, 0
   index: -1
 bear_spray
   rotate: false
-  xy: 670, 1663
+  xy: 1976, 994
   size: 66, 160
   orig: 66, 160
   offset: 0, 0
   index: -1
 polish
   rotate: false
-  xy: 670, 1827
+  xy: 745, 1827
   size: 66, 160
   orig: 66, 160
   offset: 0, 0
   index: -1
 stun_gun
   rotate: false
-  xy: 758, 1171
+  xy: 836, 1171
   size: 66, 160
   orig: 66, 160
   offset: 0, 0
   index: -1
 tear_spray
   rotate: false
-  xy: 758, 1335
+  xy: 836, 1335
   size: 61, 160
   orig: 61, 160
   offset: 0, 0
@@ -391,84 +398,84 @@ firecracker
   index: -1
 darts
   rotate: false
-  xy: 1989, 166
+  xy: 582, 1202
   size: 36, 160
   orig: 36, 160
   offset: 0, 0
   index: -1
 knife
   rotate: false
-  xy: 758, 1499
+  xy: 582, 1366
   size: 29, 160
   orig: 29, 160
   offset: 0, 0
   index: -1
 bat
   rotate: false
-  xy: 643, 1827
+  xy: 718, 1827
   size: 22, 160
   orig: 22, 160
   offset: 0, 0
   index: -1
 tape
   rotate: false
-  xy: 828, 1171
+  xy: 906, 1171
   size: 160, 154
   orig: 160, 154
   offset: 0, 0
   index: -1
 jacket
   rotate: false
-  xy: 828, 1329
+  xy: 906, 1329
   size: 160, 153
   orig: 160, 153
   offset: 0, 0
   index: -1
 down_jacket
   rotate: false
-  xy: 828, 1486
+  xy: 906, 1486
   size: 160, 150
   orig: 160, 150
   offset: 0, 0
   index: -1
 hamburger
   rotate: false
-  xy: 828, 1640
+  xy: 906, 1640
   size: 160, 142
   orig: 160, 142
   offset: 0, 0
   index: -1
 onigiri
   rotate: false
-  xy: 828, 1786
+  xy: 906, 1786
   size: 160, 140
   orig: 160, 140
   offset: 0, 0
   index: -1
 fog
   rotate: false
-  xy: 992, 1171
+  xy: 1070, 1171
   size: 160, 138
   orig: 160, 138
   offset: 0, 0
   index: -1
 bookshelf
   rotate: false
-  xy: 1156, 1171
+  xy: 1234, 1171
   size: 204, 136
   orig: 204, 136
   offset: 0, 0
   index: -1
 shelf
   rotate: false
-  xy: 1364, 1171
+  xy: 1442, 1171
   size: 205, 126
   orig: 205, 126
   offset: 0, 0
   index: -1
 lamp
   rotate: false
-  xy: 791, 1499
+  xy: 582, 1530
   size: 28, 120
   orig: 28, 120
   offset: 0, 0
@@ -489,14 +496,14 @@ vending
   index: -1
 counter
   rotate: false
-  xy: 828, 1930
+  xy: 906, 1930
   size: 151, 94
   orig: 151, 94
   offset: 0, 0
   index: -1
 stage
   rotate: false
-  xy: 1573, 1171
+  xy: 1070, 1313
   size: 410, 90
   orig: 410, 90
   offset: 0, 0
@@ -524,28 +531,28 @@ table
   index: -1
 plant
   rotate: false
-  xy: 1987, 1171
+  xy: 1960, 924
   size: 41, 63
   orig: 41, 63
   offset: 0, 0
   index: -1
 cart_side
   rotate: false
-  xy: 1960, 924
+  xy: 1829, 700
   size: 56, 56
   orig: 56, 56
   offset: 0, 0
   index: -1
 sign
   rotate: false
-  xy: 551, 1991
+  xy: 626, 1991
   size: 95, 47
   orig: 95, 47
   offset: 0, 0
   index: -1
 lantern
   rotate: false
-  xy: 2020, 924
+  xy: 2005, 924
   size: 21, 42
   orig: 21, 42
   offset: 0, 0
@@ -559,7 +566,7 @@ trash
   index: -1
 coins
   rotate: false
-  xy: 1862, 942
+  xy: 418, 2022
   size: 63, 24
   orig: 63, 24
   offset: 0, 0

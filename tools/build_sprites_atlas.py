@@ -127,6 +127,7 @@ WORLD_REGIONS = [
     "supermarket_endcap",
     "supermarket_fridge",
     "supermarket_produce",
+    "supermarket_shelf_vertical",
     "toilet_bowl",
     "toilet_sink",
     "gamecenter_crane",

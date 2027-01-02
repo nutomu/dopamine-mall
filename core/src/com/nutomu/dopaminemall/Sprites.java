@@ -278,6 +278,7 @@ public class Sprites {
     private final TextureRegion gimmickWarp;
     public final TextureRegion bookshelf;
     public final TextureRegion shelf;
+    public final TextureRegion shelfVertical;
     public final TextureRegion counter;
     public final TextureRegion table;
     public final TextureRegion arcade;
@@ -369,6 +370,7 @@ public class Sprites {
         gimmickWarp = atlasRegion("gimmick_warp");
         bookshelf = worldRegion("bookshelf");
         shelf = worldRegion("shelf");
+        shelfVertical = worldRegion("supermarket_shelf_vertical");
         counter = worldRegion("counter");
         table = worldRegion("table");
         arcade = worldRegion("arcade");
