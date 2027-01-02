@@ -7630,32 +7630,12 @@ public class MallScreen implements Screen, InputProcessor {
             recordEvent("petrify_gaze");
             return false;
         }
-        // 麒麟：視界内かつ8方向直線上・射程5マス内で遮蔽がないとき遠距離雷撃＋低確率麻痺（Issue #387 / #857）。
+        // 麒麟：視界内かつ8方向直線上・射程5マス内で遮蔽がないとき遠距離雷撃＋低確率麻痺（Issue #387 / #857 / #892）。
         if (allowAttack && e.hasSkill(EnemySkill.LIGHTNING_BOLT)
                 && canUseRangedStraightSkill(
                         floor, e, playerX, playerY, LIGHTNING_BOLT_RANGE, enemies, enemyVisible(e))
                 && playRng.nextDouble() < LIGHTNING_BOLT_CHANCE) {
-            e.facing = directionOf(playerX - e.x, playerY - e.y);
-            triggerGazeBeamEffect(EnemySkill.LIGHTNING_BOLT, combatEffects, sfx,
-                    e.centerX(), e.centerY(), playerX, playerY);
-            int dmg = Enemy.calcDamage(e.attack * LIGHTNING_BOLT_ATK_SCALE,
-                    playerDefenseEffective(), playRng);
-            playerHp -= dmg;
-            recordLightningBoltDamage(dmg, playerX, playerY, e.centerX(), e.centerY(),
-                    playerHp, playerMaxHp(), encyclopedia.titleStats(), combatEffects);
-            if (playerHp > 0 && dmg > 0) {
-                wakePlayerFromSleep();
-            }
-            recordEvent("lightning_bolt");
-            flash(1f, 0.9f, 0.25f);
-            setMessage(Localization.t("msg.lightning_bolt", e.label(), dmg));
-            if (playerHp <= 0) {
-                triggerGameOver(GameOverCause.LIGHTNING, e.label(), dmg);
-            } else if (playRng.nextDouble() < LIGHTNING_BOLT_PARALYSIS_CHANCE) {
-                applyStatusToPlayer(StatusEffect.Kind.PARALYSIS, 2,
-                        Localization.t("msg.lightning_bolt_paralyze", e.label()));
-            }
-            playPlayerDamageSe();
+            executeLightningBoltAttack(e);
             return false;
         }
         // 歪みクレーマー：近距離の視界内・射線内で叫び、DP減少と確率で混乱を付与する（Issue #243 / #395 / #821）。
@@ -8065,6 +8045,43 @@ public class MallScreen implements Screen, InputProcessor {
             this.expired = expired;
             this.nextHasteToggle = nextHasteToggle;
         }
+    }
+
+    /**
+     * 麒麟の遠距離雷撃（{@link EnemySkill#LIGHTNING_BOLT}）を実行する（Issue #387 / #466 / #892）。
+     * {@link #throwMedal(Enemy, int[])} と同様に防具コンボ（軽減系・被弾後発動系）を適用し、
+     * 遠距離攻撃のためカウンターは対象外（{@code adjacent = false}）とする。
+     */
+    void executeLightningBoltAttack(Enemy e) {
+        e.facing = directionOf(playerX - e.x, playerY - e.y);
+        triggerGazeBeamEffect(EnemySkill.LIGHTNING_BOLT, combatEffects, sfx,
+                e.centerX(), e.centerY(), playerX, playerY);
+        // 防具コンボの軽減系メッセージは被弾メッセージより後に表示するため一時保持する（Issue #213 / #892）。
+        String[] armorPreComboMsg = new String[1];
+        int dmg = applyArmorComboPreDamage(
+                Enemy.calcDamage(e.attack * LIGHTNING_BOLT_ATK_SCALE,
+                        playerDefenseEffective(), playRng),
+                armorPreComboMsg);
+        playerHp -= dmg;
+        recordLightningBoltDamage(dmg, playerX, playerY, e.centerX(), e.centerY(),
+                playerHp, playerMaxHp(), encyclopedia.titleStats(), combatEffects);
+        if (playerHp > 0 && dmg > 0) {
+            wakePlayerFromSleep();
+        }
+        recordEvent("lightning_bolt");
+        flash(1f, 0.9f, 0.25f);
+        setMessage(Localization.t("msg.lightning_bolt", e.label(), dmg));
+        if (armorPreComboMsg[0] != null) {
+            setMessage(armorPreComboMsg[0]);
+        }
+        if (playerHp <= 0) {
+            triggerGameOver(GameOverCause.LIGHTNING, e.label(), dmg);
+        } else if (playRng.nextDouble() < LIGHTNING_BOLT_PARALYSIS_CHANCE) {
+            applyStatusToPlayer(StatusEffect.Kind.PARALYSIS, 2,
+                    Localization.t("msg.lightning_bolt_paralyze", e.label()));
+        }
+        playPlayerDamageSe();
+        applyArmorComboPostDamage(e, dmg, false);
     }
 
     /**
