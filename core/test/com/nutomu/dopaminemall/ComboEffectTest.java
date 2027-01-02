@@ -790,4 +790,236 @@ public class ComboEffectTest {
             assertEquals(kind + ": 非制限コンボは最終発動ターンを変更しないこと", -1, lastTurn[0]);
         }
     }
+
+    @Test
+    public void lightningBoltAppliesArmorComboPreAndPostDamageAndExcludesCounterIssue892() {
+        Localization.setLanguage(Localization.Language.JAPANESE);
+
+        // 基準（防具コンボなし）の生ダメージを取得
+        int rawDamage;
+        {
+            MallScreen baseScreen = new MallScreen(null);
+            baseScreen.titleScreen = false;
+            baseScreen.gameOver = false;
+            baseScreen.floorNumber = 86;
+            baseScreen.playerX = 10;
+            baseScreen.playerY = 10;
+            baseScreen.playerHp = 200;
+            baseScreen.turn = 10;
+            final double[] seq = {0.5, 0.99};
+            final int[] pos = {0};
+            baseScreen.playRng = new Random(1L) {
+                @Override
+                public double nextDouble() {
+                    int i = Math.min(pos[0], seq.length - 1);
+                    pos[0]++;
+                    return seq[i];
+                }
+            };
+            baseScreen.equippedArmor = new Item(Item.Kind.JACKET, 0, 0);
+            Enemy kirin = Enemy.spawnMob(Enemy.Kind.KIRIN, 10, 14, 86, new Random(1L));
+            baseScreen.executeLightningBoltAttack(kirin);
+            rawDamage = 200 - baseScreen.playerHp;
+            assertTrue("基準ダメージが正であること", rawDamage > 0);
+        }
+
+        // 1. 軽減系（ARMOR_IRON_WALL）: ダメージ軽減＋軽減メッセージが雷撃メッセージの直後に出力されること
+        {
+            MallScreen screen = new MallScreen(null);
+            screen.titleScreen = false;
+            screen.gameOver = false;
+            screen.floorNumber = 86;
+            screen.playerX = 10;
+            screen.playerY = 10;
+            screen.playerHp = 200;
+            screen.turn = 10;
+            // calcDamage(0.5), rollTrigger(0.0 -> 発動), paralysis(0.99 -> 非麻痺)
+            final double[] seq = {0.5, 0.0, 0.99};
+            final int[] pos = {0};
+            screen.playRng = new Random(1L) {
+                @Override
+                public double nextDouble() {
+                    int i = Math.min(pos[0], seq.length - 1);
+                    pos[0]++;
+                    return seq[i];
+                }
+            };
+            Item armor = new Item(Item.Kind.JACKET, 0, 0);
+            armor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_IRON_WALL, 100, ComboEffect.EffectTier.MATSU);
+            screen.equippedArmor = armor;
+
+            Enemy kirin = Enemy.spawnMob(Enemy.Kind.KIRIN, 10, 14, 86, new Random(1L));
+            int expectedReduced = ComboEffect.calcIronWallDamage(rawDamage, ComboEffect.EffectTier.MATSU);
+            assertTrue("鉄壁テスト前提: 軽減後ダメージが軽減前より小さいこと", expectedReduced < rawDamage);
+
+            int beforeLog = screen.messageLog.size();
+            screen.executeLightningBoltAttack(kirin);
+
+            assertEquals("鉄壁による軽減後ダメージが適用されること", 200 - expectedReduced, screen.playerHp);
+            assertTrue("雷撃メッセージと鉄壁メッセージの2件が記録されること",
+                    screen.messageLog.size() >= beforeLog + 2);
+            assertEquals("被弾メッセージが先に出ること",
+                    Localization.t("msg.lightning_bolt", kirin.label(), expectedReduced),
+                    screen.messageLog.get(beforeLog).text);
+            assertEquals("軽減メッセージが被弾メッセージの直後に出ること（Issue #213）",
+                    Localization.t("msg.combo_iron_wall"),
+                    screen.messageLog.get(beforeLog + 1).text);
+        }
+
+        // 2. 軽減系（ARMOR_EMERGENCY_DODGE）: 半減（最小1）・メッセージ順・麻痺抽選継続
+        {
+            MallScreen screen = new MallScreen(null);
+            screen.titleScreen = false;
+            screen.gameOver = false;
+            screen.floorNumber = 86;
+            screen.encyclopedia.titleStats().onRunStarted();
+            screen.encyclopedia.titleStats().onFloorEntered(86, 100f);
+            screen.playerX = 10;
+            screen.playerY = 10;
+            screen.playerHp = 200;
+            screen.turn = 10;
+            // calcDamage(0.5), rollTrigger(0.0 -> 緊急回避発動), paralysis(0.0 -> 麻痺抽選ヒット)
+            final double[] seq = {0.5, 0.0, 0.0};
+            final int[] pos = {0};
+            screen.playRng = new Random(1L) {
+                @Override
+                public double nextDouble() {
+                    int i = Math.min(pos[0], seq.length - 1);
+                    pos[0]++;
+                    return seq[i];
+                }
+            };
+            Item armor = new Item(Item.Kind.JACKET, 0, 0);
+            armor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_EMERGENCY_DODGE, 100, ComboEffect.EffectTier.MATSU);
+            screen.equippedArmor = armor;
+
+            Enemy kirin = Enemy.spawnMob(Enemy.Kind.KIRIN, 10, 14, 86, new Random(1L));
+            int expectedDodged = ComboEffect.calcEmergencyDodgeDamage(rawDamage);
+            assertTrue("緊急回避テスト前提: 軽減後ダメージが軽減前より小さいこと", expectedDodged < rawDamage);
+
+            int beforeLog = screen.messageLog.size();
+            screen.executeLightningBoltAttack(kirin);
+
+            assertEquals("緊急回避による半減ダメージが適用されること", 200 - expectedDodged, screen.playerHp);
+            assertTrue("正ダメージなので被弾フラグが立つこと",
+                    screen.encyclopedia.titleStats().tookDamageOnCurrentFloor());
+            assertEquals(Localization.t("msg.lightning_bolt", kirin.label(), expectedDodged),
+                    screen.messageLog.get(beforeLog).text);
+            assertEquals(Localization.t("msg.combo_emergency_dodge"),
+                    screen.messageLog.get(beforeLog + 1).text);
+            assertTrue("現行仕様どおり麻痺抽選は継続すること",
+                    screen.playerStatus.has(StatusEffect.Kind.PARALYSIS));
+        }
+
+        // 3. 被弾後発動系（ARMOR_AUTO_REGEN）: 発動して回復し、同ターン2回目は1ターン制限で抑止されること
+        {
+            MallScreen screen = new MallScreen(null);
+            screen.titleScreen = false;
+            screen.gameOver = false;
+            screen.floorNumber = 86;
+            screen.playerX = 10;
+            screen.playerY = 10;
+            screen.playerHp = 200;
+            screen.turn = 10;
+            final double[] seq = {0.5, 0.99, 0.0, 0.5, 0.99, 0.0};
+            final int[] pos = {0};
+            screen.playRng = new Random(1L) {
+                @Override
+                public double nextDouble() {
+                    int i = Math.min(pos[0], seq.length - 1);
+                    pos[0]++;
+                    return seq[i];
+                }
+            };
+            Item armor = new Item(Item.Kind.JACKET, 0, 0);
+            armor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_AUTO_REGEN, 100, ComboEffect.EffectTier.MATSU);
+            screen.equippedArmor = armor;
+
+            Enemy kirin = Enemy.spawnMob(Enemy.Kind.KIRIN, 10, 14, 86, new Random(1L));
+            int expectedHeal = ComboEffect.autoRegenHp(ComboEffect.EffectTier.MATSU);
+            int expectedHpAfterFirst = Math.min(screen.playerMaxHp(), (200 - rawDamage) + expectedHeal);
+
+            screen.executeLightningBoltAttack(kirin);
+            assertEquals("自動再生でHPが回復すること", expectedHpAfterFirst, screen.playerHp);
+            assertEquals(Localization.t("msg.combo_auto_regen", expectedHeal),
+                    screen.messageLog.get(screen.messageLog.size() - 1).text);
+
+            int logAfterFirst = screen.messageLog.size();
+            screen.executeLightningBoltAttack(kirin);
+            assertEquals("同ターン2回目は1ターン制限により自動再生が発動しないこと",
+                    expectedHpAfterFirst - rawDamage, screen.playerHp);
+            assertEquals("同ターン2回目は雷撃メッセージのみ追加されること",
+                    logAfterFirst + 1, screen.messageLog.size());
+        }
+
+        // 4. 被弾後発動系（ARMOR_THORNS）: 遠距離雷撃でもトゲ反射が麒麟へ返ること
+        {
+            MallScreen screen = new MallScreen(null);
+            screen.titleScreen = false;
+            screen.gameOver = false;
+            screen.floorNumber = 86;
+            screen.playerX = 10;
+            screen.playerY = 10;
+            screen.playerHp = 200;
+            screen.turn = 10;
+            final double[] seq = {0.5, 0.99, 0.0};
+            final int[] pos = {0};
+            screen.playRng = new Random(1L) {
+                @Override
+                public double nextDouble() {
+                    int i = Math.min(pos[0], seq.length - 1);
+                    pos[0]++;
+                    return seq[i];
+                }
+            };
+            Item armor = new Item(Item.Kind.JACKET, 0, 0);
+            armor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_THORNS, 100, ComboEffect.EffectTier.MATSU);
+            screen.equippedArmor = armor;
+
+            Enemy kirin = Enemy.spawnMob(Enemy.Kind.KIRIN, 10, 14, 86, new Random(1L));
+            int kirinHpBefore = kirin.hp;
+            int expectedReflect = ComboEffect.calcThornsDamage(rawDamage, ComboEffect.EffectTier.MATSU);
+
+            screen.executeLightningBoltAttack(kirin);
+
+            assertEquals("遠距離雷撃でもトゲ反射が麒麟へ返ること",
+                    Math.max(0, kirinHpBefore - expectedReflect), kirin.hp);
+            assertEquals(Localization.t("msg.combo_thorns", kirin.label(), expectedReflect),
+                    screen.messageLog.get(screen.messageLog.size() - 1).text);
+        }
+
+        // 5. カウンター（ARMOR_COUNTER）は遠距離（adjacent=false）のため発動しないこと
+        {
+            MallScreen screen = new MallScreen(null);
+            screen.titleScreen = false;
+            screen.gameOver = false;
+            screen.floorNumber = 86;
+            screen.playerX = 10;
+            screen.playerY = 10;
+            screen.playerHp = 200;
+            screen.turn = 10;
+            final double[] seq = {0.5, 0.99, 0.0};
+            final int[] pos = {0};
+            screen.playRng = new Random(1L) {
+                @Override
+                public double nextDouble() {
+                    int i = Math.min(pos[0], seq.length - 1);
+                    pos[0]++;
+                    return seq[i];
+                }
+            };
+            Item armor = new Item(Item.Kind.JACKET, 0, 0);
+            armor.comboEffect = new ComboEffect(ComboEffect.Kind.ARMOR_COUNTER, 100, ComboEffect.EffectTier.MATSU);
+            screen.equippedArmor = armor;
+
+            Enemy kirin = Enemy.spawnMob(Enemy.Kind.KIRIN, 10, 14, 86, new Random(1L));
+            int kirinHpBefore = kirin.hp;
+            int beforeLog = screen.messageLog.size();
+
+            screen.executeLightningBoltAttack(kirin);
+
+            assertEquals("遠距離雷撃ではカウンターが発動せず麒麟HPが減らないこと", kirinHpBefore, kirin.hp);
+            assertEquals("カウンターメッセージが記録されないこと", beforeLog + 1, screen.messageLog.size());
+        }
+    }
 }
