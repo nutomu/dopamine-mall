@@ -333,6 +333,12 @@ public class Floor {
                 && y >= bossExitY0 && y <= bossExitY1;
     }
 
+    /** そのタイルがボス部屋の入口ドアまたは奥の扉かどうか（Issue #888）。 */
+    public boolean isBossDoor(int x, int y) {
+        return (hasBossRoom && x == bossDoorX && y == bossDoorY)
+                || (hasBossExitRoom && x == bossExitDoorX && y == bossExitDoorY);
+    }
+
     /** そのタイルが封鎖中のボス部屋入口ドアかどうか（Issue #801）。 */
     public boolean isBossEntranceSealedAt(int x, int y) {
         return bossEntranceSealed && x == bossDoorX && y == bossDoorY;

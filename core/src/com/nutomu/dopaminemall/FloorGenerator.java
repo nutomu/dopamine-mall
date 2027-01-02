@@ -1381,8 +1381,9 @@ public class FloorGenerator {
                     continue;
                 }
             }
-            // 通常敵はボス部屋の中やギミックの上には配置しない（2026-12-13決定）。
-            if ((floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) || floor.gimmickAt(x, y) != null
+            // 通常敵はボス部屋の中・ボス部屋ドアやギミックの上には配置しない（2026-12-13決定、Issue #888）。
+            if (floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)
+                    || floor.isBossDoor(x, y) || floor.gimmickAt(x, y) != null
                     || floor.cartAt(x, y) != null) {
                 continue;
             }
@@ -1434,6 +1435,7 @@ public class FloorGenerator {
                     int ty = y + dy;
                     if (!floor.isWalkable(tx, ty)
                             || floor.isInBossRoom(tx, ty) || floor.isInBossExitRoom(tx, ty)
+                            || floor.isBossDoor(tx, ty)
                             || floor.gimmickAt(tx, ty) != null
                             || floor.cartAt(tx, ty) != null
                             || Math.abs(tx - floor.startX)
@@ -1496,7 +1498,8 @@ public class FloorGenerator {
                     if ((x == floor.escX && y == floor.escY) || (x == floor.stairX && y == floor.stairY)) {
                         continue;
                     }
-                    if ((floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) || floor.gimmickAt(x, y) != null
+                    if (floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)
+                            || floor.isBossDoor(x, y) || floor.gimmickAt(x, y) != null
                             || floor.cartAt(x, y) != null) {
                         continue;
                     }
@@ -1565,8 +1568,9 @@ public class FloorGenerator {
             if ((x == floor.escX && y == floor.escY) || (x == floor.stairX && y == floor.stairY)) {
                 continue;
             }
-            // アイテムはボス部屋の中やギミックの上には配置しない。
-            if ((floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)) || floor.gimmickAt(x, y) != null
+            // アイテムはボス部屋の中・ボス部屋ドアやギミックの上には配置しない（Issue #888）。
+            if (floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)
+                    || floor.isBossDoor(x, y) || floor.gimmickAt(x, y) != null
                     || floor.cartAt(x, y) != null) {
                 continue;
             }
