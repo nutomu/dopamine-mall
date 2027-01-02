@@ -353,46 +353,80 @@ public class LowerMallStyleTest {
         float baseY = py - MallScreen.TILE / 2f;
         float[] rect = new float[4];
 
-        float expectedScale = MallScreen.POSTER_AND_SIGN_DECAL_SCALE;
-        assertEquals("Initial poster/sign scale should be 0.45", 0.45f, expectedScale, 0.0001f);
-        float expectedW = MallScreen.TILE * expectedScale;
-        float expectedH = MallScreen.WALL_DECO_H * expectedScale;
-        float expectedX = baseX + (MallScreen.TILE - expectedW) * 0.5f;
-        float expectedY = baseY + (MallScreen.WALL_DECO_H - expectedH)
+        // Issue #896: 壁ポスター系は 0.75 倍へ拡大、汎用看板（DECAL_SIGN）は 0.45 倍据え置き。
+        float posterScale = MallScreen.POSTER_DECAL_SCALE;
+        assertEquals("Poster decal scale should be 0.75", 0.75f, posterScale, 0.0001f);
+        float expectedPosterW = MallScreen.TILE * posterScale;
+        float expectedPosterH = MallScreen.WALL_DECO_H * posterScale;
+        float expectedPosterX = baseX + (MallScreen.TILE - expectedPosterW) * 0.5f;
+        float expectedPosterY = baseY + (MallScreen.WALL_DECO_H - expectedPosterH)
                 * MallScreen.POSTER_AND_SIGN_DECAL_Y_ANCHOR;
 
-        int[] compactDecals = {
+        int[] posterDecals = {
             MallScreen.DECAL_POSTER,
             MallScreen.DECAL_POSTER_BOUTIQUE,
             MallScreen.DECAL_POSTER_GENERAL,
             MallScreen.DECAL_POSTER_CAFE,
-            MallScreen.DECAL_POSTER_BOOKSTORE,
-            MallScreen.DECAL_SIGN
+            MallScreen.DECAL_POSTER_BOOKSTORE
         };
-        for (int decal : compactDecals) {
+        for (int decal : posterDecals) {
+            assertTrue("Decal " + decal + " should be classified as poster decal",
+                    LowerMallStyle.isPosterDecal(decal));
             assertTrue("Decal " + decal + " should be classified as compact poster/sign",
                     LowerMallStyle.isPosterOrGenericSignDecal(decal));
             MallScreen.computeWallDecalBounds(decal, px, py, rect);
-            assertEquals("Width should be scaled uniformly by POSTER_AND_SIGN_DECAL_SCALE",
-                    expectedW, rect[2], 0.001f);
-            assertEquals("Height should be scaled uniformly by POSTER_AND_SIGN_DECAL_SCALE",
-                    expectedH, rect[3], 0.001f);
+            assertEquals("Poster width should be scaled uniformly by POSTER_DECAL_SCALE",
+                    expectedPosterW, rect[2], 0.001f);
+            assertEquals("Poster height should be scaled uniformly by POSTER_DECAL_SCALE",
+                    expectedPosterH, rect[3], 0.001f);
             assertEquals("Aspect ratio should match TILE:WALL_DECO_H",
                     (float) MallScreen.TILE / MallScreen.WALL_DECO_H,
                     rect[2] / rect[3], 0.001f);
             assertEquals("Should be horizontally centered on wall front",
-                    expectedX, rect[0], 0.001f);
+                    expectedPosterX, rect[0], 0.001f);
             assertEquals("Should be positioned at configured Y anchor",
-                    expectedY, rect[1], 0.001f);
+                    expectedPosterY, rect[1], 0.001f);
             assertTrue("Should sit above exact vertical center of wall front",
-                    rect[1] > baseY + (MallScreen.WALL_DECO_H - expectedH) * 0.5f);
+                    rect[1] > baseY + (MallScreen.WALL_DECO_H - expectedPosterH) * 0.5f);
             assertTrue("Should remain strictly inside top edge of wall front",
                     rect[1] + rect[3] < baseY + MallScreen.WALL_DECO_H);
             assertTrue("Should remain strictly inside bottom edge of wall front",
                     rect[1] > baseY);
         }
 
+        // 汎用看板（DECAL_SIGN）は 0.45 倍据え置きでポスターと分離されていること
+        float signScale = MallScreen.GENERIC_SIGN_DECAL_SCALE;
+        assertEquals("Generic sign scale should remain 0.45", 0.45f, signScale, 0.0001f);
+        assertFalse("Generic sign must not be classified as poster decal",
+                LowerMallStyle.isPosterDecal(MallScreen.DECAL_SIGN));
+        assertTrue("Generic sign should still be classified as compact poster/sign",
+                LowerMallStyle.isPosterOrGenericSignDecal(MallScreen.DECAL_SIGN));
+        float expectedSignW = MallScreen.TILE * signScale;
+        float expectedSignH = MallScreen.WALL_DECO_H * signScale;
+        float expectedSignX = baseX + (MallScreen.TILE - expectedSignW) * 0.5f;
+        float expectedSignY = baseY + (MallScreen.WALL_DECO_H - expectedSignH)
+                * MallScreen.POSTER_AND_SIGN_DECAL_Y_ANCHOR;
+        MallScreen.computeWallDecalBounds(MallScreen.DECAL_SIGN, px, py, rect);
+        assertEquals("Generic sign width should remain scaled by GENERIC_SIGN_DECAL_SCALE",
+                expectedSignW, rect[2], 0.001f);
+        assertEquals("Generic sign height should remain scaled by GENERIC_SIGN_DECAL_SCALE",
+                expectedSignH, rect[3], 0.001f);
+        assertEquals("Aspect ratio should match TILE:WALL_DECO_H",
+                (float) MallScreen.TILE / MallScreen.WALL_DECO_H,
+                rect[2] / rect[3], 0.001f);
+        assertEquals("Generic sign should be horizontally centered on wall front",
+                expectedSignX, rect[0], 0.001f);
+        assertEquals("Generic sign should be positioned at configured Y anchor",
+                expectedSignY, rect[1], 0.001f);
+        assertTrue("Generic sign should sit above exact vertical center of wall front",
+                rect[1] > baseY + (MallScreen.WALL_DECO_H - expectedSignH) * 0.5f);
+        assertTrue("Generic sign should remain strictly inside top edge of wall front",
+                rect[1] + rect[3] < baseY + MallScreen.WALL_DECO_H);
+        assertTrue("Generic sign should remain strictly inside bottom edge of wall front",
+                rect[1] > baseY);
+
         // 店舗看板・窓系はポスター/汎用看板の縮小判定に含まれないこと
+        assertFalse(LowerMallStyle.isPosterDecal(MallScreen.DECAL_SIGN_BOUTIQUE));
         assertFalse(LowerMallStyle.isPosterOrGenericSignDecal(MallScreen.DECAL_SIGN_BOUTIQUE));
         assertFalse(LowerMallStyle.isPosterOrGenericSignDecal(MallScreen.DECAL_WINDOW));
         assertFalse(LowerMallStyle.isPosterOrGenericSignDecal(MallScreen.DECAL_WINDOW_CAFE));
