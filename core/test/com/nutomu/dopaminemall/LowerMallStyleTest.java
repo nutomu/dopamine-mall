@@ -725,4 +725,18 @@ public class LowerMallStyleTest {
         for (int y = 2; y <= 8; y++) tenant.tiles[3][y] = Floor.Tile.SHELF;
         assertFalse(LowerMallStyle.isVerticalSupermarketShelf(tenant, 3, 5));
     }
+
+    @Test
+    public void supermarketShelfDetection() {
+        // Issue #848: スーパーの横島だけ専用棚、縦島・テナントは対象外
+        Floor f = new Floor(FloorType.SUPERMARKET, 20, 16);
+        for (int y = 2; y <= 8; y++) { f.tiles[3][y] = Floor.Tile.SHELF; f.tiles[4][y] = Floor.Tile.SHELF; }
+        for (int x = 8; x <= 14; x++) { f.tiles[x][3] = Floor.Tile.SHELF; f.tiles[x][4] = Floor.Tile.SHELF; }
+        assertTrue(LowerMallStyle.isSupermarketShelf(f, 10, 3));
+        assertFalse(LowerMallStyle.isSupermarketShelf(f, 3, 5));
+        assertFalse(LowerMallStyle.isSupermarketShelf(f, 3, 10));
+        Floor tenant = new Floor(FloorType.TENANT, 20, 16);
+        for (int x = 2; x <= 8; x++) tenant.tiles[x][3] = Floor.Tile.SHELF;
+        assertFalse(LowerMallStyle.isSupermarketShelf(tenant, 5, 3));
+    }
 }

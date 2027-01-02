@@ -279,6 +279,7 @@ public class Sprites {
     public final TextureRegion bookshelf;
     public final TextureRegion shelf;
     public final TextureRegion shelfVertical;
+    public final TextureRegion shelfSupermarket;
     public final TextureRegion counter;
     public final TextureRegion table;
     public final TextureRegion arcade;
@@ -371,6 +372,7 @@ public class Sprites {
         bookshelf = worldRegion("bookshelf");
         shelf = worldRegion("shelf");
         shelfVertical = worldRegion("supermarket_shelf_vertical");
+        shelfSupermarket = worldRegion("supermarket_shelf");
         counter = worldRegion("counter");
         table = worldRegion("table");
         arcade = worldRegion("arcade");

@@ -157,6 +157,7 @@ public class DopamineAssetFilter extends DefaultAssetFilter {
         "bookstore_magazine",
         "supermarket_endcap",
         "supermarket_shelf_vertical",
+        "supermarket_shelf",
         "supermarket_fridge",
         "supermarket_produce",
         "toilet_bowl",
