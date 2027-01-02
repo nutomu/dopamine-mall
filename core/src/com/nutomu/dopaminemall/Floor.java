@@ -845,7 +845,7 @@ public class Floor {
      * 敵（清掃員等）が床タイルを一時的な滑る床にする（Issue #248）。
      * <ul>
      *   <li>{@link Tile#FLOOR} 以外（階段・壁等）および {@code blockedByObject} 占有マスは無視する。</li>
-     *   <li>ボス部屋の入口ドア・奥扉・封鎖扉は無視する（Issue #854）。</li>
+     *   <li>ボス部屋の入口ドア・奥扉・封鎖扉およびボス部屋・奥の小部屋の内側は無視する（Issue #854, #895）。</li>
      *   <li>フロア生成時の恒久的な滑る床（{@code slippery == true && slipperyRemainingTurns == 0}）は
      *       恒久のまま維持し、期限付きへ上書きしない。</li>
      *   <li>既に敵由来の滑る床がある場合は残りターンを {@code durationTurns} まで延長する。</li>
@@ -855,9 +855,8 @@ public class Floor {
         if (!inBounds(x, y) || tiles[x][y] != Tile.FLOOR || blockedByObject[x][y] || durationTurns <= 0) {
             return;
         }
-        if ((hasBossRoom && x == bossDoorX && y == bossDoorY)
-                || (hasBossExitRoom && x == bossExitDoorX && y == bossExitDoorY)
-                || isSealedBossDoor(x, y)) {
+        if (isBossDoor(x, y) || isSealedBossDoor(x, y)
+                || isInBossRoom(x, y) || isInBossExitRoom(x, y)) {
             return;
         }
         if (slippery[x][y] && slipperyRemainingTurns[x][y] == 0) {
