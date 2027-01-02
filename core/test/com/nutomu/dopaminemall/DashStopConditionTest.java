@@ -118,4 +118,27 @@ public class DashStopConditionTest {
                 MallScreen.shouldStopDashAfterStep(
                         100, 100, dpBefore, dpAfterNormal, false, false, false, false));
     }
+
+    @Test
+    public void stopsOnBossDoorWarningTransitionOnly() {
+        float dpBefore = 50f;
+        float dpAfterNormal = dpBefore - GameRules.dopamineDecayPerTurn(dpBefore);
+
+        assertTrue("ボス部屋入口警告が false -> true に遷移したら停止すること",
+                MallScreen.shouldStopDashAfterStep(
+                        100, 100, dpBefore, dpAfterNormal, false, false, false, false,
+                        false, true));
+        assertFalse("すでに警告済みのまま（true -> true）なら再入力で停止しないこと",
+                MallScreen.shouldStopDashAfterStep(
+                        100, 100, dpBefore, dpAfterNormal, false, false, false, false,
+                        true, true));
+        assertFalse("警告が解除された（true -> false）だけでは停止しないこと",
+                MallScreen.shouldStopDashAfterStep(
+                        100, 100, dpBefore, dpAfterNormal, false, false, false, false,
+                        true, false));
+        assertFalse("警告が未発火のまま（false -> false）なら停止しないこと",
+                MallScreen.shouldStopDashAfterStep(
+                        100, 100, dpBefore, dpAfterNormal, false, false, false, false,
+                        false, false));
+    }
 }

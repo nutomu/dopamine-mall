@@ -616,7 +616,7 @@ public class MallScreen implements Screen, InputProcessor {
     boolean bossRoomActivated = false;
     /** ボス部屋入口の入室前警告（Issue #801）を今回の接近で表示済みか。
      * 入口から離れるとリセットされ、再接近でまた1回だけ表示する。 */
-    private boolean bossDoorWarned = false;
+    boolean bossDoorWarned = false;
     /** 吸着床にハマっている段階（2026-12-13決定）。0=ハマっていない。
      * 1以上は次に抜けようとする回数（Floor.adhesiveEscapeChance）。
      * 移動だけが制限され、攻撃・アイテム使用はできる。 */
@@ -5535,15 +5535,21 @@ public class MallScreen implements Screen, InputProcessor {
         pendingCardinalTimer = 0f;
     }
 
-    /** 猶予確定・斜め確定後に長押しタイマーを初期化する（Issue #706）。
+    /** 猶予確定・斜め確定後に長押しタイマーを初期化する（Issue #706 / #911）。
      * 猶予時間と HOLD_MOVE_INITIAL_DELAY が二重に効かないよう経過時間を引き継ぎ、
-     * 大フレームスパイクで同フレーム2歩目が出ないよう DIAGONAL_GRACE_TIME で上限を切る。 */
+     * 大フレームスパイクで同フレーム2歩目が出ないよう DIAGONAL_GRACE_TIME で上限を切る。
+     * 1歩目でボス部屋入口警告（bossDoorWarned）が発火した場合は {@code blocked = true}
+     * を引き継ぎ、押しっぱなしの2歩目でそのまま入室しないようにする。 */
     private void seedHoldMoveAfterGrace(int dx, int dy, float elapsed) {
+        seedHoldMoveAfterGrace(dx, dy, elapsed, false);
+    }
+
+    private void seedHoldMoveAfterGrace(int dx, int dy, float elapsed, boolean blocked) {
         holdMoveDx = dx;
         holdMoveDy = dy;
         holdMoveTimer = Math.min(Math.max(0f, elapsed), DIAGONAL_GRACE_TIME);
         holdMoveRepeating = false;
-        holdMoveBlocked = false;
+        holdMoveBlocked = blocked;
     }
 
     /** 方向キーの keyDown での移動。押下中の方向を合成して決めるため、
@@ -5555,8 +5561,9 @@ public class MallScreen implements Screen, InputProcessor {
         if (dir != null) {
             if (dir[0] != 0 && dir[1] != 0) {
                 clearPendingCardinalMove();
+                boolean bossDoorWarnedBefore = bossDoorWarned;
                 boolean moved = requestMove(dir[0], dir[1]);
-                seedHoldMoveAfterGrace(dir[0], dir[1], 0f);
+                seedHoldMoveAfterGrace(dir[0], dir[1], 0f, !bossDoorWarnedBefore && bossDoorWarned);
                 return moved;
             }
             pendingCardinalActive = true;
@@ -5596,8 +5603,9 @@ public class MallScreen implements Screen, InputProcessor {
         int[] dir = heldDirection();
         if (dir != null && dir[0] != 0 && dir[1] != 0) {
             clearPendingCardinalMove();
+            boolean bossDoorWarnedBefore = bossDoorWarned;
             requestMove(dir[0], dir[1]);
-            seedHoldMoveAfterGrace(dir[0], dir[1], 0f);
+            seedHoldMoveAfterGrace(dir[0], dir[1], 0f, !bossDoorWarnedBefore && bossDoorWarned);
             return true;
         }
         if (delta > 0f) {
@@ -5614,8 +5622,9 @@ public class MallScreen implements Screen, InputProcessor {
         int commitDx = dir[0];
         int commitDy = dir[1];
         clearPendingCardinalMove();
+        boolean bossDoorWarnedBefore = bossDoorWarned;
         requestMove(commitDx, commitDy);
-        seedHoldMoveAfterGrace(commitDx, commitDy, elapsed);
+        seedHoldMoveAfterGrace(commitDx, commitDy, elapsed, !bossDoorWarnedBefore && bossDoorWarned);
         return true;
     }
 
@@ -5799,7 +5808,7 @@ public class MallScreen implements Screen, InputProcessor {
      * - ゲームオーバー
      * 描画位置は到着地点へ即座に合わせる（瞬間移動なので滑らせない）。
      * 1マス以上進めたら true。 */
-    private boolean dash(int dx, int dy) {
+    boolean dash(int dx, int dy) {
         if (gameOver) {
             return false;
         }
@@ -5843,6 +5852,7 @@ public class MallScreen implements Screen, InputProcessor {
             int hpBefore = playerHp;
             float dopamineBefore = dopamine;
             boolean bossBefore = bossRoomActivated;
+            boolean bossDoorWarnedBefore = bossDoorWarned;
             boolean storyBefore = storyManager.isShowing();
             if (!tryDashStep(dx, dy)) {
                 break;
@@ -5851,13 +5861,14 @@ public class MallScreen implements Screen, InputProcessor {
             if (gameOver || floorNumber != floorBefore) {
                 break;
             }
-            // Issue #365：遠距離被弾・毒・DP0%歩行ダメージ・異常なDP減少・ボス部屋起動・
-            // ストーリー発火（非表示→表示の遷移）を検知したら即座にダッシュを停止する。
+            // Issue #365 / #911：遠距離被弾・毒・DP0%歩行ダメージ・異常なDP減少・ボス部屋起動・
+            // ボス部屋入口の入室前警告発火・ストーリー発火（非表示→表示の遷移）を検知したら即座にダッシュを停止する。
             if (shouldStopDashAfterStep(
                     hpBefore, playerHp,
                     dopamineBefore, dopamine,
                     bossBefore, bossRoomActivated,
-                    storyBefore, storyManager.isShowing())) {
+                    storyBefore, storyManager.isShowing(),
+                    bossDoorWarnedBefore, bossDoorWarned)) {
                 break;
             }
             // ダッシュ中に状態異常（睡眠・麻痺・鈍足・混乱）を受けたらその場で停止する。
@@ -5937,6 +5948,25 @@ public class MallScreen implements Screen, InputProcessor {
             float dopamineBefore, float dopamineAfter,
             boolean bossBefore, boolean bossAfter,
             boolean storyBefore, boolean storyAfter) {
+        return shouldStopDashAfterStep(
+                hpBefore, hpAfter,
+                dopamineBefore, dopamineAfter,
+                bossBefore, bossAfter,
+                storyBefore, storyAfter,
+                false, false);
+    }
+
+    /**
+     * ダッシュ1ステップ後に安全のため即座に停止すべき危険・イベント変化が起きたかを判定する（Issue #365 / #911）。
+     * 8引数版に加えて、ボス部屋入口の入室前警告の {@code false -> true} 遷移
+     * （{@code !bossDoorWarnedBefore && bossDoorWarnedAfter}）も検知する。
+     */
+    static boolean shouldStopDashAfterStep(
+            int hpBefore, int hpAfter,
+            float dopamineBefore, float dopamineAfter,
+            boolean bossBefore, boolean bossAfter,
+            boolean storyBefore, boolean storyAfter,
+            boolean bossDoorWarnedBefore, boolean bossDoorWarnedAfter) {
         if (hpAfter < hpBefore) {
             return true;
         }
@@ -5945,6 +5975,9 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (bossAfter != bossBefore) {
+            return true;
+        }
+        if (!bossDoorWarnedBefore && bossDoorWarnedAfter) {
             return true;
         }
         return !storyBefore && storyAfter;
@@ -6165,6 +6198,7 @@ public class MallScreen implements Screen, InputProcessor {
         int floorBefore = floorNumber;
         int xBefore = playerX;
         int yBefore = playerY;
+        boolean bossDoorWarnedBefore = bossDoorWarned;
         boolean moved = tryMove(dir[0], dir[1]);
         if (shouldStopHoldMoveAfterStep(
                 moved, gameOver,
@@ -6174,7 +6208,8 @@ public class MallScreen implements Screen, InputProcessor {
                 playerStatus.has(StatusEffect.Kind.CONFUSION),
                 playerStuckStage,
                 lastTryMoveWarped,
-                lastTryMoveSlowSkipped)) {
+                lastTryMoveSlowSkipped,
+                bossDoorWarnedBefore, bossDoorWarned)) {
             holdMoveBlocked = true;
         }
     }
@@ -6229,6 +6264,34 @@ public class MallScreen implements Screen, InputProcessor {
             int stuckStageAfter,
             boolean warped,
             boolean slowSkipped) {
+        return shouldStopHoldMoveAfterStep(
+                moved, gameOver,
+                floorBefore, floorAfter,
+                xBefore, yBefore, xAfter, yAfter,
+                incapacitatedAfter, confusedAfter,
+                stuckStageAfter, warped, slowSkipped,
+                false, false);
+    }
+
+    /**
+     * 方向キー長押し移動の1歩実行後に、安全のため {@code holdMoveBlocked = true} にして
+     * 押し直しまで停止すべきかを判定する（Issue #372 / #911）。
+     * 13引数版に加えて、ボス部屋入口の入室前警告の {@code false -> true} 遷移
+     * （{@code !bossDoorWarnedBefore && bossDoorWarnedAfter}）でも停止する。
+     */
+    static boolean shouldStopHoldMoveAfterStep(
+            boolean moved,
+            boolean gameOver,
+            int floorBefore, int floorAfter,
+            int xBefore, int yBefore,
+            int xAfter, int yAfter,
+            boolean incapacitatedAfter,
+            boolean confusedAfter,
+            int stuckStageAfter,
+            boolean warped,
+            boolean slowSkipped,
+            boolean bossDoorWarnedBefore,
+            boolean bossDoorWarnedAfter) {
         if (!moved || gameOver) {
             return true;
         }
@@ -6239,6 +6302,9 @@ public class MallScreen implements Screen, InputProcessor {
             return true;
         }
         if (warped) {
+            return true;
+        }
+        if (!bossDoorWarnedBefore && bossDoorWarnedAfter) {
             return true;
         }
         int stepDist = Math.max(Math.abs(xAfter - xBefore), Math.abs(yAfter - yBefore));
@@ -6299,7 +6365,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 切ったら次の一歩を出す。壁・敵・カートの手前ではバッファを破棄して止まる
      * （連打の勢いで攻撃・カート押ししない。攻撃やカート押しは改めて押して行う）。
      * 敵が隣接したら残りを破棄する（ダッシュの停止条件と同じ安全側）。 */
-    private void updateBufferedMove(float delta) {
+    void updateBufferedMove(float delta) {
         if (bufferedMoveCooldown > 0f) {
             bufferedMoveCooldown -= delta;
         }
@@ -6338,11 +6404,12 @@ public class MallScreen implements Screen, InputProcessor {
         int hpBefore = playerHp;
         float dopamineBefore = dopamine;
         boolean bossBefore = bossRoomActivated;
+        boolean bossDoorWarnedBefore = bossDoorWarned;
         boolean storyBefore = storyManager.isShowing();
         int harmfulStatusBefore = harmfulStatusMask(playerStatus);
         boolean moved = tryMove(dir[0], dir[1]);
-        // Issue #373：連打の溜めでも階段・敵隣接・フロア変化・座標不変・停止ギミック・
-        // HP減少・異常DP減少・ボス部屋起動・ストーリー遷移・有害状態異常の新規付与で破棄する。
+        // Issue #373 / #911：連打の溜めでも階段・敵隣接・フロア変化・座標不変・停止ギミック・
+        // HP減少・異常DP減少・ボス部屋起動・ボス部屋入口警告・ストーリー遷移・有害状態異常の新規付与で破棄する。
         if (shouldClearBufferedMovesAfterStep(
                 moved, gameOver, enemyAdjacent(), onStairsTile(),
                 floorBefore, floorNumber,
@@ -6352,8 +6419,12 @@ public class MallScreen implements Screen, InputProcessor {
                 dopamineBefore, dopamine,
                 bossBefore, bossRoomActivated,
                 storyBefore, storyManager.isShowing(),
-                harmfulStatusBefore, harmfulStatusMask(playerStatus))) {
+                harmfulStatusBefore, harmfulStatusMask(playerStatus),
+                bossDoorWarnedBefore, bossDoorWarned)) {
             bufferedMoves.clear();
+        }
+        if (!bossDoorWarnedBefore && bossDoorWarned) {
+            holdMoveBlocked = true;
         }
     }
 
@@ -6405,6 +6476,39 @@ public class MallScreen implements Screen, InputProcessor {
             boolean bossBefore, boolean bossAfter,
             boolean storyBefore, boolean storyAfter,
             int harmfulStatusBefore, int harmfulStatusAfter) {
+        return shouldClearBufferedMovesAfterStep(
+                moved, gameOver, enemyAdjacent, onStairs,
+                floorBefore, floorAfter,
+                xBefore, yBefore, xAfter, yAfter,
+                gimmickStop,
+                hpBefore, hpAfter,
+                dopamineBefore, dopamineAfter,
+                bossBefore, bossAfter,
+                storyBefore, storyAfter,
+                harmfulStatusBefore, harmfulStatusAfter,
+                false, false);
+    }
+
+    /**
+     * 先行入力バッファ（{@code bufferedMoves}）の1歩実行後に、残りの溜め入力を
+     * 安全のため破棄すべきかを判定する（Issue #373 / #911）。
+     * 21引数版に加えて、ボス部屋入口の入室前警告の {@code false -> true} 遷移でも破棄する。
+     */
+    static boolean shouldClearBufferedMovesAfterStep(
+            boolean moved,
+            boolean gameOver,
+            boolean enemyAdjacent,
+            boolean onStairs,
+            int floorBefore, int floorAfter,
+            int xBefore, int yBefore,
+            int xAfter, int yAfter,
+            boolean gimmickStop,
+            int hpBefore, int hpAfter,
+            float dopamineBefore, float dopamineAfter,
+            boolean bossBefore, boolean bossAfter,
+            boolean storyBefore, boolean storyAfter,
+            int harmfulStatusBefore, int harmfulStatusAfter,
+            boolean bossDoorWarnedBefore, boolean bossDoorWarnedAfter) {
         if (!moved || gameOver || enemyAdjacent || onStairs) {
             return true;
         }
@@ -6421,7 +6525,8 @@ public class MallScreen implements Screen, InputProcessor {
                 hpBefore, hpAfter,
                 dopamineBefore, dopamineAfter,
                 bossBefore, bossAfter,
-                storyBefore, storyAfter)) {
+                storyBefore, storyAfter,
+                bossDoorWarnedBefore, bossDoorWarnedAfter)) {
             return true;
         }
         return (harmfulStatusAfter & ~harmfulStatusBefore) != 0;
@@ -11872,8 +11977,9 @@ public class MallScreen implements Screen, InputProcessor {
                     }
                 } else if (dir[0] != 0 && dir[1] != 0) {
                     clearPendingCardinalMove();
+                    boolean bossDoorWarnedBefore = bossDoorWarned;
                     requestMove(dir[0], dir[1]);
-                    seedHoldMoveAfterGrace(dir[0], dir[1], 0f);
+                    seedHoldMoveAfterGrace(dir[0], dir[1], 0f, !bossDoorWarnedBefore && bossDoorWarned);
                 } else {
                     pendingCardinalDx = dir[0];
                     pendingCardinalDy = dir[1];

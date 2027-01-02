@@ -217,6 +217,27 @@ public class BufferedMoveClearConditionTest {
                         true, false, false, false,
                         1, 1, 5, 5, 6, 5, false,
                         100, 100, dpBefore, dpAfter, false, false, true, true, 0, 0));
+
+        assertTrue("ボス部屋入口警告が false -> true に遷移したらクリアすること",
+                MallScreen.shouldClearBufferedMovesAfterStep(
+                        true, false, false, false,
+                        1, 1, 5, 5, 6, 5, false,
+                        100, 100, dpBefore, dpAfter, false, false, false, false, 0, 0,
+                        false, true));
+
+        assertFalse("すでに警告済み（true -> true）のままならクリアしないこと",
+                MallScreen.shouldClearBufferedMovesAfterStep(
+                        true, false, false, false,
+                        1, 1, 5, 5, 6, 5, false,
+                        100, 100, dpBefore, dpAfter, false, false, false, false, 0, 0,
+                        true, true));
+
+        assertFalse("警告が解除された（true -> false）だけではクリアしないこと",
+                MallScreen.shouldClearBufferedMovesAfterStep(
+                        true, false, false, false,
+                        1, 1, 5, 5, 6, 5, false,
+                        100, 100, dpBefore, dpAfter, false, false, false, false, 0, 0,
+                        true, false));
     }
 
     @Test
