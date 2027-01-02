@@ -181,19 +181,15 @@ public class QuickActionSelectorTest {
         assertFalse(QuickActionSelector.isDpSkillUsable(-1, 100f, true, true));
         assertFalse(QuickActionSelector.isDpSkillUsable(99, 100f, true, true));
 
-        // 武器は隣接対象ありのみ使用可、遠距離は常時使用可、研磨剤は装備武器あり＆最大強化未満のみ
+        // 武器は隣接対象ありのみ使用可、遠距離・消耗品は常時使用可
         Item pan = new Item(Item.Kind.FRYING_PAN, 0, 0);
         Item darts = new Item(Item.Kind.DARTS, 0, 0);
-        Item polish = new Item(Item.Kind.POLISHING_AGENT, 0, 0);
-        Item maxBat = new Item(Item.Kind.BAT, 0, 0);
-        maxBat.enhanceLevel = Item.MAX_ENHANCE;
+        Item drink = new Item(Item.Kind.DRINK, 0, 0);
 
         assertFalse(QuickActionSelector.isItemUsable(pan, null, false));
         assertTrue(QuickActionSelector.isItemUsable(pan, null, true));
         assertTrue(QuickActionSelector.isItemUsable(darts, null, false));
-        assertFalse(QuickActionSelector.isItemUsable(polish, null, false));
-        assertFalse(QuickActionSelector.isItemUsable(polish, maxBat, false));
-        assertTrue(QuickActionSelector.isItemUsable(polish, pan, false));
+        assertTrue(QuickActionSelector.isItemUsable(drink, null, false));
     }
 
     @Test

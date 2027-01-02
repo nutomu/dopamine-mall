@@ -4848,11 +4848,6 @@ public class MallScreen implements Screen, InputProcessor {
             return false;
         }
         Item it = inventory.get(index);
-        // 研磨剤は Issue #200 / #222 で廃止済み（プラス強化は魔改造のみ）。
-        if (it.kind == Item.Kind.POLISHING_AGENT) {
-            sfx.playCancel();
-            return false;
-        }
         if (!beginPlayerAction()) {
             showInventory = false;
             return true;

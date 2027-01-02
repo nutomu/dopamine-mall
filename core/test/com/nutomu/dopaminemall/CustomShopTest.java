@@ -62,38 +62,6 @@ public class CustomShopTest {
     }
 
     @Test
-    public void polishingAgentIsRemovedFromDropsVendingAndWarashibeButEnumRemains() {
-        // 既存セーブ互換のため列挙定数自体は残る
-        assertNotNull(Item.Kind.POLISHING_AGENT);
-        assertNotNull(new Item(Item.Kind.POLISHING_AGENT, 0, 0));
-
-        // 自販機メニューに含まれない
-        for (ShopMenu.Entry entry : ShopMenu.entriesFor(ShopMenu.Kind.VENDING)) {
-            assertNotEquals(Item.Kind.POLISHING_AGENT, entry.itemKind);
-        }
-
-        // 敵関連ドロップに含まれない
-        for (Enemy.Kind ek : Enemy.Kind.values()) {
-            assertNotEquals("POLISHING_AGENT must not be relatedDropKind for " + ek,
-                    Item.Kind.POLISHING_AGENT, Item.relatedDropKind(ek));
-        }
-
-        // フロア抽選・消耗品抽選に出現しない
-        Random rng = new Random(20261218L);
-        for (int i = 0; i < 4000; i++) {
-            int floor = 1 + (i % 90);
-            assertNotEquals(Item.Kind.POLISHING_AGENT, Item.pickKind(rng, floor));
-            assertNotEquals(Item.Kind.POLISHING_AGENT, Item.pickConsumableKind(rng, floor));
-        }
-
-        // わらしべ交換履歴にも出現しない
-        for (int i = 0; i < 100; i++) {
-            List<Item.Kind> chain = DepositNpc.generateWarashibeChain(Item.Kind.DRINK, 1 + (i % 80), rng);
-            assertFalse(chain.contains(Item.Kind.POLISHING_AGENT));
-        }
-    }
-
-    @Test
     public void customShopFeeFollowsRarityFormulaAndSaleDiscount() {
         Item umbrella = new Item(Item.Kind.UMBRELLA, 0, 0); // R0
         Item knife = new Item(Item.Kind.KITCHEN_KNIFE, 0, 0); // R48
@@ -454,10 +422,10 @@ public class CustomShopTest {
                 CustomShop.executeWithSelectedEffects(inv1, 0, 1, new boolean[]{true}, true,
                         umb1, null, 2000, FloorEvent.NONE, new FixedIntRandom(0)).status);
 
-        // 3件以上: ベース2効果（フライパン改造済み: CUSTOMER特効 + DOUBLE_ATTACK）＋くっつける装備2効果（ダンベル: CRIT80 + CELESTIAL特効）= 4件
+        // 3件以上: ベース2効果（フライパン改造済み: CUSTOMER特効 + ATTACK_UP50）＋くっつける装備2効果（ダンベル: CRIT80 + CELESTIAL特効）= 4件
         // 初期選択はベース優先で先頭2件 [true, true, false, false]
         Item base4 = new Item(Item.Kind.FRYING_PAN, 0, 0);
-        base4.effects.add(ItemEffect.doubleAttack());
+        base4.effects.add(ItemEffect.attackUp(50));
         Item mat4 = new Item(Item.Kind.DUMBBELL, 0, 0);
         List<CustomShop.EffectCandidate> c4 = CustomShop.buildEffectCandidates(base4, mat4);
         assertEquals(4, c4.size());
@@ -483,7 +451,7 @@ public class CustomShopTest {
                 base4, null, 2000, FloorEvent.NONE, new FixedIntRandom(0));
         assertEquals(CustomShop.Status.OK, res4.status);
         assertEquals(2, base4.effects.size());
-        assertTrue(base4.hasDoubleAttack());
+        assertEquals(20, base4.attackUpPercent());
         assertTrue(base4.critChance() > 0.0);
     }
 

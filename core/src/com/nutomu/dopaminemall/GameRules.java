@@ -142,8 +142,6 @@ final class GameRules {
         final int dopamineBoostPercent;
         final float attackAfterDopamine;
         final float defenseAfterDopamine;
-        final boolean doubleAttack;
-        final double perHitAttack;
         final boolean debugAttackOverridden;
         final boolean debugDefenseOverridden;
         final String finalAttackDisplay;
@@ -170,7 +168,6 @@ final class GameRules {
                         int defenseSubtotal,
                         int dopamineBoostPercent,
                         float attackAfterDopamine, float defenseAfterDopamine,
-                        boolean doubleAttack, double perHitAttack,
                         boolean debugAttackOverridden, boolean debugDefenseOverridden,
                         String finalAttackDisplay, String finalDefenseDisplay,
                         int attackUpDelta, int attackDpDelta, int attackBuffDelta,
@@ -192,8 +189,6 @@ final class GameRules {
             this.dopamineBoostPercent = dopamineBoostPercent;
             this.attackAfterDopamine = attackAfterDopamine;
             this.defenseAfterDopamine = defenseAfterDopamine;
-            this.doubleAttack = doubleAttack;
-            this.perHitAttack = perHitAttack;
             this.debugAttackOverridden = debugAttackOverridden;
             this.debugDefenseOverridden = debugDefenseOverridden;
             this.finalAttackDisplay = finalAttackDisplay;
@@ -263,8 +258,6 @@ final class GameRules {
             defDpDelta = defTotalRounded - defSubtotal;
         }
 
-        boolean dbl = equippedWeapon != null && equippedWeapon.hasDoubleAttack();
-        double perHit = WeaponCombat.perHitAttack(atkEff, equippedWeapon);
         String finalAtk = MallHudRenderer.formatAttackDisplay(atkEff, equippedWeapon);
         String finalDef = String.valueOf(defTotalRounded);
 
@@ -273,7 +266,6 @@ final class GameRules {
                 atkUpPct, atkAfterEffect,
                 baseDefense, lvDef, armDef, armPct, defSubtotal,
                 dpBoost, atkEff, defEff,
-                dbl, perHit,
                 debugAttackOverride != null, debugDefenseOverride != null,
                 finalAtk, finalDef,
                 atkUpDelta, atkDpDelta, 0, atkTotalRounded,

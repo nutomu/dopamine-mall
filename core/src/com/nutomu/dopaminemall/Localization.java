@@ -131,11 +131,9 @@ public final class Localization {
         put("effect.crit", "Crit %d%%", "クリティカル%d%%");
         put("effect.slayer", "vs %s", "%s特効");
         put("effect.attack_up", "ATK +%d%%", "攻撃力+%d%%");
-        put("effect.double_attack", "2x Attack (62.5%x2, 2 rolls)", "2回攻撃(1打62.5%×2・効果抽選2回)");
         put("effect.crit.desc", "%d%% chance for critical hit (2x damage)", "%d%%の確率で会心の一撃（ダメージ2倍）");
         put("effect.slayer.desc", "1.5x damage against %s enemies", "%s系の敵へのダメージ1.5倍");
         put("effect.attack_up.desc", "Permanently boosts Attack by +%d%%", "攻撃力を常に+%d%%上昇させる");
-        put("effect.double_attack.desc", "Hits twice (62.5%% x2, 2 effect rolls)", "1打62.5%%×2（効果抽選2回）");
         put("msg.crit_tag", "CRIT! ", "クリティカル！");
         put("msg.slayer_tag", "EFFECTIVE! ", "特効！");
         put("msg.double_hit_tag", "2-HIT! ", "2回攻撃！");
@@ -966,11 +964,6 @@ public final class Localization {
                 "レベルアップ！Lv %d！HPが %d 回復した！");
         put("msg.level_up_full", "Level up! Lv %d!",
                 "レベルアップ！Lv %d！");
-        // 研磨剤：装備中の武器を+1強化する（1つの武器につき最大+3）。
-        put("msg.polished", "Enhanced %s! Now +%d!",
-                "%sを強化した！＋%dになった！");
-        put("msg.no_weapon_polish", "No weapon equipped to enhance.",
-                "装備中の武器がないよ。");
         put("msg.weapon_max_enhance", "%s is already fully enhanced.",
                 "%sはもう最大まで強化してあるよ。");
         put("msg.inv_full_swap", "Inventory is full! Cannot swap equipment.",
@@ -1405,9 +1398,6 @@ public final class Localization {
         put("status.attack_up_line",
                 "Attack Up +%d%% -> %s",
                 "攻撃力アップ +%d%% → %s");
-        put("status.double_attack",
-                "Double Attack (62.5%x2, 2 rolls) = %s / hit",
-                "2回攻撃（1打62.5%×2・効果抽選2回） = %s / 打");
         put("status.debug_override",
                 "(Debug override active)",
                 "（デバッグ上書き中）");
@@ -1428,8 +1418,6 @@ public final class Localization {
         put("inv.def", "DEF +%d", "防御 +%d");
         // ダーツ：投げると向いている方向へ直線に10マス飛ぶ（2026-12-09実装）。
         put("inv.arrow", "Throw, range %d", "投げる（射程%dマス）");
-        // 研磨剤：装備中の武器を+1強化する。
-        put("inv.polish", "Enhance weapon +1", "武器を強化 +1");
         // 割引シール付きの目印（持ち物画面の項目行・装備行に付ける）。
         put("inv.sticker", " [SALE]", "（割引）");
         // 状態異常アイテム（2026-12-13決定）の持ち物説明。

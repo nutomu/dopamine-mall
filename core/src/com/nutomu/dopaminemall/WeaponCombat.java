@@ -56,28 +56,16 @@ public final class WeaponCombat {
     }
 
     /**
-     * 1打あたりの実効攻撃力を算出する（Issue #203）。
-     * <ul>
-     *   <li>2回攻撃効果（固有または魔改造による転移）を持つ武器は、
-     *       基礎攻撃力＋レベルボーナス＋武器ボーナス（強化・割引込み）にドーパミン補正を掛けた
-     *       {@code playerAttack} 全体へ {@link ItemEffect#DOUBLE_ATTACK_BASE_SCALE}（0.625）を掛ける。
-     *       （レベルボーナス・強化値・ドーパミン補正はすべて係数の内側に入る）</li>
-     *   <li>端数は1打攻撃力の段階では丸めず小数（double）のまま保持する
-     *       （例：素の傘は 8×0.625＝5.0 で2打合計10.0、素のバットは 12×0.625＝7.5 で2打合計15.0）。
-     *       実ダメージの整数化は各ヒットの {@link Enemy#calcDamage} 内 {@code Math.round} で行う。</li>
-     * </ul>
+     * 1打あたりの実効攻撃力を算出する。
      */
     public static double perHitAttack(double playerAttack, Item weapon) {
-        if (weapon != null && weapon.hasDoubleAttack()) {
-            return playerAttack * ItemEffect.DOUBLE_ATTACK_BASE_SCALE;
-        }
         return playerAttack;
     }
 
     /**
      * 1打分のダメージを計算して敵 HP に適用する。
-     * 順序: 1打攻撃力（2回攻撃なら全体に0.625倍）→ 防御後ダメージ × 部位倍率
-     * → 特効(1.5倍) → クリティカル(2倍・係数適用後の1打攻撃力25%を下限保証)
+     * 順序: 1打攻撃力 → 防御後ダメージ × 部位倍率
+     * → 特効(1.5倍) → クリティカル(2倍・1打攻撃力25%を下限保証)
      * → 生存時にスタンガン追加固定ダメージ。
      */
     public static HitOutcome resolveSingleHit(double playerAttack, Item weapon,
@@ -115,18 +103,16 @@ public final class WeaponCombat {
 
     /**
      * 1回の通常攻撃アクションを解決する。
-     * 2回攻撃武器は1打目で敵が倒れなければ2打目を行う。
+     * 連続攻撃（{@code WEAPON_FOLLOW_UP}）発動時は敵が生存している限り追撃を行う。
      * 攻撃アクション末尾の判定（#201 組み合わせ効果用）は、1発以上命中した場合に1ターン1回だけ実行する。
      */
     public static ActionOutcome resolveAttackAction(double playerAttack, Item weapon,
                                                     Enemy target, double partMult, Random rng) {
-        int baseHits = (weapon != null && weapon.hasDoubleAttack()) ? 2 : 1;
-        int comboHits = 1;
+        int maxHits = 1;
         if (weapon != null && weapon.comboEffect != null
                 && weapon.comboEffect.kind == ComboEffect.Kind.WEAPON_FOLLOW_UP) {
-            comboHits = ComboEffect.rollFollowUpHitCount(weapon.comboEffect.effectiveTier(), rng);
+            maxHits = ComboEffect.rollFollowUpHitCount(weapon.comboEffect.effectiveTier(), rng);
         }
-        int maxHits = Math.max(baseHits, comboHits);
         List<HitOutcome> hits = new ArrayList<HitOutcome>(maxHits);
         int totalDamage = 0;
         int landedHits = 0;

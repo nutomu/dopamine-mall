@@ -467,11 +467,7 @@ final class MallOverlayRenderer {
                             ? "inv.status_self" : "inv.status_throw",
                     it.kind.statusKind.label(), it.kind.statusDuration);
         } else if (it.kind.type == Item.Type.CONSUMABLE) {
-            if (it.kind == Item.Kind.POLISHING_AGENT) {
-                desc = Localization.t("inv.polish");
-            } else {
-                desc = formatConsumableEffectLine(it.effectiveHeal(), it.effectiveDopamine());
-            }
+            desc = formatConsumableEffectLine(it.effectiveHeal(), it.effectiveDopamine());
         } else if (it.kind.type == Item.Type.WEAPON) {
             desc = Localization.t("inv.atk", it.effectiveAttackBonus())
                     + Item.formatEnhancePercentTag(it.enhanceLevel);
@@ -4462,8 +4458,6 @@ final class MallOverlayRenderer {
         private float attackAfterEffect = Float.NaN;
         private int dopamineBoostPercent = Integer.MIN_VALUE;
         private float attackAfterDopamine = Float.NaN;
-        private boolean doubleAttack = false;
-        private double perHitAttack = Double.NaN;
         private boolean debugAttackOverridden = false;
         private boolean hasWeaponEnhance = false;
         private int weaponEnhanceLevel = Integer.MIN_VALUE;
@@ -4482,7 +4476,6 @@ final class MallOverlayRenderer {
         String atkBaseLine = "";
         String atkUpLine = "";
         String atkDpLine = "";
-        String doubleAttackLine = "";
         String defHeaderText = "";
         String defBaseLine = "";
         String defDpLine = "";
@@ -4690,8 +4683,6 @@ final class MallOverlayRenderer {
                     && Float.compare(attackAfterEffect, bd.attackAfterEffect) == 0
                     && dopamineBoostPercent == bd.dopamineBoostPercent
                     && Float.compare(attackAfterDopamine, bd.attackAfterDopamine) == 0
-                    && doubleAttack == bd.doubleAttack
-                    && Double.compare(perHitAttack, bd.perHitAttack) == 0
                     && debugAttackOverridden == bd.debugAttackOverridden
                     && hasWeaponEnhance == hasWpnEnh
                     && weaponEnhanceLevel == wpnEnh
@@ -4718,8 +4709,6 @@ final class MallOverlayRenderer {
             attackAfterEffect = bd.attackAfterEffect;
             dopamineBoostPercent = bd.dopamineBoostPercent;
             attackAfterDopamine = bd.attackAfterDopamine;
-            doubleAttack = bd.doubleAttack;
-            perHitAttack = bd.perHitAttack;
             debugAttackOverridden = bd.debugAttackOverridden;
             hasWeaponEnhance = hasWpnEnh;
             weaponEnhanceLevel = wpnEnh;
@@ -4745,10 +4734,6 @@ final class MallOverlayRenderer {
                             textMaxW, smallMeasurer)
                     : "";
             atkDpLine = truncateToWidth(formatAttackDpLine(bd), textMaxW, smallMeasurer);
-            doubleAttackLine = bd.doubleAttack
-                    ? truncateToWidth(Localization.t("status.double_attack",
-                            GameRules.formatDecimalOne(bd.perHitAttack)), textMaxW, smallMeasurer)
-                    : "";
 
             defHeaderText = Localization.t("status.def_header", bd.finalDefenseDisplay);
             String armPctTag = hasArmEnh ? Item.formatEnhancePercentTag(armEnh) : "";
@@ -6450,7 +6435,7 @@ final class MallOverlayRenderer {
         statusBreakdownCache.updateAssets(Localization.getLanguage(), hudFont, smallFont);
         statusBreakdownCache.updateConditionalLines(equippedWeapon, equippedArmor, textMaxW, measurer);
 
-        int atkLines = 2 + (bd.attackUpPercent > 0 ? 1 : 0) + (bd.doubleAttack ? 1 : 0) + (bd.debugAttackOverridden ? 1 : 0);
+        int atkLines = 2 + (bd.attackUpPercent > 0 ? 1 : 0) + (bd.debugAttackOverridden ? 1 : 0);
         int defLines = 2 + (bd.debugDefenseOverridden ? 1 : 0);
         float rowH = 28f;
         float sectionHeaderH = 30f;
@@ -6509,11 +6494,6 @@ final class MallOverlayRenderer {
         }
         smallFont.draw(batch, statusBreakdownCache.atkDpLine, subX, curY);
         curY -= rowH;
-        if (bd.doubleAttack) {
-            smallFont.setColor(UiTheme.TEXT_HEADER_INFO);
-            smallFont.draw(batch, statusBreakdownCache.doubleAttackLine, subX, curY);
-            curY -= rowH;
-        }
         if (bd.debugAttackOverridden) {
             smallFont.setColor(UiTheme.DANGER_TEXT);
             smallFont.draw(batch, statusBreakdownCache.debugOverrideText, subX, curY);
@@ -8130,9 +8110,6 @@ final class MallOverlayRenderer {
             return Localization.t(entry.descKey);
         }
         Item.Kind k = entry.itemKind;
-        if (k == Item.Kind.POLISHING_AGENT) {
-            return Localization.t("inv.polish");
-        }
         if (k.type == Item.Type.ARROW) {
             return Localization.t("inv.arrow", k.throwRange);
         }

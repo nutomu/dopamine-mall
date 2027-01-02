@@ -60,7 +60,7 @@ public class ComboEffectTest {
         assertEquals(ComboEffect.MaterialCategory.THROWING, ComboEffect.classifyMaterial(Item.Kind.MARBLE));
         assertEquals(ComboEffect.MaterialCategory.THROWING, ComboEffect.classifyMaterial(Item.Kind.BOWLING_BALL));
         // その他（フォールバック）
-        assertEquals(ComboEffect.MaterialCategory.OTHER, ComboEffect.classifyMaterial(Item.Kind.POLISHING_AGENT));
+        assertEquals(ComboEffect.MaterialCategory.OTHER, ComboEffect.classifyMaterial(null));
     }
 
     @Test
@@ -171,7 +171,7 @@ public class ComboEffectTest {
         base.comboBonusPercent = 5;
         base.effects.clear();
         base.effects.add(ItemEffect.crit(20));
-        base.effects.add(ItemEffect.doubleAttack());
+        base.effects.add(ItemEffect.attackUp(50));
 
         Item mat1 = new Item(Item.Kind.ONIGIRI, 0, 0);
         mat1.comboBonusPercent = 10;

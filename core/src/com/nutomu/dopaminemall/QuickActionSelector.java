@@ -314,9 +314,6 @@ public final class QuickActionSelector {
         if (item.kind.category() == Item.Category.WEAPON) {
             return hasAdjacentTarget;
         }
-        if (item.kind == Item.Kind.POLISHING_AGENT) {
-            return equippedWeapon != null && equippedWeapon.enhanceLevel < Item.MAX_ENHANCE;
-        }
         return true;
     }
 

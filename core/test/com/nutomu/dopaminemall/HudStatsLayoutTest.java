@@ -153,7 +153,7 @@ public class HudStatsLayoutTest {
             GameRules.StatusBreakdown bdBuff = new GameRules.StatusBreakdown(
                     6, 0, 0, 0, 6, 0, 6f,
                     4, 0, 0, 0, 4, 0, 8f, 3f,
-                    false, 8.0, false, false, "8", "3",
+                    false, false, "8", "3",
                     0, 0, 2, 8, 0, -1, 3);
             MallHudRenderer.formatAttackBreakdownLines(bdBuff, atkLines);
             MallHudRenderer.formatDefenseBreakdownLines(bdBuff, defLines);
@@ -220,9 +220,9 @@ public class HudStatsLayoutTest {
             Item wpn = new Item(Item.Kind.FRYING_PAN, 0, 0);
             wpn.effects.clear();
             wpn.effects.add(ItemEffect.attackUp(50));
-            wpn.effects.add(ItemEffect.doubleAttack());
             wpn.effects.add(ItemEffect.crit(3));
             wpn.effects.add(ItemEffect.slayer(Enemy.Category.CUSTOMER));
+            wpn.effects.add(ItemEffect.slayer(Enemy.Category.STAFF));
 
             List<String> lines = new ArrayList<String>();
             MallHudRenderer.formatEquipEffectLines(wpn, MallHudRenderer.MAX_HUD_WEAPON_EFFECT_LINES, lines);
@@ -235,8 +235,8 @@ public class HudStatsLayoutTest {
             List<String> allLines = new ArrayList<String>();
             MallHudRenderer.formatEquipEffectLines(wpn, 5, allLines);
             assertEquals(3, allLines.size());
-            assertTrue(allLines.get(0).contains("2回攻撃"));
-            assertTrue(allLines.get(1).contains("クリティカル"));
+            assertTrue(allLines.get(0).contains("クリティカル"));
+            assertTrue(allLines.get(1).contains("特効"));
             assertTrue(allLines.get(2).contains("特効"));
         } finally {
             Localization.setLanguage(prev);
@@ -244,24 +244,15 @@ public class HudStatsLayoutTest {
     }
 
     @Test
-    public void doubleAttackRetainsMultiplierDisplayUntilIssue521() {
-        Item dbl = new Item(Item.Kind.FRYING_PAN, 0, 0);
-        dbl.effects.clear();
-        dbl.effects.add(ItemEffect.doubleAttack());
-
-        GameRules.StatusBreakdown bdDbl = GameRules.computeStatusBreakdown(
-                6, 1, 1, dbl, null, 100f, null, null);
-        assertTrue("Double-attack display should retain ×2 until #521: " + bdDbl.finalAttackDisplay,
-                bdDbl.finalAttackDisplay.endsWith("×2"));
-        assertEquals(bdDbl.attackTotalRounded,
-                bdDbl.attackBody + bdDbl.attackWeapon + bdDbl.attackUpDelta
-                        + bdDbl.attackDpDelta + bdDbl.attackBuffDelta);
-
+    public void plainWeaponAttackDisplayMatchesRoundedTotal() {
         Item plain = new Item(Item.Kind.FRYING_PAN, 0, 0);
         plain.effects.clear();
         GameRules.StatusBreakdown bdPlain = GameRules.computeStatusBreakdown(
                 6, 1, 1, plain, null, 100f, null, null);
         assertEquals(String.valueOf(bdPlain.attackTotalRounded), bdPlain.finalAttackDisplay);
+        assertEquals(bdPlain.attackTotalRounded,
+                bdPlain.attackBody + bdPlain.attackWeapon + bdPlain.attackUpDelta
+                        + bdPlain.attackDpDelta + bdPlain.attackBuffDelta);
     }
 
     @Test
