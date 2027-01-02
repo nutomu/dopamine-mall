@@ -460,7 +460,7 @@ public final class DepositNpc {
 
             for (int i = 0; i < all.length; i++) {
                 Item.Kind candidate = all[i];
-                if (candidate == Item.Kind.POLISHING_AGENT || chain.contains(candidate)) {
+                if (chain.contains(candidate)) {
                     continue;
                 }
                 if (candidate.rarity > current.rarity && candidate.rarity <= stepCeiling) {
@@ -485,7 +485,7 @@ public final class DepositNpc {
                 // 万一全種が対象外なら開始種別以外の任意アイテム
                 pool = new ArrayList<Item.Kind>();
                 for (int i = 0; i < all.length; i++) {
-                    if (all[i] != Item.Kind.POLISHING_AGENT && !chain.contains(all[i])) {
+                    if (!chain.contains(all[i])) {
                         pool.add(all[i]);
                     }
                 }

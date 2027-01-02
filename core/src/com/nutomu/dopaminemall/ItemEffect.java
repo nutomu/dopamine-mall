@@ -14,13 +14,6 @@ public final class ItemEffect {
         CRIT,
         /** 特効：対象カテゴリの敵にダメージ1.5倍。 */
         SLAYER,
-        /**
-         * 2回攻撃（旧固有効果・セーブ互換のため列挙子を保持、Issue #513）。
-         * 新規武器の初期効果には付与しない（複数回攻撃は合成効果 {@code WEAPON_FOLLOW_UP} のみ）。
-         * @deprecated 既存セーブ互換用。新規付与は {@link #ATTACK_UP} または合成効果を使う。
-         */
-        @Deprecated
-        DOUBLE_ATTACK,
         /** 攻撃力アップ：割合（%）で常時攻撃力を上げる（R依存、Issue #513）。 */
         ATTACK_UP
     }
@@ -37,8 +30,6 @@ public final class ItemEffect {
     public static final double CRIT_MIN_BASE_ATK_RATIO = 0.25;
     /** 特効のダメージ倍率（1.5倍）。 */
     public static final double SLAYER_MULTIPLIER = 1.5;
-    /** 2回攻撃時の1打あたり攻撃力係数（基礎＋Lvボーナス＋武器ボーナス＋強化＋ドーパミン補正の全体に掛ける。Issue #203）。 */
-    public static final double DOUBLE_ATTACK_BASE_SCALE = 0.625;
     /** 攻撃力アップの基礎上昇率（10%、Issue #513）。 */
     public static final int ATTACK_UP_BASE_PERCENT = 10;
     /** 攻撃力アップのレアリティ係数（R×0.2%、Issue #513）。 */
@@ -69,15 +60,6 @@ public final class ItemEffect {
             throw new IllegalArgumentException("targetCategory must not be null");
         }
         return new ItemEffect(Kind.SLAYER, targetCategory, 0);
-    }
-
-    /**
-     * 2回攻撃効果を生成する（既存セーブ・互換テスト用。Issue #513 以降は新規武器に初期付与しない）。
-     * @deprecated 既存セーブ互換用。
-     */
-    @Deprecated
-    public static ItemEffect doubleAttack() {
-        return new ItemEffect(Kind.DOUBLE_ATTACK, null, 0);
     }
 
     /** 攻撃力アップ効果を生成する（上昇割合は R 依存、Issue #513）。 */
@@ -134,7 +116,7 @@ public final class ItemEffect {
         if (kind == Kind.ATTACK_UP) {
             return Localization.t("effect.attack_up", attackUpPercent());
         }
-        return Localization.t("effect.double_attack");
+        return "";
     }
 
     /** 付与効果の簡潔な説明文（現在言語、Issue #492）。 */
@@ -148,7 +130,7 @@ public final class ItemEffect {
         if (kind == Kind.ATTACK_UP) {
             return Localization.t("effect.attack_up.desc", attackUpPercent());
         }
-        return Localization.t("effect.double_attack.desc");
+        return "";
     }
 
     /** GameStateSerializer 向けのコンパクトな識別トークン。 */

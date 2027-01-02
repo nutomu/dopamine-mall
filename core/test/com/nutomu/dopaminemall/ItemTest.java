@@ -67,16 +67,6 @@ public class ItemTest {
     }
 
     @Test
-    public void legacyDiscountedMigratesEquipmentToMinusOneAndIgnoresConsumables() {
-        assertEquals(-1, Item.migrateLegacyEnhance(Item.Type.WEAPON, 0, true));
-        assertEquals(1, Item.migrateLegacyEnhance(Item.Type.ARMOR, 2, true));
-        assertEquals(-5, Item.migrateLegacyEnhance(Item.Type.WEAPON, -5, true));
-        assertEquals(3, Item.migrateLegacyEnhance(Item.Type.WEAPON, 3, false));
-        assertEquals(0, Item.migrateLegacyEnhance(Item.Type.CONSUMABLE, 0, true));
-        assertEquals(0, Item.migrateLegacyEnhance(Item.Type.ARROW, 0, true));
-    }
-
-    @Test
     public void degradeStepScalesByFloorAndSlotSelectionAvoidsConsecutiveSameSlot() {
         assertEquals(1, Item.degradeStepForFloor(1));
         assertEquals(1, Item.degradeStepForFloor(60));

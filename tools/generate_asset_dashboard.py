@@ -307,7 +307,7 @@ STATUS_KIND_LABELS = {
     "SLOW": "鈍足",
     "HASTE": "倍速",
 }
-DEPRECATED_ITEMS = {"POLISHING_AGENT"}
+DEPRECATED_ITEMS: set[str] = set()
 GENERIC_SPRITES = {"customer", "clerk", "guard"}
 
 

@@ -289,7 +289,7 @@ class AssetDashboardTest(unittest.TestCase):
 
     def test_item_categories_and_effects_are_complete(self):
         items = dashboard.parse_items()
-        self.assertGreaterEqual(len(items), 38)
+        self.assertGreaterEqual(len(items), 37)
         by_key = {i.key: i for i in items}
 
         # 全アイテムが具体的な効果説明を持ち、「特殊効果」フォールバックに残らない
@@ -319,15 +319,14 @@ class AssetDashboardTest(unittest.TestCase):
         self.assertIn("攻撃+8", stun_eff)
         self.assertIn("追加固定17ダメ", stun_eff)
 
-        polish_eff = dashboard.format_item_effect(by_key["POLISHING_AGENT"])
-        self.assertIn("廃止", polish_eff)
+        self.assertNotIn("POLISHING_AGENT", by_key)
 
         bowling_eff = dashboard.format_item_effect(by_key["BOWLING_BALL"])
         self.assertIn("貫通", bowling_eff)
         self.assertIn("転がり", bowling_eff)
 
         page, _ = dashboard.build_html("../assets/", "test", "test")
-        self.assertIn("廃止・互換維持", page)
+        self.assertNotIn("廃止・互換維持", page)
         self.assertNotIn("<dd>特殊効果</dd>", page)
 
 

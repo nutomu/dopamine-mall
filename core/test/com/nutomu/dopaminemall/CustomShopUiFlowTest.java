@@ -82,7 +82,7 @@ public class CustomShopUiFlowTest {
         Item mat = new Item(Item.Kind.UMBRELLA, 0, 0);
         mat.enhanceLevel = 1;
         mat.effects.clear();
-        mat.effects.add(ItemEffect.doubleAttack());
+        mat.effects.add(ItemEffect.attackUp(40));
 
         Item food = new Item(Item.Kind.ONIGIRI, 0, 0);
         List<Item> items = Arrays.asList(food, base, mat);
@@ -276,7 +276,7 @@ public class CustomShopUiFlowTest {
             ItemEffect[] sampleEffects = {
                     ItemEffect.crit(50),
                     ItemEffect.slayer(Enemy.Category.STAFF),
-                    ItemEffect.doubleAttack()
+                    ItemEffect.attackUp(40)
             };
             for (ItemEffect fx : sampleEffects) {
                 String desc = fx.description();
