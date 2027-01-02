@@ -4137,7 +4137,7 @@ public class MallScreen implements Screen, InputProcessor {
      * 飛距離は敵の体重で決まる（Enemy.knockbackTiles：通常2〜3マス、
      * ボスは重くて1マス）。壁・家具・他の敵に当たったらそこで止まる。
      * 操作は R1＋A（キーボード U＋M）、単押しエイリアスは数字キー7。 */
-    private boolean tackle() {
+    boolean tackle() {
         if (gameOver) {
             return false;
         }
@@ -4193,6 +4193,7 @@ public class MallScreen implements Screen, InputProcessor {
             // 巨大ボスも全体が1マス移動する（knockbackTiles はボス1マス）。
             int tiles = target.knockbackTiles();
             boolean gimmickTriggered = false;
+            boolean gimmickStopped = false;
             while (moved < tiles) {
                 int tx = target.x + dx;
                 int ty = target.y + dy;
@@ -4208,19 +4209,22 @@ public class MallScreen implements Screen, InputProcessor {
                 // 吸着床・地雷・ワープ等で止まり、滑る床では滑り続ける。
                 if (processEnemyGimmickOnEnter(target, dx, dy)) {
                     gimmickTriggered = true;
+                    gimmickStopped = true;
                     break;
                 }
                 if (target.isAlive() && enemies.contains(target)
                         && enemyOnSlippery(target)) {
-                    slideEnemy(target, dx, dy);
+                    gimmickStopped = slideEnemy(target, dx, dy);
                     gimmickTriggered = true;
                     break;
                 }
             }
-            if (moved > 0 && target.isAlive() && enemies.contains(target)) {
-                triggerMovementEffect(combatEffects, sfx, null,
-                        SkillEffectCatalog.PlayerAction.DP_TACKLE,
-                        knockOriginX, knockOriginY, target.centerX(), target.centerY(), false);
+            if (moved > 0 && !gameOver && target.isAlive() && enemies.contains(target)) {
+                if (!gimmickStopped) {
+                    triggerMovementEffect(combatEffects, sfx, null,
+                            SkillEffectCatalog.PlayerAction.DP_TACKLE,
+                            knockOriginX, knockOriginY, target.centerX(), target.centerY(), false);
+                }
                 if (!gimmickTriggered) {
                     setMessage(Localization.t("msg.knocked_back", target.label(), moved));
                 }
