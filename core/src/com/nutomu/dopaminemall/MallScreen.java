@@ -12332,9 +12332,7 @@ public class MallScreen implements Screen, InputProcessor {
         sortRenderables();
         // (a4) キャラ足元影パス：敵・NPC・主人公の足元影を sprites.shadow 1回のバッチでまとめて描く（Issue #354）。
         drawRenderableShadows();
-        for (int i = 0; i < renderables.size(); i++) {
-            drawRenderable(renderables.get(i), bob);
-        }
+        drawRenderables(bob);
         // (b2) 店舗の袖看板上層オーバーレイパス（Issue #481）：
         // 入口脇の壁から入口開口の上部へ横突出させ、壁・キャラより後に描く。
         drawProjectingShopSigns();
@@ -14760,6 +14758,46 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    /**
+     * ソート済み renderables の start 位置から始まる「同一 footY の連続 KIND_WALL ラン」の
+     * 排他的終端インデックスを返す（Issue #927）。
+     * 異なる footY（別タイル行）の壁は前後関係（Yソート）を保つため別ランに分ける。
+     */
+    static int findWallRunEnd(java.util.List<Renderable> list, int start) {
+        float runFootY = list.get(start).footY;
+        int end = start + 1;
+        int n = list.size();
+        while (end < n) {
+            Renderable next = list.get(end);
+            if (next.kind != Renderable.KIND_WALL || Float.compare(next.footY, runFootY) != 0) {
+                break;
+            }
+            end++;
+        }
+        return end;
+    }
+
+    /**
+     * ソート済み renderables を描画する（batch.begin() の中で呼ぶこと）。
+     * 同一 Y 行の連続する壁（KIND_WALL）は {@link #drawWallRun(int, int)} でまとめて描き、
+     * 店舗内壁の tilesAtlas ⇔ shopInteriorWallAtlas テクスチャ往復（flush）を圧縮する（Issue #927）。
+     */
+    void drawRenderables(float bob) {
+        int n = renderables.size();
+        int i = 0;
+        while (i < n) {
+            Renderable r = renderables.get(i);
+            if (r.kind == Renderable.KIND_WALL) {
+                int end = findWallRunEnd(renderables, i);
+                drawWallRun(i, end);
+                i = end;
+            } else {
+                drawRenderable(r, bob);
+                i++;
+            }
+        }
+    }
+
     /** Renderable 1つを既存の描画メソッドで描く（batch.begin() の中で呼ぶこと）。
      * 未入室の部屋の家具は暗色化する（壁は明るいまま）。 */
     private void drawRenderable(Renderable r, float bob) {
@@ -14851,6 +14889,141 @@ public class MallScreen implements Screen, InputProcessor {
         return mask;
     }
 
+    /**
+     * 同一 Y 行の連続する壁ラン [start, end) をテクスチャ種別ごとに最大3パスで描く（Issue #927）。
+     * 同一 Y 行の壁タイル同士は横幅 TILE 内に収まり互いに重ならないため、
+     * 「パス1: 通常壁(本体+装飾+デカール)＋店舗内壁の上面（tilesAtlas）」
+     * →「パス2: 店舗内壁の前面（shopInteriorWallAtlas）」
+     * →「パス3: 店舗内壁の装飾+デカール（tilesAtlas）」
+     * の順に分離しても見た目は 1px も変わらず、1行あたり 2×N 回のテクスチャ切替を最大 2〜3 回へ圧縮できる。
+     */
+    private void drawWallRun(int start, int end) {
+        ensureLowerMallStyleCache();
+        ensureWallDeco();
+        float[] topTint = LowerMallStyle.wallTopTint(floorNumber);
+        boolean hasShopWall = false;
+        boolean hasShopWallOverlay = false;
+
+        // パス1: tilesAtlas（通常壁の本体＋装飾＋デカール、および店舗内壁の上面）
+        for (int i = start; i < end; i++) {
+            Renderable r = renderables.get(i);
+            int x = r.x;
+            int y = r.y;
+            float px = tileX(x);
+            float py = tileY(y);
+            if (floor.tiles[x][y] == Floor.Tile.WALL) {
+                int mask = wallAutoMask(x, y);
+                float left = px - TILE / 2f;
+                float bottom = py - TILE / 2f;
+                LowerMallStyle.ShopInteriorStyle shopWallStyle = lowerMallStyleCache.wallShopStyleAt(x, y);
+                if (shopWallStyle != null) {
+                    hasShopWall = true;
+                    batch.setColor(topTint[0], topTint[1], topTint[2], 1f);
+                    batch.draw(sprites.wallAutoTopTexture(mask),
+                            left, bottom + WALL_FRONT_H, TILE, WALL_TOP_H);
+                    if (hasWallOverlay(x, y, shopWallStyle)) {
+                        hasShopWallOverlay = true;
+                    }
+                } else {
+                    drawRegularWallBase(x, y, mask, left, bottom, topTint);
+                    batch.setColor(Color.WHITE);
+                    drawWallOverlay(x, y, px, py, null);
+                }
+            } else {
+                batch.setColor(Color.WHITE);
+                drawWallOverlay(x, y, px, py, null);
+            }
+        }
+        batch.setColor(Color.WHITE);
+
+        if (!hasShopWall) {
+            return;
+        }
+
+        // パス2: shopInteriorWallAtlas（店舗内壁の前面をまとめて描画）
+        for (int i = start; i < end; i++) {
+            Renderable r = renderables.get(i);
+            int x = r.x;
+            int y = r.y;
+            if (floor.tiles[x][y] != Floor.Tile.WALL) {
+                continue;
+            }
+            LowerMallStyle.ShopInteriorStyle shopWallStyle = lowerMallStyleCache.wallShopStyleAt(x, y);
+            if (shopWallStyle == null) {
+                continue;
+            }
+            float left = tileX(x) - TILE / 2f;
+            float bottom = tileY(y) - TILE / 2f;
+            batch.draw(sprites.shopInteriorWallTexture(shopWallStyle.shopType),
+                    left, bottom, TILE, WALL_FRONT_H);
+        }
+
+        if (!hasShopWallOverlay) {
+            return;
+        }
+
+        // パス3: tilesAtlas（店舗内壁の装飾・デカールを前面の上に重ねて描画）
+        for (int i = start; i < end; i++) {
+            Renderable r = renderables.get(i);
+            int x = r.x;
+            int y = r.y;
+            if (floor.tiles[x][y] != Floor.Tile.WALL) {
+                continue;
+            }
+            LowerMallStyle.ShopInteriorStyle shopWallStyle = lowerMallStyleCache.wallShopStyleAt(x, y);
+            if (shopWallStyle == null) {
+                continue;
+            }
+            drawWallOverlay(x, y, tileX(x), tileY(y), shopWallStyle);
+        }
+    }
+
+    /** 通常壁（非店舗内壁）の本体を tilesAtlas で描く。 */
+    private void drawRegularWallBase(int x, int y, int mask, float left, float bottom, float[] topTint) {
+        LowerMallStyle.WallZone wallZone = lowerMallStyleCache.wallZoneAt(x, y);
+        float[] frontTint = LowerMallStyle.wallTint(floorNumber, wallZone);
+        if (topTint == frontTint) {
+            batch.setColor(topTint[0], topTint[1], topTint[2], 1f);
+            batch.draw(sprites.wallAutoTexture(mask), left, bottom, TILE, WALL_H);
+        } else {
+            batch.setColor(topTint[0], topTint[1], topTint[2], 1f);
+            batch.draw(sprites.wallAutoTopTexture(mask),
+                    left, bottom + WALL_FRONT_H, TILE, WALL_TOP_H);
+            batch.setColor(frontTint[0], frontTint[1], frontTint[2], 1f);
+            batch.draw(sprites.wallAutoFrontTexture(mask),
+                    left, bottom, TILE, WALL_FRONT_H);
+        }
+    }
+
+    /** 指定壁タイルに装飾または通常パスデカール（袖看板オーバーレイ除く）が描かれるかを返す。 */
+    boolean hasWallOverlay(int x, int y, LowerMallStyle.ShopInteriorStyle shopWallStyle) {
+        int kind = wallDecoKind[x][y];
+        if (shouldDrawWallDeco(shopWallStyle, kind)) {
+            return true;
+        }
+        int decal = wallDecalKind[x][y];
+        return decal >= 0 && !shouldDrawShopSignAsOverlay(floor, x, y, decal);
+    }
+
+    /** 壁の装飾帯および通常パスデカールを tilesAtlas で描く（batch color は WHITE 前提）。 */
+    private void drawWallOverlay(int x, int y, float px, float py,
+            LowerMallStyle.ShopInteriorStyle shopWallStyle) {
+        int kind = wallDecoKind[x][y];
+        if (shouldDrawWallDeco(shopWallStyle, kind)) {
+            batch.draw(sprites.wallDecoTexture(kind, wallDecoSlice[x][y]),
+                    px - TILE / 2f, py - TILE / 2f, TILE, WALL_DECO_H);
+        }
+        // 壁デカール（ポスター等）。下層は現代版、中層以上は旧版。
+        // 壁は未入室の部屋でも明るいため、デカールも暗闇に追従して明るい。
+        int decal = wallDecalKind[x][y];
+        if (decal >= 0 && !shouldDrawShopSignAsOverlay(floor, x, y, decal)) {
+            computeWallDecalBounds(decal, px, py, tmpWallDecalRect);
+            batch.draw(sprites.wallDecalTexture(floorNumber <= 50, decal),
+                    tmpWallDecalRect[0], tmpWallDecalRect[1],
+                    tmpWallDecalRect[2], tmpWallDecalRect[3]);
+        }
+    }
+
     /** 壁を描く。隣で変わる上面バリアント（オートタイル）を選ぶ。
      * 壁装飾のある壁では、通常壁の上に装飾帯（下端76px＝前面全体）を重ねる。
      * 装飾帯だけだと上面が欠けて浮いて見えるため、上面は通常壁を残す。
@@ -14874,37 +15047,12 @@ public class MallScreen implements Screen, InputProcessor {
                 batch.draw(sprites.shopInteriorWallTexture(shopWallStyle.shopType),
                         left, bottom, TILE, WALL_FRONT_H);
             } else {
-                LowerMallStyle.WallZone wallZone = lowerMallStyleCache.wallZoneAt(x, y);
-                float[] frontTint = LowerMallStyle.wallTint(floorNumber, wallZone);
-                if (topTint == frontTint) {
-                    batch.setColor(topTint[0], topTint[1], topTint[2], 1f);
-                    batch.draw(sprites.wallAutoTexture(mask), left, bottom, TILE, WALL_H);
-                } else {
-                    batch.setColor(topTint[0], topTint[1], topTint[2], 1f);
-                    batch.draw(sprites.wallAutoTopTexture(mask),
-                            left, bottom + WALL_FRONT_H, TILE, WALL_TOP_H);
-                    batch.setColor(frontTint[0], frontTint[1], frontTint[2], 1f);
-                    batch.draw(sprites.wallAutoFrontTexture(mask),
-                            left, bottom, TILE, WALL_FRONT_H);
-                }
+                drawRegularWallBase(x, y, mask, left, bottom, topTint);
                 batch.setColor(Color.WHITE);
             }
         }
         ensureWallDeco();
-        int kind = wallDecoKind[x][y];
-        if (shouldDrawWallDeco(shopWallStyle, kind)) {
-            batch.draw(sprites.wallDecoTexture(kind, wallDecoSlice[x][y]),
-                    px - TILE / 2f, py - TILE / 2f, TILE, WALL_DECO_H);
-        }
-        // 壁デカール（ポスター等）。下層は現代版、中層以上は旧版。
-        // 壁は未入室の部屋でも明るいため、デカールも暗闇に追従して明るい。
-        int decal = wallDecalKind[x][y];
-        if (decal >= 0 && !shouldDrawShopSignAsOverlay(floor, x, y, decal)) {
-            computeWallDecalBounds(decal, px, py, tmpWallDecalRect);
-            batch.draw(sprites.wallDecalTexture(floorNumber <= 50, decal),
-                    tmpWallDecalRect[0], tmpWallDecalRect[1],
-                    tmpWallDecalRect[2], tmpWallDecalRect[3]);
-        }
+        drawWallOverlay(x, y, px, py, shopWallStyle);
     }
 
     /**

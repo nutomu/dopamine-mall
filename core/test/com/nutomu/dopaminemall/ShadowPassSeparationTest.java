@@ -176,14 +176,14 @@ public class ShadowPassSeparationTest {
         assertTrue("MallScreen.java should be locatable for pass-order verification", srcFile.exists());
         String src = new String(Files.readAllBytes(srcFile.toPath()), StandardCharsets.UTF_8);
 
-        // render() 内で collectRenderables -> drawRenderableShadows -> drawRenderable の順に呼ばれる
+        // render() 内で collectRenderables -> drawRenderableShadows -> drawRenderables の順に呼ばれる
         int collectIdx = src.indexOf("collectRenderables(x0, x1, y0, y1);");
         int shadowPassIdx = src.indexOf("drawRenderableShadows();", collectIdx);
-        int bodyPassIdx = src.indexOf("drawRenderable(renderables.get(i), bob);", shadowPassIdx);
+        int bodyPassIdx = src.indexOf("drawRenderables(bob);", shadowPassIdx);
         assertTrue("collectRenderables call not found", collectIdx >= 0);
         assertTrue("drawRenderableShadows should run after collectRenderables",
                 shadowPassIdx > collectIdx);
-        assertTrue("drawRenderable loop should run after drawRenderableShadows",
+        assertTrue("drawRenderables pass should run after drawRenderableShadows",
                 bodyPassIdx > shadowPassIdx);
 
         // drawCharacter / drawNpc / drawPlayer 内に個別の sprites.drawShadow 呼び出しが残っていない
