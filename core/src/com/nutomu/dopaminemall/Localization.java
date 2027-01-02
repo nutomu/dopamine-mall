@@ -1117,7 +1117,7 @@ public final class Localization {
         put("custom.repair_cost_label", "Repair Fee", "修理費用");
         put("custom.repair_restore_note", "Enhance %s -> 0", "強化値 %s → 0 に戻ります");
         put("custom.flow_1", "Base", "ベースを選択");
-        put("custom.flow_2", "Attach", "くっつけるアイテムを選択");
+        put("custom.flow_2", "Attach", "混ぜる物を選択");
         put("custom.flow_3", "Synth", "合成効果を選択");
         put("custom.flow_4", "Effects", "付与効果を選択");
         put("custom.step1_prompt", "Select base equipment", "ベースにする装備を選んでください");

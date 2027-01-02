@@ -354,4 +354,66 @@ public class CustomShopUiFlowTest {
             assertNotEquals("custom.material_empty", Localization.t("custom.material_empty"));
         }
     }
+
+    @Test
+    public void customFlowStep2LabelIsShortenedAndFitsWithoutTruncation() {
+        Localization.Language prev = Localization.getLanguage();
+        try {
+            Localization.setLanguage(Localization.Language.JAPANESE);
+            assertEquals("ベースを選択", Localization.t("custom.flow_1"));
+            assertEquals("混ぜる物を選択", Localization.t("custom.flow_2"));
+            assertEquals("合成効果を選択", Localization.t("custom.flow_3"));
+            assertEquals("付与効果を選択", Localization.t("custom.flow_4"));
+
+            // 関連する案内文・台詞側の用語「くっつけるアイテム」は維持する（Issue #919）
+            assertTrue(Localization.t("custom.step2_prompt").contains("くっつけるアイテム"));
+            assertTrue(Localization.t("custom.step_material", "テスト").contains("くっつけるアイテム"));
+            assertTrue(Localization.t("npc.dialog.custom_material").contains("くっつけるアイテム"));
+
+            // 実際の魔改造パネル幅で全4ステップが省略されずに収まること（hudSmallFont相当の全角16px/文字で検証）
+            float[] geom = MallOverlayRenderer.computeCustomShopPanelGeometry(0f, 0f, new float[4]);
+            float panelW = geom[2];
+            MallOverlayRenderer.TextWidthMeasurer jaSmallMeasurer = new MallOverlayRenderer.TextWidthMeasurer() {
+                @Override
+                public float measure(String text) {
+                    return text == null ? 0f : text.length() * 16f;
+                }
+            };
+            MallOverlayRenderer.CustomShopRenderCache jaCache = new MallOverlayRenderer.CustomShopRenderCache();
+            jaCache.updateFlowchart(panelW, "-", "-", "-", "-", jaSmallMeasurer);
+            String[] expectedJa = {
+                    Localization.t("custom.flow_1"),
+                    Localization.t("custom.flow_2"),
+                    Localization.t("custom.flow_3"),
+                    Localization.t("custom.flow_4")
+            };
+            for (int i = 0; i < 4; i++) {
+                assertEquals("Step " + (i + 1) + " should not be truncated in JA",
+                        expectedJa[i], jaCache.stepTitles[i]);
+            }
+
+            // 英語側も同様に省略されないこと
+            Localization.setLanguage(Localization.Language.ENGLISH);
+            MallOverlayRenderer.TextWidthMeasurer enSmallMeasurer = new MallOverlayRenderer.TextWidthMeasurer() {
+                @Override
+                public float measure(String text) {
+                    return text == null ? 0f : text.length() * 10f;
+                }
+            };
+            MallOverlayRenderer.CustomShopRenderCache enCache = new MallOverlayRenderer.CustomShopRenderCache();
+            enCache.updateFlowchart(panelW, "-", "-", "-", "-", enSmallMeasurer);
+            String[] expectedEn = {
+                    Localization.t("custom.flow_1"),
+                    Localization.t("custom.flow_2"),
+                    Localization.t("custom.flow_3"),
+                    Localization.t("custom.flow_4")
+            };
+            for (int i = 0; i < 4; i++) {
+                assertEquals("Step " + (i + 1) + " should not be truncated in EN",
+                        expectedEn[i], enCache.stepTitles[i]);
+            }
+        } finally {
+            Localization.setLanguage(prev);
+        }
+    }
 }
