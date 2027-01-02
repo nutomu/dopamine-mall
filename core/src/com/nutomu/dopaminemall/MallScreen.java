@@ -3547,8 +3547,9 @@ public class MallScreen implements Screen, InputProcessor {
 
     /** 敵が滑る床に乗ったとき、進行方向に滑り続ける（2026-12-13決定）。
      * 体当たりでボスを滑る床に押し込む連携用。壁・敵・主人公・
-     * ボス部屋の境界の手前で止まる。滑った先のギミックも処理する。 */
-    private void slideEnemy(Enemy e, int dx, int dy) {
+     * ボス部屋の境界の手前で止まる。滑った先のギミックも処理する。
+     * 戻り値は滑走中に後続移動を止めるべきギミックで停止したか（壁手前等の通常停止は false）。 */
+    private boolean slideEnemy(Enemy e, int dx, int dy) {
         while (e.isAlive() && enemies.contains(e) && e.stuckStage == 0
                 && enemyOnSlippery(e)) {
             int nx = e.x + dx;
@@ -3560,9 +3561,10 @@ public class MallScreen implements Screen, InputProcessor {
             e.y = ny;
             e.facing = directionOf(dx, dy);
             if (processEnemyGimmickOnEnter(e, dx, dy)) {
-                break;
+                return true;
             }
         }
+        return false;
     }
 
     /** 地雷の爆発（2026-12-13決定）：踏んだマスの周囲8マスにも
@@ -7580,13 +7582,14 @@ public class MallScreen implements Screen, InputProcessor {
             e.x = nx;
             e.y = ny;
             e.facing = directionOf(d[0], d[1]);
-            if (!processEnemyGimmickOnEnter(e, d[0], d[1])
+            boolean gimmickStopped = processEnemyGimmickOnEnter(e, d[0], d[1]);
+            if (!gimmickStopped
                     && e.isAlive() && enemies.contains(e)
                     && enemyOnSlippery(e)) {
-                slideEnemy(e, d[0], d[1]);
+                gimmickStopped = slideEnemy(e, d[0], d[1]);
             }
-            // 地雷・落とし穴で消えた／吸着床にハマったら続けて歩けない。
-            return e.isAlive() && enemies.contains(e) && e.stuckStage == 0;
+            // ワープ・地雷・落とし穴・吸着床などで停止したら続けて歩けない。
+            return !gimmickStopped && e.isAlive() && enemies.contains(e) && e.stuckStage == 0;
         }
         // 壁・敵・主人公のマスで進めなかった場合はその場に留まる。
         // 速い敵は次の歩で別のランダム方向を試せる。
@@ -7756,14 +7759,19 @@ public class MallScreen implements Screen, InputProcessor {
                         float shiftFromX = e.centerX();
                         float shiftFromY = e.centerY();
                         boolean shifted = false;
+                        boolean stoppedByGimmick = false;
                         for (int step = 0; step < 2 && !gameOver; step++) {
-                            if (stepFleeingThief(e)) {
+                            FleeStepResult result = stepFleeingThiefResult(e);
+                            if (result == FleeStepResult.MOVED) {
                                 shifted = true;
                             } else {
+                                if (result == FleeStepResult.STOPPED_BY_GIMMICK) {
+                                    stoppedByGimmick = true;
+                                }
                                 break;
                             }
                         }
-                        if (shifted && !gameOver && e.isAlive() && enemies.contains(e)
+                        if (shifted && !stoppedByGimmick && !gameOver && e.isAlive() && enemies.contains(e)
                                 && e.stuckStage == 0 && enemyVisible(e)) {
                             triggerMovementEffect(combatEffects, sfx, EnemySkill.CHARM_BAT, null,
                                     shiftFromX, shiftFromY, e.centerX(), e.centerY(), true);
@@ -7959,13 +7967,14 @@ public class MallScreen implements Screen, InputProcessor {
             e.facing = directionOf(dx, dy);
             // 移動先のギミック（2026-12-13決定）。滑る床では滑り続ける。
             // 速い敵は各歩でここを通るため、2歩ともギミックが効く。
-            if (!processEnemyGimmickOnEnter(e, dx, dy)
+            boolean gimmickStopped = processEnemyGimmickOnEnter(e, dx, dy);
+            if (!gimmickStopped
                     && e.isAlive() && enemies.contains(e)
                     && enemyOnSlippery(e)) {
-                slideEnemy(e, dx, dy);
+                gimmickStopped = slideEnemy(e, dx, dy);
             }
-            // 地雷・落とし穴で消えた／吸着床にハマったら続けて歩けない。
-            return e.isAlive() && enemies.contains(e) && e.stuckStage == 0;
+            // ワープ・地雷・落とし穴・吸着床などで停止したら続けて歩けない。
+            return !gimmickStopped && e.isAlive() && enemies.contains(e) && e.stuckStage == 0;
         }
         // 進める方向がなかった（壁・敵に囲まれている等）。
         return false;
@@ -8507,8 +8516,19 @@ public class MallScreen implements Screen, InputProcessor {
         }
     }
 
+    private enum FleeStepResult {
+        MOVED,
+        BLOCKED,
+        STOPPED_BY_GIMMICK
+    }
+
     /** 逃走中の盗み敵を主人公から離れる方向へ1歩動かす（Issue #180）。 */
     private boolean stepFleeingThief(final Enemy e) {
+        return stepFleeingThiefResult(e) == FleeStepResult.MOVED;
+    }
+
+    /** 逃走1歩の結果を返す。通常移動・移動不可・ギミック停止を区別する（Issue #907）。 */
+    private FleeStepResult stepFleeingThiefResult(final Enemy e) {
         int[] step = ThiefFleeLogic.chooseFleeStep(e, playerX, playerY, DIR_DXY,
                 new ThiefFleeLogic.TilePredicate() {
                     @Override
@@ -8517,19 +8537,23 @@ public class MallScreen implements Screen, InputProcessor {
                     }
                 });
         if (step == null) {
-            return false;
+            return FleeStepResult.BLOCKED;
         }
         int dx = step[0];
         int dy = step[1];
         e.x += dx;
         e.y += dy;
         e.facing = directionOf(dx, dy);
-        if (!processEnemyGimmickOnEnter(e, dx, dy)
+        boolean gimmickStopped = processEnemyGimmickOnEnter(e, dx, dy);
+        if (!gimmickStopped
                 && e.isAlive() && enemies.contains(e)
                 && enemyOnSlippery(e)) {
-            slideEnemy(e, dx, dy);
+            gimmickStopped = slideEnemy(e, dx, dy);
         }
-        return e.isAlive() && enemies.contains(e) && e.stuckStage == 0;
+        if (gimmickStopped || !e.isAlive() || !enemies.contains(e) || e.stuckStage > 0) {
+            return FleeStepResult.STOPPED_BY_GIMMICK;
+        }
+        return FleeStepResult.MOVED;
     }
 
     /** 逃走中の盗み敵を遠い通常部屋（なければ通路）へワープさせて通常行動へ戻す（Issue #180）。 */
