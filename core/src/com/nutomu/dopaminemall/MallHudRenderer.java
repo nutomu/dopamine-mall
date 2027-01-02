@@ -110,6 +110,10 @@ final class MallHudRenderer {
 
     /** 左右の闇と下部メッセージ暗転を1枚の関数で統合描画するための調整定数（Issue #294）。 */
     static final float SIDE_DARK_MAX_ALPHA = 0.92f;
+    /** 左右の闇のダンジョン境界側フェード帯幅（SIDE_W に対する比率、Issue #917）。 */
+    static final float SIDE_DARK_FADE_RATIO = 0.06f;
+    /** 左右の闇のプラトー開始アルファ（HUD テキスト開始位置の視認性を確保、Issue #917）。 */
+    static final float SIDE_DARK_PLATEAU_ALPHA = 0.68f;
     static final float SIDE_DARK_DANGER_RED = 0.55f;
     static final float BOTTOM_DARK_MAX_ALPHA = 0.84f;
     /** 左右の闇と下部メッセージ暗転を滑らかに合成する際の最大アルファ上限（Issue #307）。 */
@@ -125,7 +129,7 @@ final class MallHudRenderer {
     /** 現役行の上に確保する柔らかいフェード帯（行数単位＋追加px）。 */
     static final float BOTTOM_DARK_TOP_FADE_LINES = 1.6f;
     static final float BOTTOM_DARK_EXTRA_TOP = 32f;
-    static final int DARKNESS_SIDE_COLS = 8;
+    static final int DARKNESS_SIDE_COLS = 20;
     static final int DARKNESS_BOTTOM_ROWS = 12;
     static final int DARKNESS_GRID_COLS = DARKNESS_SIDE_COLS * 2 + 2;
     static final int DARKNESS_GRID_ROWS = DARKNESS_BOTTOM_ROWS + 1;
@@ -139,7 +143,7 @@ final class MallHudRenderer {
         float[] table = new float[DARKNESS_GRID_COLS];
         for (int i = 0; i <= DARKNESS_SIDE_COLS; i++) {
             float t = (float) (DARKNESS_SIDE_COLS - i) / DARKNESS_SIDE_COLS;
-            float alpha = SIDE_DARK_MAX_ALPHA * t;
+            float alpha = computeSideDarknessAlphaFromRatio(t);
             table[i] = alpha;
             table[DARKNESS_GRID_COLS - 1 - i] = alpha;
         }
@@ -322,8 +326,8 @@ final class MallHudRenderer {
         }
     }
 
-    /** 左右の闇グラデーションの透明側。 */
-    private static final Color DARK_FADE = new Color(0f, 0f, 0f, 0f);
+    /** HUD テキストの輪郭補助用 1px 黒ドロップシャドウ色（GCゼロ再利用、Issue #917）。 */
+    private static final Color HUD_TEXT_SHADOW = new Color(0f, 0f, 0f, 0.55f);
 
     private final OrthographicCamera camera;
     private final SpriteBatch batch;
@@ -331,7 +335,7 @@ final class MallHudRenderer {
     private final GlyphLayout layout;
 
     /** 毎フレームの割り当てを避けるための再利用 Color と区切り線・統合暗転メッシュバッファ。 */
-    private final Color hudDarkEdge = new Color(0f, 0f, 0f, SIDE_DARK_MAX_ALPHA);
+    private final Color hudSavedColor = new Color();
     private final Color darkBL = new Color();
     private final Color darkBR = new Color();
     private final Color darkTR = new Color();
@@ -535,13 +539,31 @@ final class MallHudRenderer {
         return drawWrapped(x, maxW, y, text, 24f);
     }
 
+    /** HUD テキストを軽量 1px 黒ドロップシャドウ付きで描画する（GCゼロ再利用、Issue #917）。 */
+    private void drawHudTextWithShadow(BitmapFont font, CharSequence text, float x, float y) {
+        hudSavedColor.set(font.getColor());
+        font.setColor(HUD_TEXT_SHADOW);
+        font.draw(batch, text, x + 1f, y - 1f);
+        font.setColor(hudSavedColor);
+        font.draw(batch, text, x, y);
+    }
+
     /** 指定行間でテキストを横幅 maxW に折り返して描く。次の行の y を返す。 */
     private float drawWrapped(float x, float maxW, float y, String text, float lineH) {
+        return drawWrapped(x, maxW, y, text, lineH, false);
+    }
+
+    /** 指定行間でテキストを横幅 maxW に折り返して描く（影オプション付き）。次の行の y を返す。 */
+    private float drawWrapped(float x, float maxW, float y, String text, float lineH, boolean withShadow) {
         BitmapFont hudFont = Fonts.hudSmallFont;
         activeWrapFont = hudFont;
         List<String> lines = wrapCache.getOrWrap(hudFont, maxW, text, hudWidthMeasurer);
         for (int i = 0, len = lines.size(); i < len; i++) {
-            hudFont.draw(batch, lines.get(i), x, y);
+            if (withShadow) {
+                drawHudTextWithShadow(hudFont, lines.get(i), x, y);
+            } else {
+                hudFont.draw(batch, lines.get(i), x, y);
+            }
             y -= lineH;
         }
         return y;
@@ -1251,27 +1273,27 @@ final class MallHudRenderer {
         }
         addHudDivider(rx, ry + 14, rw);
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
-        hudFont.draw(batch, highFreqCache.invTitleText, rx, ry);
+        drawHudTextWithShadow(hudFont, highFreqCache.invTitleText, rx, ry);
         ry -= lineH + 4f;
         // 最近のアイテム4件（新しいものが上。拾った／使用／装備）
         hudFont.setColor(UiTheme.TEXT_MUTED);
-        hudFont.draw(batch, lowFreqCache.recentTitle, rx, ry);
+        drawHudTextWithShadow(hudFont, lowFreqCache.recentTitle, rx, ry);
         ry -= lineH + 2f;
         int shown = lowFreqCache.recentShown;
         hudFont.setColor(UiTheme.TEXT_PRIMARY);
         for (int i = 0; i < shown; i++) {
-            ry = drawWrapped(rx, rw, ry, lowFreqCache.recentLines[i]);
+            ry = drawWrapped(rx, rw, ry, lowFreqCache.recentLines[i], 24f, true);
             ry -= 2f;
         }
         if (shown == 0) {
             hudFont.setColor(UiTheme.TEXT_MUTED);
-            hudFont.draw(batch, lowFreqCache.invEmptyText, rx, ry);
+            drawHudTextWithShadow(hudFont, lowFreqCache.invEmptyText, rx, ry);
             ry -= lineH;
         }
         // 操作ガイド常時表示は廃止し、初見発見性のため START: メニュー のみ右HUD下部に薄く残す（Issue #176）。
         float hintY = Math.min(ry - 14f, bottomY + 26f);
         hudFont.setColor(UiTheme.TEXT_META);
-        hudFont.draw(batch, lowFreqCache.startMenuText, rx, hintY);
+        drawHudTextWithShadow(hudFont, lowFreqCache.startMenuText, rx, hintY);
         hudFont.setColor(Color.WHITE);
         // 区切り線（B案）：whitePixel で同一 SpriteBatch 内に統合描画し、2回目 ShapeRenderer 切替を削減（Issue #427）
         drawHudDividers(s.whitePixel);
@@ -1326,6 +1348,29 @@ final class MallHudRenderer {
     }
 
     /**
+     * ダンジョン境界からの正規化距離 {@code t}（0＝境界、1＝画面外端）に対する左右の闇アルファを返す（Issue #917）。
+     * 内側 {@link #SIDE_DARK_FADE_RATIO} のフェード帯で smoothstep により {@link #SIDE_DARK_PLATEAU_ALPHA} へ
+     * 滑らかに立ち上げ、そこから画面端へ {@link #SIDE_DARK_MAX_ALPHA} まで緩やかに濃くすることで、
+     * 右 HUD テキスト開始位置の視認性確保と自然な境界フェードを左右対称に両立する。
+     */
+    static float computeSideDarknessAlphaFromRatio(float t) {
+        float clamped = Math.max(0f, Math.min(1f, t));
+        if (clamped <= 0f) {
+            return 0f;
+        }
+        if (clamped >= 1f) {
+            return SIDE_DARK_MAX_ALPHA;
+        }
+        if (clamped < SIDE_DARK_FADE_RATIO) {
+            float u = clamped / SIDE_DARK_FADE_RATIO;
+            float smooth = u * u * (3f - 2f * u);
+            return SIDE_DARK_PLATEAU_ALPHA * smooth;
+        }
+        float u = (clamped - SIDE_DARK_FADE_RATIO) / (1f - SIDE_DARK_FADE_RATIO);
+        return SIDE_DARK_PLATEAU_ALPHA + (SIDE_DARK_MAX_ALPHA - SIDE_DARK_PLATEAU_ALPHA) * u;
+    }
+
+    /**
      * 画面上の水平座標 {@code x} に対する左右の闇アルファ（0〜{@link #SIDE_DARK_MAX_ALPHA}）を返す。
      */
     static float computeSideDarknessAlpha(float x, float leftX, float rightX, float sideWidth) {
@@ -1335,12 +1380,12 @@ final class MallHudRenderer {
         float leftEdgeInner = leftX + sideWidth;
         if (x < leftEdgeInner) {
             float t = (leftEdgeInner - x) / sideWidth;
-            return SIDE_DARK_MAX_ALPHA * Math.max(0f, Math.min(1f, t));
+            return computeSideDarknessAlphaFromRatio(t);
         }
         float rightEdgeInner = rightX - sideWidth;
         if (x > rightEdgeInner) {
             float t = (x - rightEdgeInner) / sideWidth;
-            return SIDE_DARK_MAX_ALPHA * Math.max(0f, Math.min(1f, t));
+            return computeSideDarknessAlphaFromRatio(t);
         }
         return 0f;
     }
@@ -1406,29 +1451,60 @@ final class MallHudRenderer {
         return SIDE_DARK_DANGER_RED * clampedDanger * sideShare;
     }
 
+    /**
+     * 左右の闇領域を {@link #SIDE_DARKNESS_ALPHA} テーブルに従う分割ストリップで描画する（Issue #917）。
+     * 下部メッセージ非表示時および下部暗転の上側領域を、下部統合メッシュと同一カーブ・同一頂点列で
+     * 描画することで {@code splitY} 境界の段差（シーム）を防ぐ。
+     */
+    private void drawSideDarknessStrips(float leftX, float dungeonRight, float y, float height,
+                                        float dangerRed) {
+        int colsSide = DARKNESS_SIDE_COLS;
+        float stepW = MallScreen.SIDE_W / colsSide;
+        // 左の闇（i = 0..colsSide）
+        for (int i = 0; i < colsSide; i++) {
+            float aL = SIDE_DARKNESS_ALPHA[i];
+            float aR = SIDE_DARKNESS_ALPHA[i + 1];
+            if (aL <= 0.0005f && aR <= 0.0005f) {
+                continue;
+            }
+            float x0 = leftX + stepW * i;
+            darkBL.set(aL > 0f ? dangerRed : 0f, 0f, 0f, aL);
+            darkBR.set(aR > 0f ? dangerRed : 0f, 0f, 0f, aR);
+            shapes.rect(x0, y, stepW, height, darkBL, darkBR, darkBR, darkBL);
+        }
+        // 右の闇（colsSide + 1 .. DARKNESS_GRID_COLS - 1）
+        int rightOffset = colsSide + 1;
+        for (int i = 0; i < colsSide; i++) {
+            float aL = SIDE_DARKNESS_ALPHA[rightOffset + i];
+            float aR = SIDE_DARKNESS_ALPHA[rightOffset + i + 1];
+            if (aL <= 0.0005f && aR <= 0.0005f) {
+                continue;
+            }
+            float x0 = dungeonRight + stepW * i;
+            darkBL.set(aL > 0f ? dangerRed : 0f, 0f, 0f, aL);
+            darkBR.set(aR > 0f ? dangerRed : 0f, 0f, 0f, aR);
+            shapes.rect(x0, y, stepW, height, darkBL, darkBR, darkBR, darkBL);
+        }
+    }
+
     private void drawUnifiedEdgeDarkness(float leftX, float rightX, float bottomY, float topY,
                                          float dopamineDanger, float bottomMessageAlpha,
                                          float bottomMessageGradLines) {
         float dungeonRight = rightX - MallScreen.SIDE_W;
-        Color darkEdge = hudDarkEdge.set(SIDE_DARK_DANGER_RED * dopamineDanger, 0f, 0f, SIDE_DARK_MAX_ALPHA);
+        float clampedDanger = Math.max(0f, Math.min(1f, dopamineDanger));
+        float dangerRed = SIDE_DARK_DANGER_RED * clampedDanger;
         float totalH = Math.min(MallScreen.VIEW_H, computeBottomDarknessHeight(bottomMessageGradLines));
         if (bottomMessageAlpha <= 0.001f || totalH <= 0.5f) {
-            // 下部メッセージ非表示時は従来の左右2枚のみで高速描画する。
-            shapes.rect(leftX, bottomY, MallScreen.SIDE_W, MallScreen.VIEW_H,
-                    darkEdge, DARK_FADE, DARK_FADE, darkEdge);
-            shapes.rect(dungeonRight, bottomY, MallScreen.SIDE_W, MallScreen.VIEW_H,
-                    DARK_FADE, darkEdge, darkEdge, DARK_FADE);
+            // 下部メッセージ非表示時も非線形カーブを反映した左右ストリップで描画する（Issue #917）。
+            drawSideDarknessStrips(leftX, dungeonRight, bottomY, MallScreen.VIEW_H, dangerRed);
             return;
         }
 
-        // 上側（下部暗転より上）は左右の闇のみ。
+        // 上側（下部暗転より上）は左右の闇のみ（下部メッシュと同一カーブ・同一頂点列でシームを防ぐ）。
         float splitY = bottomY + totalH;
         float upperH = topY - splitY;
         if (upperH > 0.5f) {
-            shapes.rect(leftX, splitY, MallScreen.SIDE_W, upperH,
-                    darkEdge, DARK_FADE, DARK_FADE, darkEdge);
-            shapes.rect(dungeonRight, splitY, MallScreen.SIDE_W, upperH,
-                    DARK_FADE, darkEdge, darkEdge, DARK_FADE);
+            drawSideDarknessStrips(leftX, dungeonRight, splitY, upperH, dangerRed);
         }
 
         // 下側（bottomY 〜 splitY）は左右の闇＋下部暗転を1枚の関数でメッシュ描画する。

@@ -249,4 +249,70 @@ public class UnifiedEdgeDarknessTest {
             }
         }
     }
+
+    @Test
+    public void rightHudTextStartHasSufficientSideDarknessAndSymmetry() {
+        float dungeonRight = RIGHT_X - SIDE_W;
+        float rightHudStartX = dungeonRight + 12f;
+        float leftHudStartX = LEFT_X + 12f;
+
+        // ダンジョン境界は完全透明、画面外端は最大アルファを維持
+        assertEquals(0f, MallHudRenderer.computeSideDarknessAlpha(LEFT_X + SIDE_W, LEFT_X, RIGHT_X, SIDE_W), EPS);
+        assertEquals(0f, MallHudRenderer.computeSideDarknessAlpha(dungeonRight, LEFT_X, RIGHT_X, SIDE_W), EPS);
+        assertEquals(MallHudRenderer.SIDE_DARK_MAX_ALPHA,
+                MallHudRenderer.computeSideDarknessAlpha(LEFT_X, LEFT_X, RIGHT_X, SIDE_W), EPS);
+        assertEquals(MallHudRenderer.SIDE_DARK_MAX_ALPHA,
+                MallHudRenderer.computeSideDarknessAlpha(RIGHT_X, LEFT_X, RIGHT_X, SIDE_W), EPS);
+
+        // 右HUD開始位置(rx = dungeonRight + 12)で明るい床でも十分な暗さ（alpha >= 0.60）を確保
+        float exactRightStart = MallHudRenderer.computeSideDarknessAlpha(rightHudStartX, LEFT_X, RIGHT_X, SIDE_W);
+        assertTrue("右HUD開始位置の闇アルファが0.60以上であること: " + exactRightStart, exactRightStart >= 0.60f);
+
+        // メッシュ頂点間の実描画線形補間でも rx 位置が 0.60 以上であること
+        float pos = (12f / SIDE_W) * MallHudRenderer.DARKNESS_SIDE_COLS;
+        int i0 = (int) pos;
+        float frac = pos - i0;
+        float a0 = MallHudRenderer.computeSideDarknessAlphaFromRatio((float) i0 / MallHudRenderer.DARKNESS_SIDE_COLS);
+        float a1 = MallHudRenderer.computeSideDarknessAlphaFromRatio((float) (i0 + 1) / MallHudRenderer.DARKNESS_SIDE_COLS);
+        float meshInterpolated = a0 + (a1 - a0) * frac;
+        assertTrue("右HUD開始位置のメッシュ補間アルファが0.60以上であること: " + meshInterpolated,
+                meshInterpolated >= 0.60f);
+
+        // 左HUD開始位置は従来どおり高コントラストを維持
+        float exactLeftStart = MallHudRenderer.computeSideDarknessAlpha(leftHudStartX, LEFT_X, RIGHT_X, SIDE_W);
+        assertTrue("左HUD開始位置の闇アルファが0.85以上であること: " + exactLeftStart, exactLeftStart >= 0.85f);
+
+        // 厳密な左右対称性・単調非減少性
+        float prev = 0f;
+        for (int i = 0; i <= 40; i++) {
+            float d = SIDE_W * ((float) i / 40f);
+            float rightA = MallHudRenderer.computeSideDarknessAlpha(dungeonRight + d, LEFT_X, RIGHT_X, SIDE_W);
+            float leftA = MallHudRenderer.computeSideDarknessAlpha(LEFT_X + SIDE_W - d, LEFT_X, RIGHT_X, SIDE_W);
+            assertEquals("左右対称であること (d=" + d + ")", leftA, rightA, EPS);
+            assertTrue("ダンジョン境界から外端へ向かって単調非減少であること (i=" + i + ")", rightA >= prev - EPS);
+            assertTrue("上限を超えないこと (i=" + i + ")", rightA <= MallHudRenderer.SIDE_DARK_MAX_ALPHA + EPS);
+            prev = rightA;
+        }
+    }
+
+    @Test
+    public void upperSideStripsMatchBottomMeshTopRowSeamlessly() {
+        MallHudRenderer.EdgeDarknessCache cache = new MallHudRenderer.EdgeDarknessCache();
+        cache.update(1f, 0.7f);
+        int topRow = MallHudRenderer.DARKNESS_BOTTOM_ROWS;
+        int colsSide = MallHudRenderer.DARKNESS_SIDE_COLS;
+        float expectedDangerRed = MallHudRenderer.SIDE_DARK_DANGER_RED * 0.7f;
+        for (int i = 0; i <= colsSide; i++) {
+            float t = (float) (colsSide - i) / colsSide;
+            float expectedA = MallHudRenderer.computeSideDarknessAlphaFromRatio(t);
+            float expectedR = expectedA > 0f ? expectedDangerRed : 0f;
+            // 左側 splitY 境界
+            assertEquals("左側 splitY 境界のアルファが一致すること (i=" + i + ")", expectedA, cache.alpha[topRow][i], EPS);
+            assertEquals("左側 splitY 境界の赤みが一致すること (i=" + i + ")", expectedR, cache.red[topRow][i], EPS);
+            // 右側 splitY 境界
+            int rc = MallHudRenderer.DARKNESS_GRID_COLS - 1 - i;
+            assertEquals("右側 splitY 境界のアルファが一致すること (i=" + i + ")", expectedA, cache.alpha[topRow][rc], EPS);
+            assertEquals("右側 splitY 境界の赤みが一致すること (i=" + i + ")", expectedR, cache.red[topRow][rc], EPS);
+        }
+    }
 }
