@@ -1,6 +1,7 @@
 package com.nutomu.dopaminemall;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
@@ -551,8 +552,97 @@ public final class DepositNpc {
         return false;
     }
 
-    private int[] pickSpawnTile(Floor floor, List<Enemy> enemies, List<Item> items,
-                                List<int[]> extraBlocked, Random rng, boolean guarantee) {
+    private static final int[] DIRS4_X = {1, -1, 0, 0};
+    private static final int[] DIRS4_Y = {0, 0, 1, -1};
+
+    private static boolean isDoorOrBossDoor(Floor floor, int x, int y) {
+        if (floor.doors[x][y]) {
+            return true;
+        }
+        return (floor.hasBossRoom && x == floor.bossDoorX && y == floor.bossDoorY)
+                || (floor.hasBossExitRoom && x == floor.bossExitDoorX && y == floor.bossExitDoorY)
+                || floor.isSealedBossDoor(x, y);
+    }
+
+    private static boolean isAdjacentToDoor(Floor floor, int x, int y) {
+        for (int d = 0; d < 4; d++) {
+            int nx = x + DIRS4_X[d];
+            int ny = y + DIRS4_Y[d];
+            if (floor.inBounds(nx, ny) && isDoorOrBossDoor(floor, nx, ny)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 静的歩行可能マス（{@code floor.isWalkable} かつ既存NPCなし）上の4方向BFS到達マス数を数える（Issue #886）。
+     * {@code blockX >= 0} の場合はそのマスを通行不可として仮配置チェックを行う。
+     */
+    private static int countReachable4Dir(Floor floor, boolean[][] npcBlocked,
+                                          int startX, int startY,
+                                          int blockX, int blockY,
+                                          int[] qx, int[] qy, boolean[][] visited) {
+        for (int x = 0; x < floor.w; x++) {
+            Arrays.fill(visited[x], false);
+        }
+        if (!floor.inBounds(startX, startY) || !floor.isWalkable(startX, startY)
+                || npcBlocked[startX][startY] || (startX == blockX && startY == blockY)) {
+            return 0;
+        }
+        int head = 0;
+        int tail = 0;
+        visited[startX][startY] = true;
+        qx[tail] = startX;
+        qy[tail] = startY;
+        tail++;
+        while (head < tail) {
+            int cx = qx[head];
+            int cy = qy[head];
+            head++;
+            for (int d = 0; d < 4; d++) {
+                int nx = cx + DIRS4_X[d];
+                int ny = cy + DIRS4_Y[d];
+                if (!floor.inBounds(nx, ny) || visited[nx][ny]) {
+                    continue;
+                }
+                if ((nx == blockX && ny == blockY) || npcBlocked[nx][ny] || !floor.isWalkable(nx, ny)) {
+                    continue;
+                }
+                visited[nx][ny] = true;
+                qx[tail] = nx;
+                qy[tail] = ny;
+                tail++;
+            }
+        }
+        return tail;
+    }
+
+    private static int[] pickFirstNonDisconnecting(List<int[]> candidates, Floor floor,
+                                                   boolean[][] npcBlocked,
+                                                   boolean[][] reachableBefore, int beforeCount,
+                                                   int[] qx, int[] qy, boolean[][] visited) {
+        if (candidates.isEmpty() || beforeCount <= 0) {
+            return null;
+        }
+        for (int i = 0; i < candidates.size(); i++) {
+            int[] pos = candidates.get(i);
+            int bx = pos[0];
+            int by = pos[1];
+            if (!reachableBefore[bx][by]) {
+                continue;
+            }
+            int afterCount = countReachable4Dir(
+                    floor, npcBlocked, floor.startX, floor.startY, bx, by, qx, qy, visited);
+            if (afterCount == beforeCount - 1) {
+                return pos;
+            }
+        }
+        return null;
+    }
+
+    int[] pickSpawnTile(Floor floor, List<Enemy> enemies, List<Item> items,
+                        List<int[]> extraBlocked, Random rng, boolean guarantee) {
         boolean requireRoom = hasAnyRoom(floor);
         List<int[]> preferred = new ArrayList<int[]>();
         List<int[]> fallback = new ArrayList<int[]>();
@@ -563,6 +653,9 @@ public final class DepositNpc {
                     continue;
                 }
                 if (floor.hasBossRoom && (floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y))) {
+                    continue;
+                }
+                if (isDoorOrBossDoor(floor, x, y)) {
                     continue;
                 }
                 if (x == floor.startX && y == floor.startY) {
@@ -577,34 +670,84 @@ public final class DepositNpc {
                 if (isOccupied(x, y, floor, enemies, items, extraBlocked)) {
                     continue;
                 }
-                if (floor.gimmickAt(x, y) == null && !floor.slippery[x][y] && !floor.doors[x][y]) {
+                if (floor.gimmickAt(x, y) == null && !floor.slippery[x][y] && !isAdjacentToDoor(floor, x, y)) {
                     preferred.add(new int[]{x, y});
                 } else {
                     fallback.add(new int[]{x, y});
                 }
             }
         }
+
+        // 4方向到達性の事前計測（Issue #886）
+        boolean[][] npcBlocked = new boolean[floor.w][floor.h];
+        for (int i = 0; i < floorNpcs.size(); i++) {
+            FloorNpc npc = floorNpcs.get(i);
+            if (floor.inBounds(npc.x, npc.y)) {
+                npcBlocked[npc.x][npc.y] = true;
+            }
+        }
+        int[] qx = new int[floor.w * floor.h];
+        int[] qy = new int[floor.w * floor.h];
+        boolean[][] reachableBefore = new boolean[floor.w][floor.h];
+        boolean[][] visited = new boolean[floor.w][floor.h];
+        int beforeCount = countReachable4Dir(
+                floor, npcBlocked, floor.startX, floor.startY, -1, -1, qx, qy, reachableBefore);
+
         if (!preferred.isEmpty()) {
-            return preferred.get(rng.nextInt(preferred.size()));
+            Collections.shuffle(preferred, rng);
+            if (beforeCount > 0) {
+                int[] safe = pickFirstNonDisconnecting(
+                        preferred, floor, npcBlocked, reachableBefore, beforeCount, qx, qy, visited);
+                if (safe != null) {
+                    return safe;
+                }
+            } else {
+                return preferred.get(0);
+            }
         }
         if (!fallback.isEmpty()) {
-            return fallback.get(rng.nextInt(fallback.size()));
+            Collections.shuffle(fallback, rng);
+            if (beforeCount > 0) {
+                int[] safe = pickFirstNonDisconnecting(
+                        fallback, floor, npcBlocked, reachableBefore, beforeCount, qx, qy, visited);
+                if (safe != null) {
+                    return safe;
+                }
+            } else {
+                return fallback.get(0);
+            }
+        }
+        if (!preferred.isEmpty()) {
+            return preferred.get(0);
+        }
+        if (!fallback.isEmpty()) {
+            return fallback.get(0);
         }
         if (!guarantee) {
             return null;
         }
-        // 再会保証の最終フォールバック：部屋ありフロアでは部屋内（roomId >= 0）に限定して配置
+        // 再会保証の最終フォールバック：部屋ありフロアでは部屋内（roomId >= 0）に限定し、ドア／ボスドアを除外して配置
+        List<int[]> lastResort = new ArrayList<int[]>();
         for (int x = 1; x < floor.w - 1; x++) {
             for (int y = 1; y < floor.h - 1; y++) {
                 if ((!requireRoom || floor.roomId[x][y] >= 0) && floor.isWalkable(x, y)
                         && !floor.isInBossRoom(x, y) && !floor.isInBossExitRoom(x, y)
+                        && !isDoorOrBossDoor(floor, x, y)
                         && floor.tiles[x][y] != Floor.Tile.ESCALATOR
                         && floor.tiles[x][y] != Floor.Tile.STAIRS
                         && (x != floor.startX || y != floor.startY)
                         && npcAt(x, y) == null) {
-                    return new int[]{x, y};
+                    lastResort.add(new int[]{x, y});
                 }
             }
+        }
+        if (!lastResort.isEmpty()) {
+            int[] safe = pickFirstNonDisconnecting(
+                    lastResort, floor, npcBlocked, reachableBefore, beforeCount, qx, qy, visited);
+            if (safe != null) {
+                return safe;
+            }
+            return lastResort.get(0);
         }
         return null;
     }
