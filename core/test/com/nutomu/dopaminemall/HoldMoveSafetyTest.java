@@ -265,4 +265,171 @@ public class HoldMoveSafetyTest {
         assertEquals("ワープ後に押し続けても着地先で進まないこと", 10, warpScreen.playerX);
         assertEquals("ワープ後に押し続けてもターンが進まないこと", turnAfterWarp, warpScreen.turn);
     }
+
+    /**
+     * Issue #911 検証用：直線通路から入口ドア (7,5) を経てボス部屋 (8..11, 3..7) へ繋がる盤面を構築する。
+     */
+    private static MallScreen createBossDoorCorridorScreen(int startX) {
+        MallScreen screen = createOpenFloorScreen();
+        Floor f = screen.floor;
+        for (int y = 2; y < Math.min(f.h - 2, 12); y++) {
+            for (int x = 2; x < Math.min(f.w - 2, 16); x++) {
+                f.tiles[x][y] = Floor.Tile.WALL;
+                f.roomId[x][y] = -1;
+            }
+        }
+        // 通路 y=5 (x=2..7): 入口ドアは (7,5)、両側壁・roomId=-1
+        for (int x = 2; x <= 7; x++) {
+            f.tiles[x][5] = Floor.Tile.FLOOR;
+            f.roomId[x][5] = -1;
+        }
+        // ボス部屋 (8..11, 3..7)
+        for (int y = 3; y <= 7; y++) {
+            for (int x = 8; x <= 11; x++) {
+                f.tiles[x][y] = Floor.Tile.FLOOR;
+                f.roomId[x][y] = 1;
+            }
+        }
+        f.hasBossRoom = true;
+        f.bossDoorX = 7;
+        f.bossDoorY = 5;
+        f.bossRoomX0 = 8;
+        f.bossRoomY0 = 3;
+        f.bossRoomX1 = 11;
+        f.bossRoomY1 = 7;
+        f.bossEntranceSealed = false;
+        screen.bossRoomActivated = false;
+        screen.bossDoorWarned = false;
+        screen.enemies.clear();
+        screen.enemies.add(new Enemy(Enemy.Kind.PART_TIMER, 10, 5, 9, true));
+        screen.playerX = startX;
+        screen.playerY = 5;
+        screen.playerRx = startX;
+        screen.playerRy = 5f;
+        return screen;
+    }
+
+    @Test
+    public void afterStepHelperStopsOnBossDoorWarningTransitionOnly() {
+        assertTrue("ボス部屋入口警告が false -> true に遷移したら停止すること",
+                MallScreen.shouldStopHoldMoveAfterStep(
+                        true, false, 1, 1, 5, 5, 6, 5,
+                        false, false, 0, false, false,
+                        false, true));
+        assertFalse("すでに警告済み（true -> true）なら停止しないこと",
+                MallScreen.shouldStopHoldMoveAfterStep(
+                        true, false, 1, 1, 6, 5, 7, 5,
+                        false, false, 0, false, false,
+                        true, true));
+        assertFalse("警告解除（true -> false）では停止しないこと",
+                MallScreen.shouldStopHoldMoveAfterStep(
+                        true, false, 1, 1, 6, 5, 5, 5,
+                        false, false, 0, false, false,
+                        true, false));
+        assertFalse("警告未発火（false -> false）では停止しないこと",
+                MallScreen.shouldStopHoldMoveAfterStep(
+                        true, false, 1, 1, 4, 5, 5, 5,
+                        false, false, 0, false, false,
+                        false, false));
+    }
+
+    @Test
+    public void bossDoorWarningStopsDashBufferedMoveAndHoldMoveThenAllowsReentry() {
+        // 1) ダッシュ：3マス手前(4,5)から右ダッシュすると1マス手前(6,5)で警告発火・停止し、再ダッシュで入室できること
+        MallScreen dashScreen = createBossDoorCorridorScreen(4);
+        assertTrue(dashScreen.dash(1, 0));
+        assertEquals("ダッシュは入口ドア1マス手前の警告地点(6,5)で停止すること", 6, dashScreen.playerX);
+        assertTrue("bossDoorWarned が立つこと", dashScreen.bossDoorWarned);
+        assertFalse("警告直後はまだボス部屋未起動であること", dashScreen.bossRoomActivated);
+
+        assertTrue(dashScreen.dash(1, 0));
+        assertEquals("警告確認後の再ダッシュでボス部屋(8,5)へ入室できること", 8, dashScreen.playerX);
+        assertTrue("再ダッシュでボス部屋が起動すること", dashScreen.bossRoomActivated);
+
+        // 2) 先行入力バッファ：2マス手前(5,5)で右入力を3回溜めると1歩目(6,5)の警告で残りが破棄され、再入力で入室できること
+        MallScreen bufScreen = createBossDoorCorridorScreen(5);
+        bufScreen.bufferedMoves.add(new int[]{1, 0});
+        bufScreen.bufferedMoves.add(new int[]{1, 0});
+        bufScreen.bufferedMoves.add(new int[]{1, 0});
+        bufScreen.updateBufferedMove(0f);
+        assertEquals("先行入力の1歩目(6,5)で警告が発火すること", 6, bufScreen.playerX);
+        assertTrue("bossDoorWarned が立つこと", bufScreen.bossDoorWarned);
+        assertTrue("残りの先行入力バッファが破棄されること", bufScreen.bufferedMoves.isEmpty());
+        assertFalse("先行入力のまま入室しないこと", bufScreen.bossRoomActivated);
+
+        // 警告確認後の再入力（2歩）で入室できること
+        bufScreen.bufferedMoves.add(new int[]{1, 0});
+        bufScreen.bufferedMoves.add(new int[]{1, 0});
+        bufScreen.playerRx = bufScreen.playerX;
+        bufScreen.playerRy = bufScreen.playerY;
+        bufScreen.updateBufferedMove(1f); // (7,5)
+        bufScreen.playerRx = bufScreen.playerX;
+        bufScreen.playerRy = bufScreen.playerY;
+        bufScreen.updateBufferedMove(1f); // (8,5)
+        assertEquals("警告確認後の再入力でボス部屋(8,5)へ入室できること", 8, bufScreen.playerX);
+        assertTrue("再入力でボス部屋が起動すること", bufScreen.bossRoomActivated);
+
+        // 3) 長押し移動（updateHoldMove経路）：3マス手前(4,5)から押し続けると(6,5)で holdMoveBlocked=true で停止すること
+        MallScreen holdScreen = createBossDoorCorridorScreen(4);
+        holdScreen.heldKeys.add(Integer.valueOf(Input.Keys.RIGHT));
+        holdScreen.updateHoldMove(1f / 60f); // 方向登録
+        holdScreen.updateHoldMove(MallScreen.HOLD_MOVE_INITIAL_DELAY); // (5,5)
+        assertEquals(5, holdScreen.playerX);
+        assertFalse(holdScreen.bossDoorWarned);
+        holdScreen.playerRx = holdScreen.playerX;
+        holdScreen.playerRy = holdScreen.playerY;
+        holdScreen.updateHoldMove(MallScreen.HOLD_MOVE_MIN_INTERVAL); // (6,5) 警告発火
+        assertEquals("長押し移動が警告地点(6,5)で停止すること", 6, holdScreen.playerX);
+        assertTrue("bossDoorWarned が立つこと", holdScreen.bossDoorWarned);
+        assertTrue("警告発火で holdMoveBlocked=true になること", holdScreen.holdMoveBlocked);
+        assertFalse("押しっぱなしで入室しないこと", holdScreen.bossRoomActivated);
+        holdScreen.playerRx = holdScreen.playerX;
+        holdScreen.playerRy = holdScreen.playerY;
+        for (int i = 0; i < 60; i++) {
+            holdScreen.updateHoldMove(1f / 60f);
+        }
+        assertEquals("警告後に押し続けても(6,5)から進まないこと", 6, holdScreen.playerX);
+        assertFalse(holdScreen.bossRoomActivated);
+
+        // 押し直し（離して再押下）で入室できること
+        holdScreen.heldKeys.clear();
+        holdScreen.updateHoldMove(1f / 60f);
+        assertFalse("キーを離すと holdMoveBlocked が解除されること", holdScreen.holdMoveBlocked);
+        holdScreen.heldKeys.add(Integer.valueOf(Input.Keys.RIGHT));
+        holdScreen.updateHoldMove(1f / 60f);
+        holdScreen.updateHoldMove(MallScreen.HOLD_MOVE_INITIAL_DELAY); // (7,5)
+        holdScreen.playerRx = holdScreen.playerX;
+        holdScreen.playerRy = holdScreen.playerY;
+        holdScreen.updateHoldMove(MallScreen.HOLD_MOVE_MIN_INTERVAL); // (8,5)
+        assertEquals("押し直しでボス部屋(8,5)へ入室できること", 8, holdScreen.playerX);
+        assertTrue(holdScreen.bossRoomActivated);
+
+        // 4) 長押し移動の1歩目抜け道（2マス手前(5,5)から押し始め）：
+        //    updatePendingCardinalMove -> requestMove -> seedHoldMoveAfterGrace で1歩目に警告が立っても、
+        //    押しっぱなしの updateHoldMove で2歩目に進まないこと
+        MallScreen firstStepHoldScreen = createBossDoorCorridorScreen(5);
+        firstStepHoldScreen.keyDown(Input.Keys.RIGHT);
+        assertTrue("単方向猶予確定で1歩目が実行されること",
+                firstStepHoldScreen.updatePendingCardinalMove(MallScreen.DIAGONAL_GRACE_TIME));
+        assertEquals("1歩目で警告地点(6,5)に到達すること", 6, firstStepHoldScreen.playerX);
+        assertTrue("1歩目で bossDoorWarned が立つこと", firstStepHoldScreen.bossDoorWarned);
+        assertTrue("1歩目警告で seedHoldMoveAfterGrace が holdMoveBlocked=true を引き継ぐこと",
+                firstStepHoldScreen.holdMoveBlocked);
+        assertFalse(firstStepHoldScreen.bossRoomActivated);
+        firstStepHoldScreen.playerRx = firstStepHoldScreen.playerX;
+        firstStepHoldScreen.playerRy = firstStepHoldScreen.playerY;
+        for (int i = 0; i < 60; i++) {
+            firstStepHoldScreen.updateHoldMove(1f / 60f);
+        }
+        assertEquals("2マス手前から押しっぱなしでも2歩目へ進まないこと", 6, firstStepHoldScreen.playerX);
+        assertFalse("2マス手前から押しっぱなしでも入室しないこと", firstStepHoldScreen.bossRoomActivated);
+
+        // 離して押し直せば(7,5)へ進めること
+        firstStepHoldScreen.keyUp(Input.Keys.RIGHT);
+        firstStepHoldScreen.updateHoldMove(1f / 60f);
+        assertFalse(firstStepHoldScreen.holdMoveBlocked);
+        firstStepHoldScreen.keyDown(Input.Keys.RIGHT);
+        assertTrue(firstStepHoldScreen.updatePendingCardinalMove(MallScreen.DIAGONAL_GRACE_TIME));
+        assertEquals("押し直しで入口ドア(7,5)へ進めること", 7, firstStepHoldScreen.playerX);
+    }
 }
