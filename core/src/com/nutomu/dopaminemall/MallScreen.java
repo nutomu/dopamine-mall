@@ -14951,10 +14951,12 @@ public class MallScreen implements Screen, InputProcessor {
     private final float[] tmpWallDecalRect = new float[4];
 
     /**
-     * 袖看板のブラケット（足）を壁端へ食い込ませる取付マージン（px, Issue #481）。
-     * アセットの透明余白（左右約2〜4%）を吸収し、壁面と足が離れて浮かないようにする。
+     * 袖看板のブラケット（足）を壁端へ寄せる取付マージン（px, Issue #481 / #914）。
+     * 204x152 アセットは 0.25 倍（w=51, h=38）で描画され、PR #913 の正面見下ろし版4種の
+     * 左透明余白（4〜7px）は描画換算 1.00〜1.75px。最小余白（1.00px）に合わせて
+     * 壁へめり込まず接する位置に揃える。
      */
-    static final float SHOP_SIGN_BRACKET_INSET = 4f;
+    static final float SHOP_SIGN_BRACKET_INSET = 1.0f;
 
     /**
      * 店舗看板の突出方向を返す（Issue #481）。
