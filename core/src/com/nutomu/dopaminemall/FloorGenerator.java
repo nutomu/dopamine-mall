@@ -2191,8 +2191,8 @@ public class FloorGenerator {
                 && (x != floor.stairX || y != floor.stairY);
     }
 
-    /** テナント店舗の内側へ店種（4種）に応じた暫定家具を配置する（Issue #447 第1段階）。 */
-    private static void decorateTenantShopInterior(Floor floor, RoomInfo room,
+    /** テナント店舗の内側へ店種（4種）に応じた家具を配置する（Issue #447 / #882）。 */
+    static void decorateTenantShopInterior(Floor floor, RoomInfo room,
             TenantShopType shop, Random random) {
         int ix0 = room.x0 + 1;
         int iy0 = room.y0 + 1;
@@ -2216,9 +2216,18 @@ public class FloorGenerator {
                             continue;
                         }
                         floor.tiles[tx][ty] = Floor.Tile.TABLE;
+                        if (countWalkableInterior(floor, ix0, iy0, ix1, iy1) < 2
+                                || !interiorWalkableConnected(floor, ix0, iy0, ix1, iy1)) {
+                            floor.tiles[tx][ty] = Floor.Tile.FLOOR;
+                            continue;
+                        }
                         int sy = ty - 1;
                         if (sy >= iy0 && canPlaceRoomFurniture(floor, tx, sy)) {
                             floor.tiles[tx][sy] = Floor.Tile.SEAT;
+                            if (countWalkableInterior(floor, ix0, iy0, ix1, iy1) < 2
+                                    || !interiorWalkableConnected(floor, ix0, iy0, ix1, iy1)) {
+                                floor.tiles[tx][sy] = Floor.Tile.FLOOR;
+                            }
                         }
                     }
                 }
@@ -2228,8 +2237,8 @@ public class FloorGenerator {
                 // ブティック：専用オブジェクト（複数マス画像）を北壁沿いに配置（Issue #454）。
                 // 1つも置けない小さな部屋では従来のカウンター＋棚へフォールバックする。
                 if (decorateBoutiqueInterior(floor, ix0, iy0, ix1, iy1, random) == 0) {
-                    placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.COUNTER, 1, random);
-                    placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.SHELF, 1, random);
+                    placeNorthFurniture(floor, ix0, iy0, ix1, iy1, Floor.Tile.COUNTER, 1, random);
+                    placeNorthFurniture(floor, ix0, iy0, ix1, iy1, Floor.Tile.SHELF, 1, random);
                 }
                 break;
             }
@@ -2237,12 +2246,16 @@ public class FloorGenerator {
                 if (decorateShopInterior(floor, ix0, iy0, ix1, iy1, random,
                         BOOKSTORE_OBJECT_KEYS, BOOKSTORE_OBJECT_WIDTHS,
                         BOOKSTORE_OBJECT_ISLAND) == 0) {
-                    placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.SHELF,
+                    placeNorthFurniture(floor, ix0, iy0, ix1, iy1, Floor.Tile.SHELF,
                             1 + random.nextInt(2), random);
                     int tx = ix0 + random.nextInt(iw);
                     int ty = iy1;
                     if (canPlaceRoomFurniture(floor, tx, ty)) {
                         floor.tiles[tx][ty] = Floor.Tile.TABLE;
+                        if (countWalkableInterior(floor, ix0, iy0, ix1, iy1) < 2
+                                || !interiorWalkableConnected(floor, ix0, iy0, ix1, iy1)) {
+                            floor.tiles[tx][ty] = Floor.Tile.FLOOR;
+                        }
                     }
                 }
                 break;
@@ -2252,7 +2265,7 @@ public class FloorGenerator {
                 if (decorateShopInterior(floor, ix0, iy0, ix1, iy1, random,
                         GENERAL_OBJECT_KEYS, GENERAL_OBJECT_WIDTHS,
                         GENERAL_OBJECT_ISLAND) == 0) {
-                    placeNorthFurniture(floor, ix0, iy0, iw, Floor.Tile.SHELF,
+                    placeNorthFurniture(floor, ix0, iy0, ix1, iy1, Floor.Tile.SHELF,
                             1 + random.nextInt(2), random);
                 }
                 break;
@@ -2436,8 +2449,12 @@ public class FloorGenerator {
         return reached == total;
     }
 
-    private static void placeNorthFurniture(Floor floor, int ix0, int iy0, int iw,
+    static void placeNorthFurniture(Floor floor, int ix0, int iy0, int ix1, int iy1,
             Floor.Tile tile, int count, Random random) {
+        int iw = ix1 - ix0 + 1;
+        if (iw <= 0 || iy1 < iy0) {
+            return;
+        }
         for (int i = 0; i < count; i++) {
             int fx = ix0 + random.nextInt(iw);
             int fy = iy0;
@@ -2448,6 +2465,10 @@ public class FloorGenerator {
                 continue;
             }
             floor.tiles[fx][fy] = tile;
+            if (countWalkableInterior(floor, ix0, iy0, ix1, iy1) < 2
+                    || !interiorWalkableConnected(floor, ix0, iy0, ix1, iy1)) {
+                floor.tiles[fx][fy] = Floor.Tile.FLOOR;
+            }
         }
     }
 
