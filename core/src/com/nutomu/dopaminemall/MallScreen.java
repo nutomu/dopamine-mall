@@ -7756,14 +7756,15 @@ public class MallScreen implements Screen, InputProcessor {
                         float shiftFromX = e.centerX();
                         float shiftFromY = e.centerY();
                         boolean shifted = false;
-                        for (int step = 0; step < 2; step++) {
+                        for (int step = 0; step < 2 && !gameOver; step++) {
                             if (stepFleeingThief(e)) {
                                 shifted = true;
                             } else {
                                 break;
                             }
                         }
-                        if (shifted && enemyVisible(e)) {
+                        if (shifted && !gameOver && e.isAlive() && enemies.contains(e)
+                                && e.stuckStage == 0 && enemyVisible(e)) {
                             triggerMovementEffect(combatEffects, sfx, EnemySkill.CHARM_BAT, null,
                                     shiftFromX, shiftFromY, e.centerX(), e.centerY(), true);
                             setMessage(Localization.t("msg.vampire_bat_shift", e.label()));
@@ -7774,7 +7775,8 @@ public class MallScreen implements Screen, InputProcessor {
                     // 逃げ出した鳥・チュパカブラ：攻撃後に1歩離脱する逃走寄り行動（Issue #243 / #387）。
                     float retreatFromX = e.centerX();
                     float retreatFromY = e.centerY();
-                    if (stepFleeingThief(e) && enemyVisible(e)) {
+                    if (stepFleeingThief(e) && !gameOver && e.isAlive() && enemies.contains(e)
+                            && e.stuckStage == 0 && enemyVisible(e)) {
                         triggerMovementEffect(combatEffects, sfx, EnemySkill.HIT_AND_RUN, null,
                                 retreatFromX, retreatFromY, e.centerX(), e.centerY(), true);
                         setMessage(Localization.t("msg.bird_retreat", e.label()));
