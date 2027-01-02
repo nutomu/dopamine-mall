@@ -431,6 +431,13 @@ jacket
   orig: 160, 153
   offset: 0, 0
   index: -1
+supermarket_shelf
+  rotate: false
+  xy: 1070, 1171
+  size: 204, 152
+  orig: 204, 152
+  offset: 0, 0
+  index: -1
 down_jacket
   rotate: false
   xy: 906, 1486
@@ -454,21 +461,21 @@ onigiri
   index: -1
 fog
   rotate: false
-  xy: 1070, 1171
+  xy: 1278, 1171
   size: 160, 138
   orig: 160, 138
   offset: 0, 0
   index: -1
 bookshelf
   rotate: false
-  xy: 1234, 1171
+  xy: 1442, 1171
   size: 204, 136
   orig: 204, 136
   offset: 0, 0
   index: -1
 shelf
   rotate: false
-  xy: 1442, 1171
+  xy: 1650, 1171
   size: 205, 126
   orig: 205, 126
   offset: 0, 0
@@ -503,7 +510,7 @@ counter
   index: -1
 stage
   rotate: false
-  xy: 1070, 1313
+  xy: 1070, 1327
   size: 410, 90
   orig: 410, 90
   offset: 0, 0
@@ -524,7 +531,7 @@ dumbbell
   index: -1
 table
   rotate: false
-  xy: 1781, 346
+  xy: 1859, 1171
   size: 100, 74
   orig: 100, 74
   offset: 0, 0
@@ -538,7 +545,7 @@ plant
   index: -1
 cart_side
   rotate: false
-  xy: 1829, 700
+  xy: 1963, 1171
   size: 56, 56
   orig: 56, 56
   offset: 0, 0
@@ -552,14 +559,14 @@ sign
   index: -1
 lantern
   rotate: false
-  xy: 2005, 924
+  xy: 2023, 1171
   size: 21, 42
   orig: 21, 42
   offset: 0, 0
   index: -1
 trash
   rotate: false
-  xy: 1781, 424
+  xy: 1862, 942
   size: 64, 37
   orig: 64, 37
   offset: 0, 0

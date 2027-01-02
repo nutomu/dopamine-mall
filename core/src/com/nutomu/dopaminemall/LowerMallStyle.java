@@ -467,6 +467,18 @@ public final class LowerMallStyle {
     }
 
     /**
+     * スーパーフロアの横島・壁沿いの棚タイルか判定する（Issue #848）。
+     * 縦島は {@link #isVerticalSupermarketShelf} の見下ろし棚、それ以外の
+     * スーパーの棚はハナ作スーパー専用棚で描き、共有 {@code shelf}
+     * （テナント・中層以降）は上書きしない。
+     */
+    public static boolean isSupermarketShelf(Floor floor, int x, int y) {
+        return floor != null && floor.type == FloorType.SUPERMARKET
+                && floor.inBounds(x, y) && floor.tiles[x][y] == Floor.Tile.SHELF
+                && !isVerticalSupermarketShelf(floor, x, y);
+    }
+
+    /**
      * 下層の装飾小物を配置するのに自然な床タイルか判定する。
      * ドア上・ドア隣接タイルは入口視認性と動線確保のため常に除外し、
      * {@code requireWallAdjacent} が真のときは通路中央への孤立配置を避けて壁際に寄せる。

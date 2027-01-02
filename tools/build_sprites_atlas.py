@@ -128,6 +128,7 @@ WORLD_REGIONS = [
     "supermarket_fridge",
     "supermarket_produce",
     "supermarket_shelf_vertical",
+    "supermarket_shelf",
     "toilet_bowl",
     "toilet_sink",
     "gamecenter_crane",

@@ -13611,6 +13611,9 @@ public class MallScreen implements Screen, InputProcessor {
                     } else {
                         batch.draw(sprites.shelfVertical, px - TILE / 2f, py + TILE, TILE, -TILE);
                     }
+                } else if (LowerMallStyle.isSupermarketShelf(floor, x, y)) {
+                    // スーパー横島はハナ作専用棚（Issue #848）。幅1タイル・高さ76px。
+                    drawAnchored(sprites.shelfSupermarket, px, py, 76 * TILE / 102f);
                 } else if (LowerMallStyle.usesBookshelfForShelfTile(floor, x, y)) {
                     // シオリ新作（2026-12-14）、幅1タイル上限（高さ68px）
                     drawAnchored(sprites.bookshelf, px, py, 68 * TILE / 102f);
