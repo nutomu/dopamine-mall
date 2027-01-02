@@ -1246,8 +1246,9 @@ public class MallScreen implements Screen, InputProcessor {
             if (enemyAt(x, y) != null || itemAt(x, y) != null || propAt(x, y) != null) {
                 continue;
             }
-            // 装飾小物はボス部屋の中・奥の小部屋やギミックの上には置かない。
+            // 装飾小物はボス部屋の中・奥の小部屋・ボス部屋ドアやギミックの上には置かない（Issue #888）。
             if (floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)
+                    || floor.isBossDoor(x, y)
                     || floor.gimmickAt(x, y) != null
                     || floor.cartAt(x, y) != null) {
                 continue;
@@ -1305,6 +1306,10 @@ public class MallScreen implements Screen, InputProcessor {
                 }
             }
         }
+    }
+
+    boolean hasPropAt(int x, int y) {
+        return propAt(x, y) != null;
     }
 
     /** 指定したタイルにある装飾小物を返す。なければ null。 */
@@ -1477,7 +1482,7 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /** 指定したタイルにあるアイテムを返す。なければ null。 */
-    private Item itemAt(int x, int y) {
+    Item itemAt(int x, int y) {
         return GimmickLogic.itemAt(items, x, y);
     }
 
@@ -8285,6 +8290,7 @@ public class MallScreen implements Screen, InputProcessor {
                 continue;
             }
             if (floor.isInBossRoom(x, y) || floor.isInBossExitRoom(x, y)
+                    || floor.isBossDoor(x, y)
                     || floor.gimmickAt(x, y) != null
                     || floor.cartAt(x, y) != null
                     || depositNpcs.npcAt(x, y) != null) {
