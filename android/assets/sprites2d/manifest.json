@@ -299,11 +299,6 @@
   "h": 138,
   "w": 160
  },
- "giant_bear": {
-  "file": "giant_bear.png",
-  "h": 160,
-  "w": 110
- },
  "guard": {
   "file": "guard.png",
   "h": 160,

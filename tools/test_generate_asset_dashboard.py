@@ -178,8 +178,8 @@ class AssetDashboardTest(unittest.TestCase):
         self.assertIn("モブ時配分", page)
         self.assertIn("ボス時配分", page)
         self.assertIn("85F（ボス時配分）：HP", page)
-        # 正面のみの敵はダイアログトリガーを持たず状態タグで判別できる
-        self.assertIn("旧絵・正面のみ", page)
+        # 削除済みの敵はダイアログ・ダッシュボード対象外（全現役敵は専用歩行あり）
+        self.assertNotIn("旧絵・正面のみ", page)
         self.assertNotIn('data-anim="GIANT_MASCOT"', page)
         self.assertNotIn('data-anim="LION_GOD"', page)
 

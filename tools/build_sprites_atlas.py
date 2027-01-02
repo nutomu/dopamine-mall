@@ -91,11 +91,9 @@ CHIBI_ENEMY_KEYS = [
     "mad_elite_employee",
 ]
 
-# Static 1-frame enemies still drawn in game (Issue #760: unused legacy
-# sprites are no longer packed; source PNGs stay in sprites2d/ for reference).
-STATIC_ENEMY_KEYS = [
-    "giant_bear",
-]
+# Static 1-frame enemies still drawn in game (Issue #760 / #928: all active
+# enemies now use dedicated chibi walk sprites; unused legacy sprites are not packed).
+STATIC_ENEMY_KEYS = []
 
 WORLD_REGIONS = [
     # Furniture & facilities

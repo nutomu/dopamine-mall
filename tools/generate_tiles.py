@@ -12,7 +12,7 @@ android/assets/sprites/ に出力する。出力先はこのスクリプトの�
   敵: enemy_customer / enemy_clerk / enemy_guard / enemy_bear_mascot /
       enemy_rabbit_mascot / enemy_dog / enemy_monkey /
       enemy_angel / enemy_lion_god /
-      boss_manager / boss_giant_mascot / boss_archangel
+      boss_manager / boss_archangel
   アイテム: item_drink / item_onigiri / item_sweets / item_umbrella /
             item_frying_pan / item_apron / item_jacket
 
@@ -452,13 +452,6 @@ def sprite_manager():
     return outline_sprite(img)
 
 
-def sprite_giant_mascot():
-    """巨大着ぐるみ（ボス）：大きな茶色のクマ。"""
-    img = sprite_mascot((150, 100, 50, 255), (150, 100, 50, 255),
-                        (230, 200, 150, 255), None)
-    return img
-
-
 def sprite_archangel():
     """大天使（ボス）：明るい金の天使＋大きな翼。"""
     return sprite_angel(body=(255, 240, 110, 255), wing=(255, 255, 240, 255), halo=True)
@@ -627,7 +620,6 @@ SPRITES = {
     "enemy_monkey": sprite_monkey,
     "enemy_angel": lambda: sprite_angel(),
     "boss_manager": sprite_manager,
-    "boss_giant_mascot": sprite_giant_mascot,
     "boss_archangel": sprite_archangel,
     # アイテム
     "item_drink": sprite_drink,

@@ -1039,7 +1039,6 @@ public class Item {
             case SHIFT_LEADER: return Kind.CAFFEINE;
             case ASSISTANT_MANAGER: return Kind.SWEETS;
             case MANAGER: return Kind.SWEETS;
-            case GIANT_MASCOT: return Kind.BEAR_SPRAY;
             case ARCHANGEL: return Kind.BIG_FIREWORK;
             case MAD_PART_TIMER: return Kind.TAPE;
             case MAD_SHIFT_LEADER: return Kind.BUZZER;

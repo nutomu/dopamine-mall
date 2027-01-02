@@ -38,12 +38,6 @@ public class ShadowPassSeparationTest {
         assertEquals(MallScreen.TILE * 0.875f, MallScreen.shadowWidthForRenderable(rBoss), EPS);
 
         // 巨大ボス（2x2）
-        Enemy giant = new Enemy(Enemy.Kind.GIANT_MASCOT, 5, 5, 50, true);
-        MallScreen.Renderable rGiant = new MallScreen.Renderable();
-        rGiant.kind = MallScreen.Renderable.KIND_ENEMY;
-        rGiant.enemy = giant;
-        assertEquals(MallScreen.TILE * 1.6f, MallScreen.shadowWidthForRenderable(rGiant), EPS);
-
         Enemy archangel = new Enemy(Enemy.Kind.ARCHANGEL, 6, 6, 89, true);
         MallScreen.Renderable rArchangel = new MallScreen.Renderable();
         rArchangel.kind = MallScreen.Renderable.KIND_ENEMY;
@@ -110,7 +104,7 @@ public class ShadowPassSeparationTest {
 
         Enemy mob = new Enemy(Enemy.Kind.SHOPLIFTER, px, py, 1, false);
         Enemy boss = new Enemy(Enemy.Kind.MANAGER, px, py, 10, true);
-        Enemy giant = new Enemy(Enemy.Kind.GIANT_MASCOT, px, py, 50, true);
+        Enemy giant = new Enemy(Enemy.Kind.ARCHANGEL, px, py, 90, true);
         screen.enemies.add(mob);
         screen.enemies.add(boss);
         screen.enemies.add(giant);

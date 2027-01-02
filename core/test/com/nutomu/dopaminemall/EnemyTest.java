@@ -33,7 +33,7 @@ public class EnemyTest {
 
     @Test
     public void giantBossOccupiesTwoByTwoAndExposesPartsAndWeaponAdjacency() {
-        Enemy giant = new Enemy(Enemy.Kind.GIANT_MASCOT, 10, 10, 51, true);
+        Enemy giant = new Enemy(Enemy.Kind.ARCHANGEL, 10, 10, 90, true);
         assertTrue(giant.isGiant());
         assertEquals(2, giant.tileWidth());
         assertEquals(2, giant.tileHeight());

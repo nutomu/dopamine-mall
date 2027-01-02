@@ -11296,7 +11296,6 @@ public class MallScreen implements Screen, InputProcessor {
     private static boolean isBossKind(Enemy.Kind kind) {
         switch (kind) {
             case MANAGER:
-            case GIANT_MASCOT:
             case ARCHANGEL:
             case PART_TIMER:
             case SHIFT_LEADER:

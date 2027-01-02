@@ -31,7 +31,7 @@ import java.util.Random;
  * 下層モブ（2026-12-07決定）：モブの店員（CLERK）は廃止し、モブのアルバイト・
  * 社員に分割（社員の方が少し強い）。客系・店員系のモブを大幅に追加した。
  * 巨大ボス（2026-12-13決定）：全ボスではなく大型ボスだけが複数マスを占める。
- * 試作として巨大着ぐるみと大天使（90F）を長方形2×2=4マスにする。
+ * 試作として大天使（90F）を長方形2×2=4マスにする。
  * 部位は武器部位（主人公に隣接すると攻撃できるマス）・弱点部位
  * （ダメージ倍率）・無敵部位（ダメージ0）で、向きに連動して回転する。
  * 部位破壊は改善案として保留（未実装）。
@@ -261,8 +261,6 @@ public class Enemy {
         ANGEL("天使", "Angel", 'A', 0.46, 0.51, 0.03, 91, 9999, 55.0, 1.0f, 0.9f, 0.5f, 70),
         /** 店長：50Fの大ボス（HP寄り配分）、記号 'B'、紫色。 */
         MANAGER("店長", "Manager", 'B', 0.66, 0.32, 0.02, 50, 50, 0.0, 0.7f, 0.3f, 0.8f, 85),
-        /** 巨大着ぐるみ：試作巨大ボス（HP寄り配分）、記号 'B'、橙色。 */
-        GIANT_MASCOT("巨大着ぐるみ", "Giant Mascot", 'B', 0.64, 0.33, 0.03, 51, 80, 0.0, 0.9f, 0.5f, 0.1f, 150),
         /** 大天使：90Fの大ボス（HP寄り配分・2×2巨大ボス）、記号 'B'、明るい金色。 */
         ARCHANGEL("大天使", "Archangel", 'B', 0.66, 0.32, 0.02, 90, 90, 0.0, 1.0f, 0.95f, 0.3f, 90),
         /** アルバイト：下層モブ（無名の一般店員）、記号 'B'、水色。 */
@@ -426,7 +424,6 @@ public class Enemy {
                 case TENGU:
                 case BIGFOOT:
                 case CHUPACABRA:
-                case GIANT_MASCOT:
                     return Category.ANIMAL_MASCOT;
                 case LESSER_ANGEL:
                 case VAMPIRE:
@@ -574,10 +571,10 @@ public class Enemy {
             return Localization.isJapanese() ? japaneseName : englishName;
         }
 
-        /** 巨大ボスか（2026-12-13決定）。試作対象は巨大着ぐるみと
-         * 大天使（90F）。うまくいったら他の大型ボスや2マスモブへ展開する。 */
+        /** 巨大ボスか（2026-12-13決定）。対象は大天使（90F）。
+         * うまくいったら他の大型ボスや2マスモブへ展開する。 */
         public boolean isGiant() {
-            return this == GIANT_MASCOT || this == ARCHANGEL;
+            return this == ARCHANGEL;
         }
 
         /** 占有する横マス数（巨大ボスは2、通常は1）。 */

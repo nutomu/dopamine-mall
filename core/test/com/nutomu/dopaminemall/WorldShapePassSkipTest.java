@@ -161,7 +161,7 @@ public class WorldShapePassSkipTest {
         assertFalse("通常敵のみ可視ではfalse", screen.needsWorldShapePass());
 
         // 巨大ボスが未訪問タイル上にある場合は不可視のため不要
-        Enemy giant = new Enemy(Enemy.Kind.GIANT_MASCOT, 5, 5, 50, true);
+        Enemy giant = new Enemy(Enemy.Kind.ARCHANGEL, 5, 5, 90, true);
         screen.enemies.add(giant);
         assertFalse("不可視の巨大ボスはfalse", screen.needsWorldShapePass());
 
