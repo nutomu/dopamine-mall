@@ -54,6 +54,9 @@ public final class CustomShopSession {
     private NpcDialog.Stage lastDoneStage = null;
 
     private final List<Item> repairableScratch = new ArrayList<Item>();
+    private final List<Item> selectableScratch = new ArrayList<Item>();
+    private int[] selectableIndicesScratch = new int[32];
+    private int selectableCount = 0;
 
     /** 会話開始時にセッションを入口メニュー（初期カーソル：魔改造する）へ初期化する。 */
     public void reset() {
@@ -193,6 +196,63 @@ public final class CustomShopSession {
         return repairableScratch;
     }
 
+    /**
+     * 魔改造ステップ1（ベース選択）またはステップ2（くっつけるアイテム選択）で選択可能なアイテムだけを
+     * 抽出して再利用リストへ格納する（Issue #918）。
+     * <ul>
+     *   <li>STEP1_BASE: {@link CustomShop#isEligibleBase(Item)} を満たす装備のみ。</li>
+     *   <li>STEP2_MATERIAL: 選択中のベース自身（{@code i == baseIndex}）を除いた全アイテム。</li>
+     * </ul>
+     */
+    public List<Item> collectSelectableItems(List<Item> allItems) {
+        selectableScratch.clear();
+        selectableCount = 0;
+        if (allItems != null && (screen == Screen.STEP1_BASE || screen == Screen.STEP2_MATERIAL)) {
+            int n = allItems.size();
+            if (selectableIndicesScratch.length < n) {
+                selectableIndicesScratch = new int[n];
+            }
+            for (int i = 0; i < n; i++) {
+                Item it = allItems.get(i);
+                boolean include = (screen == Screen.STEP1_BASE)
+                        ? CustomShop.isEligibleBase(it)
+                        : (i != baseIndex);
+                if (include) {
+                    selectableScratch.add(it);
+                    selectableIndicesScratch[selectableCount++] = i;
+                }
+            }
+        }
+        if (selectableScratch.isEmpty()) {
+            itemCursor = 0;
+        } else if (itemCursor >= selectableScratch.size()) {
+            itemCursor = selectableScratch.size() - 1;
+        }
+        return selectableScratch;
+    }
+
+    /**
+     * 現在の選択リスト上のカーソル位置に対応する元インベントリのインデックスを返す。
+     * 対象外・範囲外の場合は -1。
+     */
+    public int selectableInventoryIndex(int displayCursor, List<Item> allItems) {
+        collectSelectableItems(allItems);
+        if (displayCursor < 0 || displayCursor >= selectableCount) {
+            return -1;
+        }
+        return selectableIndicesScratch[displayCursor];
+    }
+
+    private int displayIndexForInventory(int inventoryIndex, List<Item> allItems) {
+        collectSelectableItems(allItems);
+        for (int i = 0; i < selectableCount; i++) {
+            if (selectableIndicesScratch[i] == inventoryIndex) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
     /** 現在のベース・くっつけるアイテムからプレビューを生成する（未選択時は null）。 */
     public CustomShop.Preview currentPreview(List<Item> allItems, FloorEvent event) {
         if (allItems == null || baseIndex < 0 || baseIndex >= allItems.size()
@@ -210,14 +270,7 @@ public final class CustomShopSession {
         baseIndex = -1;
         materialIndex = -1;
         itemCursor = 0;
-        if (allItems != null) {
-            for (int i = 0; i < allItems.size(); i++) {
-                if (CustomShop.isEligibleBase(allItems.get(i))) {
-                    itemCursor = i;
-                    break;
-                }
-            }
-        }
+        collectSelectableItems(allItems);
     }
 
     /** 入口メニューから「修理する」へ遷移する。 */
@@ -240,14 +293,12 @@ public final class CustomShopSession {
         if (!CustomShop.isEligibleBase(base)) {
             return CustomShop.Status.INVALID_BASE;
         }
-        if (allItems.size() < 2) {
-            return CustomShop.Status.INVALID_MATERIAL;
-        }
         baseIndex = index;
         materialIndex = -1;
         lockedCandidateCombo = null;
-        itemCursor = (index == 0) ? 1 : 0;
+        itemCursor = 0;
         screen = Screen.STEP2_MATERIAL;
+        collectSelectableItems(allItems);
         return CustomShop.Status.OK;
     }
 
@@ -426,7 +477,8 @@ public final class CustomShopSession {
             }
             case STEP1_BASE:
             case STEP2_MATERIAL: {
-                int count = allItems != null ? allItems.size() : 0;
+                List<Item> selectable = collectSelectableItems(allItems);
+                int count = selectable.size();
                 if (count <= 0) {
                     return false;
                 }
@@ -483,7 +535,6 @@ public final class CustomShopSession {
      * </ul>
      */
     public boolean back(List<Item> allItems) {
-        int count = allItems != null ? allItems.size() : 0;
         switch (screen) {
             case CONFIRM:
                 screen = Screen.STEP4_EFFECTS;
@@ -492,16 +543,20 @@ public final class CustomShopSession {
             case STEP4_EFFECTS:
                 screen = Screen.STEP3_COMBO;
                 return true;
-            case STEP3_COMBO:
+            case STEP3_COMBO: {
+                int prevMaterial = materialIndex;
                 screen = Screen.STEP2_MATERIAL;
-                itemCursor = count > 0 ? Math.max(0, Math.min(materialIndex, count - 1)) : 0;
                 materialIndex = -1;
+                itemCursor = displayIndexForInventory(prevMaterial, allItems);
                 return true;
-            case STEP2_MATERIAL:
+            }
+            case STEP2_MATERIAL: {
+                int prevBase = baseIndex;
                 screen = Screen.STEP1_BASE;
-                itemCursor = count > 0 ? Math.max(0, Math.min(baseIndex, count - 1)) : 0;
                 baseIndex = -1;
+                itemCursor = displayIndexForInventory(prevBase, allItems);
                 return true;
+            }
             case STEP1_BASE:
             case REPAIR:
                 screen = Screen.ENTRY;

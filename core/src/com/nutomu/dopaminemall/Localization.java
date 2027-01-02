@@ -1122,6 +1122,8 @@ public final class Localization {
         put("custom.flow_4", "Effects", "付与効果を選択");
         put("custom.step1_prompt", "Select base equipment", "ベースにする装備を選んでください");
         put("custom.step2_prompt", "Select item to attach", "くっつけるアイテムを選んでください");
+        put("custom.base_empty", "No eligible base equipment.", "ベースにできる装備がありません");
+        put("custom.material_empty", "No items available to attach.", "くっつけられるアイテムがありません");
         put("custom.step3_prompt", "Select a synth effect", "合成効果を選んでください");
         put("custom.step4_prompt", "Select granted effects (max 2)", "付与効果を選んでください（上限2）");
         put("custom.combo_keep_radio", "Keep current synth effect", "今の合成効果を維持");

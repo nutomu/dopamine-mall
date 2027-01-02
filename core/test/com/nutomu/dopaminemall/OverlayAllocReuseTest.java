@@ -2160,7 +2160,7 @@ public class OverlayAllocReuseTest {
             List<Item> singleList = new ArrayList<Item>();
             singleList.add(bat);
             cache.updateItemSelectRows(520f, false, -1, singleList, 0, 1, hudM);
-            assertFalse("items.size()==1 の場合はベース選択不可", cache.itemSelectRowSelectable[0]);
+            assertTrue("Issue #918: フィルタ済みStep1行は1件所持でもベース選択可", cache.itemSelectRowSelectable[0]);
             String rowSingle = cache.itemSelectRowTexts[0];
             int hudAfterSingle = hudCalls[0];
 
@@ -2170,21 +2170,21 @@ public class OverlayAllocReuseTest {
             assertSame(rowSingle, cache.itemSelectRowTexts[0]);
             assertEquals("静止フレームで行再計測0回", hudAfterSingle, hudCalls[0]);
 
-            // items.size() が 1 → 2 に増えると selectable が true に更新される
+            // 行数が 1 → 2 に増えるとキャッシュ更新される
             Item pan = new Item(Item.Kind.FRYING_PAN, 0, 0);
             List<Item> twoItems = new ArrayList<Item>();
             twoItems.add(bat);
             twoItems.add(pan);
             cache.updateItemSelectRows(520f, false, -1, twoItems, 0, 2, hudM);
-            assertTrue("items.size()>=2 でベース選択可に更新", cache.itemSelectRowSelectable[0]);
-            assertTrue("items.size()>=2 で2行目も選択可", cache.itemSelectRowSelectable[1]);
+            assertTrue("1行目選択可", cache.itemSelectRowSelectable[0]);
+            assertTrue("2行目も選択可", cache.itemSelectRowSelectable[1]);
             int hudAfterTwo = hudCalls[0];
             assertTrue(hudAfterTwo > hudAfterSingle);
 
-            // step2 で baseIdx==0 は選択不可（[元]タグ）
+            // step2（フィルタ済み素材行）へ切替で再計測、全行選択可
             cache.updateItemSelectRows(520f, true, 0, twoItems, 0, 2, hudM);
-            assertFalse("step2のベース行は選択不可", cache.itemSelectRowSelectable[0]);
-            assertTrue("step2の素材行は選択可", cache.itemSelectRowSelectable[1]);
+            assertTrue("Issue #918: フィルタ済みstep2の素材行は全行選択可", cache.itemSelectRowSelectable[0]);
+            assertTrue("Issue #918: フィルタ済みstep2の2行目も選択可", cache.itemSelectRowSelectable[1]);
             int hudAfterStep2 = hudCalls[0];
             assertTrue(hudAfterStep2 > hudAfterTwo);
 
