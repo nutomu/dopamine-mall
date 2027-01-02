@@ -733,7 +733,7 @@ public class MallScreen implements Screen, InputProcessor {
     private static final int INFO_DESK_MENU_COUNT = 3;
     private final CustomShopSession customShop = new CustomShopSession();
     private final float[] customTouchBtnGeom = new float[4];
-    /** 防具の組み合わせ効果判定は1ターン最大1回に制限するための最終判定ターン（Issue #201）。 */
+    /** 防具の組み合わせ効果（回復系）を1ターン最大1回に制限するための最終発動ターン（Issue #201 / #890）。 */
     private int lastArmorComboTurn = -1;
     /** 値引きシール等で直前に劣化した装備部位（0=武器, 1=防具, -1=なし。連続直撃緩和用、Issue #222）。 */
     private int lastStickerSlot = -1;
@@ -8728,6 +8728,37 @@ public class MallScreen implements Screen, InputProcessor {
     }
 
     /**
+     * 防具コンボ被弾後発動系（カウンター・自動再生・興奮防御・トゲ反射）のトリガー判定純粋ヘルパー（Issue #890）。
+     * 1ターン最大1回制限の対象（自動再生・興奮防御）は発動確定時（{@code rollTrigger} 成功時）のみ
+     * {@code lastArmorComboTurnRef[0]} を {@code currentTurn} へ更新する。
+     */
+    static boolean tryTriggerArmorComboPostDamage(
+            Item armor, int currentTurn, int[] lastArmorComboTurnRef, Random rng) {
+        if (armor == null || armor.comboEffect == null) {
+            return false;
+        }
+        ComboEffect ce = armor.comboEffect;
+        if (ce.kind != ComboEffect.Kind.ARMOR_COUNTER
+                && ce.kind != ComboEffect.Kind.ARMOR_AUTO_REGEN
+                && ce.kind != ComboEffect.Kind.ARMOR_ADRENALINE
+                && ce.kind != ComboEffect.Kind.ARMOR_THORNS) {
+            return false;
+        }
+        boolean turnLimited = ComboEffect.isArmorTurnLimited(ce.kind);
+        if (turnLimited && lastArmorComboTurnRef != null && lastArmorComboTurnRef.length > 0
+                && lastArmorComboTurnRef[0] == currentTurn) {
+            return false;
+        }
+        if (!ce.rollTrigger(armor.comboBonusPercent, rng)) {
+            return false;
+        }
+        if (turnLimited && lastArmorComboTurnRef != null && lastArmorComboTurnRef.length > 0) {
+            lastArmorComboTurnRef[0] = currentTurn;
+        }
+        return true;
+    }
+
+    /**
      * 防具の組み合わせ効果のうち被弾後発動系（カウンター・自動再生・興奮防御・トゲ反射）を判定・適用する（Issue #522）。
      * 回復系（自動再生・興奮防御）は1ターン最大1回、反撃系（カウンター・トゲ反射）は被弾ごと抽選。
      */
@@ -8742,10 +8773,6 @@ public class MallScreen implements Screen, InputProcessor {
                 && ce.kind != ComboEffect.Kind.ARMOR_THORNS) {
             return;
         }
-        boolean turnLimited = ComboEffect.isArmorTurnLimited(ce.kind);
-        if (turnLimited && lastArmorComboTurn == turn) {
-            return;
-        }
         if (ce.kind == ComboEffect.Kind.ARMOR_COUNTER
                 && (!adjacent || attacker == null || !attacker.isAlive())) {
             return;
@@ -8754,12 +8781,11 @@ public class MallScreen implements Screen, InputProcessor {
                 && (incomingDamage <= 0 || attacker == null || !attacker.isAlive())) {
             return;
         }
-        if (turnLimited) {
-            lastArmorComboTurn = turn;
-        }
-        if (!ce.rollTrigger(equippedArmor.comboBonusPercent, playRng)) {
+        int[] turnRef = {lastArmorComboTurn};
+        if (!tryTriggerArmorComboPostDamage(equippedArmor, turn, turnRef, playRng)) {
             return;
         }
+        lastArmorComboTurn = turnRef[0];
         ComboEffect.EffectTier effTier = ce.effectiveTier();
         switch (ce.kind) {
             case ARMOR_COUNTER: {
